@@ -678,6 +678,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"chapters/{id}":                  chapters,
 		"pages/{pageId}":                 pages,
 		"by-number/{pageNumber}":         {"1", "3"},
+		"range/{range}":                  {"1-4", "2-3"},
 		"versions/{versionId}":           {"1"},
 		"editions/{id}":                  ids(f.openEd, f.closedEd),
 		"journals/{slug}":                {f.journalSlug, f.openJournal},

@@ -59,6 +59,10 @@ export function pagePath(work: Identified, pageNumber: number): string {
   return `${workPath(work)}/pages/${pageNumber}`;
 }
 
+export function pageRangePath(work: Identified, range: string): string {
+  return `${workPath(work)}/pages/${range}`;
+}
+
 export function readPath(work: Identified, pageNumber: number): string {
   return `${workPath(work)}/read/${pageNumber}`;
 }

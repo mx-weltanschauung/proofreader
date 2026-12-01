@@ -71,6 +71,10 @@ export interface ReadingSurfaceProps {
    * прокрутки.
    */
   pageHref: (pageNumber: number) => string;
+  /** Печатные номера в маркерах. Адреса якорей по-прежнему используют номера полос. */
+  printedPageNumbers?: boolean;
+  /** Полоса для панели, пока наблюдатель ещё не определил видимую. */
+  initialVisiblePage?: number;
   /** Видимая страница — потребитель пишет по ней прогресс чтения. */
   onVisiblePageChange?: (pageNumber: number | null) => void;
   /**
@@ -145,6 +149,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   crumbs,
   nav,
   pageHref,
+  printedPageNumbers = false,
+  initialVisiblePage,
   onVisiblePageChange,
   toolbarRef,
   emptyState = <p>В диапазоне этой главы нет страниц.</p>,
@@ -178,7 +184,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // подглав) видимая страница нужна ещё и для записи «где читатель
   // остановился». Секции порождаются страницами, поэтому pages — признак их
   // смены для наблюдателя.
-  const visiblePage = useVisiblePage(true, pages);
+  const visiblePage = useVisiblePage(true, pages) ?? initialVisiblePage ?? null;
 
   // Хук зовётся всегда (правило хуков), а запрос идёт, только когда заметки
   // не пришли пропом: `null` — «не грузить». Нулевой id — работа-источник
@@ -298,6 +304,12 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     [work],
   );
 
+  const pageNumberText = useCallback(
+    (pageNumber: number) =>
+      (printedPageNumbers ? printedFolio(pageNumber, work) : null) ?? String(pageNumber),
+    [printedPageNumbers, work],
+  );
+
   // Склейка полос разбирает и пересобирает html всей главы, поэтому считается
   // мемоизированно. Отсюда же требование к pageHref (см. проп): нестабильная
   // функция означала бы пересборку на каждый кадр прокрутки, потому что
@@ -305,10 +317,14 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   const stitched = useMemo(
     () =>
       stitchPages(
-        pages.map(({ page_number, html }) => ({ pageNumber: page_number, html })),
-        { href: pageHref, label: pageLabel },
+        pages.map(({ page_number, html, closed_chapter }) => ({
+          pageNumber: page_number,
+          html,
+          closed: Boolean(closed_chapter),
+        })),
+        { href: pageHref, label: pageLabel, text: pageNumberText },
       ),
-    [pages, pageHref, pageLabel],
+    [pages, pageHref, pageLabel, pageNumberText],
   );
 
   return (
@@ -495,7 +511,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
                         markPlace(pageHref(page.page_number));
                       }}
                     >
-                      {page.page_number}
+                      {pageNumberText(page.page_number)}
                     </a>
                   )}
                   <ClosedPageNote chapter={page.closed_chapter} />

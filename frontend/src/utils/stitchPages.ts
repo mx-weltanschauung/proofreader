@@ -4,6 +4,7 @@ import { pageAnchorId } from './pageAnchor';
 export interface StitchablePage {
   pageNumber: number;
   html: string;
+  closed?: boolean;
 }
 
 /** Страница после склейки. */
@@ -20,6 +21,7 @@ export interface StitchedPage extends StitchablePage {
 export interface SeamMarker {
   href: (pageNumber: number) => string;
   label: (pageNumber: number) => string;
+  text?: (pageNumber: number) => string;
 }
 
 /**
@@ -60,11 +62,11 @@ const WORD = /[\p{L}\p{M}]+/gu;
  * само же и докажет, что оно самостоятельное слово, и перенос никогда не
  * срастётся.
  */
-function vocabulary(texts: string[]): Set<string> {
+function vocabulary(texts: string[], adjoining: boolean[]): Set<string> {
   const words = new Set<string>();
   texts.forEach((text, i) => {
     const tokens = text.match(WORD) ?? [];
-    const first = i > 0 && texts[i - 1].trimEnd().endsWith('-') ? 1 : 0;
+    const first = adjoining[i] && texts[i - 1].trimEnd().endsWith('-') ? 1 : 0;
     const last = text.trimEnd().endsWith('-') ? tokens.length - 1 : tokens.length;
     for (let k = first; k < last; k++) words.add(tokens[k].toLowerCase());
   });
@@ -165,7 +167,7 @@ function makeSeam(pageNumber: number, marker: SeamMarker): HTMLElement {
   link.className = 'page-marker';
   link.setAttribute('href', marker.href(pageNumber));
   link.setAttribute('aria-label', marker.label(pageNumber));
-  link.textContent = String(pageNumber);
+  link.textContent = marker.text?.(pageNumber) ?? String(pageNumber);
   seam.append(link);
 
   return seam;
@@ -214,7 +216,19 @@ const STICKS_TO_WORD = /^[-,.;:!?…»”›)\]]/;
 
 export function stitchPages(pages: StitchablePage[], marker: SeamMarker): StitchedPage[] {
   const hosts = pages.map((p) => parse(p.html));
-  const words = vocabulary(hosts.map((h) => h.textContent ?? ''));
+  // Склейка допустима только между соседними открытыми полосами.
+  // Закрытой полосе нужна своя секция с предупреждением до текста.
+  const adjoining = pages.map(
+    (page, i) =>
+      i > 0 &&
+      page.pageNumber === pages[i - 1].pageNumber + 1 &&
+      !pages[i - 1].closed &&
+      !page.closed,
+  );
+  const words = vocabulary(
+    hosts.map((h) => h.textContent ?? ''),
+    adjoining,
+  );
   const seamed = pages.map(() => false);
 
   // Абзац, в который уехала предыдущая полоса целиком. Текст в нём не
@@ -226,6 +240,10 @@ export function stitchPages(pages: StitchablePage[], marker: SeamMarker): Stitch
   let carried: Element | null = null;
 
   for (let i = 1; i < hosts.length; i++) {
+    if (!adjoining[i]) {
+      carried = null;
+      continue;
+    }
     const tail: Element | null = carried ?? contentEdges(hosts[i - 1]).last;
     const head = contentEdges(hosts[i]).first;
     carried = null;

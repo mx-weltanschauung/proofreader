@@ -706,6 +706,13 @@ func match(path string) (route, bool) {
 	// — режим чтения, второй — карточка полосы. Оба noindex, оба нужны для
 	// превью в мессенджере.
 	case len(parts) == 4 && parts[0] == "works" && (parts[2] == "read" || parts[2] == "pages"):
+		if parts[2] == "pages" {
+			// Диапазон читает SPA. leadingID здесь отбросил бы конечную полосу.
+			_, end, dash := strings.Cut(parts[3], "-")
+			if dash && end != "" && strings.Trim(end, "0123456789") == "" {
+				return route{}, false
+			}
+		}
 		workID, ok1 := num(1)
 		page, ok2 := num(3)
 		if !ok1 || !ok2 {

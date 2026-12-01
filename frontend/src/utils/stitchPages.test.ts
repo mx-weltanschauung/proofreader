@@ -59,6 +59,22 @@ describe('stitchPages', () => {
     ]);
   });
 
+  it('прерывает склейку через пропущенные полосы и возобновляет её на соседней', () => {
+    const out = stitchPages(
+      [
+        { pageNumber: 2, html: '<p>Здесь написано</p>' },
+        { pageNumber: 3, html: '<p>научно-</p>' },
+        { pageNumber: 7, html: '<p>популярный текст</p>' },
+        { pageNumber: 8, html: '<p>о знакомом явлении.</p>' },
+      ],
+      seam,
+    );
+
+    expect(paragraphs(out[0].html)).toEqual(['Здесь написано научно-']);
+    expect(out[2].seamed).toBe(false);
+    expect(paragraphs(out[2].html)).toEqual(['популярный текст о знакомом явлении.']);
+  });
+
   it('сохраняет дефис составного слова: обе половины ходят по тексту сами по себе', () => {
     const out = stitchPages(
       [
