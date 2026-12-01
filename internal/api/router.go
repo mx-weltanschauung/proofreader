@@ -483,6 +483,7 @@ func (rt *Router) Setup() *mux.Router {
 	public.HandleFunc("/works/{workId}/pages", rt.pageHandler.List).Methods("GET")
 	public.HandleFunc("/works/{workId}/pages/{pageId}", rt.pageHandler.Get).Methods("GET")
 	public.HandleFunc("/works/{workId}/pages/{pageId}/render", rt.pageHandler.Render).Methods("GET")
+	public.HandleFunc("/works/{workId}/pages/range/{range}", rt.chapterHandler.ReadPageRange).Methods("GET")
 
 	// Полоса, разрезанная на блоки: поверхность выбора для подборщика
 	// вклейки. Публично — тот же текст уже отдаётся целиком по /pages/{pageId}.

@@ -624,10 +624,14 @@ func (h *ChapterHandler) ListPages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		pageHTML, notes := renderPageRange(h.renderer, pages, refs)
-		return ChapterPagesResponse{
-			Pages:         chapterPagesFromRange(pages, pageHTML, mark),
-			FootnotesHTML: markdown.RenderNotes(notes),
-		}, nil
+		return h.renderChapterPages(pages, refs, mark), nil
 	})
+}
+
+func (h *ChapterHandler) renderChapterPages(pages []*models.Page, refs publishedByPage, mark func(int) string) ChapterPagesResponse {
+	pageHTML, notes := renderPageRange(h.renderer, pages, refs)
+	return ChapterPagesResponse{
+		Pages:         chapterPagesFromRange(pages, pageHTML, mark),
+		FootnotesHTML: markdown.RenderNotes(notes),
+	}
 }
