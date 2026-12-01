@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -7,7 +7,7 @@ import { pagesApi, worksApi } from '../services/api';
 import type { ChapterPagesResponse, Work } from '../types';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { printedFolio } from '../utils/folio';
-import { pageAnchorId } from '../utils/pageAnchor';
+import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { pageRangePath, workPath } from '../utils/paths';
 import './ChapterView.css';
 
@@ -29,6 +29,7 @@ function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
 }
 
 export function PageRangeView({ workId, address }: { workId: number; address: string }) {
+  const { hash } = useLocation();
   const [content, setContent] = useState<RangeContent | null>(null);
 
   useEffect(() => {
@@ -68,6 +69,11 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
     );
   }
 
+  const anchorPage = pageNumberFromHash(hash);
+  const initialVisiblePage =
+    content.range.pages.find((page) => page.page_number === anchorPage)?.page_number ??
+    content.range.pages[0]?.page_number;
+
   return (
     <ReadingSurface
       work={content.work}
@@ -75,6 +81,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       footnotesHtml={content.range.footnotes_html}
       pageHref={pageHref}
       printedPageNumbers
+      initialVisiblePage={initialVisiblePage}
       crumbs={() => (
         <Link to={workPath(content.work)} className="back-link">
           ← К&nbsp;работе

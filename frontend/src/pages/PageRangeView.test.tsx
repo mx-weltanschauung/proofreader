@@ -17,9 +17,6 @@ vi.mock('../services/api', async (importOriginal) => {
 
 vi.mock('katex/dist/contrib/auto-render', () => ({ default: vi.fn() }));
 
-// В jsdom нет наблюдателя за видимой полосой.
-vi.mock('../hooks/useVisiblePage', () => ({ useVisiblePage: () => 59 }));
-
 const work = { id: 3, slug: 'tom', title: 'Том', page_offset: 2 } as Work;
 
 function page(page_number: number, text: string): ChapterPage {
@@ -92,6 +89,38 @@ describe('Ссылка на диапазон полос', () => {
       expect(scrolled.mock.contexts).toContain(document.getElementById('chapter-page-59'));
     });
     expect(range).toHaveBeenCalledWith(3, '58-60');
+  });
+
+  it('показывает ссылку на скан единственной пустой полосы', async () => {
+    range.mockResolvedValue({
+      data: { pages: [{ page_number: 58, html: '', blank: true }], footnotes_html: '' },
+    });
+    renderAt('/works/3-tom/pages/58-58');
+
+    expect(await screen.findByRole('link', { name: 'Скан страницы' })).toHaveAttribute(
+      'href',
+      '/works/3-tom/pages/58',
+    );
+  });
+
+  it('показывает отметку перед текстом закрытой полосы', async () => {
+    range.mockResolvedValue({
+      data: {
+        pages: [
+          page(58, 'Начало открытой полосы'),
+          { ...page(59, 'продолжение на закрытой полосе'), closed_chapter: 'Закрытая' },
+        ],
+        footnotes_html: '',
+      },
+    });
+    renderAt('/works/3-tom/pages/58-59');
+
+    const warning = await screen.findByText('Полоса закрыта вместе с главой «Закрытая»');
+    const closedPage = screen.getByText('продолжение на закрытой полосе');
+    expect(warning.closest('#chapter-page-59')).toContainElement(closedPage);
+    expect(
+      warning.compareDocumentPosition(closedPage) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it.each([
