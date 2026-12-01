@@ -979,6 +979,11 @@ export interface ConceptBacklink {
  * Ни markdown-источника, ни id, ни статуса: полная модель страницы везла бы
  * рядом с вёрсткой тот же текст ещё раз и удваивала сырой ответ.
  */
+export interface ChapterPagesResponse {
+  pages: ChapterPage[];
+  footnotes_html: string;
+}
+
 export interface ChapterPage {
   page_number: number;
   html: string;

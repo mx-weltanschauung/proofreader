@@ -20,6 +20,7 @@ export interface StitchedPage extends StitchablePage {
 export interface SeamMarker {
   href: (pageNumber: number) => string;
   label: (pageNumber: number) => string;
+  text?: (pageNumber: number) => string;
 }
 
 /**
@@ -165,7 +166,7 @@ function makeSeam(pageNumber: number, marker: SeamMarker): HTMLElement {
   link.className = 'page-marker';
   link.setAttribute('href', marker.href(pageNumber));
   link.setAttribute('aria-label', marker.label(pageNumber));
-  link.textContent = String(pageNumber);
+  link.textContent = marker.text?.(pageNumber) ?? String(pageNumber);
   seam.append(link);
 
   return seam;

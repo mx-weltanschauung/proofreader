@@ -1,0 +1,131 @@
+import { Suspense } from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
+import { worksApi } from '../services/api';
+import type { ChapterPage, Work } from '../types';
+import { PageView } from './PageView';
+
+const range = vi.hoisted(() => vi.fn());
+
+vi.mock('../services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api')>();
+  return { ...actual, pagesApi: { ...actual.pagesApi, range } };
+});
+
+vi.mock('katex/dist/contrib/auto-render', () => ({ default: vi.fn() }));
+
+// В jsdom нет наблюдателя за видимой полосой.
+vi.mock('../hooks/useVisiblePage', () => ({ useVisiblePage: () => 59 }));
+
+const work = { id: 3, slug: 'tom', title: 'Том', page_offset: 2 } as Work;
+
+function page(page_number: number, text: string): ChapterPage {
+  return { page_number, html: `<p>${text}</p>`, blank: false };
+}
+
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <output aria-label="Адрес">{pathname + search + hash}</output>;
+}
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <ReadingPreferencesProvider>
+        <Link to="/works/3-tom/pages/70-72">Другой диапазон</Link>
+        <Suspense>
+          <Routes>
+            <Route path="/works/:workId/pages/:pageNumber" element={<PageView />} />
+          </Routes>
+        </Suspense>
+        <LocationProbe />
+      </ReadingPreferencesProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe('Ссылка на диапазон полос', () => {
+  beforeEach(() => {
+    range.mockReset();
+    vi.spyOn(worksApi, 'get').mockResolvedValue({ data: work } as Awaited<
+      ReturnType<typeof worksApi.get>
+    >);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('показывает отрывок как главу и сохраняет якорь при подстановке слага', async () => {
+    range.mockResolvedValue({
+      data: {
+        pages: [
+          page(58, 'Начало отрывка'),
+          page(59, 'Середина отрывка'),
+          page(60, 'Конец отрывка'),
+        ],
+        footnotes_html: '<p>Общая сноска</p>',
+      },
+    });
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderAt('/works/3/pages/58-60?from=link#chapter-page-59');
+
+    expect(await screen.findByRole('heading', { name: /^Том, с\.\s60–62$/ })).toBeVisible();
+    expect(screen.getByText('Начало отрывка')).toBeVisible();
+    expect(screen.getByText('Середина отрывка')).toBeVisible();
+    expect(screen.getByText('Конец отрывка')).toBeVisible();
+    expect(screen.getByText('Общая сноска')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Страница 58, печатная 60' })).toHaveTextContent('60');
+    expect(screen.getByRole('link', { name: 'Страница 59, печатная 61' })).toHaveTextContent('61');
+    expect(screen.getByRole('link', { name: 'Скан страницы' })).toHaveAttribute(
+      'href',
+      '/works/3-tom/pages/59',
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText('Адрес')).toHaveTextContent(
+        '/works/3-tom/pages/58-60?from=link#chapter-page-59',
+      );
+      expect(scrolled.mock.contexts).toContain(document.getElementById('chapter-page-59'));
+    });
+    expect(range).toHaveBeenCalledWith(3, '58-60');
+  });
+
+  it.each([
+    ['1-201', 400, 'По одной ссылке можно открыть до 200 страниц. Сократите диапазон'],
+    ['201-203', 404, 'Диапазон страниц не найден'],
+  ])('показывает причину ошибки для %s', async (address, status, message) => {
+    range.mockRejectedValue({
+      response: { status, data: status === 400 ? { message } : {} },
+    });
+    renderAt(`/works/3-tom/pages/${address}`);
+
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+
+  it('оставляет видимым только новый отрывок, если старый ответ пришёл позже', async () => {
+    let finishFirst!: (value: { data: { pages: ChapterPage[]; footnotes_html: string } }) => void;
+    range.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFirst = resolve;
+      }),
+    );
+    range.mockResolvedValueOnce({
+      data: { pages: [page(70, 'Новый отрывок')], footnotes_html: '' },
+    });
+    renderAt('/works/3-tom/pages/58-60');
+
+    await screen.findByText('Загрузка страниц…');
+    await userEvent.click(screen.getByRole('link', { name: 'Другой диапазон' }));
+    expect(await screen.findByText('Новый отрывок')).toBeVisible();
+
+    await act(async () => {
+      finishFirst({ data: { pages: [page(58, 'Старый отрывок')], footnotes_html: '' } });
+    });
+    expect(screen.queryByText('Старый отрывок')).toBeNull();
+    expect(screen.getByText('Новый отрывок')).toBeVisible();
+  });
+});

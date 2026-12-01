@@ -373,6 +373,15 @@ func TestHandlerDoesNotRedirectPageAndReadingViews(t *testing.T) {
 	}
 }
 
+func TestPageRangeFallback(t *testing.T) {
+	h := handlerFor(textSource())
+	for _, path := range []string{"/works/1/pages/5-7", "/works/1-lenin-t42/pages/5-7"} {
+		if rec := get(t, h, path, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: код %d, ожидался 404 для передачи адреса приложению", path, rec.Code)
+		}
+	}
+}
+
 // Адрес известной формы, за которым нет сущности, обязан отвечать 410 Gone.
 //
 // Ни 500, ни 404 здесь не годятся, и оба были попробованы. 500 поисковик

@@ -42,7 +42,7 @@ import type {
   ClosureEntry,
   ClosureKind,
   ClosureLatest,
-  ChapterPage,
+  ChapterPagesResponse,
   NoteIndexEntry,
   AdminUser,
   AdminReader,
@@ -316,6 +316,9 @@ export const pagesApi = {
 
   get: (workId: number, pageId: number) => api.get<Page>(`/works/${workId}/pages/${pageId}`),
 
+  range: (workId: number, address: string) =>
+    api.get<ChapterPagesResponse>(`/works/${workId}/pages/range/${address}`),
+
   getByNumber: (workId: number, pageNumber: number) =>
     api.get<Page>(`/works/${workId}/pages/by-number/${pageNumber}`),
 
@@ -380,9 +383,7 @@ export const chaptersApi = {
     api.get<ChapterClosedPlan>(`/works/${workId}/chapters/${chapterId}/closed-plan`),
 
   listPages: (workId: number, chapterId: number) =>
-    api.get<{ pages: ChapterPage[]; footnotes_html: string }>(
-      `/works/${workId}/chapters/${chapterId}/pages`,
-    ),
+    api.get<ChapterPagesResponse>(`/works/${workId}/chapters/${chapterId}/pages`),
 };
 
 // Потоковое чтение: окно страниц работы. Размер окна по умолчанию выбирает
@@ -776,9 +777,7 @@ export const collectionsApi = {
 
   // Форма ответа та же, что у страниц главы: постраничные секции плюс сноски.
   itemPages: (slug: string, itemId: number, nickname?: string) =>
-    api.get<{ pages: ChapterPage[]; footnotes_html: string }>(
-      collectionUrl(nickname, slug, `/items/${itemId}/pages`),
-    ),
+    api.get<ChapterPagesResponse>(collectionUrl(nickname, slug, `/items/${itemId}/pages`)),
 };
 
 // Concepts API — понятия предметного указателя

@@ -71,6 +71,8 @@ export interface ReadingSurfaceProps {
    * прокрутки.
    */
   pageHref: (pageNumber: number) => string;
+  /** Печатные номера в маркерах. Адреса якорей по-прежнему используют номера полос. */
+  printedPageNumbers?: boolean;
   /** Видимая страница — потребитель пишет по ней прогресс чтения. */
   onVisiblePageChange?: (pageNumber: number | null) => void;
   /**
@@ -145,6 +147,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   crumbs,
   nav,
   pageHref,
+  printedPageNumbers = false,
   onVisiblePageChange,
   toolbarRef,
   emptyState = <p>В диапазоне этой главы нет страниц.</p>,
@@ -298,6 +301,12 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     [work],
   );
 
+  const pageNumberText = useCallback(
+    (pageNumber: number) =>
+      (printedPageNumbers ? printedFolio(pageNumber, work) : null) ?? String(pageNumber),
+    [printedPageNumbers, work],
+  );
+
   // Склейка полос разбирает и пересобирает html всей главы, поэтому считается
   // мемоизированно. Отсюда же требование к pageHref (см. проп): нестабильная
   // функция означала бы пересборку на каждый кадр прокрутки, потому что
@@ -306,9 +315,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     () =>
       stitchPages(
         pages.map(({ page_number, html }) => ({ pageNumber: page_number, html })),
-        { href: pageHref, label: pageLabel },
+        { href: pageHref, label: pageLabel, text: pageNumberText },
       ),
-    [pages, pageHref, pageLabel],
+    [pages, pageHref, pageLabel, pageNumberText],
   );
 
   return (
@@ -495,7 +504,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
                         markPlace(pageHref(page.page_number));
                       }}
                     >
-                      {page.page_number}
+                      {pageNumberText(page.page_number)}
                     </a>
                   )}
                   <ClosedPageNote chapter={page.closed_chapter} />

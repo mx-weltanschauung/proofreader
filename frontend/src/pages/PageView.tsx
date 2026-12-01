@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { lazy, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { pagesApi, worksApi } from '../services/api';
 import { useAuth, canEdit } from '../hooks/useAuth';
@@ -36,11 +36,30 @@ import { russianDate } from '../utils/russianDate';
 import { numericId, pagePath, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
 
+const PageRangeView = lazy(() =>
+  import('./PageRangeView').then((m) => ({ default: m.PageRangeView })),
+);
+
 type PageContent =
   | { pageId: number; status: 'ok'; work: Work; html: string }
   | { pageId: number; status: 'error'; message: string };
 
 export const PageView: React.FC = () => {
+  const { workId, pageNumber } = useParams<{ workId: string; pageNumber: string }>();
+  const parsedWorkId = numericId(workId);
+  if (parsedWorkId && pageNumber && /^[0-9]+-[0-9]+$/.test(pageNumber)) {
+    return (
+      <PageRangeView
+        key={`${parsedWorkId}/${pageNumber}`}
+        workId={parsedWorkId}
+        address={pageNumber}
+      />
+    );
+  }
+  return <SinglePageView />;
+};
+
+const SinglePageView: React.FC = () => {
   // workId остаётся сырым сегментом адреса — usePageByNumber/useChaptersForPage
   // сами делают Number(workId) внутри себя (frontend/src/hooks/usePageByNumber.ts,
   // useChaptersForPage.ts) — на слагованном сегменте это дало бы NaN, поэтому
