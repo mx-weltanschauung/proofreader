@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { pagesApi, worksApi } from '../services/api';
-import type { ChapterPagesResponse, Work } from '../types';
+import { chaptersApi, pagesApi, worksApi } from '../services/api';
+import type { Chapter, ChapterPagesResponse, Work } from '../types';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
+import { citationPlace } from '../utils/citationPlace';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { pageRangePath, workPath } from '../utils/paths';
@@ -30,7 +31,9 @@ function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
 
 export function PageRangeView({ workId, address }: { workId: number; address: string }) {
   const { hash } = useLocation();
+  const [searchParams] = useSearchParams();
   const [content, setContent] = useState<RangeContent | null>(null);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +49,16 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
             : apiErrorMessage(err, 'Не удалось загрузить страницы');
         setContent({ error });
       });
+
+    chaptersApi
+      .list(workId)
+      .then(({ data }) => {
+        if (!cancelled) setChapters(data ?? []);
+      })
+      .catch(() => {
+        // Если оглавление недоступно, подписи достаточно данных тома.
+      });
+
     return () => {
       cancelled = true;
     };
@@ -69,21 +82,38 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
     );
   }
 
+  const { work, range } = content;
   const anchorPage = pageNumberFromHash(hash);
+  const quoteEndPage = Number(searchParams.get('to_page') ?? NaN);
   const initialVisiblePage =
-    content.range.pages.find((page) => page.page_number === anchorPage)?.page_number ??
-    content.range.pages[0]?.page_number;
+    range.pages.find((page) => page.page_number === anchorPage)?.page_number ??
+    range.pages[0]?.page_number;
 
   return (
     <ReadingSurface
-      work={content.work}
-      pages={content.range.pages}
-      footnotesHtml={content.range.footnotes_html}
+      work={work}
+      pages={range.pages}
+      footnotesHtml={range.footnotes_html}
       pageHref={pageHref}
       printedPageNumbers
       initialVisiblePage={initialVisiblePage}
+      quote={{
+        start: searchParams.get('quote') ?? '',
+        end: searchParams.get('to') ?? '',
+        endPage: Number.isSafeInteger(quoteEndPage) ? quoteEndPage : undefined,
+      }}
+      citation={{
+        work,
+        workTitleFor: (n) => citationPlace(work, chapters, n).workTitle,
+        authorFor: (n) => citationPlace(work, chapters, n).author,
+        quoteHref: (n, search, endPage) => {
+          // Якорь конца может повторяться на нескольких полосах диапазона.
+          const end = endPage === undefined ? '' : `&to_page=${endPage}`;
+          return `${pageRangePath(work, address)}${search}${end}${pageHref(n)}`;
+        },
+      }}
       crumbs={() => (
-        <Link to={workPath(content.work)} className="back-link">
+        <Link to={workPath(work)} className="back-link">
           ← К&nbsp;работе
         </Link>
       )}

@@ -41,8 +41,9 @@ export interface CitationContext {
    *
    * Обязателен намеренно: умолчание «полоса» вернуло бы прежнюю ошибку молча
    * у любой новой поверхности, забывшей передать своё.
+   * `endPage` — номер полосы, на которой искать переданный якорь `to`.
    */
-  quoteHref: (pageNumber: number, search: string) => string;
+  quoteHref: (pageNumber: number, search: string, endPage?: number) => string;
 }
 
 export interface CiteButtonProps extends CitationContext {
@@ -135,12 +136,14 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
     // хвост лежит на другой полосе, ключ до него не достаёт по определению.
     const keyCoversAll =
       selected !== null && selected.pageSpan.length === 1 && key === selected.head;
+    const end = keyCoversAll ? '' : tail;
     const params = [
       key ? `quote=${encodeURIComponent(key)}` : '',
-      tail && !keyCoversAll ? `to=${encodeURIComponent(tail)}` : '',
+      end ? `to=${encodeURIComponent(end)}` : '',
     ].filter(Boolean);
     const search = params.length > 0 ? `?${params.join('&')}` : '';
-    const url = `${window.location.origin}${quoteHref(pages[0], search)}`;
+    const endPage = end ? pages[pages.length - 1] : undefined;
+    const url = `${window.location.origin}${quoteHref(pages[0], search, endPage)}`;
 
     // Диапазон ДЛЯ ПОДПИСИ — концы pageSpan (отсортированный список задетых
     // полос), а не концы pages (последовательность переходов, с повторами):
