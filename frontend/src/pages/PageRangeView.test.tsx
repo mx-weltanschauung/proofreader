@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
-import { worksApi } from '../services/api';
-import type { ChapterPage, Work } from '../types';
+import { chaptersApi, worksApi } from '../services/api';
+import type { Chapter, ChapterPage, Work } from '../types';
 import { PageView } from './PageView';
 
 const range = vi.hoisted(() => vi.fn());
@@ -50,11 +50,18 @@ describe('Ссылка на диапазон полос', () => {
     vi.spyOn(worksApi, 'get').mockResolvedValue({ data: work } as Awaited<
       ReturnType<typeof worksApi.get>
     >);
+    vi.spyOn(chaptersApi, 'list').mockResolvedValue({
+      data: [
+        { title: 'Первая глава', start_page: 58, end_page: 58, order_number: 1 } as Chapter,
+        { title: 'Вторая глава', start_page: 59, end_page: 60, order_number: 2 } as Chapter,
+      ],
+    } as Awaited<ReturnType<typeof chaptersApi.list>>);
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('показывает отрывок как главу и сохраняет якорь при подстановке слага', async () => {
@@ -89,6 +96,74 @@ describe('Ссылка на диапазон полос', () => {
       expect(scrolled.mock.contexts).toContain(document.getElementById('chapter-page-59'));
     });
     expect(range).toHaveBeenCalledWith(3, '58-60');
+  });
+
+  it('копирует цитату через стык полос и подсвечивает её по скопированной ссылке', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        constructor(private parts: Record<string, Blob>) {}
+
+        get types() {
+          return Object.keys(this.parts);
+        }
+
+        async getType(type: string) {
+          return this.parts[type];
+        }
+      },
+    );
+    range.mockResolvedValue({
+      data: {
+        pages: [
+          page(58, 'Контекст перед цитатой.'),
+          page(59, 'Начало цитаты и повтор. Начало незаконченной'),
+          {
+            page_number: 60,
+            html: '<p>фразы, которую читали.</p>\n<p>Продолжение и повтор. Остальной текст.</p>',
+            blank: false,
+          },
+        ],
+        footnotes_html: '',
+      },
+    });
+    const view = renderAt('/works/3-tom/pages/58-60');
+
+    expect(await screen.findByRole('button', { name: 'Ссылка' })).toBeVisible();
+    const first = screen.getByText('Начало цитаты и повтор. Начало незаконченной');
+    const last = screen.getByText('Продолжение и повтор. Остальной текст.');
+    const selection = window.getSelection()!;
+    const selected = document.createRange();
+    selected.setStart(first.firstChild!, 0);
+    selected.setEnd(last.firstChild!, 'Продолжение и повтор.'.length);
+    act(() => {
+      selection.removeAllRanges();
+      selection.addRange(selected);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await user.click(screen.getByRole('button', { name: 'Цитировать' }));
+
+    const copied = await navigator.clipboard.readText();
+    expect(copied).toContain('Вторая глава // Том, с. 61—62.');
+    expect(copied).toContain('[с. 62] фразы, которую читали.');
+    expect(copied).toContain('> Продолжение и повтор.');
+    expect(copied.match(/\[с\. \d+\]/g)).toEqual(['[с. 62]']);
+    const url = new URL(copied.trim().split('\n').pop()!);
+    expect(url.pathname).toBe('/works/3-tom/pages/58-60');
+    expect(url.hash).toBe('#chapter-page-59');
+
+    selection.removeAllRanges();
+    view.unmount();
+    renderAt(url.pathname + url.search + url.hash);
+
+    const start = await screen.findByText('Начало цитаты и повтор. Начало незаконченной', {
+      selector: 'mark.quote-hit',
+    });
+    const end = screen.getByText('Продолжение и повтор.', { selector: 'mark.quote-hit' });
+    expect(start.closest('[data-page="59"]')).toBeInTheDocument();
+    expect(end.closest('[data-page="60"]')).toBeInTheDocument();
+    expect(screen.getByText('Остальной текст.')).not.toHaveClass('quote-hit');
   });
 
   it('показывает ссылку на скан единственной пустой полосы', async () => {
