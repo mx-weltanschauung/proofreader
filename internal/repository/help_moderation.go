@@ -13,14 +13,14 @@ func (r *HelpRepository) ReviewQueue(ctx context.Context, filter string, before 
 	rows, err := r.pool.Query(ctx, `
 		WITH queue AS (
 			SELECT r.* FROM help_available_requests r
-			WHERE ($1=0 OR r.id<$1) AND (
+			WHERE r.author_withdrawn_at IS NULL AND ($1=0 OR r.id<$1) AND (
 				r.moderation_status=$2 OR ($2='reported' AND r.moderation_status='approved' AND EXISTS (
 					SELECT 1 FROM help_reports WHERE request_id=r.id AND resolved_at IS NULL
 				))
 			) ORDER BY r.id DESC LIMIT $3
 		)
 		SELECT r.id, r.title, r.description, r.kind, coalesce(u.nickname, 'Сотрудник'),
-		       r.work_id, r.chapter_id, r.page_start, r.page_end,
+		       r.work_id, r.chapter_id, r.page_start, r.page_end, r.material_query, r.material_fragment, r.context_path,
 		       r.moderation_status, r.moderation_revision, r.moderation_reason,
 		       coalesce(complaints.items, '[]'::jsonb)
 		FROM queue r JOIN users u ON u.id=r.author_id
@@ -40,12 +40,13 @@ func (r *HelpRepository) ReviewQueue(ctx context.Context, filter string, before 
 	for rows.Next() {
 		var item models.HelpReviewItem
 		var target models.HelpMaterial
+		var contextualPath *string
 		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Kind, &item.Author,
-			&target.WorkID, &target.ChapterID, &target.PageStart, &target.PageEnd,
+			&target.WorkID, &target.ChapterID, &target.PageStart, &target.PageEnd, &target.Query, &target.Fragment, &contextualPath,
 			&item.Status, &item.Revision, &item.Reason, &item.Reports); err != nil {
 			return nil, err
 		}
-		item.Material = helpCorpusPath(target)
+		item.Material = helpMaterialPath(target, contextualPath)
 		items = append(items, item)
 	}
 	return items, rows.Err()
@@ -61,7 +62,7 @@ type helpModeration struct {
 func lockHelpModeration(ctx context.Context, tx pgx.Tx, request int64) (helpModeration, error) {
 	var current helpModeration
 	err := tx.QueryRow(ctx, `SELECT author_id, kind, moderation_status, moderation_revision
-		FROM help_requests WHERE id=$1 FOR UPDATE`, request).
+		FROM help_requests WHERE id=$1 AND author_withdrawn_at IS NULL FOR UPDATE`, request).
 		Scan(&current.author, &current.kind, &current.status, &current.revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return current, ErrHelpMissing
@@ -149,6 +150,11 @@ func (r *HelpRepository) Moderate(ctx context.Context, request, moderator int64,
 		}
 		if event == "" {
 			return nil
+		}
+		if action == "hide" {
+			if err := notifyHelpParticipants(ctx, tx, request, current.author, event); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO help_notifications (user_id, request_id, event) VALUES ($1, $2, $3)`,
 			current.author, request, event)

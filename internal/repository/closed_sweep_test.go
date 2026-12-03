@@ -701,6 +701,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"cross-references/{referenceId}": ids(f.readingRefs[:]...),
 		"audio/{id}":                     ids(f.track, f.openTrack, f.ch.track, f.ch.sharedTrack, f.ch.openTrack),
 		"rec/{id}":                       ids(f.recording, f.openRecording, f.ch.recording, f.ch.parentRecording),
+		"help-meetings/{meetingId}":      {"0"},
 		"help-requests/{id}":             ids(f.helpRequests...),
 		"parts/{part}":                   ids(f.helpParts...),
 		"offers/{offer}":                 ids(f.helpOffers...),

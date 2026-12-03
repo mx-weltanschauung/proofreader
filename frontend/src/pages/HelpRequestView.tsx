@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { HelpPartCard } from '../components/help/HelpPartCard';
 import type { ActOnHelp } from '../components/help/HelpPartCard';
 import { HelpReportForm } from '../components/help/HelpReportForm';
-import { HelpProgress } from '../components/help/HelpLists';
+import { HelpProgress, HelpRequestFacts } from '../components/help/HelpLists';
+import { HelpCoordination } from '../components/help/HelpCoordination';
+import { HelpCasePanel } from '../components/help/HelpCasePanel';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
-import { HELP_KINDS, helpApi, helpPath } from '../services/help';
+import { createHelpKey, HELP_KINDS, helpApi, helpPath } from '../services/help';
 import type { HelpRequest, HelpSuggestion } from '../services/help';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { joinPathFor } from '../utils/returnUrl';
@@ -22,6 +24,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
   const [request, setRequest] = useState<HelpRequest>();
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState<number>();
+  const pending = useRef(new Map<string, string>());
   const [error, setError] = useState<{ part: number; message: string }>();
   const location = useLocation();
   useDocumentTitle(request?.title ?? 'Нужна помощь');
@@ -46,6 +49,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
   async function refresh() {
     try {
       setRequest((await helpApi.detail(id)).data);
+      setLoadError('');
     } catch (err) {
       if (apiErrorStatus(err) === 404) setRequest(undefined);
       setLoadError(apiErrorMessage(err, 'Не удалось обновить просьбу'));
@@ -55,9 +59,13 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
   const act: ActOnHelp = async (part, action) => {
     setBusy(part.id);
     setError(undefined);
+    const identity = JSON.stringify([part.id, part.revision, action]);
+    const key = pending.current.get(identity) ?? createHelpKey();
+    pending.current.set(identity, key);
     try {
-      await helpApi.act(id, part.id, { revision: part.revision, ...action });
-      setRequest((await helpApi.detail(id)).data);
+      await helpApi.act(id, part.id, { revision: part.revision, ...action, action_key: key });
+      pending.current.delete(identity);
+      await refresh();
       return true;
     } catch (err) {
       setError({
@@ -88,6 +96,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
               <HelpProgress request={request} />
             </span>
           </div>
+          <HelpRequestFacts request={request} mine={signedIn} />
           <p className="help-text">{request.description}</p>
           {request.material && (
             <p>
@@ -111,15 +120,26 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
               <strong>Причина решения редакции.</strong> {request.moderation_reason}
             </p>
           )}
-          {published && !signedIn && (
+          {request.withdrawn_reason && (
+            <p className="help-text">
+              <strong>Причина снятия автором.</strong> {request.withdrawn_reason}
+            </p>
+          )}
+          {published && !request.is_closed && !request.withdrawn_reason && !signedIn && (
             <p>
-              <Link to={joinPathFor(location.pathname, location.search)}>
+              <Link to={joinPathFor(location.pathname, location.search + location.hash)}>
                 Войти, чтобы откликнуться
               </Link>
             </p>
           )}
-          {published && signedIn && !request.is_author && (
+          {published && !request.withdrawn_reason && signedIn && !request.is_author && (
             <HelpReportForm id={request.id} onUnavailable={() => void refresh()} />
+          )}
+          {published && (
+            <HelpCoordination request={request} signedIn={signedIn} onChanged={refresh} />
+          )}
+          {published && !request.withdrawn_reason && (
+            <HelpCasePanel request={request} signedIn={signedIn} onChanged={refresh} />
           )}
           {published &&
             request.parts.map((part) => (
@@ -188,7 +208,9 @@ function SuggestionView({
       <Link to={helpPath(id, part)}>К просьбе</Link>
       <h1>Предложенная правка</h1>
       {!signedIn && (
-        <Link to={joinPathFor(location.pathname, location.search)}>Войти в Читальню</Link>
+        <Link to={joinPathFor(location.pathname, location.search + location.hash)}>
+          Войти в Читальню
+        </Link>
       )}
       {error && <p role="alert">{error}</p>}
       {signedIn && !suggestion && !error && <p className="loading-state">Загружаем правку…</p>}

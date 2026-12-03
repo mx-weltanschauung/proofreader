@@ -5,13 +5,14 @@ import { journalsApi } from '../services/api';
 import type { JournalDetail as Detail } from '../types';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { apiErrorMessage } from '../utils/apiError';
-import { workPath } from '../utils/paths';
+import { journalPath, workPath } from '../utils/paths';
 import { issueDesignation } from '../utils/issueDesignation';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge } from '../components/ClosedBadge';
 import { ClosedToggle } from '../components/ClosedToggle';
 import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
 import { JournalSearch } from '../components/JournalSearch';
+import { HelpContext } from '../components/help/HelpContext';
 import './JournalDetail.css';
 
 export function JournalDetail() {
@@ -97,6 +98,7 @@ export function JournalDetail() {
         {journal.subtitle && <p className="journal-subtitle">{journal.subtitle}</p>}
         {journal.description && <p className="journal-description">{journal.description}</p>}
       </header>
+      {!journal.closed && <HelpContext material={journalPath(journal)} kind="source" />}
       {years.length > 0 && <JournalSearch key={journal.slug} journal={journal} years={years} />}
       {years.length === 0 ? (
         <div className="empty-state">Номеров пока нет</div>

@@ -122,3 +122,25 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.help-filters {
+  margin-block: 1rem;
+}
+
+.help-filters select {
+  margin-inline-start: 0.5rem;
+}
+
+.help-handoff {
+  border-inline-start: 2px solid var(--color-border);
+  padding-inline-start: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.help-handoff dt {
+  font-weight: 600;
+}
+
+.help-handoff dd {
+  margin: 0 0 0.5rem;
+}

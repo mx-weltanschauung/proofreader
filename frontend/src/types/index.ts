@@ -300,6 +300,7 @@ export interface CollectionEntry {
 }
 
 export interface CollectionMeeting {
+  id?: number;
   position: number;
   title: string;
   question: string;
@@ -307,7 +308,7 @@ export interface CollectionMeeting {
 
 export interface CollectionProgramInput {
   revision: number;
-  meetings: { title: string; question: string; item_ids: number[] }[];
+  meetings: { id?: number; title: string; question: string; item_ids: number[] }[];
   unassigned_item_ids: number[];
 }
 

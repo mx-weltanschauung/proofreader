@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gorilla/mux"
@@ -55,7 +56,7 @@ func helpBefore(r *http.Request) int64 {
 }
 
 func helpDecode(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
 	decode := json.NewDecoder(r.Body)
 	decode.DisallowUnknownFields()
 	if decode.Decode(dst) == nil && errors.Is(decode.Decode(new(any)), io.EOF) {
@@ -87,7 +88,33 @@ func helpError(w http.ResponseWriter, err error) {
 
 func (h *HelpHandler) list(w http.ResponseWriter, r *http.Request, mine bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	items, err := h.store.List(r.Context(), helpUser(r), helpBefore(r), mine)
+	params := r.URL.Query()
+	filter := models.HelpListFilter{Mine: mine, Before: helpBefore(r)}
+	if !mine {
+		filter.Kind = params.Get("kind")
+		if filter.Kind != "" && !helpKind(filter.Kind) {
+			writeError(w, http.StatusBadRequest, "Неизвестный вид помощи")
+			return
+		}
+		filter.NoOffers, _ = strconv.ParseBool(params.Get("no_offers"))
+		filter.OnlyOpen, _ = strconv.ParseBool(params.Get("only_open"))
+		if value, err := strconv.ParseBool(params.Get("before_open")); err == nil {
+			filter.BeforeOpen = &value
+		}
+		if material := params.Get("material"); material != "" {
+			target, ok, err := h.helpMaterial(r, material)
+			if err != nil {
+				helpError(w, err)
+				return
+			}
+			if !ok {
+				writeError(w, http.StatusBadRequest, "Укажите адрес материала в Читальне")
+				return
+			}
+			filter.Material = target
+		}
+	}
+	items, err := h.store.List(r.Context(), helpUser(r), filter)
 	if err != nil {
 		helpError(w, err)
 		return
@@ -115,6 +142,8 @@ func (h *HelpHandler) Publish(w http.ResponseWriter, r *http.Request) {
 		Title       string             `json:"title"`
 		Description string             `json:"description"`
 		Material    string             `json:"material"`
+		Workload    string             `json:"workload"`
+		DueDate     string             `json:"due_date"`
 		Parts       []models.HelpRange `json:"parts"`
 	}
 	if !helpDecode(w, r, &req) {
@@ -126,24 +155,42 @@ func (h *HelpHandler) Publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := models.HelpPublication{Key: req.Key, Kind: req.Kind, Title: title, Description: body, Parts: req.Parts}
-	path, ok := h.helpLink(r, req.Material)
-	if !ok || path.IsAbs() {
-		writeError(w, http.StatusBadRequest, "Укажите ссылку на материал в Читальне")
+	input.Workload = strings.TrimSpace(req.Workload)
+	if input.Workload != "" && !helpText(input.Workload, 160) {
+		writeError(w, http.StatusBadRequest, "Укажите объём работы, до 160 знаков")
 		return
 	}
-	var err error
-	if req.Kind == "review" {
-		input.DocumentID, err = h.reviewTarget(r, path.Path)
-	} else {
-		input.Material, ok = parseHelpCorpus(path.Path)
-		if !ok {
-			writeError(w, http.StatusBadRequest, "Нужна ссылка на том, главу или страницу в Читальне")
+	if req.DueDate != "" {
+		date, err := helpDate(req.DueDate)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Укажите дату в календаре")
 			return
 		}
+		input.DueDate = &date
 	}
-	if err != nil {
-		helpError(w, err)
-		return
+	if req.Kind == "review" {
+		path, ok := h.helpLink(r, req.Material)
+		if !ok || path.IsAbs() {
+			writeError(w, http.StatusBadRequest, "Укажите ссылку на разбор в Читальне")
+			return
+		}
+		var err error
+		input.DocumentID, err = h.reviewTarget(r, path.Path)
+		if err != nil {
+			helpError(w, err)
+			return
+		}
+	} else if req.Kind != "source" || strings.TrimSpace(req.Material) != "" {
+		target, ok, err := h.helpMaterial(r, req.Material)
+		if err != nil {
+			helpError(w, err)
+			return
+		}
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Нужна ссылка на материал в Читальне")
+			return
+		}
+		input.Material = target
 	}
 	if !validHelpParts(input.Material, input.Parts) {
 		writeError(w, http.StatusBadRequest, "Укажите до 24 непересекающихся диапазонов в пределах главы, до 200 полос в каждом")
@@ -168,6 +215,12 @@ func (h *HelpHandler) Act(w http.ResponseWriter, r *http.Request) {
 	a.Body = strings.TrimSpace(a.Body)
 	a.PrintedPage = strings.TrimSpace(a.PrintedPage)
 	a.Source = strings.TrimSpace(a.Source)
+	if a.Handoff != nil {
+		a.Handoff.Checked = strings.TrimSpace(a.Handoff.Checked)
+		a.Handoff.Finding = strings.TrimSpace(a.Handoff.Finding)
+		a.Handoff.Remaining = strings.TrimSpace(a.Handoff.Remaining)
+		a.Handoff.Page = strings.TrimSpace(a.Handoff.Page)
+	}
 	if !validHelpAction(a) {
 		writeError(w, http.StatusBadRequest, "Проверьте поля формы. Текст может содержать до 4000 знаков")
 		return
@@ -190,6 +243,19 @@ func (h *HelpHandler) Act(w http.ResponseWriter, r *http.Request) {
 			a.SourceTarget = target
 		}
 	}
+	if a.Handoff != nil && a.Handoff.Page != "" {
+		link, ok := h.helpLink(r, a.Handoff.Page)
+		if !ok || link.IsAbs() {
+			writeError(w, http.StatusUnprocessableEntity, "Для передачи работы укажите страницу в Читальне")
+			return
+		}
+		target, ok := parseHelpSource(link)
+		if !ok || target.PageStart == nil || *target.PageStart != *target.PageEnd {
+			writeError(w, http.StatusUnprocessableEntity, "Дайте ссылку на одну страницу для сверки")
+			return
+		}
+		a.HandoffTarget = target
+	}
 	err := h.store.Act(r.Context(), helpUser(r), helpID(r, "id"), helpID(r, "part"), a)
 	if err != nil {
 		helpError(w, err)
@@ -199,6 +265,9 @@ func (h *HelpHandler) Act(w http.ResponseWriter, r *http.Request) {
 }
 
 func validHelpAction(a models.HelpAction) bool {
+	if (a.ActionKey != "" && !helpKeyPattern.MatchString(a.ActionKey)) || (a.Handoff != nil && a.Action != "withdraw") {
+		return false
+	}
 	switch a.Action {
 	case "offer", "clarify":
 		return helpText(a.Body, 4000)
@@ -207,7 +276,10 @@ func validHelpAction(a models.HelpAction) bool {
 			(a.SuggestionID == nil || *a.SuggestionID > 0)
 	case "assign":
 		return a.Revision > 0 && a.OfferID > 0
-	case "withdraw", "reopen", "accept":
+	case "withdraw":
+		return a.Revision > 0 && (a.Handoff == nil || (helpText(a.Handoff.Checked, 4000) &&
+			helpText(a.Handoff.Finding, 4000) && helpText(a.Handoff.Remaining, 4000)))
+	case "retract", "reopen", "accept":
 		return a.Revision > 0
 	default:
 		return false
@@ -242,7 +314,7 @@ func (h *HelpHandler) helpLink(r *http.Request, raw string) (*url.URL, bool) {
 		return nil, false
 	}
 	link, err := url.Parse(raw)
-	if err != nil || link.User != nil || link.Opaque != "" || strings.ContainsAny(link.Path, "\x00\\") {
+	if err != nil || link.User != nil || link.Opaque != "" || strings.ContainsAny(link.Path+link.Fragment, "\x00\\") {
 		return nil, false
 	}
 	if link.IsAbs() {
@@ -251,11 +323,35 @@ func (h *HelpHandler) helpLink(r *http.Request, raw string) (*url.URL, bool) {
 		}
 		incoming := (&url.URL{Host: r.Host}).Hostname()
 		if strings.EqualFold(link.Hostname(), incoming) || strings.EqualFold(link.Hostname(), h.publicHost) {
-			return &url.URL{Path: link.Path, Fragment: link.Fragment}, true
+			return &url.URL{Path: link.Path, RawQuery: link.RawQuery, Fragment: link.Fragment}, true
 		}
 		return link, true
 	}
 	return link, link.Host == "" && strings.HasPrefix(link.Path, "/") && !strings.HasPrefix(link.Path, "//")
+}
+
+func (h *HelpHandler) helpMaterial(r *http.Request, raw string) (models.HelpMaterial, bool, error) {
+	link, ok := h.helpLink(r, raw)
+	if !ok || link.IsAbs() {
+		return models.HelpMaterial{}, false, nil
+	}
+	target, handled, err := h.contextualHelpMaterial(r.Context(), link.Path, link.Fragment)
+	if handled || err != nil {
+		return target, handled, err
+	}
+	target, ok = parseHelpCorpus(link.Path)
+	if ok {
+		target.Query, target.Fragment = link.RawQuery, link.Fragment
+	}
+	return target, ok, nil
+}
+
+func helpDate(raw string) (time.Time, error) {
+	date, err := time.Parse(time.DateOnly, raw)
+	if err == nil && date.Year() < 1 {
+		return time.Time{}, errors.New("invalid calendar year")
+	}
+	return date, err
 }
 
 func parseHelpCorpus(path string) (models.HelpMaterial, bool) {

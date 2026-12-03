@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useHashAnchor } from '../../hooks/useHashAnchor';
 import {
@@ -6,10 +6,11 @@ import {
   HELP_MODERATION,
   HELP_NOTIFICATIONS_READ,
   HELP_STATES,
+  HELP_WAITING,
   helpApi,
   helpPath,
 } from '../../services/help';
-import type { HelpNotification, HelpRequest } from '../../services/help';
+import type { HelpBoardFilters, HelpNotification, HelpRequest } from '../../services/help';
 import { apiErrorMessage } from '../../utils/apiError';
 import './Help.css';
 
@@ -17,6 +18,8 @@ const PAGE_SIZE = 25;
 
 export function HelpProgress({ request }: { request: HelpRequest }) {
   if (request.moderation_status !== 'approved') return HELP_MODERATION[request.moderation_status];
+  if (request.withdrawn_reason) return 'Просьба снята автором';
+  if (request.is_closed) return 'Работа завершена';
   const { parts } = request;
   if (parts.length === 1) return HELP_STATES[parts[0].state];
   const accepted = parts.filter((part) => part.state === 'accepted').length;
@@ -31,12 +34,57 @@ export function HelpProgress({ request }: { request: HelpRequest }) {
   );
 }
 
-export function HelpList({ mine = false }: { mine?: boolean }) {
+export function HelpRequestFacts({
+  request,
+  mine = false,
+}: {
+  request: HelpRequest;
+  mine?: boolean;
+}) {
+  return (
+    <div className="help-line help-meta">
+      {request.workload && (
+        <span>
+          Объём{'\u00a0'}— {request.workload}
+        </span>
+      )}
+      {request.due_date && (
+        <span>
+          Желательно к{'\u00a0'}
+          <time dateTime={request.due_date}>
+            {new Date(`${request.due_date}T12:00:00`).toLocaleDateString('ru-RU')}
+          </time>
+        </span>
+      )}
+      {request.moderation_status === 'approved' && !request.withdrawn_reason && (
+        <span>{request.has_offers ? 'Есть отклики' : 'Пока без откликов'}</span>
+      )}
+      {mine && request.waiting_for && <strong>{HELP_WAITING[request.waiting_for]}</strong>}
+    </div>
+  );
+}
+
+export function HelpList({
+  mine = false,
+  filters = {},
+  emptyLabel,
+}: {
+  mine?: boolean;
+  filters?: HelpBoardFilters;
+  emptyLabel?: string;
+}) {
   const [items, setItems] = useState<HelpRequest[]>([]);
-  const [more, setMore] = useState(false);
+  const [cursor, setCursor] = useState<HelpRequest>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const load = mine ? helpApi.mine : helpApi.board;
+  const { kind, no_offers, material, only_open } = filters;
+  const load = useCallback(
+    (cursor?: HelpRequest) =>
+      mine
+        ? helpApi.mine(cursor?.id)
+        : helpApi.board({ kind, no_offers, material, only_open }, cursor),
+    [mine, kind, no_offers, material, only_open],
+  );
 
   useEffect(() => {
     let active = true;
@@ -45,7 +93,7 @@ export function HelpList({ mine = false }: { mine?: boolean }) {
         const { data } = await load();
         if (active) {
           setItems(data);
-          setMore(data.length === PAGE_SIZE);
+          setCursor(data.length === PAGE_SIZE ? data[data.length - 1] : undefined);
         }
       } catch (err) {
         if (active) setError(apiErrorMessage(err, 'Не удалось загрузить просьбы'));
@@ -62,9 +110,12 @@ export function HelpList({ mine = false }: { mine?: boolean }) {
     setBusy(true);
     setError('');
     try {
-      const { data } = await load(items[items.length - 1].id);
-      setItems((previous) => [...previous, ...data]);
-      setMore(data.length === PAGE_SIZE);
+      const { data } = await load(cursor);
+      setItems((previous) => {
+        const seen = new Set(previous.map((request) => request.id));
+        return [...previous, ...data.filter((request) => !seen.has(request.id))];
+      });
+      setCursor(data.length === PAGE_SIZE ? data[data.length - 1] : undefined);
     } catch (err) {
       setError(apiErrorMessage(err, 'Не удалось загрузить просьбы'));
     } finally {
@@ -87,17 +138,26 @@ export function HelpList({ mine = false }: { mine?: boolean }) {
               <div className="help-meta">
                 {HELP_KINDS[item.kind]} · {mine && item.is_author ? 'Ваша просьба' : item.author}
               </div>
+              <HelpRequestFacts request={item} mine={mine} />
+              {!mine && item.material && <Link to={item.material}>Материал</Link>}
               {!mine && <p className="help-excerpt">{item.description}</p>}
             </li>
           ))}
         </ul>
       )}
       {!items.length && !busy && !error && (
-        <p>{mine ? 'Здесь появятся ваши просьбы и отклики' : 'На доске пока нет просьб'}</p>
+        <p>
+          {emptyLabel ??
+            (mine
+              ? 'Здесь появятся ваши просьбы и отклики'
+              : kind || no_offers || material || only_open
+                ? 'Подходящих просьб пока нет'
+                : 'На доске пока нет просьб')}
+        </p>
       )}
       {busy && <p className="loading-state">Загружаем просьбы…</p>}
       {error && <p role="alert">{error}</p>}
-      {more && (
+      {cursor && (
         <button
           className="btn btn-secondary btn-sm"
           disabled={busy}
@@ -116,9 +176,24 @@ const EVENT_LABEL: Record<HelpNotification['event'], string> = {
   assign: 'Вас выбрали исполнителем',
   submit: 'Передан результат',
   accept: 'Ваш результат принят',
-  clarify: 'Автор просит уточнение',
+  clarify: 'Ведущий просит уточнение',
   withdraw: 'Исполнитель отказался',
   reopen: 'Работа снова свободна',
+  retract: 'Читатель отозвал отклик',
+  offer_not_selected: 'Выбран другой исполнитель',
+  question: 'Новый вопрос по просьбе',
+  answer: 'Ответ на ваш вопрос',
+  extend: 'Изменился срок',
+  remove: 'Автор снял просьбу',
+  case_invited: 'Вам предлагают вести дело',
+  case_outcome: 'Опубликован итог дела',
+  case_configured: 'Обновлены задачи дела',
+  case_lead_changed: 'Сменился ведущий',
+  case_declined: 'Участник отказался вести дело',
+  case_assign: 'Назначен исполнитель',
+  case_accept: 'Принят результат задачи',
+  case_withdraw: 'Исполнитель отказался от задачи',
+  case_reopen: 'Задача снова свободна',
   review_approved: 'Редакция одобрила просьбу',
   review_rejected: 'Редакция отклонила просьбу',
   review_hidden: 'Редакция скрыла просьбу',
@@ -201,16 +276,24 @@ export function HelpActivity() {
           {items.map((item) => (
             <li key={item.id} className="my-suggestions-row">
               <div className="help-line">
-                <Link
-                  to={helpPath(item.request_id, item.part_id)}
-                  onClick={() => {
-                    if (item.unread) void markRead([item.id]);
-                  }}
-                >
-                  {item.title}
-                </Link>
-                <span>{EVENT_LABEL[item.event]}</span>
-                {item.unread && <strong>Новое</strong>}
+                {item.unavailable ? (
+                  <span>{item.title}</span>
+                ) : (
+                  <Link
+                    to={helpPath(item.request_id, item.part_id)}
+                    onClick={() => {
+                      if (item.unread) void markRead([item.id]);
+                    }}
+                  >
+                    {item.title}
+                  </Link>
+                )}
+                <span>{EVENT_LABEL[item.event] ?? 'Изменения в просьбе'}</span>
+                {item.requires_action ? (
+                  <strong>Нужно действие</strong>
+                ) : (
+                  item.unread && <span className="help-meta">Новость</span>
+                )}
               </div>
             </li>
           ))}

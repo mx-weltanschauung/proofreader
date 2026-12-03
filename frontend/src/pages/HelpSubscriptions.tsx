@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { editionsApi } from '../services/api';
-import { HELP_KINDS, helpApi } from '../services/help';
+import { HELP_KINDS, helpApi, helpPath } from '../services/help';
 import type { HelpKind, HelpSubscription } from '../services/help';
 import type { Edition } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
@@ -133,7 +133,11 @@ function Subscriptions() {
         <ul className="help-list">
           {items.map((item) => (
             <li className="help-card help-line" key={item.id}>
-              <span>{item.kind ? HELP_KINDS[item.kind] : item.edition}</span>
+              {item.request_id ? (
+                <Link to={helpPath(item.request_id)}>{item.request_title}</Link>
+              ) : (
+                <span>{item.kind ? HELP_KINDS[item.kind] : item.edition}</span>
+              )}
               <button
                 className="btn btn-secondary btn-sm"
                 disabled={busy}

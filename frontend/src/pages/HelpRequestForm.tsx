@@ -3,11 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { chaptersApi, worksApi } from '../services/api';
-import { HELP_KINDS, helpApi, helpPath } from '../services/help';
+import { createHelpKey, HELP_KINDS, helpApi, helpPath } from '../services/help';
+import { HelpList } from '../components/help/HelpLists';
 import type { HelpKind } from '../services/help';
 import { apiErrorMessage } from '../utils/apiError';
 import { numericId } from '../utils/paths';
-import { joinPathFor } from '../utils/returnUrl';
+import { joinPathFor, safeReturnPath } from '../utils/returnUrl';
 import { printedFolio } from '../utils/folio';
 import '../components/help/Help.css';
 
@@ -25,28 +26,38 @@ function chapterIds(material: string): [number, number] | null {
   }
 }
 
-function publicationKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join('-');
+function materialLocation(value: string) {
+  try {
+    const raw = value.trim();
+    if (!raw.startsWith('/') && !/^https?:\/\//i.test(raw)) return '';
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin) return '';
+    const local = safeReturnPath(url.pathname + url.search + url.hash);
+    return local === '/' ? '' : local;
+  } catch {
+    return '';
+  }
 }
 
 type Span = { id: number; start: string; end: string };
 
 export function HelpRequestForm() {
+  const { search } = useLocation();
+  return <RequestForm key={search} search={search} />;
+}
+
+function RequestForm({ search }: { search: string }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [kind, setKind] = useState<HelpKind>('proofread');
-  const [material, setMaterial] = useState('');
+  const params = new URLSearchParams(search);
+  const presetKind = params.get('kind');
+  const presetMaterial = materialLocation(params.get('material') ?? '');
+  const [kind, setKind] = useState<HelpKind>(
+    presetKind === 'source' || presetKind === 'review' ? presetKind : 'proofread',
+  );
+  const [material, setMaterial] = useState(presetMaterial);
+  const [nearMaterial, setNearMaterial] = useState(presetMaterial);
   const [ranges, setRanges] = useState<Span[]>([]);
   const [bounds, setBounds] = useState<{
     key: string;
@@ -90,6 +101,7 @@ export function HelpRequestForm() {
     return (
       <div className="help-page">
         <h1>Попросить о помощи</h1>
+        {nearMaterial && <NearbyHelp material={nearMaterial} />}
         <Link to={joinPathFor(location.pathname, location.search)}>Войти в Читальню</Link>
       </div>
     );
@@ -107,13 +119,15 @@ export function HelpRequestForm() {
     setError('');
     setBusy(true);
     try {
-      if (!key.current) key.current = publicationKey();
+      if (!key.current) key.current = createHelpKey();
       const { data: result } = await helpApi.publish({
         key: key.current,
         kind,
         material,
         title: String(data.get('title') ?? ''),
         description: String(data.get('description') ?? ''),
+        workload: String(data.get('workload') ?? '').trim() || undefined,
+        due_date: String(data.get('due_date') ?? '') || undefined,
         parts: ranges.map((range) => ({ start: Number(range.start), end: Number(range.end) })),
       });
       navigate(helpPath(result.id));
@@ -128,6 +142,7 @@ export function HelpRequestForm() {
     <div className="help-page">
       <Link to="/help-requests">К доске просьб</Link>
       <h1>Попросить о помощи</h1>
+      {nearMaterial && <NearbyHelp material={nearMaterial} />}
       <p>Просьба появится на доске после проверки редакцией.</p>
       <form className="help-form" onSubmit={(event) => void publish(event)}>
         <label>
@@ -153,11 +168,16 @@ export function HelpRequestForm() {
           <input name="title" required maxLength={160} placeholder="Сверить сноски в главе" />
         </label>
         <label>
-          {kind === 'review' ? 'Ссылка на ваш разбор' : 'Ссылка на материал'}
+          {kind === 'review'
+            ? 'Ссылка на ваш разбор'
+            : kind === 'source'
+              ? 'Ссылка на материал (необязательно)'
+              : 'Ссылка на материал'}
           <input
             value={material}
-            required
+            required={kind !== 'source'}
             maxLength={2048}
+            onBlur={() => setNearMaterial(materialLocation(material))}
             onChange={(event) => {
               setMaterial(event.target.value);
               if (!chapterIds(event.target.value)) setRanges([]);
@@ -167,7 +187,9 @@ export function HelpRequestForm() {
           <span className="help-meta" id="help-material-hint">
             {kind === 'review'
               ? 'Если разбор в черновике, ссылку увидите только вы'
-              : 'Скопируйте адрес тома, главы или страницы в Читальне. Для работы по частям нужна ссылка на главу'}
+              : kind === 'source'
+                ? 'Если адрес неизвестен, оставьте поле пустым и приведите цитату или вопрос ниже'
+                : 'Скопируйте адрес материала в Читальне. Для работы по диапазонам нужна ссылка на главу'}
           </span>
         </label>
         <label>
@@ -178,7 +200,11 @@ export function HelpRequestForm() {
             rows={5}
             required
             maxLength={4000}
-            placeholder="Сверить сноски на с. 24–28 и отметить расхождения"
+            placeholder={
+              kind === 'source'
+                ? 'В каком журнале и номере впервые напечатали эту цитату?'
+                : 'Сверить сноски на с. 24–28 и отметить расхождения'
+            }
           />
           {kind === 'review' && (
             <span className="help-meta">
@@ -186,6 +212,16 @@ export function HelpRequestForm() {
             </span>
           )}
         </label>
+        <div className="help-range">
+          <label>
+            Объём работы (необязательно)
+            <input name="workload" maxLength={160} placeholder="Пять полос, около получаса" />
+          </label>
+          <label>
+            Желательная дата (необязательно)
+            <input name="due_date" type="date" />
+          </label>
+        </div>
         {!!chapter && (
           <fieldset>
             <legend>Диапазоны по главе</legend>
@@ -260,5 +296,18 @@ export function HelpRequestForm() {
         </div>
       </form>
     </div>
+  );
+}
+
+function NearbyHelp({ material }: { material: string }) {
+  return (
+    <section aria-labelledby="help-nearby-title">
+      <h2 id="help-nearby-title">Открытые просьбы по материалу</h2>
+      <HelpList
+        key={material}
+        filters={{ material, only_open: true }}
+        emptyLabel="Открытых просьб по этому материалу пока нет"
+      />
+    </section>
   );
 }
