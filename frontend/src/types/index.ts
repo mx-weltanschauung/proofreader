@@ -1038,6 +1038,8 @@ export interface SuggestionRow {
 }
 
 export interface SuggestionDetail extends SuggestionRow {
+  manual_current_sha256?: string;
+  manual_current_version?: number;
   base_markdown: string;
   proposed_markdown: string;
   current_markdown: string;

@@ -62,6 +62,7 @@ type closedSweep struct {
 
 	openEd, closedEd               int64
 	proofreadOpen, proofreadClosed int64
+	manualOpen, manualClosed       int64
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
 	open, self, front, edVol, issue int64
@@ -592,6 +593,14 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		*target = run.ID
 	}
 
+	manualTask := func(pageID, chapterID int64) int64 {
+		return one(`INSERT INTO manual_proofreading_tasks (page_id, user_id, chapter_id, state, original)
+			SELECT id, $2, $3, 'question', content_markdown FROM pages WHERE id = $1 RETURNING id`,
+			pageID, reader, chapterID)
+	}
+	f.manualOpen = manualTask(f.ch.pages[1], f.ch.parent)
+	f.manualClosed = manualTask(f.ch.pages[2], f.ch.closed)
+
 	return f
 }
 
@@ -673,6 +682,8 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		pages = append(pages, itoa(f.ch.pages[n]))
 	}
 	return map[string][]string{
+		"tasks/{id}":                     ids(f.manualOpen, f.manualClosed),
+		"starter/{id}":                   pages,
 		"works/{id}":                     works,
 		"works/{workId}":                 works,
 		"chapters/{id}":                  chapters,
@@ -743,6 +754,8 @@ func closedSweepSilent() map[string]string {
 	const admin = "только администратор: анониму 401, читателю 403"
 	const staff = "только сотрудник: анониму 401, читателю 403"
 	return map[string]string{
+		"/api/manual-proofreading/starter/{id}":                   staff,
+		"/api/manual-proofreading/questions":                      staff,
 		"/api/proofread-worker/runs/{id}/pages":                   "требуется отдельный токен работы: анониму 401, читательскому JWT 403",
 		"/api/reader-comments/banned":                             admin,
 		"/api/reader-comments/review":                             staff,
@@ -798,6 +811,7 @@ func closedDirectValues(f *closedSweep) map[string]map[string]bool {
 	}
 	works := set(itoa(f.self), itoa(f.front), itoa(f.edVol), itoa(f.issue))
 	return map[string]map[string]bool{
+		"tasks/{id}":                     set(itoa(f.manualClosed)),
 		"proofread-runs/{id}":            set(itoa(f.proofreadClosed)),
 		"cross-references/{referenceId}": set(itoa(f.readingRefs[1]), itoa(f.readingRefs[2])),
 		"works/{id}":                     works,

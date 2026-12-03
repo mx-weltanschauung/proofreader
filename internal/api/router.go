@@ -14,8 +14,9 @@ import (
 
 // Router holds all API handlers and creates routes
 type Router struct {
-	proofread       *ProofreadHandler
-	crossReferences *CrossReferenceHandler
+	proofread          *ProofreadHandler
+	manualProofreading *ManualProofreadingHandler
+	crossReferences    *CrossReferenceHandler
 	// mcpHandler — MCP-сервер читальни (internal/mcp). nil — маршрут отвечает
 	// 404: так собран роутер в тестах, которым сервер не нужен.
 	mcpHandler http.Handler
@@ -70,6 +71,11 @@ type Router struct {
 	siteHandler *SiteHandler
 	// staticArchiveHandler — вся читальня одним архивом (/help#offline).
 	staticArchiveHandler *StaticArchiveHandler
+}
+
+func (rt *Router) WithManualProofreading(h *ManualProofreadingHandler) *Router {
+	rt.manualProofreading = h
+	return rt
 }
 
 // WithMCP подключает MCP-сервер читальни на /mcp. Отдельным методом, а не
@@ -519,6 +525,14 @@ func (rt *Router) Setup() *mux.Router {
 	// Предложение исправления от читателя. Под входом: маршрут стоит на
 	// reader, а не на public — правку подаёт учётная запись, а не
 	// предъявительский билет.
+	reader.HandleFunc("/manual-proofreading/claim", rt.manualProofreading.claim).Methods("POST")
+	reader.HandleFunc("/manual-proofreading/chapters/{id}", rt.manualProofreading.board).Methods("GET")
+	reader.HandleFunc("/manual-proofreading/mine", rt.manualProofreading.mine).Methods("GET")
+	reader.HandleFunc("/manual-proofreading/tasks/{id}", rt.manualProofreading.task).Methods("GET", "POST")
+	reader.HandleFunc("/manual-proofreading/tasks/{id}/answer", rt.manualProofreading.answer).Methods("POST")
+	staff.HandleFunc("/manual-proofreading/tasks/{id}/decision", rt.manualProofreading.decision).Methods("POST")
+	staff.HandleFunc("/manual-proofreading/starter/{id}", rt.manualProofreading.starter).Methods("GET", "PUT")
+	staff.HandleFunc("/manual-proofreading/questions", rt.manualProofreading.questions).Methods("GET")
 	reader.HandleFunc("/proofread-runs", rt.proofread.reader).Methods("GET", "POST")
 	reader.HandleFunc("/proofread-runs/{id}", rt.proofread.reader).Methods("GET")
 	reader.HandleFunc("/proofread-runs/{id}/findings/{findingId}", rt.proofread.reader).Methods("PATCH")

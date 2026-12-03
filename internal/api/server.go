@@ -203,6 +203,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	feedbackHandler := NewFeedbackHandler(
 		feedbackRepo, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders,
 	)
+	manualProofreadingRepo := repository.NewManualProofreadingRepository(pool)
 	pageSuggestionRepo := repository.NewPageSuggestionRepository(pool)
 	settingsRepo := repository.NewSiteSettingsRepository(pool)
 	suggestionLimit := settings.NewSuggestionLimit(settingsRepo, time.Minute)
@@ -210,6 +211,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		pageSuggestionRepo, viewPages, pageVersionRepo, fragmentRepo, documentCutRepo,
 		cfg.JWT.Secret, cfg.Server.TrustProxyHeaders, suggestionLimit,
 	).WithClosed(closedRepo)
+	pageSuggestionHandler.manual = manualProofreadingRepo
 	// Настоящее хранилище (pageCache), а не общий rangeCache: сбросу нужно
 	// уметь удалять и мести файлы, а не только читать и наполнять.
 	cacheHandler := NewCacheHandler(pageCache, chapterRepo)
@@ -267,6 +269,11 @@ func NewServer(d ServerDeps) *mux.Router {
 		authService,
 	).WithMCP(mcpHandler).
 		WithCrossReferences(crossReferences).
+		WithManualProofreading(&ManualProofreadingHandler{
+			tasks: manualProofreadingRepo, pages: viewPages, versions: pageVersionRepo,
+			fragments: fragmentRepo, cuts: documentCutRepo, storage: scans, ttl: cfg.S3.PresignTTL,
+			limit: suggestionLimit, jwtSecret: cfg.JWT.Secret, trustProxy: cfg.Server.TrustProxyHeaders,
+		}).
 		WithProofread(&ProofreadHandler{limit: suggestionLimit, jwtSecret: cfg.JWT.Secret, trustProxy: cfg.Server.TrustProxyHeaders, runs: repository.NewProofreadRunRepository(pool), chapters: viewChapters, pages: viewPages, closed: closedRepo, scans: closedRepo, storage: scans, ttl: cfg.S3.PresignTTL}).
 		WithSettings(NewSettingsHandler(suggestionLimit)).
 		WithOPDS(opdsHandler).

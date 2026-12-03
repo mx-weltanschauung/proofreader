@@ -58,6 +58,8 @@ type SuggestionRow struct {
 // SuggestionDetail — то же плюс три текста: основа, предложенное и текущий
 // текст полосы. Экрану модерации нужны все три.
 type SuggestionDetail struct {
+	ManualCurrentVersion int    `json:"manual_current_version,omitempty"`
+	ManualCurrentSHA     string `json:"manual_current_sha256,omitempty"`
 	SuggestionRow
 	BaseMarkdown     string `json:"base_markdown"`
 	ProposedMarkdown string `json:"proposed_markdown"`
@@ -256,7 +258,9 @@ func (r *PageSuggestionRepository) ListByUserID(
 // GetDetail returns one suggestion with all three texts.
 func (r *PageSuggestionRepository) GetDetail(ctx context.Context, id int64) (*SuggestionDetail, error) {
 	query := `SELECT ` + suggestionRowColumns +
-		`, s.base_markdown, s.proposed_markdown, p.content_markdown` +
+		`, s.base_markdown, s.proposed_markdown, p.content_markdown,
+		  CASE WHEN EXISTS (SELECT 1 FROM manual_proofreading_tasks t WHERE t.suggestion_id = s.id)
+		       THEN ` + manualVersion + ` ELSE 0 END` +
 		suggestionRowFrom + ` WHERE s.id = $1`
 	// Тексты дописаны в конец списка колонок, до FROM, поэтому порядок Scan
 	// ниже повторяет порядок в suggestionRowColumns и лишь потом берёт три
@@ -267,7 +271,7 @@ func (r *PageSuggestionRepository) GetDetail(ctx context.Context, id int64) (*Su
 		&d.ID, &d.PageID, &d.WorkID, &d.WorkTitle, &d.PageNumber, &d.PageOffset,
 		&d.Note, &d.Status, &d.RejectReason, &d.Stale, &d.LengthDelta,
 		&d.CreatedAt, &d.ResolvedAt, &d.AuthorNickname,
-		&d.BaseMarkdown, &d.ProposedMarkdown, &d.CurrentMarkdown,
+		&d.BaseMarkdown, &d.ProposedMarkdown, &d.CurrentMarkdown, &d.ManualCurrentVersion,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get page suggestion %d: %w", id, err)
