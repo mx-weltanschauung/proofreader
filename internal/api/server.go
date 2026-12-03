@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -239,6 +240,12 @@ func NewServer(d ServerDeps) *mux.Router {
 		appMetrics.RegisterSlots(name, s)
 	}
 
+	publicURL, _ := url.Parse(cfg.Server.PublicBaseURL)
+	var publicHost string
+	if publicURL != nil {
+		publicHost = publicURL.Hostname()
+	}
+
 	// Create router
 	router := NewRouter(
 		authHandler,
@@ -274,6 +281,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
 		WithMarginNotes(NewMarginNoteHandler(repository.NewMarginNoteRepository(pool), workRepo, viewPages, viewChapters)).
+		WithHelp(&HelpHandler{store: repository.NewHelpRepository(pool), documents: documentRepo, publicHost: publicHost}).
 		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders)).
 		WithAudio(audioHandler).
 		WithHighlights(highlightHandler).

@@ -60,6 +60,7 @@ type Router struct {
 	marginNoteHandler     *MarginNoteHandler
 	readLaterHandler      *ReadLaterHandler
 	readerCommentHandler  *ReaderCommentHandler
+	helpHandler           *HelpHandler
 	searchHandler         *SearchHandler
 	seoHandler            *seo.Handler
 	cacheHandler          *CacheHandler
@@ -183,6 +184,11 @@ func (rt *Router) WithMarginNotes(h *MarginNoteHandler) *Router {
 
 func (rt *Router) WithReadLater(h *ReadLaterHandler) *Router {
 	rt.readLaterHandler = h
+	return rt
+}
+
+func (rt *Router) WithHelp(h *HelpHandler) *Router {
+	rt.helpHandler = h
 	return rt
 }
 
@@ -550,6 +556,20 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/margin-notes/export", rt.marginNoteHandler.Export).Methods("POST")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Update).Methods("PUT")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Delete).Methods("DELETE")
+
+	public.HandleFunc("/help-requests", rt.helpHandler.Board).Methods("GET")
+	reader.HandleFunc("/help-requests", rt.helpHandler.Publish).Methods("POST")
+	reader.HandleFunc("/help-requests/mine", rt.helpHandler.Mine).Methods("GET")
+	public.HandleFunc("/help-requests/{id:[0-9]+}", rt.helpHandler.Detail).Methods("GET")
+	reader.HandleFunc("/help-requests/{id:[0-9]+}/parts/{part:[0-9]+}", rt.helpHandler.Act).Methods("POST")
+	reader.HandleFunc("/help-requests/{id:[0-9]+}/parts/{part:[0-9]+}/suggestions", rt.helpHandler.SuggestionOptions).Methods("GET")
+	reader.HandleFunc("/help-requests/{id:[0-9]+}/parts/{part:[0-9]+}/offers/{offer:[0-9]+}/suggestion", rt.helpHandler.Suggestion).Methods("GET")
+	reader.HandleFunc("/help-notifications", rt.helpHandler.Notifications).Methods("GET")
+	reader.HandleFunc("/help-notifications/count", rt.helpHandler.Unread).Methods("GET")
+	reader.HandleFunc("/help-notifications/read", rt.helpHandler.MarkRead).Methods("PUT")
+	reader.HandleFunc("/help-subscriptions", rt.helpHandler.Subscriptions).Methods("GET")
+	reader.HandleFunc("/help-subscriptions", rt.helpHandler.Subscribe).Methods("POST")
+	reader.HandleFunc("/help-subscriptions/{id:[0-9]+}", rt.helpHandler.Unsubscribe).Methods("DELETE")
 
 	public.HandleFunc("/works/{workId}/reader-comments", rt.readerCommentHandler.ListByWork).Methods("GET")
 	reader.HandleFunc("/works/{workId}/reader-comments", rt.readerCommentHandler.Create).Methods("POST")

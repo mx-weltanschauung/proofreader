@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth, isAdmin, canEdit, isReader } from '../hooks/useAuth';
 import { useSiteHeaderHeight } from '../hooks/useSiteHeaderHeight';
 import { readerCommentsApi, suggestionsApi } from '../services/api';
+import { HelpNotificationBadge } from './help/HelpNotificationBadge';
 import { ReadingSettings } from './ReadingSettings';
 import { feedbackApi } from '../services/api';
 import { roleLabel } from '../utils/roleLabel';
@@ -16,6 +17,7 @@ const DIRECT_PATHS = [
   '/concepts',
   '/collections',
   '/documents',
+  '/help-requests',
   '/suggestions/queue',
   '/admin/readers',
   '/admin/stats',
@@ -247,6 +249,9 @@ export const Header: React.FC = () => {
             <HeaderLink to="/documents" pathname={location.pathname}>
               Разборы
             </HeaderLink>
+            <HeaderLink to="/help-requests" pathname={location.pathname}>
+              Нужна помощь
+            </HeaderLink>
           </nav>
         </div>
 
@@ -298,6 +303,7 @@ export const Header: React.FC = () => {
                   Отложено
                 </Link>
               )}
+              <HelpNotificationBadge key={user.id} />
               <button onClick={logout} className="btn btn-secondary btn-sm">
                 Выйти
               </button>

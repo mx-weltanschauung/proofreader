@@ -503,14 +503,17 @@ describe('Header', () => {
         within(main)
           .getAllByRole('link')
           .map((a) => a.textContent),
-      ).toEqual(['Указатель', 'Подборки', 'Разборы']);
+      ).toEqual(['Указатель', 'Подборки', 'Разборы', 'Нужна помощь']);
     });
 
     it('администратору оставляет три частые ссылки и все разделы', async () => {
       signIn(admin);
       renderHeader();
       const main = screen.getByRole('navigation', { name: 'Разделы' });
-      expect(within(main).getAllByRole('link')).toHaveLength(3);
+      expect(within(main).getByRole('link', { name: 'Нужна помощь' })).toHaveAttribute(
+        'href',
+        '/help-requests',
+      );
       const staff = screen.getByRole('navigation', { name: 'Служебное' });
       expect(
         within(staff)

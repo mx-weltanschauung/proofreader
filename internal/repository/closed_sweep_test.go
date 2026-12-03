@@ -64,20 +64,21 @@ type closedSweep struct {
 	proofreadOpen, proofreadClosed int64
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
-	open, self, front, edVol, issue int64
-	chapters                        map[int64]int64 // работа → глава
-	pages                           map[int64]int64 // работа → первая полоса
-	journalSlug, person             string
-	openJournal, openPerson         string
-	closedConcept, openConcept      string
-	refs                            []int64
-	readingRefs                     [3]int64 // открытая цель, закрытый том, закрытая глава
-	staffItems, readerItems         []int64
-	cuts                            []int64
-	track, openTrack, recording     int64
-	openRecording                   int64
-	suggestion                      int64
-	category                        int64
+	open, self, front, edVol, issue     int64
+	chapters                            map[int64]int64 // работа → глава
+	pages                               map[int64]int64 // работа → первая полоса
+	journalSlug, person                 string
+	openJournal, openPerson             string
+	closedConcept, openConcept          string
+	refs                                []int64
+	readingRefs                         [3]int64 // открытая цель, закрытый том, закрытая глава
+	staffItems, readerItems             []int64
+	cuts                                []int64
+	track, openTrack, recording         int64
+	openRecording                       int64
+	suggestion                          int64
+	helpRequests, helpParts, helpOffers []int64
+	category                            int64
 	// События: организация с закрытым событием и смешанным, вторая
 	// организация — только закрытое.
 	orgA, orgB                          string
@@ -689,6 +690,9 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"cross-references/{referenceId}": ids(f.readingRefs[:]...),
 		"audio/{id}":                     ids(f.track, f.openTrack, f.ch.track, f.ch.sharedTrack, f.ch.openTrack),
 		"rec/{id}":                       ids(f.recording, f.openRecording, f.ch.recording, f.ch.parentRecording),
+		"help-requests/{id}":             ids(f.helpRequests...),
+		"parts/{part}":                   ids(f.helpParts...),
+		"offers/{offer}":                 ids(f.helpOffers...),
 		"proofread-runs/{id}":            ids(f.proofreadOpen, f.proofreadClosed),
 		"runs/{id}":                      ids(f.proofreadOpen, f.proofreadClosed),
 		"suggestions/{id}":               ids(f.suggestion, f.ch.suggestion),
@@ -1051,6 +1055,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		cfg.Server.CrossReferenceEditionID = f.openEd
 	})
 	seedSweepCrossReferences(t, pool, f)
+	seedHelpSweep(t, pool, f)
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
