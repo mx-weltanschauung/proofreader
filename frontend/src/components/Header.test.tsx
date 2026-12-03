@@ -680,6 +680,18 @@ describe('Header', () => {
   });
 
   describe('затравка поиска в шапке', () => {
+    it('у гостя следующая остановка по Tab после поиска — ссылка на каталог', async () => {
+      renderHeader();
+      const search = screen.getByRole('button', { name: 'Поиск по читальне' });
+      const catalog = screen.getByRole('link', { name: 'Каталог публикаций' });
+
+      search.focus();
+      await userEvent.tab();
+
+      expect(catalog).toHaveFocus();
+      expect(catalog).toHaveAttribute('href', '/catalog');
+    });
+
     it('не перемонтируется при смене query-параметров вне /search', async () => {
       renderHeaderWithNav('/concepts?sort=asc', '/concepts?sort=desc');
       const button = screen.getByRole('button', { name: /поиск/i });

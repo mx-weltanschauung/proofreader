@@ -155,10 +155,14 @@ describe('Dashboard', () => {
     expect(screen.queryByRole('link', { name: 'Разборы' })).not.toBeInTheDocument();
   });
 
-  it('держит поиск по печатной ссылке свёрнутым до нажатия', async () => {
+  it('показывает свёрнутый поиск по печатной ссылке в начале главной', async () => {
     const user = userEvent.setup();
     renderDashboard();
     const summary = await screen.findByText('Поиск по печатной ссылке', { selector: 'summary' });
+    const proofread = screen.getByRole('link', { name: 'Вычитать одну страницу' });
+    expect(
+      summary.compareDocumentPosition(proofread) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const input = screen.getByLabelText('Библиографическая ссылка');
     expect(input).not.toBeVisible();
     await user.click(summary);

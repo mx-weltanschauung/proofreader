@@ -14,6 +14,7 @@ import { useSite } from '../services/site';
 import './Header.css';
 
 const DIRECT_PATHS = [
+  '/catalog',
   '/concepts',
   '/collections',
   '/documents',
@@ -255,11 +256,7 @@ export const Header: React.FC = () => {
           </nav>
         </div>
 
-        {/* Строка поиска в шапке — та же форма, что на карточке тома и
-            странице собрания, только компактная. Прямой потомок
-            header-content (не header-left): order в мобильной раскладке
-            переставляет её среди flex-wrap-элементов header-content, а не
-            внутри невёрстающегося в несколько строк header-left. */}
+        {/* На узком экране вся группа переходит на отдельную строку шапки. */}
         <div className="header-search">
           <SearchTrigger
             compact
@@ -269,6 +266,9 @@ export const Header: React.FC = () => {
                 : ''
             }
           />
+          <HeaderLink to="/catalog" pathname={location.pathname}>
+            Каталог публикаций
+          </HeaderLink>
         </div>
 
         <div className="header-right">
