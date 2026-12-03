@@ -24,7 +24,7 @@ func NewWorkRepository(pool *pgxpool.Pool) *WorkRepository {
 
 // workColumns — единственное место, где перечислены колонки работы. Три
 // читающих запроса сканируют их в одном порядке через scanWork.
-const workColumns = `id, title, author, publication_date, language, country,
+const workColumns = `id, title, author, publication_date, publication_year, publication_place, publisher, language, country,
 	file_path, status, edition_id, volume_number, volume_part, page_offset,
 	parent_work_id, role, numbering_style, precedes_volume, shelf_label, description,
 	owner_id, created_at, updated_at,
@@ -101,7 +101,7 @@ func scanWork(row rowScanner) (*models.Work, error) {
 	var slugVolume *int
 	var slugPart *string
 	err := row.Scan(
-		&w.ID, &w.Title, &w.Author, &w.PublicationDate, &w.Language,
+		&w.ID, &w.Title, &w.Author, &w.PublicationDate, &w.PublicationYear, &w.PublicationPlace, &w.Publisher, &w.Language,
 		&w.Country, &w.FilePath, &w.Status,
 		&w.EditionID, &w.VolumeNumber, &w.VolumePart, &w.PageOffset,
 		&w.ParentWorkID, &w.Role, &w.NumberingStyle, &w.PrecedesVolume,
@@ -143,11 +143,11 @@ func prepareWorkInsert(work *models.Work) ([]string, []any) {
 	if work.NumberingStyle == "" {
 		work.NumberingStyle = models.NumberingArabic
 	}
-	cols := []string{"title", "author", "publication_date", "language", "country", "file_path",
+	cols := []string{"title", "author", "publication_date", "publication_year", "publication_place", "publisher", "language", "country", "file_path",
 		"status", "edition_id", "volume_number", "volume_part", "page_offset", "parent_work_id",
 		"role", "numbering_style", "precedes_volume", "shelf_label", "description", "owner_id", "closed", "scans_hidden"}
 	args := []any{
-		work.Title, work.Author, work.PublicationDate, work.Language,
+		work.Title, work.Author, work.PublicationDate, work.PublicationYear, work.PublicationPlace, work.Publisher, work.Language,
 		work.Country, work.FilePath, work.Status,
 		work.EditionID, work.VolumeNumber, work.VolumePart, work.PageOffset,
 		work.ParentWorkID, work.Role, work.NumberingStyle, work.PrecedesVolume,
@@ -305,7 +305,7 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 		    country = $6, file_path = $7, status = $8,
 		    edition_id = $9, volume_number = $10, volume_part = $11, page_offset = $12,
 		    parent_work_id = $13, role = $14, numbering_style = $15, precedes_volume = $16,
-		    shelf_label = $17, description = $18
+		    shelf_label = $17, description = $18, publication_place = $19, publisher = $20, publication_year = $21
 		WHERE id = $1
 		RETURNING updated_at
 	`
@@ -316,7 +316,7 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 		work.Language, work.Country, work.FilePath, work.Status,
 		work.EditionID, work.VolumeNumber, work.VolumePart, work.PageOffset,
 		work.ParentWorkID, work.Role, work.NumberingStyle, work.PrecedesVolume,
-		work.ShelfLabel, work.Description,
+		work.ShelfLabel, work.Description, work.PublicationPlace, work.Publisher, work.PublicationYear,
 	).Scan(&work.UpdatedAt)
 
 	if err != nil {

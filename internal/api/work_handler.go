@@ -138,13 +138,15 @@ type CreateWorkRequest struct {
 	// ID — необязательный явный id: публикатор заводит том на боевом под
 	// локальным id, чтобы ключ скана works/N/ был одним и тем же (спека
 	// 2026-10-03-local-scans-working-set). Ноль — id выдаст последовательность.
-	ID              int64             `json:"id,omitempty"`
-	Title           string            `json:"title"`
-	Author          string            `json:"author"`
-	PublicationDate string            `json:"publication_date,omitempty"`
-	Language        string            `json:"language"`
-	Country         string            `json:"country"`
-	Status          models.WorkStatus `json:"status"`
+	ID               int64             `json:"id,omitempty"`
+	Title            string            `json:"title"`
+	Author           string            `json:"author"`
+	PublicationDate  string            `json:"publication_date,omitempty"`
+	PublicationPlace string            `json:"publication_place,omitempty"`
+	Publisher        string            `json:"publisher,omitempty"`
+	Language         string            `json:"language"`
+	Country          string            `json:"country"`
+	Status           models.WorkStatus `json:"status"`
 	// Closed — завести работу сразу закрытой (публикатор, закрытое издание).
 	// Update поле не читает: признак меняет только ClosedHandler.
 	Closed bool `json:"closed,omitempty"`
@@ -172,12 +174,14 @@ type CreateWorkRequest struct {
 // sent as null", which a plain struct cannot. They are read from the same
 // body by parseVolumeUpdate (work_volume.go) and parseWorkMeta (work_meta.go).
 type UpdateWorkRequest struct {
-	Title           string            `json:"title"`
-	Author          string            `json:"author"`
-	PublicationDate string            `json:"publication_date,omitempty"`
-	Language        string            `json:"language"`
-	Country         string            `json:"country"`
-	Status          models.WorkStatus `json:"status"`
+	Title            string            `json:"title"`
+	Author           string            `json:"author"`
+	PublicationDate  *string           `json:"publication_date,omitempty"`
+	PublicationPlace *string           `json:"publication_place,omitempty"`
+	Publisher        *string           `json:"publisher,omitempty"`
+	Language         string            `json:"language"`
+	Country          string            `json:"country"`
+	Status           models.WorkStatus `json:"status"`
 }
 
 // List retrieves a list of works
@@ -266,11 +270,20 @@ func (h *WorkHandler) Create(w http.ResponseWriter, r *http.Request) {
 		closeReason = scanReason
 	}
 
+	date, year, err := parsePublicationDate(req.PublicationDate)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Укажите год или дату издания")
+		return
+	}
 	// Create work
 	work := &models.Work{
 		ID:                    req.ID,
 		Title:                 req.Title,
 		Author:                req.Author,
+		PublicationDate:       date,
+		PublicationYear:       year,
+		PublicationPlace:      strings.TrimSpace(req.PublicationPlace),
+		Publisher:             strings.TrimSpace(req.Publisher),
 		Language:              req.Language,
 		Country:               req.Country,
 		FilePath:              "", // Will be set during file upload
@@ -409,6 +422,20 @@ func (h *WorkHandler) Update(w http.ResponseWriter, r *http.Request) {
 	work.Language = req.Language
 	work.Country = req.Country
 	work.Status = req.Status
+	if req.PublicationDate != nil {
+		date, year, err := parsePublicationDate(*req.PublicationDate)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Укажите год или дату издания")
+			return
+		}
+		work.PublicationDate, work.PublicationYear = date, year
+	}
+	if req.PublicationPlace != nil {
+		work.PublicationPlace = strings.TrimSpace(*req.PublicationPlace)
+	}
+	if req.Publisher != nil {
+		work.Publisher = strings.TrimSpace(*req.Publisher)
+	}
 
 	if err := applyVolumeFields(work, volume); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -939,4 +966,27 @@ func parsePageRange(rangeStr string, maxPage int) ([]int, error) {
 	sort.Ints(result)
 
 	return result, nil
+}
+
+// A bare year has no month or day. Keep it separate from an exact date.
+func parsePublicationDate(raw string) (*time.Time, *int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil, nil
+	}
+	if len(raw) == 4 {
+		year, err := strconv.Atoi(raw)
+		if err != nil || year < 1 {
+			return nil, nil, fmt.Errorf("invalid publication year")
+		}
+		return nil, &year, nil
+	}
+	date, err := time.Parse(time.DateOnly, raw)
+	if err != nil {
+		date, err = time.Parse(time.RFC3339, raw)
+	}
+	if err != nil || date.Year() < 1 || date.Year() > 9999 {
+		return nil, nil, fmt.Errorf("invalid publication date")
+	}
+	return &date, nil, nil
 }

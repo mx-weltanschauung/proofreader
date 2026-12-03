@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -283,6 +284,11 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithStaticArchive(NewStaticArchiveHandler(cfg.Server.StaticArchiveURL, &http.Client{Timeout: 5 * time.Second})).
 		WithStats(NewStatsHandler(statsRecorder, statsRepo, appMetrics, cfg.Server.TrustProxyHeaders)).
 		WithMetrics(appMetrics)
+
+	router.catalogHandler = &CatalogHandler{
+		store: searchRepo, works: workRepo, search: searchHandler,
+		baseURL: strings.TrimRight(cfg.Server.PublicBaseURL, "/"),
+	}
 
 	// Setup routes
 	return router.Setup()

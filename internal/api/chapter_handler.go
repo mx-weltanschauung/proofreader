@@ -142,7 +142,7 @@ func (h *ChapterHandler) WithCredits(c CreditLister) *ChapterHandler {
 // attachCredits раскладывает подписи по статьям дерева. Запрос в базу —
 // только если в дереве есть статья: у томов собраний его нет вовсе.
 func (h *ChapterHandler) attachCredits(ctx context.Context, workID int64, tree []*models.Chapter) {
-	if h.credits == nil || !hasArticle(tree) {
+	if h.credits == nil || !hasPublicationCredits(tree) {
 		return
 	}
 	m, err := h.credits.ListCreditsByWork(ctx, workID)
@@ -160,9 +160,9 @@ func (h *ChapterHandler) attachCredits(ctx context.Context, workID int64, tree [
 	walk(tree)
 }
 
-func hasArticle(cs []*models.Chapter) bool {
+func hasPublicationCredits(cs []*models.Chapter) bool {
 	for _, c := range cs {
-		if c.ArticleKind != nil || hasArticle(c.Children) {
+		if c.ArticleKind != nil || c.Type == "story" || hasPublicationCredits(c.Children) {
 			return true
 		}
 	}

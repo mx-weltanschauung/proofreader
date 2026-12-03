@@ -96,17 +96,20 @@ type Work struct {
 	// чтении из editions.volume_numbering, как EditionTitle. При нём
 	// VolumeNumber задаёт только порядок, а подписи для читателя номера не
 	// печатают — см. ShownVolumeNumber. Редактору номер отдаётся как прежде.
-	VolumeOrderOnly bool       `json:"volume_order_only,omitempty" db:"-"`
-	Author          string     `json:"author" db:"author"`
-	PublicationDate *time.Time `json:"publication_date,omitempty" db:"publication_date"`
-	Language        string     `json:"language" db:"language"`
-	Country         string     `json:"country" db:"country"`
-	FilePath        string     `json:"file_path" db:"file_path"`
-	Status          WorkStatus `json:"status" db:"status"`
-	EditionID       *int64     `json:"edition_id,omitempty" db:"edition_id"`
-	VolumeNumber    *int       `json:"volume_number,omitempty" db:"volume_number"`
-	VolumePart      *string    `json:"volume_part,omitempty" db:"volume_part"`
-	PageOffset      int        `json:"page_offset" db:"page_offset"`
+	VolumeOrderOnly  bool       `json:"volume_order_only,omitempty" db:"-"`
+	Author           string     `json:"author" db:"author"`
+	PublicationDate  *time.Time `json:"publication_date,omitempty" db:"publication_date"`
+	PublicationYear  *int       `json:"publication_year,omitempty" db:"publication_year"`
+	PublicationPlace string     `json:"publication_place,omitempty" db:"publication_place"`
+	Publisher        string     `json:"publisher,omitempty" db:"publisher"`
+	Language         string     `json:"language" db:"language"`
+	Country          string     `json:"country" db:"country"`
+	FilePath         string     `json:"file_path" db:"file_path"`
+	Status           WorkStatus `json:"status" db:"status"`
+	EditionID        *int64     `json:"edition_id,omitempty" db:"edition_id"`
+	VolumeNumber     *int       `json:"volume_number,omitempty" db:"volume_number"`
+	VolumePart       *string    `json:"volume_part,omitempty" db:"volume_part"`
+	PageOffset       int        `json:"page_offset" db:"page_offset"`
 	// ParentWorkID связывает служебную работу (передние листы) с томом.
 	// У тома всегда nil — это гарантирует works_parent_role_check.
 	ParentWorkID   *int64 `json:"parent_work_id,omitempty" db:"parent_work_id"`

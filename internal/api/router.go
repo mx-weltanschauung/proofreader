@@ -61,6 +61,7 @@ type Router struct {
 	readLaterHandler      *ReadLaterHandler
 	readerCommentHandler  *ReaderCommentHandler
 	searchHandler         *SearchHandler
+	catalogHandler        *CatalogHandler
 	seoHandler            *seo.Handler
 	cacheHandler          *CacheHandler
 	readerAdminHandler    *ReaderAdminHandler
@@ -446,6 +447,13 @@ func (rt *Router) Setup() *mux.Router {
 	// вторым. Публичен, как все чтения; таймаут и потолки — в обработчике.
 	public.HandleFunc("/search", rt.searchHandler.Search).Methods("GET")
 	public.HandleFunc("/search/pages", rt.searchHandler.Pages).Methods("GET")
+	public.HandleFunc("/catalog", rt.catalogHandler.Search).Methods("GET")
+	public.HandleFunc("/journals/{slug}/search", rt.catalogHandler.JournalSearch).Methods("GET")
+	public.HandleFunc("/works/{id}/ris", rt.catalogHandler.VolumeRIS).Methods("GET")
+	public.HandleFunc("/works/{workId}/chapters/{id}/ris", rt.catalogHandler.ArticleRIS).Methods("GET")
+	public.HandleFunc("/works/{workId}/chapters/{id}/editions", rt.catalogHandler.OtherEditions).Methods("GET")
+	staff.HandleFunc("/works/{workId}/chapters/{id}/editions/{target}", rt.catalogHandler.ConfirmEdition).Methods("PUT")
+	staff.HandleFunc("/works/{workId}/chapters/{id}/editions/{target}", rt.catalogHandler.RemoveEdition).Methods("DELETE")
 
 	// Edition management (Editor and Admin only)
 	staff.HandleFunc("/editions", rt.editionHandler.Create).Methods("POST")

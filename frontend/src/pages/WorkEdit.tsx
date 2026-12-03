@@ -19,6 +19,8 @@ export const WorkEdit: React.FC = () => {
   const [language, setLanguage] = useState('');
   const [country, setCountry] = useState('');
   const [publicationDate, setPublicationDate] = useState('');
+  const [publicationPlace, setPublicationPlace] = useState('');
+  const [publisher, setPublisher] = useState('');
   const [status, setStatus] = useState<WorkStatus>('draft');
   const [editions, setEditions] = useState<Edition[]>([]);
   const [editionId, setEditionId] = useState<number | null>(null);
@@ -52,8 +54,10 @@ export const WorkEdit: React.FC = () => {
         setLanguage(workData.language);
         setCountry(workData.country);
         setPublicationDate(
-          workData.publication_date ? workData.publication_date.split('T')[0] : '',
+          workData.publication_year?.toString() ?? workData.publication_date?.split('T')[0] ?? '',
         );
+        setPublicationPlace(workData.publication_place ?? '');
+        setPublisher(workData.publisher ?? '');
         setStatus(workData.status);
         setEditionId(workData.edition_id ?? null);
         setVolumeNumber(workData.volume_number ?? null);
@@ -113,7 +117,9 @@ export const WorkEdit: React.FC = () => {
         author,
         language,
         country,
-        publication_date: publicationDate || undefined,
+        publication_date: publicationDate,
+        publication_place: publicationPlace,
+        publisher,
         status,
         // Явные null, а не undefined: сервер различает отсутствующий ключ
         // (сохранить прежнее) и null (очистить), а undefined из JSON
@@ -225,9 +231,29 @@ export const WorkEdit: React.FC = () => {
 
         <div className="form-row">
           <div className="form-group">
-            <label htmlFor="publicationDate">Дата публикации (необязательно)</label>
+            <label htmlFor="publicationPlace">Место издания</label>
             <input
-              type="date"
+              id="publicationPlace"
+              value={publicationPlace}
+              onChange={(e) => setPublicationPlace(e.target.value)}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="publisher">Издательство</label>
+            <input
+              id="publisher"
+              value={publisher}
+              onChange={(e) => setPublisher(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="form-row">
+          <div className="form-group">
+            <label htmlFor="publicationDate">Год или дата издания</label>
+            <input
+              type="text"
+              placeholder="1922 или 1922-03-01"
               id="publicationDate"
               value={publicationDate}
               onChange={(e) => setPublicationDate(e.target.value)}

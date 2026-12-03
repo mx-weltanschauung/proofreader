@@ -56,7 +56,7 @@ describe('JournalDetail', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Под знаменем марксизма' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('1925')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1925' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /№ 1—2/ })).toHaveAttribute(
       'href',
       '/works/300-pod-znamenem-marksizma-1925-1-2',
