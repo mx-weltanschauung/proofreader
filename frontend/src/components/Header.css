@@ -264,6 +264,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 16px;
+  min-width: 0;
 }
 
 .header-divider {
@@ -332,10 +333,6 @@
 
   .header-left {
     gap: 14px;
-  }
-
-  .header-right {
-    min-width: 0;
   }
 
   .header-nav {
