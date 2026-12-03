@@ -114,7 +114,14 @@ export function AuthorDetail() {
         ← В читальню
       </Link>
       <h1 className="author-name">{detail.person.name}</h1>
-      {groups.length === 0 && <div className="empty-state">Статей в читальне нет</div>}
+      <p>
+        <Link to={`/catalog?${new URLSearchParams({ author: detail.person.name })}`}>
+          Найти публикации в&nbsp;каталоге
+        </Link>
+      </p>
+      {groups.length === 0 && (
+        <div className="empty-state">Журнальных статей в&nbsp;читальне нет</div>
+      )}
       {groups.map((g) => (
         <section key={g.slug} className="author-journal">
           <h2 className="author-journal-title">

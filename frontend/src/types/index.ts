@@ -170,6 +170,9 @@ export interface Work {
   edition_title?: string;
   author: string;
   publication_date?: string;
+  publication_year?: number;
+  publication_place?: string;
+  publisher?: string;
   language: string;
   country: string;
   file_path: string;

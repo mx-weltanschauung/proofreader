@@ -12,6 +12,7 @@ import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { DownloadMenu } from '../components/DownloadMenu';
+import { OtherEditions } from '../components/OtherEditions';
 import { AudioPanel } from '../components/AudioPanel';
 import { AudioQueueControl } from '../components/AudioQueueControl';
 import { RecordingManager } from '../components/RecordingManager';
@@ -702,6 +703,15 @@ export const ChapterView: React.FC = () => {
                 onDelete={marginNotes.drop}
               />
             )}
+            {!chapter.is_apparatus &&
+              (work.journal_issue ? chapter.article_kind : chapter.type === 'story') && (
+                <OtherEditions
+                  key={chapter.id}
+                  work={work.id}
+                  chapter={chapter.id}
+                  editable={canEdit(user)}
+                />
+              )}
             <div className="chapter-meta">
               <span>
                 Страницы {chapter.start_page}—{chapter.end_page}
@@ -745,7 +755,12 @@ export const ChapterView: React.FC = () => {
               <DownloadMenu
                 href={`/api/works/${workId}/chapters/${chapter.id}/download`}
                 audio={hasAudio}
-                withToken={!!work?.closed_by}
+                risHref={
+                  work.journal_issue && chapter.article_kind && !chapter.is_apparatus
+                    ? `/api/works/${work.id}/chapters/${chapter.id}/ris`
+                    : undefined
+                }
+                withToken={chapterClosedInEffect || !!work?.closed_by}
               />
               <AskAiButton prompt={() => askAiPrompt(work, chapter, window.location.origin)} />
               {/* Глава целиком, а не видимая полоса — ту отдаёт «Ссылка» в

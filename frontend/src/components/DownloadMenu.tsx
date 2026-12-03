@@ -18,6 +18,7 @@ interface DownloadMenuProps {
   /** Путь маршрута скачивания без параметра format. */
   href: string;
   label?: string;
+  risHref?: string;
   /** Есть звук — шестой пункт, плейлист .m3u. Запоминание формата на него
    *  не распространяется: следующее «Скачать» — снова книга. */
   audio?: boolean;
@@ -51,6 +52,7 @@ function filenameFrom(header: string | null, fallback: string): string {
 export function DownloadMenu({
   href,
   label = 'Скачать',
+  risHref,
   audio = false,
   withToken = false,
 }: DownloadMenuProps) {
@@ -214,6 +216,23 @@ export function DownloadMenu({
               </li>
             );
           })}
+          {risHref && (
+            <li>
+              <a
+                role="menuitem"
+                className="download-menu__item"
+                href={`${API_BASE_URL}${risHref}`}
+                download
+                onClick={(event) => {
+                  onItemClick(event, `${API_BASE_URL}${risHref}`, 'publication.ris', 'ris');
+                  setOpen(false);
+                }}
+              >
+                <span className="download-menu__name">RIS для Zotero</span>
+                <span className="download-menu__hint">библиографическая запись</span>
+              </a>
+            </li>
+          )}
           {audio && (
             <li>
               <a

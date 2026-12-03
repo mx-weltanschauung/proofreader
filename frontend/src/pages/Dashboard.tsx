@@ -166,6 +166,9 @@ export const Dashboard: React.FC = () => {
         allShelves.length > 0 && <p className="shelf-intro">{corpusSentence(allShelves)}</p>
       )}
 
+      <p>
+        <Link to="/catalog">Каталог публикаций по&nbsp;автору и&nbsp;заглавию</Link>
+      </p>
       <HomeToc layout={layout} />
 
       {shelves.some(
