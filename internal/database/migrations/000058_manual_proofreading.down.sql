@@ -1,7 +1,7 @@
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM manual_proofreading_tasks WHERE state IN ('clean', 'suggested', 'question')) THEN
-        RAISE EXCEPTION 'шаг вниз 000057 потеряет результаты ручной вычитки';
+        RAISE EXCEPTION 'шаг вниз 000058 потеряет результаты ручной вычитки';
     END IF;
 END $$;
 
