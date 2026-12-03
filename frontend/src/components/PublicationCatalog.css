@@ -1,0 +1,36 @@
+.catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.catalog-controls label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.catalog-controls input,
+.catalog-controls select {
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--color-bg, Canvas);
+  border: 1px solid var(--color-border, GrayText);
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.5rem;
+}
+
+.publication-list li {
+  padding: 0.45rem 0;
+}
+
+.other-editions {
+  margin: 1rem 0;
+}
+
+.other-editions h2 {
+  font-size: 1.15rem;
+}

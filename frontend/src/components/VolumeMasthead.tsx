@@ -114,6 +114,13 @@ export const VolumeMasthead: React.FC<Props> = ({
             <DownloadMenu
               href={`/api/works/${work.id}/download`}
               audio={hasAudio}
+              risHref={
+                !work.journal_issue &&
+                !work.parent_work_id &&
+                (work.role === 'volume' || !work.role)
+                  ? `/api/works/${work.id}/ris`
+                  : undefined
+              }
               withToken={!!work.closed_by}
             />
             {/* Подпись — та же, что во вкладке (WorkDetail, useDocumentTitle):

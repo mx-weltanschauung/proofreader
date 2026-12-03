@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { manualChapterPath } from '../services/manualProofreading';
 import { chaptersApi, worksApi, cacheApi, closuresApi, proofreadAPI } from '../services/api';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge, type BadgeClosure } from '../components/ClosedBadge';
@@ -12,6 +13,7 @@ import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { DownloadMenu } from '../components/DownloadMenu';
+import { OtherEditions } from '../components/OtherEditions';
 import { AudioPanel } from '../components/AudioPanel';
 import { AudioQueueControl } from '../components/AudioQueueControl';
 import { RecordingManager } from '../components/RecordingManager';
@@ -702,6 +704,15 @@ export const ChapterView: React.FC = () => {
                 onDelete={marginNotes.drop}
               />
             )}
+            {!chapter.is_apparatus &&
+              (work.journal_issue ? chapter.article_kind : chapter.type === 'story') && (
+                <OtherEditions
+                  key={chapter.id}
+                  work={work.id}
+                  chapter={chapter.id}
+                  editable={canEdit(user)}
+                />
+              )}
             <div className="chapter-meta">
               <span>
                 Страницы {chapter.start_page}—{chapter.end_page}
@@ -711,6 +722,11 @@ export const ChapterView: React.FC = () => {
             </div>
             <div className="chapter-header-actions">
               <ReadLaterButton target={{ kind: 'chapter', id: chapter.id }} title={chapter.title} />
+              {!chapterClosedInEffect && (
+                <Link className="btn btn-secondary" to={manualChapterPath(chapter.id)}>
+                  Вычитать главу вручную
+                </Link>
+              )}
               {!chapterClosedInEffect &&
                 (user?.role === 'reader' ? (
                   <button className="btn btn-secondary" disabled={openingRun} onClick={openRun}>
@@ -745,7 +761,12 @@ export const ChapterView: React.FC = () => {
               <DownloadMenu
                 href={`/api/works/${workId}/chapters/${chapter.id}/download`}
                 audio={hasAudio}
-                withToken={!!work?.closed_by}
+                risHref={
+                  work.journal_issue && chapter.article_kind && !chapter.is_apparatus
+                    ? `/api/works/${work.id}/chapters/${chapter.id}/ris`
+                    : undefined
+                }
+                withToken={chapterClosedInEffect || !!work?.closed_by}
               />
               <AskAiButton prompt={() => askAiPrompt(work, chapter, window.location.origin)} />
               {/* Глава целиком, а не видимая полоса — ту отдаёт «Ссылка» в

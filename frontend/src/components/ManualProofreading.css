@@ -1,0 +1,85 @@
+.manual-proofreading {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.manual-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(1rem, 3vw, 2rem);
+  margin-block: 1.25rem;
+}
+
+.manual-comparison textarea,
+.manual-comparison input,
+.manual-share input {
+  display: block;
+  width: 100%;
+  margin: 0.35rem 0 0.75rem;
+  font: inherit;
+}
+
+.manual-comparison textarea {
+  resize: vertical;
+}
+
+.manual-comparison pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.manual-line {
+  padding-block: 0.6rem;
+}
+
+.manual-readings dt {
+  font-weight: 600;
+  margin-top: 0.65rem;
+}
+
+.manual-readings dd {
+  margin: 0.2rem 0 0;
+}
+
+.manual-scan h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.manual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block: 1rem;
+}
+
+.manual-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.manual-list li {
+  display: flex;
+  gap: 0.3rem 1rem;
+  flex-wrap: wrap;
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--border-color, currentColor);
+}
+
+.manual-share {
+  max-width: 36rem;
+  margin-block: 1.25rem;
+}
+
+@media (max-width: 46rem) {
+  .manual-comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .manual-scan {
+    grid-row: 1;
+  }
+}

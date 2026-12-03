@@ -11,6 +11,7 @@ import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge } from '../components/ClosedBadge';
 import { ClosedToggle } from '../components/ClosedToggle';
 import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
+import { JournalSearch } from '../components/JournalSearch';
 import './JournalDetail.css';
 
 export function JournalDetail() {
@@ -96,6 +97,7 @@ export function JournalDetail() {
         {journal.subtitle && <p className="journal-subtitle">{journal.subtitle}</p>}
         {journal.description && <p className="journal-description">{journal.description}</p>}
       </header>
+      {years.length > 0 && <JournalSearch key={journal.slug} journal={journal} years={years} />}
       {years.length === 0 ? (
         <div className="empty-state">Номеров пока нет</div>
       ) : (

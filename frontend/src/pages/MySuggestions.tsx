@@ -18,6 +18,7 @@ import { documentPath } from '../utils/documentPaths';
 import { printedFolio } from '../utils/folio';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentStateLabel, DOCUMENT_REJECT_LABEL } from '../utils/documentLabels';
+import { ManualHistory } from '../components/ManualProofreadingLinks';
 import './MySuggestions.css';
 
 const REJECT_LABEL: Record<RejectReason, string> = {
@@ -234,6 +235,7 @@ export const MySuggestions: React.FC = () => {
         </section>
       )}
 
+      {user && <ManualHistory key={user.id} />}
       <h2 className="my-suggestions-section-title">Предложенные правки</h2>
       {isLoading && <div className="loading-state">Загрузка…</div>}
       {loadError && <div className="error-state">{loadError}</div>}

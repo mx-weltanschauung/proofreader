@@ -36,7 +36,7 @@ func TestHelpMigrationPreservesCorpusAndAccounts(t *testing.T) {
 			t.Fatalf("migration version=%d, dirty=%v: %v", current, dirty, err)
 		}
 	}
-	apply(56)
+	apply(58)
 	var owner, work, page int64
 	if err := pool.QueryRow(ctx, `INSERT INTO users (role, nickname, password_hash)
 		VALUES ('reader', 'help-migration', 'x') RETURNING id`).Scan(&owner); err != nil {
@@ -62,7 +62,7 @@ func TestHelpMigrationPreservesCorpusAndAccounts(t *testing.T) {
 		}
 	}
 
-	apply(57)
+	apply(59)
 	checkCorpus()
 	var request int64
 	if err := pool.QueryRow(ctx, `INSERT INTO help_requests (author_id, publication_key, kind, title, description, work_id)
@@ -73,12 +73,12 @@ func TestHelpMigrationPreservesCorpusAndAccounts(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO help_parts (request_id) VALUES ($1)`, request); err != nil {
 		t.Fatal(err)
 	}
-	apply(56)
+	apply(58)
 	checkCorpus()
 	var dropped bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('help_requests') IS NULL`).Scan(&dropped); err != nil || !dropped {
 		t.Fatalf("rollback left the help table: %v", err)
 	}
-	apply(57)
+	apply(59)
 	checkCorpus()
 }

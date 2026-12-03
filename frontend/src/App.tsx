@@ -64,6 +64,7 @@ const SuggestionQueue = lazy(() =>
 const ChapterForm = lazy(() =>
   import('./pages/ChapterForm').then((m) => ({ default: m.ChapterForm })),
 );
+const ManualProofreading = lazy(() => import('./pages/ManualProofreading'));
 const ProofreadChapter = lazy(() => import('./pages/ProofreadChapter'));
 const ChapterView = lazy(() =>
   import('./pages/ChapterView').then((m) => ({ default: m.ChapterView })),
@@ -114,6 +115,7 @@ const OrganizationEdit = lazy(() =>
 const EventDetail = lazy(() =>
   import('./pages/EventDetail').then((m) => ({ default: m.EventDetail })),
 );
+const Catalog = lazy(() => import('./pages/Catalog').then((m) => ({ default: m.Catalog })));
 const Search = lazy(() => import('./pages/Search').then((m) => ({ default: m.Search })));
 const ConceptList = lazy(() =>
   import('./pages/ConceptList').then((m) => ({ default: m.ConceptList })),
@@ -254,6 +256,7 @@ function App() {
                 />
                 <Route path="/feedback" element={<Feedback />} />
                 <Route path="/search" element={<Search />} />
+                <Route path="/catalog" element={<Catalog />} />
                 <Route
                   path="/works/new"
                   element={
@@ -322,6 +325,9 @@ function App() {
                   }
                 />
                 <Route path="/works/:workId/read/:pageNumber" element={<WorkRead />} />
+                <Route path="/proofread/one" element={<ManualProofreading />} />
+                <Route path="/proofread/chapters/:chapterId" element={<ManualProofreading />} />
+                <Route path="/proofread/tasks/:taskId" element={<ManualProofreading />} />
                 <Route path="/proofread/runs/:runId" element={<ProofreadChapter />} />
                 <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
                 <Route path="/documents" element={<DocumentList />} />

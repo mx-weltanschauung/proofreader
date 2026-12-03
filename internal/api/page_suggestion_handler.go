@@ -49,6 +49,7 @@ type PageSuggestionHandler struct {
 	// closed — закрытые работы: «моё» читателя не называет правок на полосах
 	// закрытого. nil — ничего не закрыто.
 	closed ClosedStore
+	manual *repository.ManualProofreadingRepository
 }
 
 // WithClosed подключает хранилище закрытых работ.
@@ -323,6 +324,10 @@ func (h *PageSuggestionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if d.ManualCurrentVersion > 0 {
+		d.ManualCurrentSHA = pageSHA256(d.CurrentMarkdown)
+	}
+
 	writeJSONStatus(w, http.StatusOK, d)
 }
 
@@ -330,8 +335,10 @@ func (h *PageSuggestionHandler) Get(w http.ResponseWriter, r *http.Request) {
 //
 // Поля status здесь нет намеренно: принятие не трогает статус полосы.
 type AcceptSuggestionRequest struct {
-	ContentMarkdown string `json:"content_markdown"`
-	Comment         string `json:"comment"`
+	ManualCurrentSHA     string `json:"manual_current_sha256"`
+	ManualCurrentVersion int    `json:"manual_current_version"`
+	ContentMarkdown      string `json:"content_markdown"`
+	Comment              string `json:"comment"`
 }
 
 // RejectSuggestionRequest — причина отказа из закрытого списка.
@@ -379,6 +386,19 @@ func (h *PageSuggestionHandler) Accept(w http.ResponseWriter, r *http.Request) {
 	page, err := h.pages.GetByID(ctx, d.PageID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "Страница не найдена")
+		return
+	}
+
+	if h.manual != nil {
+		save := func(ctx context.Context, page *models.Page, version *models.PageVersion) error {
+			return h.manual.AcceptSuggestion(ctx, id, claims.UserID, req.ManualCurrentSHA, req.ManualCurrentVersion, page, version)
+		}
+		if err := applyPageEditWithSave(ctx, save, h.versions, h.fragments, h.cuts,
+			page, req.ContentMarkdown, page.Status, claims.UserID, req.Comment); err != nil {
+			manualFailure(w, err)
+			return
+		}
+		writeJSONStatus(w, http.StatusOK, map[string]any{"id": id, "status": models.SuggestionAccepted})
 		return
 	}
 

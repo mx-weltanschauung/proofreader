@@ -62,6 +62,7 @@ type closedSweep struct {
 
 	openEd, closedEd               int64
 	proofreadOpen, proofreadClosed int64
+	manualOpen, manualClosed       int64
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
 	open, self, front, edVol, issue     int64
@@ -136,8 +137,8 @@ type closedChapterSweep struct {
 	openNote int64
 	// Номер открытого журнала с закрытой статьёй и человек, подписанный
 	// только под ней.
-	issue, article int64
-	person         string
+	issue, article, openArticle int64
+	person                      string
 }
 
 func (f *closedSweep) closedWorks() []int64 { return []int64{f.self, f.front, f.edVol, f.issue} }
@@ -263,11 +264,11 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		VALUES ($1, 1928, 1, 1, '1', $2)`, openJournal, openIssue)
 	exec(`INSERT INTO pages (work_id, page_number, content_markdown, preview_path)
 		VALUES ($1::bigint, 1, 'Открытая статья.', 'works/' || $1::bigint || '/pages/page_1.png')`, openIssue)
-	openArticle := one(`INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page, article_kind)
+	f.ch.openArticle = one(`INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page, article_kind)
 		VALUES ($1, 'Открытая статья', 'chapter', 1, 1, 1, 'статья') RETURNING id`, openIssue)
 	openPerson := one(`INSERT INTO persons (name, sort_key, slug) VALUES ('Петров П. П.', 'петров', $1) RETURNING id`, f.openPerson)
 	exec(`INSERT INTO article_credits (chapter_id, position, role, printed, person_id)
-		VALUES ($1, 1, 'author', 'П. Петров', $2)`, openArticle, openPerson)
+		VALUES ($1, 1, 'author', 'П. Петров', $2)`, f.ch.openArticle, openPerson)
 	// Закрытая статья открытого номера (своим признаком) и человек, у которого
 	// других статей нет: страница человека — 404, номер — без статьи.
 	f.ch.issue, f.ch.person = openIssue, "sidorov"
@@ -593,6 +594,14 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		*target = run.ID
 	}
 
+	manualTask := func(pageID, chapterID int64) int64 {
+		return one(`INSERT INTO manual_proofreading_tasks (page_id, user_id, chapter_id, state, original)
+			SELECT id, $2, $3, 'question', content_markdown FROM pages WHERE id = $1 RETURNING id`,
+			pageID, reader, chapterID)
+	}
+	f.manualOpen = manualTask(f.ch.pages[1], f.ch.parent)
+	f.manualClosed = manualTask(f.ch.pages[2], f.ch.closed)
+
 	return f
 }
 
@@ -663,17 +672,19 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		}
 		return out
 	}
-	works := ids(f.open, f.self, f.front, f.edVol, f.issue, f.ch.work)
+	works := ids(f.open, f.self, f.front, f.edVol, f.issue, f.ch.work, f.ch.issue)
 	var chapters, pages []string
 	for _, w := range []int64{f.open, f.self, f.front, f.edVol, f.issue} {
 		chapters = append(chapters, itoa(f.chapters[w]))
 		pages = append(pages, itoa(f.pages[w]))
 	}
-	chapters = append(chapters, ids(f.ch.parent, f.ch.neighbour, f.ch.closed, f.ch.grandchild)...)
+	chapters = append(chapters, ids(f.ch.parent, f.ch.neighbour, f.ch.closed, f.ch.grandchild, f.ch.openArticle, f.ch.article)...)
 	for n := 1; n <= 4; n++ {
 		pages = append(pages, itoa(f.ch.pages[n]))
 	}
 	return map[string][]string{
+		"tasks/{id}":                     ids(f.manualOpen, f.manualClosed),
+		"starter/{id}":                   pages,
 		"works/{id}":                     works,
 		"works/{workId}":                 works,
 		"chapters/{id}":                  chapters,
@@ -725,11 +736,13 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 		"/api/proofread-runs": {"work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.parent), "work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.closed)},
 		"/api/search": {"q=" + q, "q=" + url.QueryEscape("сокровенном"), "q=" + q + "&terms_only=1",
 			"q=" + q + "&editions=" + itoa(f.openEd) + "," + itoa(f.closedEd), "q=" + q + "&works=" + all},
-		"/api/search/pages":        append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
-		"/api/works":               {"", "limit=500"},
-		"/api/persons":             {"q=" + url.QueryEscape("Иван")},
-		"/api/concepts":            {"", "q=" + url.QueryEscape("Сокровен")},
-		"/api/works/{id}/download": downloads,
+		"/api/catalog":                {"title=" + q, "author=" + q},
+		"/api/journals/{slug}/search": {"q=" + q + "&from=1800&to=2099"},
+		"/api/search/pages":           append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
+		"/api/works":                  {"", "limit=500"},
+		"/api/persons":                {"q=" + url.QueryEscape("Иван")},
+		"/api/concepts":               {"", "q=" + url.QueryEscape("Сокровен")},
+		"/api/works/{id}/download":    downloads,
 		"/api/works/{workId}/chapters/{id}/download":  downloads,
 		"/api/collections/{slug}/download":            downloads,
 		"/api/collections/{nickname}/{slug}/download": downloads,
@@ -747,6 +760,8 @@ func closedSweepSilent() map[string]string {
 	const admin = "только администратор: анониму 401, читателю 403"
 	const staff = "только сотрудник: анониму 401, читателю 403"
 	return map[string]string{
+		"/api/manual-proofreading/starter/{id}":                   staff,
+		"/api/manual-proofreading/questions":                      staff,
 		"/api/proofread-worker/runs/{id}/pages":                   "требуется отдельный токен работы: анониму 401, читательскому JWT 403",
 		"/api/reader-comments/banned":                             admin,
 		"/api/reader-comments/review":                             staff,
@@ -802,6 +817,7 @@ func closedDirectValues(f *closedSweep) map[string]map[string]bool {
 	}
 	works := set(itoa(f.self), itoa(f.front), itoa(f.edVol), itoa(f.issue))
 	return map[string]map[string]bool{
+		"tasks/{id}":                     set(itoa(f.manualClosed)),
 		"proofread-runs/{id}":            set(itoa(f.proofreadClosed)),
 		"cross-references/{referenceId}": set(itoa(f.readingRefs[1]), itoa(f.readingRefs[2])),
 		"works/{id}":                     works,

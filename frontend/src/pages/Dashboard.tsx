@@ -107,6 +107,11 @@ export const Dashboard: React.FC = () => {
       <h1 className="visually-hidden">{siteName}</h1>
 
       {error && <div className="error-message">{error}</div>}
+      <p>
+        <Link to="/proofread/one" className="btn btn-secondary">
+          Вычитать одну страницу
+        </Link>
+      </p>
 
       {/* Верх страницы — одно место с двумя жильцами. Пришедшему впервые оно
           называет размер читальни; вернувшемуся к чтению — возвращает туда,
@@ -166,6 +171,9 @@ export const Dashboard: React.FC = () => {
         allShelves.length > 0 && <p className="shelf-intro">{corpusSentence(allShelves)}</p>
       )}
 
+      <p>
+        <Link to="/catalog">Каталог публикаций по&nbsp;автору и&nbsp;заглавию</Link>
+      </p>
       <HomeToc layout={layout} />
 
       {shelves.some(
