@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth, isAdmin, canEdit, isReader } from '../hooks/useAuth';
 import { useSiteHeaderHeight } from '../hooks/useSiteHeaderHeight';
 import { readerCommentsApi, suggestionsApi } from '../services/api';
@@ -9,12 +9,12 @@ import { feedbackApi } from '../services/api';
 import { roleLabel } from '../utils/roleLabel';
 import { joinPathFor } from '../utils/returnUrl';
 import { STAFF_GROUPS, staffGroups } from '../utils/staffNavigation';
+import { CatalogIcon } from './icons';
 import { SearchTrigger } from './SearchTrigger';
 import { useSite } from '../services/site';
 import './Header.css';
 
 const DIRECT_PATHS = [
-  '/catalog',
   '/concepts',
   '/collections',
   '/documents',
@@ -24,6 +24,8 @@ const DIRECT_PATHS = [
   '/admin/stats',
   '/staff',
 ];
+
+const CATALOG_LABEL = 'Каталог публикаций';
 
 // Служебные страницы, чьи ссылки находятся за «Все разделы». Скрытые
 // /documents/review должны перекрыть публичный /documents.
@@ -266,9 +268,16 @@ export const Header: React.FC = () => {
                 : ''
             }
           />
-          <HeaderLink to="/catalog" pathname={location.pathname}>
-            Каталог публикаций
-          </HeaderLink>
+          <NavLink
+            to="/catalog"
+            className="header-nav-link header-catalog-link"
+            aria-label={CATALOG_LABEL}
+          >
+            <CatalogIcon />
+            <span className="header-catalog-label" aria-hidden="true">
+              {CATALOG_LABEL}
+            </span>
+          </NavLink>
         </div>
 
         <div className="header-right">
@@ -279,7 +288,7 @@ export const Header: React.FC = () => {
               <span className="header-divider" aria-hidden="true" />
               {isReader(user) ? (
                 <>
-                  <Link to="/mine" className="login-link">
+                  <Link to="/mine" className="login-link header-nickname">
                     {user.nickname}
                   </Link>
                   {repliesCount > 0 && (
