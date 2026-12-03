@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ReadingSurface } from '../components/ReadingSurface';
+import { HelpContext } from '../components/help/HelpContext';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { chaptersApi, pagesApi, worksApi } from '../services/api';
@@ -30,7 +31,7 @@ function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
 }
 
 export function PageRangeView({ workId, address }: { workId: number; address: string }) {
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
   const [searchParams] = useSearchParams();
   const [content, setContent] = useState<RangeContent | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -120,6 +121,11 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       header={
         <header className="chapter-header">
           <h1>{title}</h1>
+          {!work.closed_by &&
+            range.pages.length > 0 &&
+            !range.pages.some((page) => page.closed_chapter) && (
+              <HelpContext material={`${pageRangePath(work, address)}${search}${hash}`} />
+            )}
         </header>
       }
     />

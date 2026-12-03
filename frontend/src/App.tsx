@@ -42,6 +42,20 @@ const MyReadLater = lazy(() =>
   import('./pages/MyReadLater').then((m) => ({ default: m.MyReadLater })),
 );
 const MyNotes = lazy(() => import('./pages/MyNotes').then((m) => ({ default: m.MyNotes })));
+const HelpReviewQueue = lazy(() => import('./pages/HelpReviewQueue'));
+const HelpBoard = lazy(() => import('./pages/HelpBoard').then((m) => ({ default: m.HelpBoard })));
+const HelpRequestForm = lazy(() =>
+  import('./pages/HelpRequestForm').then((m) => ({ default: m.HelpRequestForm })),
+);
+const HelpRequestView = lazy(() =>
+  import('./pages/HelpRequestView').then((m) => ({ default: m.HelpRequestView })),
+);
+const HelpSuggestionView = lazy(() =>
+  import('./pages/HelpRequestView').then((m) => ({ default: m.HelpSuggestionView })),
+);
+const HelpSubscriptions = lazy(() =>
+  import('./pages/HelpSubscriptions').then((m) => ({ default: m.HelpSubscriptions })),
+);
 const MySuggestions = lazy(() =>
   import('./pages/MySuggestions').then((m) => ({ default: m.MySuggestions })),
 );
@@ -233,6 +247,22 @@ function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/legal" element={<Legal />} />
+                <Route path="/help-requests" element={<HelpBoard />} />
+                <Route path="/help-requests/new" element={<HelpRequestForm />} />
+                <Route path="/help-requests/subscriptions" element={<HelpSubscriptions />} />
+                <Route
+                  path="/help-requests/review"
+                  element={
+                    <RequireRole roles={['administrator', 'editor']}>
+                      <HelpReviewQueue />
+                    </RequireRole>
+                  }
+                />
+                <Route path="/help-requests/:id" element={<HelpRequestView />} />
+                <Route
+                  path="/help-requests/:id/parts/:part/offers/:offer/suggestion"
+                  element={<HelpSuggestionView />}
+                />
                 <Route path="/feedback" element={<Feedback />} />
                 <Route path="/search" element={<Search />} />
                 <Route path="/catalog" element={<Catalog />} />

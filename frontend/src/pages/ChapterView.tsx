@@ -58,6 +58,7 @@ import { missingPageMessage, parsePrintedPage, resolvePageJump } from '../utils/
 import { printedFolio } from '../utils/folio';
 import { ChapterEvents } from '../components/ChapterEvents';
 import { ReadLaterButton } from '../components/ReadLaterButton';
+import { HelpContext } from '../components/help/HelpContext';
 import { TargetNotes } from '../components/TargetNotes';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { useReaderComments } from '../hooks/useReaderComments';
@@ -720,6 +721,11 @@ export const ChapterView: React.FC = () => {
               <span>{plural(pagesWithHtml.length, ['страница', 'страницы', 'страниц'])}</span>
               {totalReadingTime && <span>{totalReadingTime} чтения</span>}
             </div>
+            {!chapterClosedInEffect && (
+              <HelpContext
+                material={`${chapterAddress(work, chapter)}${location.search}${location.hash}`}
+              />
+            )}
             <div className="chapter-header-actions">
               <ReadLaterButton target={{ kind: 'chapter', id: chapter.id }} title={chapter.title} />
               {!chapterClosedInEffect && (

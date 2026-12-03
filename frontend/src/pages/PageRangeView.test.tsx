@@ -96,6 +96,17 @@ describe('Ссылка на диапазон полос', () => {
       expect(scrolled.mock.contexts).toContain(document.getElementById('chapter-page-59'));
     });
     expect(range).toHaveBeenCalledWith(3, '58-60');
+    const material = '/works/3-tom/pages/58-60?from=link#chapter-page-59';
+    const prefilled = new URLSearchParams({ material });
+    expect(screen.getByRole('link', { name: 'Попросить о помощи' })).toHaveAttribute(
+      'href',
+      `/help-requests/new?${prefilled}`,
+    );
+    prefilled.set('only_open', 'true');
+    expect(screen.getByRole('link', { name: 'Открытые просьбы по материалу' })).toHaveAttribute(
+      'href',
+      `/help-requests?${prefilled}`,
+    );
   });
 
   it('копирует цитату через стык полос и подсвечивает её по скопированной ссылке', async () => {
@@ -142,7 +153,7 @@ describe('Ссылка на диапазон полос', () => {
       selection.addRange(selected);
       document.dispatchEvent(new Event('selectionchange'));
     });
-    await user.click(screen.getByRole('button', { name: 'Цитировать' }));
+    await user.click(await screen.findByRole('button', { name: 'Цитировать' }));
 
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain('Вторая глава // Том, с. 61—62.');

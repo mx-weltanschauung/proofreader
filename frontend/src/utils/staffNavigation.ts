@@ -30,6 +30,7 @@ export const STAFF_GROUPS: StaffGroup[] = [
     links: [
       { to: '/documents/review', label: 'Разборы на проверку' },
       { to: '/collection-programs/review', label: 'Программы на проверку' },
+      { to: '/help-requests/review', label: 'Модерация просьб' },
       { to: '/reader-comments/review', label: 'Комментарии', count: 'comments' },
       { to: '/admin/audio', label: 'Озвучка' },
     ],

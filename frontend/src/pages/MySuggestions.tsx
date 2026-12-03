@@ -11,6 +11,7 @@ import {
 import type { Collection, Document, RejectReason, SuggestionRow } from '../types';
 import { useAuth } from '../hooks/useAuth';
 import { ReadLaterShelf } from '../components/ReadLaterShelf';
+import { HelpActivity } from '../components/help/HelpLists';
 import { joinPathFor } from '../utils/returnUrl';
 import { collectionPath } from '../utils/paths';
 import { documentPath } from '../utils/documentPaths';
@@ -224,6 +225,7 @@ export const MySuggestions: React.FC = () => {
   return (
     <div className="my-suggestions-container">
       <h1>Моё</h1>
+      {user && <HelpActivity key={user.id} />}
       {user && (
         <section aria-labelledby="mine-read-later-title">
           <h2 className="my-suggestions-section-title" id="mine-read-later-title">

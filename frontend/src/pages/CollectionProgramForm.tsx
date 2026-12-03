@@ -4,6 +4,7 @@ import { sourceLabel } from '../utils/sourceLabel';
 
 type MeetingDraft = {
   key: number;
+  id?: number;
   title: string;
   question: string;
   entries: CollectionEntry[];
@@ -64,6 +65,7 @@ export function CollectionProgramForm({
   const [meetings, setMeetings] = useState<MeetingDraft[]>(() =>
     (collection.meetings ?? []).map((meeting) => ({
       key: meeting.position,
+      id: meeting.id,
       title: meeting.title,
       question: meeting.question,
       entries: (collection.items ?? []).filter(
@@ -90,7 +92,8 @@ export function CollectionProgramForm({
     try {
       await onSave({
         revision,
-        meetings: meetings.map(({ title, question, entries }) => ({
+        meetings: meetings.map(({ id, title, question, entries }) => ({
+          ...(id === undefined ? {} : { id }),
           title,
           question,
           item_ids: entries.map(({ id }) => id),
@@ -210,7 +213,10 @@ export function CollectionProgramForm({
           className="btn btn-secondary"
           onClick={() => {
             const key = nextKey.current++;
-            setMeetings((current) => [...current, { key, title: '', question: '', entries: [] }]);
+            setMeetings((current) => [
+              ...current,
+              { key, id: 0, title: '', question: '', entries: [] },
+            ]);
           }}
         >
           Добавить занятие

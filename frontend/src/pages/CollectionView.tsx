@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { collectionsApi } from '../services/api';
 import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useHashAnchor } from '../hooks/useHashAnchor';
+import { MeetingHelp } from '../components/help/MeetingHelp';
 import type { Collection, CollectionEntry, CollectionTocNode } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { sourceLabel } from '../utils/sourceLabel';
@@ -112,6 +114,8 @@ export const CollectionView: React.FC = () => {
   // author_nickname пуст, и сервер под коротким адресом ищет ровно такую).
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const [expandedMeetings, setExpandedMeetings] = useState<Set<number>>(() => new Set());
   const { user } = useAuth();
   const [collection, setCollection] = useState<Collection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,6 +128,7 @@ export const CollectionView: React.FC = () => {
   // Средний сегмент — тот же, что печатает internal/seo/render_index.go
   // (Collection): «название — подборка — Читальня».
   useDocumentTitle(collection ? `${collection.title} — подборка` : null);
+  useHashAnchor(collection);
 
   useEffect(() => {
     if (!slug) return;
@@ -220,8 +225,27 @@ export const CollectionView: React.FC = () => {
           </h2>
           {meetings.map((meeting) => {
             const assigned = items.filter((entry) => entry.meeting_position === meeting.position);
+            const id = meeting.id;
+            const anchor = id ? `meeting-${id}` : undefined;
+            const focused = anchor !== undefined && hash === `#${anchor}`;
             return (
-              <details key={meeting.position} className="collection-meeting">
+              <details
+                key={id ?? meeting.position}
+                id={anchor}
+                className="collection-meeting"
+                open={focused || undefined}
+                onToggle={(event) => {
+                  if (!id) return;
+                  const open = event.currentTarget.open;
+                  setExpandedMeetings((current) => {
+                    if (current.has(id) === open) return current;
+                    const next = new Set(current);
+                    if (open) next.add(id);
+                    else next.delete(id);
+                    return next;
+                  });
+                }}
+              >
                 <summary>{meeting.title}</summary>
                 <div className="collection-meeting-content">
                   {meeting.question && (
@@ -235,6 +259,16 @@ export const CollectionView: React.FC = () => {
                   ) : (
                     <p>К этому занятию пока нет текстов.</p>
                   )}
+                  {id &&
+                    anchor &&
+                    collection.published_at &&
+                    (focused || expandedMeetings.has(id)) && (
+                      <MeetingHelp
+                        meetingId={id}
+                        material={`${collectionPath(collection)}#${anchor}`}
+                        editable={editable}
+                      />
+                    )}
                 </div>
               </details>
             );

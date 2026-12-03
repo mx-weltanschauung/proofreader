@@ -782,6 +782,7 @@ type CollectionProgramReviewEntry struct {
 // CollectionMeeting — занятие в программе. Position задаёт место в программе
 // и связывает занятие со строками состава.
 type CollectionMeeting struct {
+	ID       int64  `json:"id"`
 	Position int    `json:"position"`
 	Title    string `json:"title"`
 	Question string `json:"question"`
@@ -789,6 +790,7 @@ type CollectionMeeting struct {
 
 // CollectionMeetingInput содержит тексты занятия в порядке чтения.
 type CollectionMeetingInput struct {
+	ID       *int64  `json:"id,omitempty"`
 	Title    string  `json:"title"`
 	Question string  `json:"question"`
 	ItemIDs  []int64 `json:"item_ids"`
