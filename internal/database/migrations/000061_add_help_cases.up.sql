@@ -10,7 +10,8 @@ ALTER TABLE help_parts
     ADD COLUMN title text NOT NULL DEFAULT '',
     ADD COLUMN acceptance text NOT NULL DEFAULT '',
     ADD COLUMN kind text CHECK (kind IN ('proofread', 'source', 'review')),
-    ADD COLUMN manual_task_id bigint REFERENCES manual_proofreading_tasks(id) ON DELETE SET NULL,
+    -- Удаление спорной строки не должно превращать её результат в общедоступный.
+    ADD COLUMN manual_task_id bigint,
     ADD COLUMN accepted_by bigint REFERENCES users(id) ON DELETE SET NULL;
 
 CREATE TABLE help_case_invitations (

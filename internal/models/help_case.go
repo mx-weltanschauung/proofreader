@@ -32,6 +32,7 @@ type HelpCaseTask struct {
 	Acceptance   string `json:"acceptance"`
 	Kind         string `json:"kind"`
 	ManualTaskID *int64 `json:"manual_task_id,omitempty"`
+	RemoveManual bool   `json:"remove_manual,omitempty"`
 }
 
 type HelpCaseResult struct {

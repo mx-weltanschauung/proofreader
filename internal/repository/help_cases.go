@@ -132,7 +132,7 @@ func loadHelpCaseResults(ctx context.Context, tx pgx.Tx, request int64, c *model
 		LEFT JOIN pages p ON p.id=s.page_id
 		CROSS JOIN LATERAL (
 		   SELECT (o.source_work_id IS NULL OR help_corpus_visible(o.source_work_id,NULL,o.source_page,o.source_page))
-		      AND (p.id IS NULL OR help_corpus_visible(p.work_id,NULL,p.page_number,p.page_number))
+		      AND (o.suggestion_id IS NULL OR (p.id IS NOT NULL AND help_corpus_visible(p.work_id,NULL,p.page_number,p.page_number)))
 		      AND (hp.manual_task_id IS NULL OR help_manual_target_visible(hp.manual_task_id)) AS ok
 		) visible
 		WHERE hp.request_id=$1 AND hp.state='accepted' ORDER BY hp.id`, request)

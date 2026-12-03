@@ -125,10 +125,16 @@ func saveHelpCaseTask(ctx context.Context, tx pgx.Tx, request int64, task models
 		return err
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE help_parts p SET title=$3,acceptance=$4,kind=$5,manual_task_id=$6
+		UPDATE help_parts p SET title=$3,acceptance=$4,kind=$5,
+			manual_task_id=CASE WHEN $7 THEN NULL ELSE coalesce($6::bigint,p.manual_task_id) END
 		FROM help_requests r WHERE r.id=$1 AND p.request_id=r.id AND p.id=$2
-		  AND (coalesce(p.kind,r.kind)=$5 OR NOT EXISTS (SELECT 1 FROM help_offers o WHERE o.part_id=p.id))`,
-		request, task.ID, task.Title, task.Acceptance, task.Kind, task.ManualTaskID)
+		  AND (coalesce(p.kind,r.kind)=$5 OR NOT EXISTS (SELECT 1 FROM help_offers o WHERE o.part_id=p.id))
+		  AND ($5='proofread' OR p.manual_task_id IS NULL OR $7)
+		  AND (
+			p.manual_task_id IS NULL OR (NOT $7 AND coalesce($6,p.manual_task_id)=p.manual_task_id)
+			OR NOT EXISTS (SELECT 1 FROM help_offers o WHERE o.part_id=p.id AND o.result IS NOT NULL)
+		  )`,
+		request, task.ID, task.Title, task.Acceptance, task.Kind, task.ManualTaskID, task.RemoveManual)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrHelpCaseTasks
 	}
@@ -138,7 +144,7 @@ func saveHelpCaseTask(ctx context.Context, tx pgx.Tx, request int64, task models
 func (c helpCaseState) invite(ctx context.Context, tx pgx.Tx, user int64, nickname string) error {
 	var recipient int64
 	err := tx.QueryRow(ctx, `
-		SELECT u.id FROM users u WHERE u.nickname=$2 AND u.id<>$3 AND (
+		SELECT u.id FROM users u WHERE u.nickname_key=lower(normalize($2,NFKC)) AND u.id<>$3 AND (
 			u.id=$4 OR EXISTS (SELECT 1 FROM help_parts p JOIN help_offers o ON o.part_id=p.id
 			                   WHERE p.request_id=$1 AND o.user_id=u.id AND NOT o.withdrawn)
 		)`, c.id, nickname, user, c.author).Scan(&recipient)

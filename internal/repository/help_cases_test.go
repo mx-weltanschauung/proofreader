@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestHelpCaseTransferAndPartialOutcome(t *testing.T) {
 func TestHelpCaseFinishesAfterDeclinedInvitation(t *testing.T) {
 	f := newHelpFixture(t)
 	author := f.corpus.readerTok
-	_, helper := f.reader("case-helper")
+	_, helper := f.reader("Case-Helper")
 	path := f.publish(author, f.publication("proofread", fmt.Sprintf("/works/%d/pages/1", f.corpus.open)))
 	part := f.detail(path, helper).Parts[0]
 	f.action(path, helper, part, models.HelpAction{Action: "offer", Body: "Сверю полосу"}, 204)
@@ -102,7 +103,7 @@ func TestHelpCaseFinishesAfterDeclinedInvitation(t *testing.T) {
 		"action": "configure", "revision": 1,
 		"tasks": []map[string]any{{"id": part.ID, "title": "Сверить полосу", "acceptance": "Отметить расхождения", "kind": "proofread"}},
 	}, 204)
-	f.call("POST", casePath, author, map[string]any{"action": "invite", "revision": 2, "nickname": "case-helper"}, 204)
+	f.call("POST", casePath, author, map[string]any{"action": "invite", "revision": 2, "nickname": "Case-Helper"}, 204)
 	type inviteState struct{ Invitation *struct{ ID int64 } }
 	invitation := helpJSON[inviteState](t, f.call("GET", casePath, helper, nil, 200)).Invitation
 	if invitation == nil {
@@ -124,4 +125,64 @@ func TestHelpCaseFinishesAfterDeclinedInvitation(t *testing.T) {
 		len(result.Results) != 1 || result.Results[0].Text != "Расхождений нет" {
 		t.Fatalf("incorrect full outcome: %+v", result)
 	}
+}
+
+func TestHelpCaseKeepsUnavailableManualTarget(t *testing.T) {
+	f := newHelpFixture(t)
+	author := f.corpus.readerTok
+	helperID, helper := f.reader("case-helper")
+	path := f.publish(author, f.publication("proofread", "/journals/"+f.corpus.openJournal))
+	casePath := path + "/case"
+	var manualID int64
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO manual_proofreading_tasks (page_id,user_id,state)
+		VALUES ($1,$2,'question') RETURNING id`, f.corpus.pages[f.corpus.open], helperID).Scan(&manualID); err != nil {
+		t.Fatal(err)
+	}
+	part := f.detail(path, author).Parts[0]
+	f.call("POST", casePath, author, map[string]any{
+		"action": "configure", "revision": 1,
+		"tasks": []map[string]any{
+			{"id": part.ID, "title": "Сверить", "acceptance": "Проверить строку", "kind": "proofread", "manual_task_id": manualID},
+			{"title": "Найти источник", "acceptance": "Номер и страница", "kind": "source"},
+		},
+	}, 204)
+	f.action(path, helper, part, models.HelpAction{Action: "offer", Body: "Сверю"}, 204)
+	part = f.detail(path, author).Parts[0]
+	f.action(path, author, part, models.HelpAction{Action: "assign", OfferID: part.Offers[0].ID}, 204)
+	part = f.detail(path, helper).Parts[0]
+	const protected = "Текст строки из закрытого источника"
+	f.action(path, helper, part, models.HelpAction{Action: "submit", Body: protected}, 204)
+	part = f.detail(path, author).Parts[0]
+	f.action(path, author, part, models.HelpAction{Action: "accept"}, 204)
+	if _, err := f.pool.Exec(context.Background(), "UPDATE works SET closed=true WHERE id=$1", f.corpus.open); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := helpJSON[models.HelpCase](t, f.call("GET", casePath, author, nil, 200))
+	if len(snapshot.Tasks) != 2 || snapshot.Tasks[0].ManualTaskID != nil {
+		t.Fatalf("case editor exposed closed task: %+v", snapshot.Tasks)
+	}
+	snapshot.Tasks[1].Title = "Уточнить источник"
+	snapshot.Tasks[0].RemoveManual = true
+	f.call("POST", casePath, author, models.HelpCaseAction{
+		Action: "configure", Revision: snapshot.Revision, Tasks: snapshot.Tasks,
+	}, 422)
+	snapshot.Tasks[0].RemoveManual = false
+	f.call("POST", casePath, author, models.HelpCaseAction{
+		Action: "configure", Revision: snapshot.Revision, Tasks: snapshot.Tasks,
+	}, 204)
+	f.call("POST", casePath, author, map[string]any{
+		"action": "finish", "revision": 3, "outcome": "Сверка закончена", "remaining": "Уточнить источник",
+	}, 204)
+	checkClosedResult := func() {
+		t.Helper()
+		if got := f.call("GET", casePath, "", nil, 200); strings.Contains(got, protected) ||
+			!strings.Contains(got, "Материал результата больше недоступен") {
+			t.Fatalf("case reconfiguration unbound the closed source: %s", got)
+		}
+	}
+	checkClosedResult()
+	if _, err := f.pool.Exec(context.Background(), "DELETE FROM manual_proofreading_tasks WHERE id=$1", manualID); err != nil {
+		t.Fatal(err)
+	}
+	checkClosedResult()
 }

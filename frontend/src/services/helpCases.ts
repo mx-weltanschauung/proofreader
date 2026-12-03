@@ -8,6 +8,7 @@ export interface HelpCaseTask {
   acceptance: string;
   kind: HelpKind;
   manual_task_id?: number;
+  remove_manual?: boolean;
 }
 
 export interface HelpCase {

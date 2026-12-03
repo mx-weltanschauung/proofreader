@@ -60,13 +60,14 @@ func validHelpCaseAction(a *models.HelpCaseAction) bool {
 			if p.ID < 0 || !helpText(p.Title, 160) || !helpText(p.Acceptance, 1000) || !helpKind(p.Kind) {
 				return false
 			}
-			if p.ManualTaskID != nil && (*p.ManualTaskID < 1 || p.Kind != "proofread") {
+			if (p.ManualTaskID != nil && (*p.ManualTaskID < 1 || p.Kind != "proofread")) ||
+				(p.RemoveManual && (p.ID == 0 || p.ManualTaskID != nil)) {
 				return false
 			}
 		}
 		return true
 	case "invite":
-		a.Nickname = strings.ToLower(strings.TrimSpace(a.Nickname))
+		a.Nickname = strings.TrimSpace(a.Nickname)
 		return helpText(a.Nickname, 64)
 	case "take_lead", "decline_lead":
 		return a.InvitationID > 0

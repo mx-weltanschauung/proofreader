@@ -79,7 +79,11 @@ function CaseTasksForm({
         title: task.title,
         acceptance: task.acceptance,
         kind: task.kind,
-        ...(manual ? { manual_task_id: manual } : {}),
+        ...(manual
+          ? { manual_task_id: manual }
+          : task.manual_task_id
+            ? { remove_manual: true }
+            : {}),
       });
     }
     if (await onAct({ action: 'configure', sample, tasks: outgoing })) onCancel();
