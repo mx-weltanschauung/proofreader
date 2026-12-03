@@ -142,7 +142,7 @@ describe('Ссылка на диапазон полос', () => {
       selection.addRange(selected);
       document.dispatchEvent(new Event('selectionchange'));
     });
-    await user.click(screen.getByRole('button', { name: 'Цитировать' }));
+    await user.click(await screen.findByRole('button', { name: 'Цитировать' }));
 
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain('Вторая глава // Том, с. 61—62.');
