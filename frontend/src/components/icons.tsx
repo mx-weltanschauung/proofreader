@@ -1,5 +1,4 @@
-/** Значки проигрывателя: свои SVG, цвет — currentColor, подпись — у кнопки
- *  (aria-label), сам значок экранному диктору не виден. */
+/** Значки наследуют цвет и скрыты от экранного диктора. Подпись задаёт элемент управления. */
 
 interface IconProps {
   size?: number;
@@ -10,6 +9,21 @@ function Svg({ size = 20, children }: IconProps & { children: React.ReactNode })
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {children}
     </svg>
+  );
+}
+
+export function CatalogIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path
+        d="M4 5h4v14H4zM8 5h4v14H8zM14 6l4-1 3.5 13.5-4 1zM3 19h11"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   );
 }
 

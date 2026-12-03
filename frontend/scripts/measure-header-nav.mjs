@@ -44,6 +44,7 @@ const EXPR = `(async () => {
     blocks: [
       ['логотип и меню', '.header-left'],
       ['кнопка поиска', '.header-search .search-trigger'],
+      ['каталог', '.header-catalog-link'],
       ['Aa', '.reading-settings-toggle'],
       ['почта', '.user-email'],
       ['роль', '.user-role'],
@@ -208,6 +209,13 @@ function check(width, m, { minLinks }) {
   // оставались зелёными. Мерим видимую кнопку, а не обёртку: обёртка
   // сжималась честно, наезжало её содержимое.
   const present = m.blocks.filter((b) => b.rect && b.rect.width > 0 && b.rect.height > 0);
+  if (width >= 1024) {
+    const settings = present.find((block) => block.name === 'Aa')?.rect;
+    const logout = present.find((block) => block.name === 'Выйти')?.rect;
+    if (logout && settings && logout.top >= settings.bottom) {
+      problems.push('кнопка «Выйти» перенеслась под настройки чтения');
+    }
+  }
   for (let i = 0; i < present.length; i++) {
     for (let j = i + 1; j < present.length; j++) {
       const a = present[i].rect;

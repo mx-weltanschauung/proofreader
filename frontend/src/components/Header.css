@@ -26,14 +26,6 @@
   gap: 20px;
 }
 
-/* На широком экране уступает место поиск. В более узком окне
-   меню переносит ссылки, оставляя место для имени и кнопок аккаунта. */
-@media (min-width: 1024px) {
-  .header-left {
-    flex-shrink: 0;
-  }
-}
-
 .logo {
   display: flex;
   align-items: center;
@@ -283,6 +275,24 @@
   min-width: 0;
 }
 
+@media (min-width: 1024px) {
+  /* Почта и ник могут сжаться внутри строки, оставляя место для кнопок аккаунта. */
+  .header-right {
+    flex-wrap: nowrap;
+  }
+
+  .header-right .reading-settings,
+  .header-right .login-link:not(.header-nickname),
+  .header-right .btn,
+  .header-divider {
+    flex-shrink: 0;
+  }
+
+  .user-info {
+    max-width: 13rem;
+  }
+}
+
 .user-email {
   font-size: 12.5px;
   font-weight: 500;
@@ -314,6 +324,14 @@
 .login-link:hover {
   color: var(--color-link-hover);
   text-decoration: underline;
+}
+
+.header-nickname {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-replies {
@@ -356,8 +374,47 @@
   flex: 0 100 auto;
 }
 
-.header-search .header-nav-link {
+.header-catalog-link {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  border: 1px solid var(--color-input-border);
+  border-radius: 4px;
+  background-color: var(--color-input-bg);
+}
+
+.header-catalog-link:is(:hover, :focus-visible, [aria-current='page']) {
+  background-color: var(--color-bg-tertiary);
+  text-decoration: none;
+}
+
+.header-catalog-label {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border: 1px solid var(--color-card-border);
+  border-radius: 4px;
+  background-color: var(--color-card-bg);
+  color: var(--color-text-primary);
+  box-shadow: 0 2px 6px var(--color-shadow);
   white-space: nowrap;
+}
+
+.header-catalog-link:is(:hover, :focus-visible) .header-catalog-label {
+  display: block;
+}
+
+@media (max-width: 480px) {
+  .header-catalog-label {
+    inset-inline-start: 0;
+    transform: none;
+  }
 }
 
 @media (min-width: 481px) {
