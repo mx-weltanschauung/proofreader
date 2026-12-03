@@ -226,6 +226,8 @@ function check(width, m, { minLinks }) {
 
 let failed = false;
 const session = await login();
+// Почта может быть длиннее доступного места даже на настольном экране.
+session.user.email = 'administrator-team-library-and-publications@example.org';
 
 for (const role of ['аноним', 'администратор']) {
   const auth = role === 'администратор' ? session : null;

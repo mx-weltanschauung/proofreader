@@ -262,7 +262,8 @@
 .header-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   min-width: 0;
 }
 
@@ -334,11 +335,6 @@
     gap: 14px;
   }
 
-  .header-right {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
   .header-nav {
     gap: 12px;
     row-gap: 8px;
@@ -351,28 +347,25 @@
 }
 
 .header-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-left: 18px;
-  /* Кнопка шириной 200px (SearchTrigger.is-compact) — это и есть min-content
-     обёртки, поэтому без min-width: 0 она в ряду не сжимается вовсе, и в
-     узкой полосе сразу над брейкпоинтом за экран выдавливало кнопку «Выйти».
-     min-width: 0 у самой кнопки этого не решает: не пускает наружная
-     обёртка.
-     Уступает место первой (flex-shrink 100 против 1 у соседей): иначе
-     сжимается и .header-left, а его меню переносится по строкам, пока кнопка
-     поиска стоит полной шириной, — у администратора с длинной почтой так
-     выглядела шапка на 1000px. 120px — «лупа + Поиск» ещё целиком. */
-  flex: 0 100 200px;
-  min-width: 120px;
+  /* Группа первой уступает место соседям в шапке. */
+  flex: 0 100 auto;
 }
 
-/* Сжаться обёртке мало — кнопка обязана сжаться вместе с ней. С прежними
-   200px у кнопки обёртка честно уступала место, а сама кнопка вылезала из неё
-   под «Aa» (у администратора — на любой ширине выше брейкпоинта). Ниже 481px
-   действует собственное правило SearchTrigger — одна лупа без подписи, — и
-   растягивать её на всю строку незачем. */
+.header-search .header-nav-link {
+  white-space: nowrap;
+}
+
 @media (min-width: 481px) {
   .header-search .search-trigger.is-compact {
-    width: 100%;
+    /* Ссылка переносится, когда рядом с ней уже не помещается кнопка с подписью. */
+    flex: 1 1 120px;
+    min-width: 120px;
+    max-width: 200px;
   }
 }
 

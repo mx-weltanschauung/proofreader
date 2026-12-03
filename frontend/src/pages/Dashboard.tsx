@@ -107,6 +107,17 @@ export const Dashboard: React.FC = () => {
       <h1 className="visually-hidden">{siteName}</h1>
 
       {error && <div className="error-message">{error}</div>}
+      {shelves.some(
+        ({ edition, volumes }) =>
+          edition.volume_numbering !== 'order' &&
+          volumes.some((volume) => shownVolumeNumber(volume) !== undefined),
+      ) && (
+        <details className="home-printed-lookup">
+          <summary>Поиск по печатной ссылке</summary>
+          <PrintedPageLookup shelves={shelves} />
+        </details>
+      )}
+
       <p>
         <Link to="/proofread/one" className="btn btn-secondary">
           Вычитать одну страницу
@@ -171,21 +182,7 @@ export const Dashboard: React.FC = () => {
         allShelves.length > 0 && <p className="shelf-intro">{corpusSentence(allShelves)}</p>
       )}
 
-      <p>
-        <Link to="/catalog">Каталог публикаций по&nbsp;автору и&nbsp;заглавию</Link>
-      </p>
       <HomeToc layout={layout} />
-
-      {shelves.some(
-        ({ edition, volumes }) =>
-          edition.volume_numbering !== 'order' &&
-          volumes.some((volume) => shownVolumeNumber(volume) !== undefined),
-      ) && (
-        <details className="home-printed-lookup">
-          <summary>Поиск по печатной ссылке</summary>
-          <PrintedPageLookup shelves={shelves} />
-        </details>
-      )}
 
       {layout.sections.map((section) => (
         <section
