@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useHashAnchor } from '../../hooks/useHashAnchor';
 import {
   HELP_KINDS,
+  HELP_MODERATION,
   HELP_NOTIFICATIONS_READ,
   HELP_STATES,
   helpApi,
@@ -15,6 +16,7 @@ import './Help.css';
 const PAGE_SIZE = 25;
 
 export function HelpProgress({ request }: { request: HelpRequest }) {
+  if (request.moderation_status !== 'approved') return HELP_MODERATION[request.moderation_status];
   const { parts } = request;
   if (parts.length === 1) return HELP_STATES[parts[0].state];
   const accepted = parts.filter((part) => part.state === 'accepted').length;
@@ -117,6 +119,10 @@ const EVENT_LABEL: Record<HelpNotification['event'], string> = {
   clarify: 'Автор просит уточнение',
   withdraw: 'Исполнитель отказался',
   reopen: 'Работа снова свободна',
+  review_approved: 'Редакция одобрила просьбу',
+  review_rejected: 'Редакция отклонила просьбу',
+  review_hidden: 'Редакция скрыла просьбу',
+  review_restored: 'Редакция вернула просьбу на доску',
 };
 
 export function HelpActivity() {

@@ -79,10 +79,19 @@ func (f *helpFixture) publication(kind, material string) map[string]any {
 	}
 }
 
-func (f *helpFixture) publish(token string, body map[string]any) string {
+func (f *helpFixture) submit(token string, body map[string]any) string {
 	f.t.Helper()
 	reply := helpJSON[struct{ ID int64 }](f.t, f.call(http.MethodPost, helpBoard, token, body, http.StatusCreated))
 	return fmt.Sprintf("%s/%d", helpBoard, reply.ID)
+}
+
+func (f *helpFixture) publish(token string, body map[string]any) string {
+	f.t.Helper()
+	path := f.submit(token, body)
+	if f.detail(path, token).ModerationStatus == "pending" {
+		f.call("POST", path+"/moderation", f.corpus.adminTok, map[string]any{"action": "approve", "revision": 1}, 204)
+	}
+	return path
 }
 
 func (f *helpFixture) detail(path, token string) models.HelpRequest {
@@ -343,8 +352,8 @@ func seedHelpSweep(t *testing.T, pool *pgxpool.Pool, f *closedSweep) {
 		var request, part, offer int64
 		err := pool.QueryRow(ctx, `
 			WITH request AS (
-				INSERT INTO help_requests (author_id, publication_key, kind, work_id, page_start, page_end, title, description)
-				VALUES (1, $1, 'proofread', $2, $3, $3, $4, 'Сверка с печатью') RETURNING id
+				INSERT INTO help_requests (author_id, publication_key, kind, work_id, page_start, page_end, title, description, moderation_status)
+				VALUES (1, $1, 'proofread', $2, $3, $3, $4, 'Сверка с печатью', 'approved') RETURNING id
 			), part AS (
 				INSERT INTO help_parts (request_id) SELECT id FROM request RETURNING id
 			), offer AS (

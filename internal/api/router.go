@@ -579,6 +579,9 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Update).Methods("PUT")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Delete).Methods("DELETE")
 
+	staff.HandleFunc("/help-requests/review", rt.helpHandler.ReviewQueue).Methods("GET")
+	staff.HandleFunc("/help-requests/{id:[0-9]+}/moderation", rt.helpHandler.Moderate).Methods("POST")
+	reader.HandleFunc("/help-requests/{id:[0-9]+}/reports", rt.helpHandler.Report).Methods("POST")
 	public.HandleFunc("/help-requests", rt.helpHandler.Board).Methods("GET")
 	reader.HandleFunc("/help-requests", rt.helpHandler.Publish).Methods("POST")
 	reader.HandleFunc("/help-requests/mine", rt.helpHandler.Mine).Methods("GET")

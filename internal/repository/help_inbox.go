@@ -6,11 +6,14 @@ import (
 	"proofreader/internal/models"
 )
 
+const helpInboxVisible = `(r.moderation_status='approved' OR
+	(r.author_id=n.user_id AND n.event IN ('review_approved', 'review_rejected', 'review_hidden', 'review_restored')))`
+
 func (r *HelpRepository) Notifications(ctx context.Context, user, before int64) ([]models.HelpNotification, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT n.id, n.request_id, n.part_id, r.title, n.event, n.created_at, n.read_at IS NULL
-		FROM help_notifications n JOIN help_visible_requests r ON r.id=n.request_id
-		WHERE n.user_id=$1 AND ($2 = 0 OR n.id < $2) ORDER BY n.id DESC LIMIT $3`, user, before, HelpListLimit)
+		FROM help_notifications n JOIN help_available_requests r ON r.id=n.request_id
+		WHERE n.user_id=$1 AND `+helpInboxVisible+` AND ($2 = 0 OR n.id < $2) ORDER BY n.id DESC LIMIT $3`, user, before, HelpListLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -29,14 +32,14 @@ func (r *HelpRepository) Notifications(ctx context.Context, user, before int64) 
 func (r *HelpRepository) Unread(ctx context.Context, user int64) (int, error) {
 	var count int
 	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM help_notifications n
-		JOIN help_visible_requests r ON r.id=n.request_id WHERE n.user_id=$1 AND n.read_at IS NULL`,
+		JOIN help_available_requests r ON r.id=n.request_id WHERE n.user_id=$1 AND n.read_at IS NULL AND `+helpInboxVisible,
 		user).Scan(&count)
 	return count, err
 }
 
 func (r *HelpRepository) MarkRead(ctx context.Context, user int64, ids []int64) error {
-	_, err := r.pool.Exec(ctx, `UPDATE help_notifications n SET read_at=now() FROM help_visible_requests r
-		WHERE r.id=n.request_id AND n.user_id=$1 AND n.read_at IS NULL AND n.id=ANY($2)`, user, ids)
+	_, err := r.pool.Exec(ctx, `UPDATE help_notifications n SET read_at=now() FROM help_available_requests r
+		WHERE r.id=n.request_id AND n.user_id=$1 AND n.read_at IS NULL AND n.id=ANY($2) AND `+helpInboxVisible, user, ids)
 	return err
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { HelpPartCard } from '../components/help/HelpPartCard';
 import type { ActOnHelp } from '../components/help/HelpPartCard';
+import { HelpReportForm } from '../components/help/HelpReportForm';
 import { HelpProgress } from '../components/help/HelpLists';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -25,6 +26,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
   const location = useLocation();
   useDocumentTitle(request?.title ?? 'Нужна помощь');
   useHashAnchor(request?.id);
+  const published = request?.moderation_status === 'approved';
 
   useEffect(() => {
     let active = true;
@@ -41,6 +43,15 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
     };
   }, [id]);
 
+  async function refresh() {
+    try {
+      setRequest((await helpApi.detail(id)).data);
+    } catch (err) {
+      if (apiErrorStatus(err) === 404) setRequest(undefined);
+      setLoadError(apiErrorMessage(err, 'Не удалось обновить просьбу'));
+    }
+  }
+
   const act: ActOnHelp = async (part, action) => {
     setBusy(part.id);
     setError(undefined);
@@ -53,13 +64,8 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
         part: part.id,
         message: apiErrorMessage(err, 'Не удалось сохранить действие. Попробуйте ещё раз'),
       });
-      if (apiErrorStatus(err) === 409) {
-        try {
-          setRequest((await helpApi.detail(id)).data);
-        } catch {
-          setLoadError('Не удалось обновить просьбу');
-        }
-      }
+      const status = apiErrorStatus(err);
+      if (status === 404 || status === 409) await refresh();
       return false;
     } finally {
       setBusy(undefined);
@@ -97,24 +103,36 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
                 : 'Текст черновика доступен автору'}
             </p>
           )}
-          {!signedIn && (
+          {request.moderation_status === 'pending' && (
+            <p>Просьба появится на доске после проверки редакцией</p>
+          )}
+          {request.moderation_reason && (
+            <p className="help-text">
+              <strong>Причина решения редакции.</strong> {request.moderation_reason}
+            </p>
+          )}
+          {published && !signedIn && (
             <p>
               <Link to={joinPathFor(location.pathname, location.search)}>
                 Войти, чтобы откликнуться
               </Link>
             </p>
           )}
-          {request.parts.map((part) => (
-            <HelpPartCard
-              key={part.id}
-              request={request}
-              part={part}
-              signedIn={signedIn}
-              busy={busy !== undefined}
-              error={error?.part === part.id ? error.message : ''}
-              onAct={act}
-            />
-          ))}
+          {published && signedIn && !request.is_author && (
+            <HelpReportForm id={request.id} onUnavailable={() => void refresh()} />
+          )}
+          {published &&
+            request.parts.map((part) => (
+              <HelpPartCard
+                key={part.id}
+                request={request}
+                part={part}
+                signedIn={signedIn}
+                busy={busy !== undefined}
+                error={error?.part === part.id ? error.message : ''}
+                onAct={act}
+              />
+            ))}
         </>
       )}
     </div>

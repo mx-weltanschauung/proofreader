@@ -760,6 +760,7 @@ func closedSweepSilent() map[string]string {
 	const admin = "только администратор: анониму 401, читателю 403"
 	const staff = "только сотрудник: анониму 401, читателю 403"
 	return map[string]string{
+		"/api/help-requests/review":                               staff,
 		"/api/manual-proofreading/starter/{id}":                   staff,
 		"/api/manual-proofreading/questions":                      staff,
 		"/api/proofread-worker/runs/{id}/pages":                   "требуется отдельный токен работы: анониму 401, читательскому JWT 403",

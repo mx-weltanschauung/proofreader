@@ -18,8 +18,17 @@ type helpAssignment struct {
 
 func (r *HelpRepository) Act(ctx context.Context, user, request, part int64, action models.HelpAction) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// Снятие с доски ждёт начатых операций по всем её частям.
+		var status string
+		err := tx.QueryRow(ctx, `SELECT moderation_status FROM help_requests WHERE id=$1 FOR SHARE`, request).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && status != "approved") {
+			return ErrHelpMissing
+		}
+		if err != nil {
+			return err
+		}
 		current := helpAssignment{request: request, part: part}
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			SELECT r.author_id, r.kind, `+helpPartState+`, p.revision, p.selected_offer_id, so.user_id
 			FROM help_visible_requests r JOIN help_parts p ON p.request_id=r.id
 			LEFT JOIN help_offers so ON so.id=p.selected_offer_id

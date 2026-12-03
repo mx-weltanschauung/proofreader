@@ -25,18 +25,20 @@ type HelpPublication struct {
 }
 
 type HelpRequest struct {
-	ID             int64      `json:"id"`
-	Kind           string     `json:"kind"`
-	Title          string     `json:"title"`
-	Description    string     `json:"description"`
-	Author         string     `json:"author"`
-	IsAuthor       bool       `json:"is_author"`
-	Material       string     `json:"material,omitempty"`
-	PrivateReview  bool       `json:"private_review,omitempty"`
-	PageOffset     int        `json:"page_offset"`
-	NumberingStyle string     `json:"numbering_style"`
-	CreatedAt      time.Time  `json:"created_at"`
-	Parts          []HelpPart `json:"parts"`
+	ID               int64      `json:"id"`
+	Kind             string     `json:"kind"`
+	Title            string     `json:"title"`
+	Description      string     `json:"description"`
+	Author           string     `json:"author"`
+	IsAuthor         bool       `json:"is_author"`
+	Material         string     `json:"material,omitempty"`
+	PrivateReview    bool       `json:"private_review,omitempty"`
+	PageOffset       int        `json:"page_offset"`
+	NumberingStyle   string     `json:"numbering_style"`
+	ModerationStatus string     `json:"moderation_status"`
+	ModerationReason string     `json:"moderation_reason,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	Parts            []HelpPart `json:"parts"`
 }
 
 type HelpPart struct {
@@ -102,4 +104,22 @@ type HelpSuggestion struct {
 	Note     string               `json:"note"`
 	Before   string               `json:"before"`
 	After    string               `json:"after"`
+}
+
+type HelpReviewItem struct {
+	ID          int64        `json:"id"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	Kind        string       `json:"kind"`
+	Author      string       `json:"author"`
+	Material    string       `json:"material,omitempty"`
+	Status      string       `json:"status"`
+	Revision    int          `json:"revision"`
+	Reason      string       `json:"reason,omitempty"`
+	Reports     []HelpReport `json:"reports"`
+}
+
+type HelpReport struct {
+	Author string `json:"author"`
+	Reason string `json:"reason"`
 }

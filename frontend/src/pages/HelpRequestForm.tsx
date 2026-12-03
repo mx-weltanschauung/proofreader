@@ -118,7 +118,7 @@ export function HelpRequestForm() {
       });
       navigate(helpPath(result.id));
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось опубликовать просьбу. Попробуйте ещё раз'));
+      setError(apiErrorMessage(err, 'Не удалось отправить просьбу. Попробуйте ещё раз'));
     } finally {
       setBusy(false);
     }
@@ -128,6 +128,7 @@ export function HelpRequestForm() {
     <div className="help-page">
       <Link to="/help-requests">К доске просьб</Link>
       <h1>Попросить о помощи</h1>
+      <p>Просьба появится на доске после проверки редакцией.</p>
       <form className="help-form" onSubmit={(event) => void publish(event)}>
         <label>
           <span id="help-kind-label">Вид помощи</span>
@@ -254,7 +255,7 @@ export function HelpRequestForm() {
         {error && <p role="alert">{error}</p>}
         <div>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Публикуем…' : 'Опубликовать'}
+            {busy ? 'Отправляем…' : 'Отправить на проверку'}
           </button>
         </div>
       </form>

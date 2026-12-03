@@ -52,21 +52,11 @@ func (r *HelpRepository) Publish(ctx context.Context, author int64, req models.H
 			}
 		}
 
-		var edition *int64
-		err = tx.QueryRow(ctx, `SELECT edition_id FROM help_visible_requests WHERE id=$1`, id).Scan(&edition)
-		if errors.Is(err, pgx.ErrNoRows) {
+		var available bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM help_available_requests WHERE id=$1)`, id).Scan(&available)
+		if err == nil && !available {
 			return ErrHelpMissing
 		}
-		if err != nil {
-			return err
-		}
-		// В одной транзакции с публикацией. Даже две подходящие подписки
-		// дают адресату одно уведомление, а повтор публикации идёт мимо вставки.
-		_, err = tx.Exec(ctx, `
-			INSERT INTO help_notifications (user_id, request_id, event)
-			SELECT DISTINCT user_id, $1::bigint, 'published' FROM help_subscriptions
-			WHERE user_id <> $2 AND (kind = $3 OR edition_id = $4)`,
-			id, author, req.Kind, edition)
 		return err
 	})
 	return id, err
@@ -81,7 +71,8 @@ const helpRequestRows = `
 	SELECT r.id, r.kind, r.title, r.description, coalesce(u.nickname, 'Сотрудник'),
 	       r.author_id = $1, r.work_id, r.chapter_id, r.page_start, r.page_end,
 	       d.author_nickname, d.slug, r.kind = 'review' AND NOT coalesce(d.published_at IS NOT NULL, false),
-	       r.page_offset, coalesce(material.numbering_style, 'arabic'), r.created_at,
+	       r.page_offset, coalesce(material.numbering_style, 'arabic'), r.created_at, r.moderation_status,
+	       CASE WHEN r.author_id = $1 THEN r.moderation_reason ELSE '' END,
 	       p.id, p.page_start, p.page_end, p.revision, ` + helpPartState + `,
 	       CASE WHEN executor.id IS NOT NULL THEN coalesce(executor.nickname, 'Сотрудник') END,
 	       p.selected_offer_id
@@ -119,7 +110,7 @@ func readHelpRequests(rows pgx.Rows) ([]models.HelpRequest, error) {
 		var nickname, slug, assignee *string
 		if err := rows.Scan(&req.ID, &req.Kind, &req.Title, &req.Description, &req.Author, &req.IsAuthor,
 			&target.WorkID, &target.ChapterID, &target.PageStart, &target.PageEnd, &nickname, &slug, &req.PrivateReview,
-			&req.PageOffset, &req.NumberingStyle, &req.CreatedAt, &part.ID, &part.Start, &part.End, &part.Revision, &part.State,
+			&req.PageOffset, &req.NumberingStyle, &req.CreatedAt, &req.ModerationStatus, &req.ModerationReason, &part.ID, &part.Start, &part.End, &part.Revision, &part.State,
 			&assignee, &part.SelectedID); err != nil {
 			return nil, err
 		}
@@ -146,11 +137,14 @@ const HelpListLimit = 25
 
 func (r *HelpRepository) List(ctx context.Context, viewer, before int64, mine bool) ([]models.HelpRequest, error) {
 	rows, err := r.pool.Query(ctx, `WITH requests AS (
-		SELECT r.* FROM help_visible_requests r
-		WHERE ($2 = 0 OR r.id < $2) AND (NOT $3 OR r.author_id = $1 OR EXISTS (
-			SELECT 1 FROM help_parts p JOIN help_offers o ON o.part_id = p.id
-			WHERE p.request_id = r.id AND o.user_id = $1
-		)) ORDER BY r.id DESC LIMIT $4
+		SELECT r.* FROM help_available_requests r
+		WHERE ($2 = 0 OR r.id < $2) AND (
+			($3 AND r.author_id = $1) OR
+			(r.moderation_status = 'approved' AND (NOT $3 OR EXISTS (
+				SELECT 1 FROM help_parts p JOIN help_offers o ON o.part_id = p.id
+				WHERE p.request_id = r.id AND o.user_id = $1
+			)))
+		) ORDER BY r.id DESC LIMIT $4
 	)`+helpRequestRows, viewer, before, mine, HelpListLimit)
 	if err != nil {
 		return nil, err
@@ -161,7 +155,9 @@ func (r *HelpRepository) List(ctx context.Context, viewer, before int64, mine bo
 func (r *HelpRepository) Detail(ctx context.Context, viewer, id int64) (models.HelpRequest, error) {
 	var req models.HelpRequest
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `WITH requests AS (SELECT * FROM help_visible_requests WHERE id=$2)`+helpRequestRows, viewer, id)
+		rows, err := tx.Query(ctx, `WITH requests AS (
+			SELECT * FROM help_available_requests WHERE id=$2 AND (author_id=$1 OR moderation_status='approved')
+		)`+helpRequestRows, viewer, id)
 		if err != nil {
 			return err
 		}

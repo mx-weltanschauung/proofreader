@@ -16,7 +16,7 @@ export function HelpBoard() {
         {isAuthenticated ? (
           <>
             <Link className="btn btn-primary" to="/help-requests/new">
-              Опубликовать просьбу
+              Попросить о помощи
             </Link>
             <Link to="/help-requests/subscriptions">Подписки на просьбы</Link>
             <Link to="/mine#help-activity">Мои просьбы и отклики</Link>

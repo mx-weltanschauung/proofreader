@@ -1,6 +1,31 @@
 import api from './api';
 import type { SuggestionRow } from '../types';
 
+export type HelpModerationStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
+export type HelpReviewFilter = HelpModerationStatus | 'reported';
+export type HelpDecision = 'approve' | 'reject' | 'hide' | 'dismiss' | 'restore';
+type HelpReviewEvent = 'review_approved' | 'review_rejected' | 'review_hidden' | 'review_restored';
+
+export const HELP_MODERATION: Record<HelpModerationStatus, string> = {
+  pending: 'На проверке',
+  approved: 'Опубликована',
+  rejected: 'Отклонена',
+  hidden: 'Скрыта редакцией',
+};
+
+export interface HelpReviewItem {
+  id: number;
+  title: string;
+  description: string;
+  author: string;
+  kind: HelpKind;
+  material?: string;
+  status: HelpModerationStatus;
+  revision: number;
+  reason?: string;
+  reports: { author: string; reason: string }[];
+}
+
 export type HelpKind = 'proofread' | 'source' | 'review';
 export type HelpState = 'open' | 'assigned' | 'submitted' | 'clarify' | 'withdrawn' | 'accepted';
 export type HelpRange = { start: number; end: number };
@@ -38,6 +63,8 @@ export interface HelpRequest {
   private_review?: boolean;
   page_offset: number;
   numbering_style: string;
+  moderation_status: HelpModerationStatus;
+  moderation_reason?: string;
   created_at: string;
   parts: HelpPart[];
 }
@@ -63,7 +90,7 @@ export interface HelpNotification {
   request_id: number;
   part_id?: number;
   title: string;
-  event: HelpAction['action'] | 'published';
+  event: HelpAction['action'] | 'published' | HelpReviewEvent;
   unread: boolean;
 }
 
@@ -103,6 +130,12 @@ export const helpPath = (id: number, part?: number) =>
   `/help-requests/${id}${part ? `#help-part-${part}` : ''}`;
 
 export const helpApi = {
+  reviewQueue: (filter: HelpReviewFilter, before = 0) =>
+    api.get<HelpReviewItem[]>('/help-requests/review', { params: { filter, before } }),
+  moderate: (id: number, revision: number, action: HelpDecision, reason: string) =>
+    api.post<void>(`${helpPath(id)}/moderation`, { revision, action, reason }),
+  report: (id: number, reason: string) =>
+    api.post<void>(`${helpPath(id)}/reports`, { reason }, { keepPageOn401: true }),
   board: (before = 0) => api.get<HelpRequest[]>('/help-requests', { params: { before } }),
   mine: (before = 0) => api.get<HelpRequest[]>('/help-requests/mine', { params: { before } }),
   detail: (id: number) => api.get<HelpRequest>(helpPath(id)),
