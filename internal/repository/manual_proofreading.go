@@ -257,60 +257,67 @@ func (r *ManualProofreadingRepository) Claim(ctx context.Context, userID int64, 
 			return err
 		}
 
-		scope := `p.work_id = $2 AND p.page_number BETWEEN $3 AND $4`
-		args := []any{nil, board.WorkID, start, end}
+		// Сначала ограничиваем отбор адресами полос. Если поручить это
+		// общему запросу доступности, планировщик может развернуть проверку
+		// закрытости и версий на весь корпус до соединения с пустым отбором.
+		list := `SELECT p.id FROM pages p WHERE p.work_id = $1 AND p.page_number BETWEEN $2 AND $3
+			ORDER BY p.page_number`
+		listArgs := []any{board.WorkID, start, end}
+		eligibility := `SELECT p.preview_path, COALESCE(p.content_markdown, '')
+			FROM manual_proofreading_pages p ` + manualAssignmentState + `
+			WHERE p.id = $1 AND ` + manualClaimable
 		if chapterID == nil {
-			scope = `p.id IN (SELECT page_id FROM manual_proofreading_starters)
-				AND NOT EXISTS (SELECT 1 FROM manual_proofreading_tasks
-					WHERE page_id = p.id AND user_id = $2 AND state = 'skipped')`
-			args = []any{nil, userID}
+			list = `SELECT p.id FROM manual_proofreading_starters s JOIN pages p ON p.id = s.page_id
+				WHERE NOT EXISTS (SELECT 1 FROM manual_proofreading_tasks
+					WHERE page_id = p.id AND user_id = $1 AND state = 'skipped')
+				ORDER BY p.work_id, p.page_number`
+			listArgs = []any{userID}
+			eligibility += ` AND EXISTS (SELECT 1 FROM manual_proofreading_starters WHERE page_id = $1)`
 		}
-		from := ` FROM manual_proofreading_pages p ` + manualAssignmentState + ` WHERE ` + scope + ` AND ` + manualClaimable
-		ignored := []int64{}
-		for {
-			var pageID int64
-			var path, markdown string
-			args[0] = ignored
-			err := tx.QueryRow(ctx, `SELECT p.id, p.preview_path, COALESCE(p.content_markdown, '')`+from+
-				` AND NOT (p.id = ANY($1)) ORDER BY p.work_id, p.page_number LIMIT 1 FOR NO KEY UPDATE OF p SKIP LOCKED`,
-				args...).Scan(&pageID, &path, &markdown)
+		rows, err := tx.Query(ctx, list, listArgs...)
+		if err != nil {
+			return err
+		}
+		candidates, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		for _, pageID := range candidates {
+			// Доступность проверяем отдельным запросом после блокировки:
+			// так видим правку или сверку, закончившуюся до её получения.
+			err := tx.QueryRow(ctx, `SELECT id FROM pages WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED`,
+				pageID).Scan(&pageID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return nil
+				continue
 			}
 			if err != nil {
 				return err
 			}
-			// SELECT мог взять снимок до завершения другой сверки, а блокировку
-			// получить после неё. Повторяем проверку под уже взятой блокировкой.
-			var claimable bool
-			args[0] = pageID
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+from+` AND p.id = $1)`, args...).Scan(&claimable); err != nil {
-				return err
-			}
-			if !claimable {
-				ignored = append(ignored, pageID)
+			var path, markdown string
+			err = tx.QueryRow(ctx, eligibility, pageID).Scan(&path, &markdown)
+			if errors.Is(err, pgx.ErrNoRows) {
 				continue
+			}
+			if err != nil {
+				return err
 			}
 
 			if models.IsBlankArticleText(markdown) {
-				ignored = append(ignored, pageID)
 				continue
 			}
 			if err := check(ctx, path); err != nil {
 				if !errors.Is(err, ErrManualUnavailable) {
 					return err
 				}
-				ignored = append(ignored, pageID)
 				continue
 			}
-			// Уникальный индекс закрывает окно между снимком SELECT и захватом блокировки.
 			err = tx.QueryRow(ctx, `INSERT INTO manual_proofreading_tasks(page_id, user_id, chapter_id)
 				VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id`, pageID, userID, chapterID).Scan(&id)
 			if !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			ignored = append(ignored, pageID)
 		}
+		return nil
 	})
 	return id, err
 }
