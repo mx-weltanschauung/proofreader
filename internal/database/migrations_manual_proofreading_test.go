@@ -37,8 +37,8 @@ func TestManualProofreadingMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, user) }()
-	if err := pool.QueryRow(ctx, `INSERT INTO works (title, file_path, owner_id)
-		VALUES ('Старый том','',$1) RETURNING id`, user).Scan(&work); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO works (title, file_path, owner_id, publication_year, publisher)
+		VALUES ('Старый том','',$1,1918,'Старое издательство') RETURNING id`, user).Scan(&work); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO pages(work_id,page_number,content_markdown)
@@ -47,9 +47,13 @@ func TestManualProofreadingMigration(t *testing.T) {
 	}
 	checkPage := func() {
 		t.Helper()
-		var text string
-		if err := pool.QueryRow(ctx, `SELECT content_markdown FROM pages WHERE id = $1`, page).Scan(&text); err != nil || text != "Текст до миграции" {
-			t.Fatalf("old text changed: %q, %v", text, err)
+		var text, publisher string
+		var year int
+		err := pool.QueryRow(ctx, `SELECT p.content_markdown, w.publication_year, w.publisher
+			FROM pages p JOIN works w ON w.id = p.work_id WHERE p.id = $1`, page).Scan(&text, &year, &publisher)
+		if err != nil || text != "Текст до миграции" || year != 1918 || publisher != "Старое издательство" {
+			t.Fatalf("existing text or catalogue changed: text=%q, year=%d, publisher=%q, err=%v",
+				text, year, publisher, err)
 		}
 	}
 	if err := m.Migrate(58); err != nil {
