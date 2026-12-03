@@ -236,11 +236,22 @@ func (r *PageRepository) Update(ctx context.Context, page *models.Page) error {
 // сторожит база, и две одновременные правки не разъедутся молча — проигравшая
 // откатится целиком вместе со своим снимком.
 func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion) error {
-	tx, err := r.pool.Begin(ctx)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		return savePageEdit(ctx, tx, page, version, false)
+	})
+}
+
+func savePageEdit(ctx context.Context, tx pgx.Tx, page *models.Page, version *models.PageVersion, textOnly bool) error {
+	// Редакторская правка и решение по сверке берут блокировку в одном порядке:
+	// полоса, затем запись версии.
+	var live string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(content_markdown, '') FROM pages WHERE id = $1 FOR NO KEY UPDATE`, page.ID).Scan(&live)
 	if err != nil {
-		return fmt.Errorf("failed to begin page edit: %w", err)
+		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	if live != version.ContentMarkdown {
+		return ErrManualChanged
+	}
 
 	err = tx.QueryRow(ctx, `
 		INSERT INTO page_versions (page_id, content_markdown, version_number, user_id, comment)
@@ -255,10 +266,13 @@ func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, versio
 
 	err = tx.QueryRow(ctx, `
 		UPDATE pages
-		SET content_markdown = $2, status = $3, chapter_id = $4, preview_path = $5
+		SET content_markdown = $2,
+		    status = CASE WHEN $6 THEN status ELSE $3 END,
+		    chapter_id = CASE WHEN $6 THEN chapter_id ELSE $4 END,
+		    preview_path = CASE WHEN $6 THEN preview_path ELSE $5 END
 		WHERE id = $1
 		RETURNING updated_at
-	`, page.ID, page.ContentMarkdown, page.Status, page.ChapterID, page.PreviewPath,
+	`, page.ID, page.ContentMarkdown, page.Status, page.ChapterID, page.PreviewPath, textOnly,
 	).Scan(&page.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -281,9 +295,6 @@ func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, versio
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("failed to commit page edit: %w", err)
-	}
 	return nil
 }
 

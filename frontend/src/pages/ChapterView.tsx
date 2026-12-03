@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { manualChapterPath } from '../services/manualProofreading';
 import { chaptersApi, worksApi, cacheApi, closuresApi, proofreadAPI } from '../services/api';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge, type BadgeClosure } from '../components/ClosedBadge';
@@ -721,6 +722,11 @@ export const ChapterView: React.FC = () => {
             </div>
             <div className="chapter-header-actions">
               <ReadLaterButton target={{ kind: 'chapter', id: chapter.id }} title={chapter.title} />
+              {!chapterClosedInEffect && (
+                <Link className="btn btn-secondary" to={manualChapterPath(chapter.id)}>
+                  Вычитать главу вручную
+                </Link>
+              )}
               {!chapterClosedInEffect &&
                 (user?.role === 'reader' ? (
                   <button className="btn btn-secondary" disabled={openingRun} onClick={openRun}>

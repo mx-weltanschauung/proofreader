@@ -1,6 +1,7 @@
 import { lazy, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { pagesApi, worksApi } from '../services/api';
+import { StarterPageToggle } from '../components/ManualProofreadingLinks';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -272,6 +273,7 @@ const SinglePageView: React.FC = () => {
           Страница {page.page_number}
           {folioLabel !== null && <span className="page-folio"> · {folioLabel}</span>}
         </h1>
+        {editable && <StarterPageToggle key={page.id} pageId={page.id} />}
         <div className="page-meta">
           <div className="meta-item">
             <span className="meta-label">Работа:</span>

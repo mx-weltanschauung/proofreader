@@ -16,6 +16,7 @@ import { pagePath } from '../utils/paths';
 import { MarkdownDiff } from '../components/MarkdownDiff';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { ScanViewer } from '../components/ScanViewer';
+import { ManualHistory } from '../components/ManualProofreadingLinks';
 import './SuggestionQueue.css';
 
 const LIMIT = 20;
@@ -322,7 +323,17 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
     setIsSubmitting(true);
     setActionError('');
     try {
-      await suggestionsApi.accept(id, content, comment);
+      if (detail?.manual_current_sha256) {
+        await suggestionsApi.accept(
+          id,
+          content,
+          comment,
+          detail.manual_current_sha256,
+          detail.manual_current_version,
+        );
+      } else {
+        await suggestionsApi.accept(id, content, comment);
+      }
       toast.success('Предложение принято');
       onBack();
     } catch (err: unknown) {
@@ -577,7 +588,10 @@ export const SuggestionQueue: React.FC = () => {
       {selectedId !== null ? (
         <SuggestionDetailPanel id={selectedId} onBack={goBack} />
       ) : (
-        <QueueList />
+        <>
+          <ManualHistory forEditor />
+          <QueueList />
+        </>
       )}
     </div>
   );

@@ -40,6 +40,21 @@ func applyPageEdit(
 	userID int64,
 	comment string,
 ) error {
+	return applyPageEditWithSave(ctx, pages.SaveEdit, versions, fragments, cuts, page, newMarkdown, newStatus, userID, comment)
+}
+
+func applyPageEditWithSave(
+	ctx context.Context,
+	save func(context.Context, *models.Page, *models.PageVersion) error,
+	versions PageVersionStore,
+	fragments FragmentStore,
+	cuts DocumentCutStore,
+	page *models.Page,
+	newMarkdown string,
+	newStatus models.PageStatus,
+	userID int64,
+	comment string,
+) error {
 	latest, err := versions.GetLatestVersionNumber(ctx, page.ID)
 	if err != nil {
 		return fmt.Errorf("latest version for page %d: %w", page.ID, err)
@@ -58,7 +73,7 @@ func applyPageEdit(
 	page.Status = newStatus
 	// Снимок и запись — одно действие: порознь провалившаяся правка оставляла
 	// в истории версию, которой не было (см. PageRepository.SaveEdit).
-	if err := pages.SaveEdit(ctx, page, version); err != nil {
+	if err := save(ctx, page, version); err != nil {
 		return fmt.Errorf("save edit of page %d: %w", page.ID, err)
 	}
 

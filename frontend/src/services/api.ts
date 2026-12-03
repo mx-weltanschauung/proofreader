@@ -860,10 +860,18 @@ export const suggestionsApi = {
 
   get: (id: number) => api.get<SuggestionDetail>(`/suggestions/${id}`),
 
-  accept: (id: number, contentMarkdown: string, comment: string) =>
+  accept: (
+    id: number,
+    contentMarkdown: string,
+    comment: string,
+    manualCurrentSHA?: string,
+    manualCurrentVersion?: number,
+  ) =>
     api.post<{ id: number; status: SuggestionStatus }>(`/suggestions/${id}/accept`, {
       content_markdown: contentMarkdown,
       comment,
+      manual_current_sha256: manualCurrentSHA,
+      manual_current_version: manualCurrentVersion,
     }),
 
   reject: (id: number, reason: RejectReason) =>
