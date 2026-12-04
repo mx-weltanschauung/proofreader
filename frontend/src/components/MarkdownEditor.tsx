@@ -3,12 +3,7 @@ import MDEditor from '@uiw/react-md-editor';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 import 'katex/dist/katex.min.css';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import rehypeSanitize from 'rehype-sanitize';
-import type { PluggableList } from 'unified';
-import { markdownPreviewSanitizeSchema } from './markdownSanitizeSchema';
-import { rehypeAllowlistStyles } from './rehypeAllowlistStyles';
+import { markdownPreviewOptions, sanitizedMarkdownPreviewOptions } from './markdownPreviewOptions';
 import { useReadingPrefs } from '../contexts/readingPrefsContext';
 import { resolveTheme } from '../contexts/readingPrefs';
 import InnerImageZoom from 'react-inner-image-zoom';
@@ -45,9 +40,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   sanitizeUntrustedContent = false,
 }) => {
   const [value, setValue] = React.useState(initialContent);
-  const rehypePlugins: PluggableList = sanitizeUntrustedContent
-    ? [rehypeKatex, [rehypeSanitize, markdownPreviewSanitizeSchema], rehypeAllowlistStyles]
-    : [rehypeKatex];
+  const previewOptions = sanitizeUntrustedContent
+    ? sanitizedMarkdownPreviewOptions
+    : markdownPreviewOptions;
   const [viewMode, setViewMode] = React.useState<EditorViewMode>(
     imageUrl ? 'editor-scan' : 'editor-preview',
   );
@@ -206,10 +201,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           hideToolbar={false}
           enableScroll={true}
           visibleDragbar={true}
-          previewOptions={{
-            remarkPlugins: [remarkMath],
-            rehypePlugins,
-          }}
+          previewOptions={previewOptions}
         />
       ) : (
         <div
@@ -228,10 +220,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               hideToolbar={false}
               enableScroll={true}
               visibleDragbar={false}
-              previewOptions={{
-                remarkPlugins: [remarkMath],
-                rehypePlugins,
-              }}
+              previewOptions={previewOptions}
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', position: 'sticky', top: 0 }}>

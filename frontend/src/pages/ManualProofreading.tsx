@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ManualStarterToggle } from '../components/ManualProofreadingLinks';
 import { ScanViewer } from '../components/ScanViewer';
@@ -15,6 +15,8 @@ import { apiErrorMessage } from '../utils/apiError';
 import { chapterPath, numericId, pagePath } from '../utils/paths';
 import { joinPathFor } from '../utils/returnUrl';
 import { manualTaskStatus, pageLabel } from '../utils/manualProofreadingLabels';
+
+const ManualProofreadingEditor = lazy(() => import('../components/ManualProofreadingEditor'));
 
 export default function ManualProofreading() {
   const { taskId, chapterId } = useParams();
@@ -362,28 +364,32 @@ function ActiveTask({
       <p>Версия текста {task.current_version}</p>
       <div className="manual-comparison">
         <section>
-          <label htmlFor="manual-page-text">Текст полосы</label>
-          <textarea
-            id="manual-page-text"
-            ref={textArea}
-            rows={16}
-            value={mode === 'question' ? original : draft.text}
-            readOnly={mode === 'question' || busy}
-            onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-          />
           {mode === 'compare' ? (
-            <label>
-              Пояснение к&nbsp;исправлению
-              <textarea
-                rows={2}
-                maxLength={2000}
-                value={draft.note}
-                disabled={busy}
-                onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-              />
-            </label>
+            <>
+              <Suspense fallback={<p role="status">Загружаем редактор…</p>}>
+                <ManualProofreadingEditor
+                  value={draft.text}
+                  disabled={busy}
+                  onChange={(text) => setDraft((current) => ({ ...current, text }))}
+                />
+              </Suspense>
+              <label>
+                Пояснение к&nbsp;исправлению
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={draft.note}
+                  disabled={busy}
+                  onChange={(event) => setDraft({ ...draft, note: event.target.value })}
+                />
+              </label>
+            </>
           ) : (
             <>
+              <label>
+                Текст страницы
+                <textarea ref={textArea} rows={16} value={original} readOnly />
+              </label>
               <p>
                 Выделите фрагмент или поставьте курсор в&nbsp;спорную строку. Нажмите «Отметить
                 строку».
