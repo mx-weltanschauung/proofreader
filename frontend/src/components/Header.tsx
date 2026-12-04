@@ -19,6 +19,7 @@ const DIRECT_PATHS = [
   '/collections',
   '/documents',
   '/help-requests',
+  '/mine/read-later',
   '/suggestions/queue',
   '/admin/readers',
   '/admin/stats',
@@ -255,6 +256,11 @@ export const Header: React.FC = () => {
             <HeaderLink to="/help-requests" pathname={location.pathname}>
               Нужна помощь
             </HeaderLink>
+            {isAuthenticated && user && (
+              <HeaderLink to="/mine/read-later" pathname={location.pathname}>
+                Отложено
+              </HeaderLink>
+            )}
           </nav>
         </div>
 
@@ -303,14 +309,11 @@ export const Header: React.FC = () => {
                 </>
               ) : (
                 <span className="user-info">
-                  <span className="user-email">{user.email}</span>
+                  <Link to="/mine" className="user-email">
+                    {user.email}
+                  </Link>
                   <span className="user-role">{roleLabel(user.role)}</span>
                 </span>
-              )}
-              {!isReader(user) && (
-                <Link to="/mine/read-later" className="login-link">
-                  Отложено
-                </Link>
               )}
               <HelpNotificationBadge key={user.id} />
               <button onClick={logout} className="btn btn-secondary btn-sm">
