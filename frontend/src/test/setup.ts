@@ -1,4 +1,9 @@
 import '@testing-library/jest-dom';
+import { beforeEach } from 'vitest';
+import { setHelpRequestsEnabled } from '../services/helpAvailability';
+
+// Компонентные тесты монтируются без Layout, который читает статус с сервера.
+beforeEach(() => setHelpRequestsEnabled(true));
 
 // jsdom has no matchMedia; provide a controllable mock.
 if (!window.matchMedia) {

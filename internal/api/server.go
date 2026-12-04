@@ -283,13 +283,16 @@ func NewServer(d ServerDeps) *mux.Router {
 			limit: suggestionLimit, jwtSecret: cfg.JWT.Secret, trustProxy: cfg.Server.TrustProxyHeaders,
 		}).
 		WithProofread(&ProofreadHandler{limit: suggestionLimit, jwtSecret: cfg.JWT.Secret, trustProxy: cfg.Server.TrustProxyHeaders, runs: repository.NewProofreadRunRepository(pool), chapters: viewChapters, pages: viewPages, closed: closedRepo, scans: closedRepo, storage: scans, ttl: cfg.S3.PresignTTL}).
-		WithSettings(NewSettingsHandler(suggestionLimit)).
+		WithSettings(NewSettingsHandler(suggestionLimit, settingsRepo)).
 		WithOPDS(opdsHandler).
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
 		WithMarginNotes(NewMarginNoteHandler(repository.NewMarginNoteRepository(pool), workRepo, viewPages, viewChapters)).
-		WithHelp(&HelpHandler{store: repository.NewHelpRepository(pool), documents: documentRepo, publicHost: publicHost}).
+		WithHelp(&HelpHandler{
+			store: repository.NewHelpRepository(pool), documents: documentRepo,
+			publicHost: publicHost, enabled: settingsRepo.HelpRequestsEnabled,
+		}).
 		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders)).
 		WithAudio(audioHandler).
 		WithHighlights(highlightHandler).

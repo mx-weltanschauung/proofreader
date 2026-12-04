@@ -1165,6 +1165,7 @@ export interface CacheStats {
 /** Настройки читальни, доступные администратору. */
 export interface SiteSettings {
   suggestions_per_hour: number;
+  help_requests_enabled: boolean;
 }
 
 // Посещаемость и здоровье (/api/admin/stats/*). Поле day приходит как RFC3339 —

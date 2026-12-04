@@ -12,6 +12,7 @@ import { STAFF_GROUPS, staffGroups } from '../utils/staffNavigation';
 import { CatalogIcon } from './icons';
 import { SearchTrigger } from './SearchTrigger';
 import { useSite } from '../services/site';
+import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import './Header.css';
 
 const DIRECT_PATHS = [
@@ -62,6 +63,7 @@ const HeaderLink: React.FC<{ to: string; pathname: string; children: React.React
 
 export const Header: React.FC = () => {
   const { siteName, siteTagline } = useSite();
+  const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const { user, logout, isAuthenticated } = useAuth();
   const headerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -253,9 +255,11 @@ export const Header: React.FC = () => {
             <HeaderLink to="/documents" pathname={location.pathname}>
               Разборы
             </HeaderLink>
-            <HeaderLink to="/help-requests" pathname={location.pathname}>
-              Нужна помощь
-            </HeaderLink>
+            {helpRequestsEnabled && (
+              <HeaderLink to="/help-requests" pathname={location.pathname}>
+                Нужна помощь
+              </HeaderLink>
+            )}
             {isAuthenticated && user && (
               <HeaderLink to="/mine/read-later" pathname={location.pathname}>
                 Отложено
@@ -315,7 +319,7 @@ export const Header: React.FC = () => {
                   <span className="user-role">{roleLabel(user.role)}</span>
                 </span>
               )}
-              <HelpNotificationBadge key={user.id} />
+              {helpRequestsEnabled && <HelpNotificationBadge key={user.id} />}
               <button onClick={logout} className="btn btn-secondary btn-sm">
                 Выйти
               </button>
@@ -399,7 +403,7 @@ export const Header: React.FC = () => {
                   role="group"
                   aria-label="Все служебные разделы"
                 >
-                  {staffGroups(admin).map((group) => (
+                  {staffGroups(admin, helpRequestsEnabled).map((group) => (
                     <section key={group.id} aria-label={group.title}>
                       <h3>{group.title}</h3>
                       {group.links.map((link) => (

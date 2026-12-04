@@ -991,7 +991,13 @@ export const cacheApi = {
 export const settingsApi = {
   get: () => api.get<SiteSettings>('/admin/settings'),
   update: (suggestionsPerHour: number) =>
-    api.patch<SiteSettings>('/admin/settings', { suggestions_per_hour: suggestionsPerHour }),
+    api.patch<Pick<SiteSettings, 'suggestions_per_hour'>>('/admin/settings', {
+      suggestions_per_hour: suggestionsPerHour,
+    }),
+  setHelpRequestsEnabled: (enabled: boolean) =>
+    api.patch<Pick<SiteSettings, 'help_requests_enabled'>>('/admin/settings/help-requests', {
+      help_requests_enabled: enabled,
+    }),
 };
 
 // Озвучка (спека аудиокниг 29.09, шаг 3). Чтение — публичное, остальное —

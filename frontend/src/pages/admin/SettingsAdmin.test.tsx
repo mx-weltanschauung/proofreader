@@ -3,23 +3,54 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AxiosResponse } from 'axios';
 import { settingsApi } from '../../services/api';
-import type { SiteSettings } from '../../types';
+import { setHelpRequestsEnabled } from '../../services/helpAvailability';
 import { SettingsAdmin } from './SettingsAdmin';
 
 vi.mock('../../services/api', () => ({
-  settingsApi: { get: vi.fn(), update: vi.fn() },
+  settingsApi: { get: vi.fn(), update: vi.fn(), setHelpRequestsEnabled: vi.fn() },
 }));
 
-function ok(data: SiteSettings): Promise<AxiosResponse<SiteSettings>> {
-  return Promise.resolve({ data } as AxiosResponse<SiteSettings>);
+function ok<T>(data: T): Promise<AxiosResponse<T>> {
+  return Promise.resolve({ data } as AxiosResponse<T>);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(settingsApi.get).mockReturnValue(ok({ suggestions_per_hour: 5 }));
+  vi.mocked(settingsApi.get).mockReturnValue(
+    ok({ suggestions_per_hour: 5, help_requests_enabled: true }),
+  );
 });
 
 describe('SettingsAdmin', () => {
+  it('берёт состояние переключателя из статуса раздела, даже если общий ответ настроек устарел', async () => {
+    setHelpRequestsEnabled(false);
+    render(<SettingsAdmin />);
+    expect(await screen.findByRole('switch', { name: 'Раздел «Нужна помощь»' })).not.toBeChecked();
+  });
+
+  it('выключает просьбы сразу при переключении и показывает подтверждённое состояние', async () => {
+    vi.mocked(settingsApi.setHelpRequestsEnabled).mockReturnValueOnce(
+      ok({ help_requests_enabled: false }),
+    );
+    render(<SettingsAdmin />);
+    const toggle = await screen.findByRole('switch', { name: 'Раздел «Нужна помощь»' });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(settingsApi.setHelpRequestsEnabled).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+  });
+
+  it('оставляет раздел включённым при ошибке сохранения', async () => {
+    vi.mocked(settingsApi.setHelpRequestsEnabled).mockRejectedValueOnce(new Error('db down'));
+    render(<SettingsAdmin />);
+    const toggle = await screen.findByRole('switch', { name: 'Раздел «Нужна помощь»' });
+    await userEvent.click(toggle);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось сохранить состояние раздела',
+    );
+    expect(toggle).toBeChecked();
+  });
+
   it('показывает сохранённый предел и объясняет скользящий час', async () => {
     render(<SettingsAdmin />);
     expect(

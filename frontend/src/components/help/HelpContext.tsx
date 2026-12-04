@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import type { HelpKind } from '../../services/help';
+import { useHelpRequestsEnabled } from '../../services/helpAvailability';
 import './Help.css';
 
 export function HelpContext({ material, kind }: { material: string; kind?: HelpKind }) {
+  if (!useHelpRequestsEnabled()) return null;
   const form = new URLSearchParams({ material });
   if (kind) form.set('kind', kind);
   const board = new URLSearchParams({ material, only_open: 'true' });
