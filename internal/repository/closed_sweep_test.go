@@ -763,6 +763,7 @@ func closedSweepSilent() map[string]string {
 	return map[string]string{
 		"/api/help-requests/review":                               staff,
 		"/api/manual-proofreading/starter/{id}":                   staff,
+		"/api/manual-proofreading/chapters/{id}/starter":          staff,
 		"/api/manual-proofreading/questions":                      staff,
 		"/api/proofread-worker/runs/{id}/pages":                   "требуется отдельный токен работы: анониму 401, читательскому JWT 403",
 		"/api/reader-comments/banned":                             admin,
