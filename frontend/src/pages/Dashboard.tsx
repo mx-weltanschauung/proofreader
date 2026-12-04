@@ -30,6 +30,7 @@ export const Dashboard: React.FC = () => {
   const [journals, setJournals] = useState<JournalSummary[]>([]);
   const [organizations, setOrganizations] = useState<EventOrganizationSummary[]>([]);
   const [recent, setRecent] = useState<LastRead[]>(() => readRecent());
+  const [lookupOpen, setLookupOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const { user } = useAuth();
@@ -90,6 +91,11 @@ export const Dashboard: React.FC = () => {
     [shelves, organizations, journals, looseWorks],
   );
   const allShelves = useMemo(() => layout.sections.flatMap((s) => s.shelves), [layout]);
+  const hasPrintedLookup = shelves.some(
+    ({ edition, volumes }) =>
+      edition.volume_numbering !== 'order' &&
+      volumes.some((volume) => shownVolumeNumber(volume) !== undefined),
+  );
   // Пересланная ссылка «/#ed-…»: браузер разбирает якорь при загрузке, когда
   // полок ещё нет — они приезжают ответом сервера. Прокручиваем, когда
   // раскладка готова.
@@ -107,22 +113,29 @@ export const Dashboard: React.FC = () => {
       <h1 className="visually-hidden">{siteName}</h1>
 
       {error && <div className="error-message">{error}</div>}
-      {shelves.some(
-        ({ edition, volumes }) =>
-          edition.volume_numbering !== 'order' &&
-          volumes.some((volume) => shownVolumeNumber(volume) !== undefined),
-      ) && (
-        <details className="home-printed-lookup">
-          <summary>Поиск по печатной ссылке</summary>
-          <PrintedPageLookup shelves={shelves} />
-        </details>
-      )}
-
-      <p>
-        <Link to="/proofread/one" className="btn btn-secondary">
-          Вычитать одну страницу
-        </Link>
-      </p>
+      <div className="home-actions">
+        <div className="home-actions-row">
+          {hasPrintedLookup && (
+            <button
+              type="button"
+              className="btn btn-secondary home-lookup-toggle"
+              aria-expanded={lookupOpen}
+              aria-controls="home-printed-lookup"
+              onClick={() => setLookupOpen((open) => !open)}
+            >
+              Поиск по печатной ссылке
+            </button>
+          )}
+          <Link to="/proofread/one" className="btn btn-secondary">
+            Вычитать одну страницу
+          </Link>
+        </div>
+        {hasPrintedLookup && (
+          <div id="home-printed-lookup" hidden={!lookupOpen}>
+            <PrintedPageLookup shelves={shelves} />
+          </div>
+        )}
+      </div>
 
       {/* Верх страницы — одно место с двумя жильцами. Пришедшему впервые оно
           называет размер читальни; вернувшемуся к чтению — возвращает туда,

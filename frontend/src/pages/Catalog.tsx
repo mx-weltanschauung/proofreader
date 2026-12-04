@@ -75,9 +75,6 @@ export function Catalog() {
   useDocumentTitle('Каталог публикаций');
   return (
     <div className="search-container">
-      <Link to="/" className="back-link">
-        ← В&nbsp;читальню
-      </Link>
       <h1>Каталог публикаций</h1>
       <form
         className="catalog-controls"

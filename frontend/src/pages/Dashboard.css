@@ -133,20 +133,33 @@
   font-size: 0.95rem;
 }
 
-.home-printed-lookup {
-  margin-top: 0.5rem;
+.home-actions {
+  margin-bottom: 1.25rem;
 }
 
-.home-printed-lookup > summary {
-  width: fit-content;
-  padding-block: 0.3rem;
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
-  cursor: pointer;
+.home-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
 }
 
-.home-printed-lookup > summary:hover {
-  color: var(--color-link);
+.home-actions-row .btn {
+  min-height: 2.5rem;
+  color: var(--color-text-primary);
+}
+
+.home-lookup-toggle::after {
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-0.1rem) rotate(45deg);
+  content: '';
+}
+
+.home-lookup-toggle[aria-expanded='true']::after {
+  transform: translateY(0.1rem) rotate(225deg);
 }
 
 .shelf-actions {

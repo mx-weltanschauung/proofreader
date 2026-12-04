@@ -265,14 +265,13 @@
   background-color: var(--color-border);
 }
 
-/* Капсула разобрана: почта и роль — просто текст в две строки, без фона,
-   рамки и скобок вокруг роли. */
 .user-info {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 1px;
   min-width: 0;
+  max-width: 13rem;
 }
 
 @media (min-width: 1024px) {
@@ -287,16 +286,11 @@
   .header-divider {
     flex-shrink: 0;
   }
-
-  .user-info {
-    max-width: 13rem;
-  }
 }
 
 .user-email {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-text-primary);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -344,8 +338,7 @@
     padding: 10px 15px;
   }
 
-  .logo-tagline,
-  .user-email {
+  .logo-tagline {
     display: none;
   }
 

@@ -204,6 +204,7 @@ describe('Header', () => {
   it('«Записаться» с главной не тащит бесполезный next=/', () => {
     renderHeader();
     expect(screen.getByRole('link', { name: 'Записаться' })).toHaveAttribute('href', '/join');
+    expect(screen.queryByRole('link', { name: 'Отложено' })).not.toBeInTheDocument();
   });
 
   it('читателю показывает ник ссылкой на /mine и кнопку «Выйти»', () => {
@@ -215,6 +216,11 @@ describe('Header', () => {
     });
     renderHeader();
     expect(screen.getByRole('link', { name: 'Читатель' })).toHaveAttribute('href', '/mine');
+    const sections = screen.getByRole('navigation', { name: 'Разделы' });
+    expect(within(sections).getByRole('link', { name: 'Отложено' })).toHaveAttribute(
+      'href',
+      '/mine/read-later',
+    );
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Записаться' })).toBeNull();
   });
@@ -494,6 +500,21 @@ describe('Header', () => {
     function signIn(user: typeof admin | typeof editor) {
       useAuth.setState({ user, token: 't', isAuthenticated: true, isLoading: false });
     }
+
+    it.each([admin, editor])(
+      'открывает личную страницу для $role по имени учётной записи',
+      async (user) => {
+        signIn(user);
+        renderHeader('/mine/read-later');
+        expect(screen.getByRole('link', { name: user.email })).toHaveAttribute('href', '/mine');
+        const sections = screen.getByRole('navigation', { name: 'Разделы' });
+        const readLater = within(sections).getByRole('link', { name: 'Отложено' });
+        expect(readLater).toHaveAttribute('href', '/mine/read-later');
+        expect(readLater).toHaveAttribute('aria-current', 'page');
+        expect(screen.getAllByRole('link', { name: 'Отложено' })).toHaveLength(1);
+        await waitFor(() => expect(suggestionsApi.queue).toHaveBeenCalled());
+      },
+    );
 
     it('у читателя её нет, и основной ряд тот же, что у сотрудника', () => {
       renderHeader();

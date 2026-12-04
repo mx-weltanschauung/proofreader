@@ -158,16 +158,17 @@ describe('Dashboard', () => {
   it('показывает свёрнутый поиск по печатной ссылке в начале главной', async () => {
     const user = userEvent.setup();
     renderDashboard();
-    const summary = await screen.findByText('Поиск по печатной ссылке', { selector: 'summary' });
+    const lookup = await screen.findByRole('button', { name: 'Поиск по печатной ссылке' });
     const proofread = screen.getByRole('link', { name: 'Вычитать одну страницу' });
-    expect(
-      summary.compareDocumentPosition(proofread) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(proofread).toHaveAttribute('href', '/proofread/one');
+    expect(lookup).toHaveAttribute('aria-expanded', 'false');
     const input = screen.getByLabelText('Библиографическая ссылка');
     expect(input).not.toBeVisible();
-    await user.click(summary);
+    await user.click(lookup);
+    expect(lookup).toHaveAttribute('aria-expanded', 'true');
     expect(input).toBeVisible();
-    await user.click(summary);
+    await user.keyboard('{Enter}');
+    expect(lookup).toHaveAttribute('aria-expanded', 'false');
     expect(input).not.toBeVisible();
   });
 
