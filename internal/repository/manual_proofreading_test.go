@@ -180,3 +180,98 @@ func TestManualProofreading(t *testing.T) {
 		t.Fatalf("duplicate correction: count=%d, err=%v", pending, err)
 	}
 }
+
+func TestManualProofreadingChapterStarter(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, auth, _ := closedSweepRouter(t, pool)
+	ctx := context.Background()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO users (id,email,password_hash,role) VALUES
+		(2,'reader@example.test','x','reader'), (3,'editor@example.test','x','editor');
+		INSERT INTO works (id,title,file_path,owner_id) VALUES (10,'Испытательный том','',1);
+		INSERT INTO chapters (id,work_id,title,type,order_number,start_page,end_page) VALUES
+		(11,10,'Глава','chapter',1,2,4), (12,10,'Вложенная глава','chapter',2,2,2);
+		UPDATE chapters SET parent_id=11 WHERE id=12;
+		INSERT INTO pages (id,work_id,page_number,preview_path,content_markdown,status) VALUES
+		(21,10,1,'works/10/pages/page_1.png','Текст','не_вычитана'),
+		(22,10,2,'works/10/pages/page_2.png','Текст','не_вычитана'),
+		(23,10,3,'','Текст','не_вычитана'),
+		(24,10,4,'works/10/pages/page_4.png','Текст','вычитана'),
+		(25,10,5,'works/10/pages/page_5.png','Текст','не_вычитана')`)
+	token := func(id int64, role models.UserRole) string {
+		t.Helper()
+		value, err := auth.GenerateToken(&models.User{ID: id, Role: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	reader, editor := token(2, models.RoleReader), token(3, models.RoleEditor)
+	call := func(method, path, token, body string, status int) string {
+		t.Helper()
+		res := sweepSend(t, router, method, "/api/manual-proofreading"+path, token, body)
+		if res.code != status {
+			t.Fatalf("%s %s = %d, want %d: %s", method, path, res.code, status, res.text)
+		}
+		return res.text
+	}
+	claim := func(token string, pageID int64) int64 {
+		t.Helper()
+		var result struct {
+			ID     int64
+			PageID int64 `json:"page_id"`
+		}
+		body := call("POST", "/claim", token, `{}`, 200)
+		if err := json.Unmarshal([]byte(body), &result); err != nil || result.PageID != pageID {
+			t.Fatalf("claim = %s (%v), want page %d", body, err, pageID)
+		}
+		return result.ID
+	}
+	action := func(token string, id int64, action string) {
+		t.Helper()
+		call("POST", fmt.Sprintf("/tasks/%d", id), token, fmt.Sprintf(`{"action":%q}`, action), 200)
+	}
+	toggle := func(path string, enabled bool) {
+		t.Helper()
+		body := fmt.Sprintf(`{"enabled":%t}`, enabled)
+		if got := call("PUT", path, editor, body, 200); strings.TrimSpace(got) != body {
+			t.Fatalf("toggle %s = %s, want %s", path, got, body)
+		}
+	}
+	const chapter = "/chapters/11/starter"
+	const child = "/chapters/12/starter"
+	const individual = "/starter/21"
+	if got := call("GET", chapter, editor, "", 200); strings.TrimSpace(got) != `{"enabled":false}` {
+		t.Fatalf("chapter enabled by default: %s", got)
+	}
+	call("PUT", chapter, reader, `{"enabled":true}`, 403)
+	claim(reader, 0)
+	toggle(individual, true)
+	toggle(chapter, true)
+	toggle(child, true)
+	action(reader, claim(reader, 21), "skip")
+	action(reader, claim(reader, 22), "release")
+	toggle(chapter, false)
+	active := claim(reader, 22)
+	toggle(child, false)
+	if resumed := claim(reader, 22); resumed != active {
+		t.Fatalf("disabling the chapter lost the active task: %d != %d", resumed, active)
+	}
+	action(reader, active, "release")
+	claim(reader, 0)
+
+	toggle(chapter, true)
+	exec(`UPDATE chapters SET start_page=3, end_page=5 WHERE id=11`)
+	action(reader, claim(reader, 25), "release")
+	exec(`UPDATE chapters SET scans_hidden=true WHERE id=11`)
+	claim(reader, 0)
+	exec(`UPDATE chapters SET scans_hidden=false, closed=true WHERE id=11`)
+	call("GET", chapter, editor, "", 404)
+	claim(reader, 0)
+	claim(editor, 21)
+}

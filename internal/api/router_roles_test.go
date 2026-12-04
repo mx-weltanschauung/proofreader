@@ -82,6 +82,8 @@ var routeAccess = map[string]access{
 	"POST /api/manual-proofreading/tasks/{id}/decision":           accessStaff,
 	"GET /api/manual-proofreading/starter/{id}":                   accessStaff,
 	"PUT /api/manual-proofreading/starter/{id}":                   accessStaff,
+	"GET /api/manual-proofreading/chapters/{id}/starter":          accessStaff,
+	"PUT /api/manual-proofreading/chapters/{id}/starter":          accessStaff,
 	"GET /api/manual-proofreading/questions":                      accessStaff,
 	"GET /api/proofread-runs":                                     accessReader,
 	"POST /api/proofread-runs":                                    accessReader,

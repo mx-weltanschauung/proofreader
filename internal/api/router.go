@@ -547,6 +547,7 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/manual-proofreading/tasks/{id}/answer", rt.manualProofreading.answer).Methods("POST")
 	staff.HandleFunc("/manual-proofreading/tasks/{id}/decision", rt.manualProofreading.decision).Methods("POST")
 	staff.HandleFunc("/manual-proofreading/starter/{id}", rt.manualProofreading.starter).Methods("GET", "PUT")
+	staff.HandleFunc("/manual-proofreading/chapters/{id}/starter", rt.manualProofreading.chapterStarter).Methods("GET", "PUT")
 	staff.HandleFunc("/manual-proofreading/questions", rt.manualProofreading.questions).Methods("GET")
 	reader.HandleFunc("/proofread-runs", rt.proofread.reader).Methods("GET", "POST")
 	reader.HandleFunc("/proofread-runs/{id}", rt.proofread.reader).Methods("GET")

@@ -123,6 +123,18 @@ func (h *ManualProofreadingHandler) history(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *ManualProofreadingHandler) starter(w http.ResponseWriter, r *http.Request) {
+	serveManualStarter(w, r, h.tasks.Starter, func(ctx context.Context, id int64, enabled bool) error {
+		return h.tasks.SetStarter(ctx, id, enabled, h.checkScan)
+	})
+}
+
+func (h *ManualProofreadingHandler) chapterStarter(w http.ResponseWriter, r *http.Request) {
+	serveManualStarter(w, r, h.tasks.ChapterStarter, h.tasks.SetChapterStarter)
+}
+
+func serveManualStarter(w http.ResponseWriter, r *http.Request,
+	get func(context.Context, int64) (bool, error), set func(context.Context, int64, bool) error,
+) {
 	manualUser(w, r)
 	id := proofreadID(r, "id")
 	if r.Method == http.MethodPut {
@@ -132,12 +144,12 @@ func (h *ManualProofreadingHandler) starter(w http.ResponseWriter, r *http.Reque
 		if !proofreadBody(w, r, &body) {
 			return
 		}
-		if err := h.tasks.SetStarter(r.Context(), id, body.Enabled, h.checkScan); err != nil {
+		if err := set(r.Context(), id, body.Enabled); err != nil {
 			manualFailure(w, err)
 			return
 		}
 	}
-	enabled, err := h.tasks.Starter(r.Context(), id)
+	enabled, err := get(r.Context(), id)
 	if err != nil {
 		manualFailure(w, err)
 		return

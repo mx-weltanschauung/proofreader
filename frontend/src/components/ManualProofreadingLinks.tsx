@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   manualProofreading,
   manualTaskPath,
+  type ManualStarterTarget,
   type ManualTask,
 } from '../services/manualProofreading';
 import { apiErrorMessage } from '../utils/apiError';
@@ -47,33 +48,34 @@ export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
   );
 }
 
-export function StarterPageToggle({ pageId }: { pageId: number }) {
+export function ManualStarterToggle({ target, id }: { target: ManualStarterTarget; id: number }) {
   const [enabled, setEnabled] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const chapter = target === 'chapter';
 
   useEffect(() => {
     let cancelled = false;
-    manualProofreading.starter(pageId).then(
+    manualProofreading.starter(target, id).then(
       (status) => {
         if (!cancelled) setEnabled(status);
       },
       (err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить отбор полосы'));
+        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить настройки сверки'));
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [pageId]);
+  }, [target, id]);
 
   async function toggle() {
     setBusy(true);
     setError('');
     try {
-      setEnabled(await manualProofreading.setStarter(pageId, !enabled));
+      setEnabled(await manualProofreading.setStarter(target, id, !enabled));
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось изменить отбор полосы'));
+      setError(apiErrorMessage(err, 'Не удалось сохранить настройки сверки'));
     } finally {
       setBusy(false);
     }
@@ -84,7 +86,9 @@ export function StarterPageToggle({ pageId }: { pageId: number }) {
       {enabled !== undefined && (
         <label>
           <input type="checkbox" checked={enabled} disabled={busy} onChange={() => void toggle()} />{' '}
-          Предлагать эту полосу для быстрой сверки
+          {chapter
+            ? 'Предлагать полосы этой главы для быстрой сверки'
+            : 'Предлагать эту полосу для быстрой сверки'}
         </label>
       )}
       {error && <p role="alert">{error}</p>}

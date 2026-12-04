@@ -65,6 +65,9 @@ export type ManualSubmission =
   | { action: 'question'; start: number; end: number; question: string; reading: string };
 
 const root = '/manual-proofreading';
+export type ManualStarterTarget = 'page' | 'chapter';
+const starterPath = (target: ManualStarterTarget, id: number) =>
+  target === 'chapter' ? `${root}/chapters/${id}/starter` : `${root}/starter/${id}`;
 export const manualTaskPath = (id: number) => `/proofread/tasks/${id}`;
 export const manualChapterPath = (id: number) => `/proofread/chapters/${id}`;
 
@@ -87,8 +90,8 @@ export const manualProofreading = {
     (await api.post<ManualTask>(`${root}/tasks/${id}/decision`, { choice, historical })).data,
   mine: async () => (await api.get<ManualTask[]>(`${root}/mine`)).data,
   questions: async () => (await api.get<ManualTask[]>(`${root}/questions`)).data,
-  starter: async (id: number) =>
-    (await api.get<{ enabled: boolean }>(`${root}/starter/${id}`)).data.enabled,
-  setStarter: async (id: number, enabled: boolean) =>
-    (await api.put<{ enabled: boolean }>(`${root}/starter/${id}`, { enabled })).data.enabled,
+  starter: async (target: ManualStarterTarget, id: number) =>
+    (await api.get<{ enabled: boolean }>(starterPath(target, id))).data.enabled,
+  setStarter: async (target: ManualStarterTarget, id: number, enabled: boolean) =>
+    (await api.put<{ enabled: boolean }>(starterPath(target, id), { enabled })).data.enabled,
 };

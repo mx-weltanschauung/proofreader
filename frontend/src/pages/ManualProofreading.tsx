@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ManualStarterToggle } from '../components/ManualProofreadingLinks';
 import { ScanViewer } from '../components/ScanViewer';
 import { canEdit, useAuth } from '../hooks/useAuth';
 import {
@@ -32,7 +33,9 @@ export default function ManualProofreading() {
     );
   }
   if (taskId) return <TaskScreen key={taskId} id={Number(taskId)} editor={canEdit(user)} />;
-  if (chapterId) return <ChapterBoard key={chapterId} id={numericId(chapterId) ?? 0} />;
+  if (chapterId) {
+    return <ChapterBoard key={chapterId} id={numericId(chapterId) ?? 0} editor={canEdit(user)} />;
+  }
   return <Starter />;
 }
 
@@ -90,7 +93,7 @@ const activityLabels: Record<ManualBoard['pages'][number]['activity'], string> =
   unavailable: 'Сверка недоступна',
 };
 
-function ChapterBoard({ id }: { id: number }) {
+function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
   const [board, setBoard] = useState<ManualBoard>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -157,6 +160,7 @@ function ChapterBoard({ id }: { id: number }) {
             </button>
             <Link to="/mine">Моё</Link>
           </div>
+          {editor && <ManualStarterToggle target="chapter" id={id} />}
           <ul className="manual-list">
             {board.pages.map((page) => (
               <li key={page.page_id}>
