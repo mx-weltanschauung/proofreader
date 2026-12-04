@@ -101,15 +101,16 @@ func (r *ManualProofreadingRepository) History(ctx context.Context, userID int64
 	return tasks, rows.Err()
 }
 
+const manualOpenChapter = `c.id = $1 AND NOT EXISTS (SELECT 1 FROM closed_chapters cc WHERE cc.id = c.id)
+	AND NOT EXISTS (SELECT 1 FROM closed_works cw WHERE cw.id = c.work_id)`
+
 func manualChapter(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, id int64) (models.ManualProofreadingBoard, int, int, error) {
 	var b models.ManualProofreadingBoard
 	var start, end int
 	err := db.QueryRow(ctx, `SELECT c.work_id, c.title, w.page_offset, c.start_page, c.end_page
-		FROM chapters c JOIN works w ON w.id = c.work_id
-		WHERE c.id = $1 AND NOT EXISTS (SELECT 1 FROM closed_chapters cc WHERE cc.id = c.id)
-		  AND NOT EXISTS (SELECT 1 FROM closed_works cw WHERE cw.id = w.id)`, id).
+		FROM chapters c JOIN works w ON w.id = c.work_id WHERE `+manualOpenChapter, id).
 		Scan(&b.WorkID, &b.Title, &b.PageOffset, &start, &end)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrManualNotFound
@@ -213,10 +214,35 @@ func (r *ManualProofreadingRepository) SetStarter(ctx context.Context, id int64,
 	})
 }
 
+func (r *ManualProofreadingRepository) ChapterStarter(ctx context.Context, id int64) (bool, error) {
+	var enabled bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM manual_proofreading_chapter_starters WHERE chapter_id = c.id
+	) FROM chapters c WHERE `+manualOpenChapter, id).Scan(&enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrManualNotFound
+	}
+	return enabled, err
+}
+
+func (r *ManualProofreadingRepository) SetChapterStarter(ctx context.Context, id int64, enabled bool) error {
+	if enabled {
+		_, err := r.pool.Exec(ctx, `INSERT INTO manual_proofreading_chapter_starters(chapter_id)
+			SELECT c.id FROM chapters c WHERE `+manualOpenChapter+`
+			FOR KEY SHARE ON CONFLICT DO NOTHING`, id)
+		return err
+	}
+	_, err := r.pool.Exec(ctx, `DELETE FROM manual_proofreading_chapter_starters s
+		USING chapters c WHERE s.chapter_id = c.id AND `+manualOpenChapter, id)
+	return err
+}
+
 const manualClaimable = manualAvailable + ` AND active.id IS NULL AND suggestions.pending = 0
 	AND (p.status <> 'вычитана' OR checked.id IS NOT NULL)
 	AND (q.selected IS DISTINCT FROM 0 OR q.base_sha256 IS DISTINCT FROM live.sha OR q.base_version IS DISTINCT FROM live.version)
 	AND (checked.result_sha256 IS DISTINCT FROM live.sha OR checked.result_version IS DISTINCT FROM live.version)`
+
+const manualClaimableFrom = ` FROM manual_proofreading_pages p ` + manualAssignmentState
 
 func (r *ManualProofreadingRepository) Claim(ctx context.Context, userID int64, chapterID *int64, check manualScanCheck) (int64, error) {
 	var id int64
@@ -263,16 +289,14 @@ func (r *ManualProofreadingRepository) Claim(ctx context.Context, userID int64, 
 		list := `SELECT p.id FROM pages p WHERE p.work_id = $1 AND p.page_number BETWEEN $2 AND $3
 			ORDER BY p.page_number`
 		listArgs := []any{board.WorkID, start, end}
-		eligibility := `SELECT p.preview_path, COALESCE(p.content_markdown, '')
-			FROM manual_proofreading_pages p ` + manualAssignmentState + `
+		eligibility := `SELECT p.preview_path, COALESCE(p.content_markdown, '')` + manualClaimableFrom + `
 			WHERE p.id = $1 AND ` + manualClaimable
 		if chapterID == nil {
-			list = `SELECT p.id FROM manual_proofreading_starters s JOIN pages p ON p.id = s.page_id
+			list = `SELECT p.page_id FROM manual_proofreading_starter_pages p
 				WHERE NOT EXISTS (SELECT 1 FROM manual_proofreading_tasks
-					WHERE page_id = p.id AND user_id = $1 AND state = 'skipped')
-				ORDER BY p.work_id, p.page_number`
+					WHERE page_id = p.page_id AND user_id = $1 AND state = 'skipped')`
 			listArgs = []any{userID}
-			eligibility += ` AND EXISTS (SELECT 1 FROM manual_proofreading_starters WHERE page_id = $1)`
+			eligibility += ` AND EXISTS (SELECT 1 FROM manual_proofreading_starter_pages WHERE page_id = $1)`
 		}
 		rows, err := tx.Query(ctx, list, listArgs...)
 		if err != nil {
@@ -281,6 +305,19 @@ func (r *ManualProofreadingRepository) Claim(ctx context.Context, userID int64, 
 		candidates, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 		if err != nil {
 			return err
+		}
+		if chapterID == nil && len(candidates) > 1 {
+			// Общая очередь может включать целые главы. Отсекаем уже сверенные
+			// и недоступные полосы одним запросом до блокировок.
+			rows, err := tx.Query(ctx, `SELECT p.id`+manualClaimableFrom+`
+				WHERE p.id = ANY($1) AND `+manualClaimable+` ORDER BY p.work_id, p.page_number`, candidates)
+			if err != nil {
+				return err
+			}
+			candidates, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+			if err != nil {
+				return err
+			}
 		}
 		for _, pageID := range candidates {
 			// Доступность проверяем отдельным запросом после блокировки:

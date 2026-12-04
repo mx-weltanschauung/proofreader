@@ -1,0 +1,2 @@
+DROP VIEW manual_proofreading_starter_pages;
+DROP TABLE manual_proofreading_chapter_starters;
