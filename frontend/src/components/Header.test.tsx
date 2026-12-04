@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import { readerCommentsApi, suggestionsApi, feedbackApi } from '../services/api';
 import { Header } from './Header';
 import { resetSiteForTests } from '../services/site';
+import { setHelpRequestsEnabled } from '../services/helpAvailability';
 // Header рендерит ReadingSettings, которому нужен провайдер настроек чтения —
 // вне брифа, но без него любой рендер Header падает ещё до наших проверок.
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
@@ -500,6 +501,21 @@ describe('Header', () => {
     function signIn(user: typeof admin | typeof editor) {
       useAuth.setState({ user, token: 't', isAuthenticated: true, isLoading: false });
     }
+
+    it('убирает доску и модерацию при выключении раздела', async () => {
+      signIn(admin);
+      renderHeader();
+      await userEvent.hover(screen.getByRole('button', { name: /Все разделы/ }));
+      const menu = screen.getByRole('group', { name: 'Все служебные разделы' });
+      expect(within(menu).getByRole('link', { name: 'Модерация просьб' })).toBeVisible();
+      act(() => setHelpRequestsEnabled(false));
+      expect(screen.queryByRole('link', { name: 'Нужна помощь' })).not.toBeInTheDocument();
+      expect(
+        within(menu).queryByRole('link', { name: 'Модерация просьб' }),
+      ).not.toBeInTheDocument();
+      act(() => setHelpRequestsEnabled(true));
+      expect(screen.getByRole('link', { name: 'Нужна помощь' })).toBeVisible();
+    });
 
     it.each([admin, editor])(
       'открывает личную страницу для $role по имени учётной записи',

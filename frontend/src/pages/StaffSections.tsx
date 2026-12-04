@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { canEdit, isAdmin, useAuth } from '../hooks/useAuth';
 import { feedbackApi, readerCommentsApi, suggestionsApi } from '../services/api';
 import { staffGroups } from '../utils/staffNavigation';
+import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import './StaffSections.css';
 
 function Count({ value }: { value: number | null }) {
@@ -13,6 +14,7 @@ export function StaffSections() {
   const { user } = useAuth();
   const staff = canEdit(user);
   const admin = isAdmin(user);
+  const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const [suggestions, setSuggestions] = useState<number | null>(null);
   const [comments, setComments] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<number | null>(null);
@@ -51,7 +53,7 @@ export function StaffSections() {
     <div className="staff-sections">
       <h1>Все разделы</h1>
       <div className="staff-sections-grid">
-        {staffGroups(admin).map((group) => (
+        {staffGroups(admin, helpRequestsEnabled).map((group) => (
           <section key={group.id} aria-labelledby={`staff-${group.id}`}>
             <h2 id={`staff-${group.id}`}>{group.title}</h2>
             {group.links.map((link) => (

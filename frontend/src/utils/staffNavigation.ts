@@ -57,9 +57,12 @@ export const STAFF_GROUPS: StaffGroup[] = [
   },
 ];
 
-export function staffGroups(admin: boolean): StaffGroup[] {
+export function staffGroups(admin: boolean, helpRequestsEnabled: boolean): StaffGroup[] {
   return STAFF_GROUPS.filter((group) => admin || !group.adminOnly).map((group) => ({
     ...group,
-    links: group.links.filter((link) => admin || !link.adminOnly),
+    links: group.links.filter(
+      (link) =>
+        (admin || !link.adminOnly) && (helpRequestsEnabled || link.to !== '/help-requests/review'),
+    ),
   }));
 }

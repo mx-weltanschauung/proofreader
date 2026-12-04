@@ -6,6 +6,7 @@ import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
 import { MeetingHelp } from '../components/help/MeetingHelp';
+import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import type { Collection, CollectionEntry, CollectionTocNode } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { sourceLabel } from '../utils/sourceLabel';
@@ -117,6 +118,7 @@ export const CollectionView: React.FC = () => {
   const { hash } = useLocation();
   const [expandedMeetings, setExpandedMeetings] = useState<Set<number>>(() => new Set());
   const { user } = useAuth();
+  const helpRequestsEnabled = useHelpRequestsEnabled();
   const [collection, setCollection] = useState<Collection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -259,7 +261,8 @@ export const CollectionView: React.FC = () => {
                   ) : (
                     <p>К этому занятию пока нет текстов.</p>
                   )}
-                  {id &&
+                  {helpRequestsEnabled &&
+                    id &&
                     anchor &&
                     collection.published_at &&
                     (focused || expandedMeetings.has(id)) && (

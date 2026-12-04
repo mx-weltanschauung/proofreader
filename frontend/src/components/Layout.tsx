@@ -5,6 +5,7 @@ import { PlayerBar } from './PlayerBar';
 import { ScrollDock, TOP_FOCUS_ID } from './ScrollDock';
 import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
 import { HintsProvider } from '../contexts/HintsProvider';
+import { useSyncHelpRequestsAvailability } from '../services/helpAvailability';
 import './Layout.css';
 
 interface LayoutProps {
@@ -12,6 +13,7 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
+  useSyncHelpRequestsAvailability();
   return (
     <HintsProvider>
       <ScrollDockProvider>

@@ -12,6 +12,7 @@ import type { Collection, Document, RejectReason, SuggestionRow } from '../types
 import { useAuth } from '../hooks/useAuth';
 import { ReadLaterShelf } from '../components/ReadLaterShelf';
 import { HelpActivity } from '../components/help/HelpLists';
+import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import { joinPathFor } from '../utils/returnUrl';
 import { collectionPath } from '../utils/paths';
 import { documentPath } from '../utils/documentPaths';
@@ -64,6 +65,7 @@ type DocumentsFetchState =
 
 export const MySuggestions: React.FC = () => {
   const { isAuthenticated, user, logout } = useAuth();
+  const helpRequestsEnabled = useHelpRequestsEnabled();
   const location = useLocation();
   const navigate = useNavigate();
   const [confirmNick, setConfirmNick] = useState('');
@@ -225,7 +227,7 @@ export const MySuggestions: React.FC = () => {
   return (
     <div className="my-suggestions-container">
       <h1>Моё</h1>
-      {user && <HelpActivity key={user.id} />}
+      {user && helpRequestsEnabled && <HelpActivity key={user.id} />}
       {user && (
         <section aria-labelledby="mine-read-later-title">
           <h2 className="my-suggestions-section-title" id="mine-read-later-title">

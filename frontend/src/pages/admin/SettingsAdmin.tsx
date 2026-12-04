@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { settingsApi } from '../../services/api';
+import { setHelpRequestsEnabled, useHelpRequestsEnabled } from '../../services/helpAvailability';
 import { apiErrorMessage } from '../../utils/apiError';
 import './SettingsAdmin.css';
 
@@ -12,6 +13,9 @@ function positiveLimit(raw: string): number | null {
 }
 
 export const SettingsAdmin: React.FC = () => {
+  const helpRequestsEnabled = useHelpRequestsEnabled();
+  const [isSavingHelp, setIsSavingHelp] = useState(false);
+  const [helpError, setHelpError] = useState('');
   const [raw, setRaw] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -56,6 +60,19 @@ export const SettingsAdmin: React.FC = () => {
     }
   };
 
+  const saveHelp = async (enabled: boolean) => {
+    setIsSavingHelp(true);
+    setHelpError('');
+    try {
+      const { data } = await settingsApi.setHelpRequestsEnabled(enabled);
+      setHelpRequestsEnabled(data.help_requests_enabled);
+    } catch (err: unknown) {
+      setHelpError(apiErrorMessage(err, 'Не удалось сохранить состояние раздела'));
+    } finally {
+      setIsSavingHelp(false);
+    }
+  };
+
   if (isLoading) return <div className="loading-state">Загрузка…</div>;
   if (loadError)
     return (
@@ -64,9 +81,37 @@ export const SettingsAdmin: React.FC = () => {
       </div>
     );
 
+  const helpStatus =
+    helpRequestsEnabled === undefined
+      ? 'Проверяем состояние…'
+      : helpRequestsEnabled === null
+        ? 'Не удалось проверить состояние'
+        : helpRequestsEnabled
+          ? 'Включён'
+          : 'Выключен';
+
   return (
     <div className="settings-admin">
       <h1>Настройки</h1>
+      <div className="settings-admin-help">
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-describedby="help-requests-setting-note"
+            checked={helpRequestsEnabled === true}
+            disabled={isSavingHelp || typeof helpRequestsEnabled !== 'boolean'}
+            onChange={(event) => void saveHelp(event.currentTarget.checked)}
+          />
+          Раздел «Нужна помощь»
+        </label>
+        <p id="help-requests-setting-note" className="settings-admin-note">
+          При выключении доска и&nbsp;уведомления скрываются у&nbsp;всех. Просьбы и&nbsp;подписки
+          сохраняются.
+        </p>
+        <p role="status">{isSavingHelp ? 'Сохранение…' : helpStatus}</p>
+        {helpError && <p role="alert">{helpError}</p>}
+      </div>
       <form
         onSubmit={(event) => {
           void save(event);

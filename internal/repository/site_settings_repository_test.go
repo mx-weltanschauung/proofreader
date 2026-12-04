@@ -24,3 +24,25 @@ func TestSiteSettingsSuggestionLimit(t *testing.T) {
 		t.Fatal("PostgreSQL accepted zero")
 	}
 }
+
+func TestSiteSettingsHelpRequestsEnabled(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	writer := NewSiteSettingsRepository(pool)
+	reader := NewSiteSettingsRepository(pool)
+
+	if enabled, err := reader.HelpRequestsEnabled(ctx); err != nil || !enabled {
+		t.Fatalf("enabled by default = %v, %v", enabled, err)
+	}
+	for _, want := range []bool{false, true} {
+		if err := writer.SetHelpRequestsEnabled(ctx, want); err != nil {
+			t.Fatal(err)
+		}
+		if enabled, err := reader.HelpRequestsEnabled(ctx); err != nil || enabled != want {
+			t.Fatalf("enabled = %v, %v; want %v", enabled, err, want)
+		}
+	}
+	if limit, err := reader.SuggestionLimit(ctx); err != nil || limit != 5 {
+		t.Fatalf("suggestion limit = %d, %v; want 5", limit, err)
+	}
+}

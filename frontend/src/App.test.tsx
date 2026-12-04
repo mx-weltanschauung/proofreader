@@ -87,7 +87,7 @@ describe('App — маршрут /admin/settings', () => {
   beforeEach(() => {
     vi.mocked(settingsApi.get)
       .mockReset()
-      .mockReturnValue(ok({ suggestions_per_hour: 5 }));
+      .mockReturnValue(ok({ suggestions_per_hour: 5, help_requests_enabled: true }));
     vi.mocked(suggestionsApi.queue)
       .mockReset()
       .mockReturnValue(ok({ items: [], total: 0 }));

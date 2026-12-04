@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,6 +26,42 @@ type HelpHandler struct {
 	store      *repository.HelpRepository
 	documents  DocumentStore
 	publicHost string
+	enabled    func(context.Context) (bool, error)
+}
+
+// Состояние читается из БД на каждом запросе, в том числе в других процессах
+// сервера. Доступ к данным просьб закрыт и при сбое чтения настройки.
+func (h *HelpHandler) availability(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h != nil && h.enabled != nil {
+		enabled, err := h.enabled(r.Context())
+		if err == nil {
+			return enabled, true
+		}
+		log.Printf("read help availability: %v", err)
+	}
+	writeError(w, http.StatusServiceUnavailable, "Не удалось проверить доступность раздела")
+	return false, false
+}
+
+func (h *HelpHandler) Status(w http.ResponseWriter, r *http.Request) {
+	if enabled, ok := h.availability(w, r); ok {
+		writeJSON(w, helpSettingsResponse{enabled})
+	}
+}
+
+func (h *HelpHandler) requireEnabled(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		enabled, ok := h.availability(w, r)
+		if !ok {
+			return
+		}
+		if !enabled {
+			writeError(w, http.StatusNotFound, "Раздел недоступен")
+			return
+		}
+		next(w, r)
+	}
 }
 
 var (

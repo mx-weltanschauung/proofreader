@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { Dashboard } from './pages/Dashboard';
@@ -9,6 +9,7 @@ import { PageViewBeacon } from './components/PageViewBeacon';
 import { ReadingPreferencesProvider } from './contexts/ReadingPreferencesContext';
 import { useAuth } from './hooks/useAuth';
 import { useToasterColors } from './hooks/useToasterColors';
+import { useHelpRequestsEnabled } from './services/helpAvailability';
 
 // Главная грузится вместе с приложением: с неё читальня начинается, и
 // отдельным куском она стоила бы лишнего похода на сервер ровно там, где
@@ -209,6 +210,19 @@ function ThemedToaster() {
  */
 const routeFallback = <div className="loading-state">Загружаем…</div>;
 
+function HelpRequestRoutes() {
+  const enabled = useHelpRequestsEnabled();
+  if (enabled === undefined) return routeFallback;
+  if (enabled === null) {
+    return (
+      <p className="error-state" role="alert">
+        Не удалось проверить доступность раздела
+      </p>
+    );
+  }
+  return enabled ? <Outlet /> : <Navigate to="/" replace />;
+}
+
 function App() {
   const { isLoading } = useAuth();
 
@@ -247,22 +261,24 @@ function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/legal" element={<Legal />} />
-                <Route path="/help-requests" element={<HelpBoard />} />
-                <Route path="/help-requests/new" element={<HelpRequestForm />} />
-                <Route path="/help-requests/subscriptions" element={<HelpSubscriptions />} />
-                <Route
-                  path="/help-requests/review"
-                  element={
-                    <RequireRole roles={['administrator', 'editor']}>
-                      <HelpReviewQueue />
-                    </RequireRole>
-                  }
-                />
-                <Route path="/help-requests/:id" element={<HelpRequestView />} />
-                <Route
-                  path="/help-requests/:id/parts/:part/offers/:offer/suggestion"
-                  element={<HelpSuggestionView />}
-                />
+                <Route element={<HelpRequestRoutes />}>
+                  <Route path="/help-requests" element={<HelpBoard />} />
+                  <Route path="/help-requests/new" element={<HelpRequestForm />} />
+                  <Route path="/help-requests/subscriptions" element={<HelpSubscriptions />} />
+                  <Route
+                    path="/help-requests/review"
+                    element={
+                      <RequireRole roles={['administrator', 'editor']}>
+                        <HelpReviewQueue />
+                      </RequireRole>
+                    }
+                  />
+                  <Route path="/help-requests/:id" element={<HelpRequestView />} />
+                  <Route
+                    path="/help-requests/:id/parts/:part/offers/:offer/suggestion"
+                    element={<HelpSuggestionView />}
+                  />
+                </Route>
                 <Route path="/feedback" element={<Feedback />} />
                 <Route path="/search" element={<Search />} />
                 <Route path="/catalog" element={<Catalog />} />

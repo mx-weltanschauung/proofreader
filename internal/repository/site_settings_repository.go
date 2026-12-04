@@ -32,3 +32,20 @@ func (r *SiteSettingsRepository) SetSuggestionLimit(ctx context.Context, value i
 	}
 	return nil
 }
+
+func (r *SiteSettingsRepository) HelpRequestsEnabled(ctx context.Context) (bool, error) {
+	var enabled bool
+	err := r.pool.QueryRow(ctx, `SELECT help_requests_enabled FROM site_settings WHERE id = 1`).Scan(&enabled)
+	return enabled, err
+}
+
+func (r *SiteSettingsRepository) SetHelpRequestsEnabled(ctx context.Context, enabled bool) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE site_settings SET help_requests_enabled = $1 WHERE id = 1`, enabled)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("update help requests: settings row missing")
+	}
+	return nil
+}

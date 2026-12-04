@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
 import { chaptersApi, worksApi } from '../services/api';
+import { setHelpRequestsEnabled } from '../services/helpAvailability';
 import type { Chapter, ChapterPage, Work } from '../types';
 import { PageView } from './PageView';
 
@@ -107,6 +108,11 @@ describe('Ссылка на диапазон полос', () => {
       'href',
       `/help-requests?${prefilled}`,
     );
+    act(() => setHelpRequestsEnabled(false));
+    expect(screen.queryByRole('link', { name: 'Попросить о помощи' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Открытые просьбы по материалу' }),
+    ).not.toBeInTheDocument();
   });
 
   it('копирует цитату через стык полос и подсвечивает её по скопированной ссылке', async () => {

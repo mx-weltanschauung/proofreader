@@ -14,8 +14,9 @@ import (
 )
 
 type fakeSiteSettingsStore struct {
-	value int
-	err   error
+	value   int
+	enabled bool
+	err     error
 }
 
 func (s *fakeSiteSettingsStore) SuggestionLimit(context.Context) (int, error) { return s.value, s.err }
@@ -27,9 +28,21 @@ func (s *fakeSiteSettingsStore) SetSuggestionLimit(_ context.Context, value int)
 	return nil
 }
 
+func (s *fakeSiteSettingsStore) HelpRequestsEnabled(context.Context) (bool, error) {
+	return s.enabled, s.err
+}
+
+func (s *fakeSiteSettingsStore) SetHelpRequestsEnabled(_ context.Context, enabled bool) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.enabled = enabled
+	return nil
+}
+
 func TestSettingsGetAndPatch(t *testing.T) {
 	store := &fakeSiteSettingsStore{value: 5}
-	h := NewSettingsHandler(settings.NewSuggestionLimit(store, time.Minute))
+	h := NewSettingsHandler(settings.NewSuggestionLimit(store, time.Minute), store)
 	get := httptest.NewRecorder()
 	h.Get(get, httptest.NewRequest(http.MethodGet, "/api/admin/settings", nil))
 	var body struct {
@@ -64,7 +77,7 @@ func TestSettingsPatchRejectsInvalidValues(t *testing.T) {
 	for _, raw := range cases {
 		t.Run(raw, func(t *testing.T) {
 			store := &fakeSiteSettingsStore{value: 5}
-			h := NewSettingsHandler(settings.NewSuggestionLimit(store, time.Minute))
+			h := NewSettingsHandler(settings.NewSuggestionLimit(store, time.Minute), store)
 			rec := httptest.NewRecorder()
 			h.Patch(rec, httptest.NewRequest(http.MethodPatch, "/api/admin/settings", strings.NewReader(raw)))
 			if rec.Code != http.StatusBadRequest || store.value != 5 {
@@ -75,7 +88,8 @@ func TestSettingsPatchRejectsInvalidValues(t *testing.T) {
 }
 
 func TestSettingsDatabaseError(t *testing.T) {
-	h := NewSettingsHandler(settings.NewSuggestionLimit(&fakeSiteSettingsStore{value: 5, err: errors.New("db down")}, time.Minute))
+	store := &fakeSiteSettingsStore{value: 5, err: errors.New("db down")}
+	h := NewSettingsHandler(settings.NewSuggestionLimit(store, time.Minute), store)
 	rec := httptest.NewRecorder()
 	h.Get(rec, httptest.NewRequest(http.MethodGet, "/api/admin/settings", nil))
 	if rec.Code != http.StatusInternalServerError {

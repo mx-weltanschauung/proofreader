@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -9,11 +10,23 @@ import (
 	"proofreader/internal/settings"
 )
 
-// SettingsHandler отдаёт и меняет настройки администратора.
-type SettingsHandler struct{ limit *settings.SuggestionLimit }
+type helpSettingsStore interface {
+	HelpRequestsEnabled(context.Context) (bool, error)
+	SetHelpRequestsEnabled(context.Context, bool) error
+}
 
-func NewSettingsHandler(limit *settings.SuggestionLimit) *SettingsHandler {
-	return &SettingsHandler{limit: limit}
+type helpSettingsResponse struct {
+	Enabled bool `json:"help_requests_enabled"`
+}
+
+// SettingsHandler отдаёт и меняет настройки администратора.
+type SettingsHandler struct {
+	limit *settings.SuggestionLimit
+	help  helpSettingsStore
+}
+
+func NewSettingsHandler(limit *settings.SuggestionLimit, help helpSettingsStore) *SettingsHandler {
+	return &SettingsHandler{limit: limit, help: help}
 }
 
 func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +36,16 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось прочитать настройки")
 		return
 	}
-	writeJSONStatus(w, http.StatusOK, map[string]int{"suggestions_per_hour": value})
+	enabled, err := h.help.HelpRequestsEnabled(r.Context())
+	if err != nil {
+		log.Printf("read help settings: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось прочитать настройки")
+		return
+	}
+	writeJSON(w, struct {
+		SuggestionsPerHour int `json:"suggestions_per_hour"`
+		helpSettingsResponse
+	}{value, helpSettingsResponse{enabled}})
 }
 
 func (h *SettingsHandler) Patch(w http.ResponseWriter, r *http.Request) {
@@ -49,4 +71,23 @@ func (h *SettingsHandler) Patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONStatus(w, http.StatusOK, map[string]int{"suggestions_per_hour": value})
+}
+
+func (h *SettingsHandler) PatchHelpRequests(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var input struct {
+		Enabled *bool `json:"help_requests_enabled"`
+	}
+	if err := decoder.Decode(&input); err != nil || input.Enabled == nil || decoder.Decode(new(any)) != io.EOF {
+		writeError(w, http.StatusBadRequest, "Укажите, включён ли раздел «Нужна помощь»")
+		return
+	}
+	if err := h.help.SetHelpRequestsEnabled(r.Context(), *input.Enabled); err != nil {
+		log.Printf("update help settings: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось сохранить настройки")
+		return
+	}
+	writeJSON(w, helpSettingsResponse{*input.Enabled})
 }
