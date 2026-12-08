@@ -103,6 +103,9 @@ type Work struct {
 	// клиенте в пределах жеста — четвёртому запросу в этот момент места нет.
 	// Пустая строка — работа вне собрания.
 	EditionTitle string `json:"edition_title" db:"-"`
+	// PrintedLinkSlug — короткий слаг собрания для однозначного адреса тома.
+	PrintedLinkSlug           string `json:"printed_link_slug,omitempty" db:"-"`
+	PrintedLinkStaffAmbiguous bool   `json:"-" db:"-"`
 	// VolumeOrderOnly — номер тома условный: собрание работы (у передних
 	// листов — собрание родителя) ведёт нумерацию «order». Считается на
 	// чтении из editions.volume_numbering, как EditionTitle. При нём

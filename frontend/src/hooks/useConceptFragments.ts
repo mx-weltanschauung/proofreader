@@ -44,16 +44,6 @@ interface StreamState {
   attempt: number;
 }
 
-function streamKey(
-  slug: string | undefined,
-  rubric: string,
-  rubricPath: string,
-  volume: string,
-  order: ConceptOrder,
-): string {
-  return `${slug ?? ''}|${rubric}|${rubricPath}|${volume}|${order}`;
-}
-
 function initial(key: string, pending: boolean): StreamState {
   return {
     key,
@@ -79,49 +69,14 @@ function hasMoreSlots(offset: number, total: number): boolean {
   return offset + BATCH < total;
 }
 
-function requestParams(
-  rubric: string,
-  rubricPath: string,
-  volume: string,
-  order: ConceptOrder,
-  offset: number,
-) {
+function requestFilters(rubric: string, rubricPath: string, volume: string, edition?: number) {
   const parsed = parseVolumeFilter(volume);
   return {
     ...(rubric ? { rubric } : {}),
     ...(rubricPath ? { rubric_path: rubricPath } : {}),
     ...(parsed ? { volume: parsed.volume } : {}),
     ...(parsed?.part ? { volume_part: parsed.part } : {}),
-    // Дефолтный порядок не посылаем: запрос остаётся тем же, каким был до
-    // появления параметра, и URL в логах не обрастает шумом.
-    ...(order !== DEFAULT_CONCEPT_ORDER ? { order } : {}),
-    limit: BATCH,
-    offset,
-  };
-}
-
-/**
- * Параметры точечного запроса одной записи (replaceEntry). Текущие rubric,
- * rubricPath и volume несём и сюда: если, пока человек правил границы, фильтр
- * сменился и адрес под него больше не подходит, сервер честно вернёт пустой
- * список — и запись молча не появится под фильтром, которому больше не
- * соответствует. Offset и limit: BATCH сюда не идут — точечная замена не
- * участвует в пагинации потока.
- */
-function pointRequestParams(
-  rubric: string,
-  rubricPath: string,
-  volume: string,
-  referenceId: number,
-) {
-  const parsed = parseVolumeFilter(volume);
-  return {
-    ...(rubric ? { rubric } : {}),
-    ...(rubricPath ? { rubric_path: rubricPath } : {}),
-    ...(parsed ? { volume: parsed.volume } : {}),
-    ...(parsed?.part ? { volume_part: parsed.part } : {}),
-    reference_id: referenceId,
-    limit: 1,
+    ...(edition ? { edition } : {}),
   };
 }
 
@@ -139,11 +94,12 @@ export function useConceptFragments(
   rubricPath: string[],
   volume: string,
   order: ConceptOrder,
+  edition?: number,
 ): ConceptFragmentsResult {
   // Путь входит в ключ и в зависимости эффекта СТРОКОЙ: массив даёт новую
   // ссылку на каждый рендер, и эффект перезапрашивал бы поток без конца.
   const pathParam = encodeRubricPath(rubricPath);
-  const key = streamKey(slug, rubric, pathParam, volume, order);
+  const key = JSON.stringify([slug, rubric, pathParam, volume, order, edition]);
   const [state, setState] = useState<StreamState>(() => initial(key, Boolean(slug)));
 
   // Смена понятия или фильтра должна сразу вернуть поток к пустому — иначе
@@ -163,7 +119,12 @@ export function useConceptFragments(
     let cancelled = false;
 
     conceptsApi
-      .fragments(slug, requestParams(rubric, pathParam, volume, order, offset))
+      .fragments(slug, {
+        ...requestFilters(rubric, pathParam, volume, edition),
+        ...(order !== DEFAULT_CONCEPT_ORDER ? { order } : {}),
+        limit: BATCH,
+        offset,
+      })
       .then((res) => {
         if (cancelled) return;
         setState((prev) => {
@@ -193,9 +154,9 @@ export function useConceptFragments(
     return () => {
       cancelled = true;
     };
-    // key покрывает slug/rubric/rubricPath/volume/order целиком; offset и
+    // key покрывает понятие, фильтры и порядок; offset и
     // attempt задают, какая именно порция запрошена.
-  }, [slug, rubric, pathParam, volume, order, key, offset, attempt]);
+  }, [slug, rubric, pathParam, volume, order, edition, key, offset, attempt]);
 
   const loadMore = useCallback(() => {
     setState((prev) => {
@@ -222,10 +183,11 @@ export function useConceptFragments(
       if (!slug) return;
       let replacement: ConceptEntry | undefined;
       try {
-        const res = await conceptsApi.fragments(
-          slug,
-          pointRequestParams(rubric, pathParam, volume, referenceId),
-        );
+        const res = await conceptsApi.fragments(slug, {
+          ...requestFilters(rubric, pathParam, volume, edition),
+          reference_id: referenceId,
+          limit: 1,
+        });
         replacement = res.data.entries[0];
       } catch {
         return;
@@ -242,7 +204,7 @@ export function useConceptFragments(
         return { ...prev, entries };
       });
     },
-    [slug, rubric, pathParam, volume, key],
+    [slug, rubric, pathParam, volume, edition, key],
   );
 
   return {

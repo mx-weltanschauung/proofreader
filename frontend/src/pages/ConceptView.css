@@ -18,6 +18,22 @@
   gap: 0.5rem;
 }
 
+.concept-edition-filter {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 34rem;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.concept-edition-filter select {
+  min-width: 0;
+  width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  font-weight: normal;
+}
+
 /* Панель — навигация, поток — чтение: колонка текста должна быть шире.
    Липкость и складывание на узком экране остаются как были. */
 .concept-view-columns {

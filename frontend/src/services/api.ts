@@ -803,6 +803,7 @@ export const conceptsApi = {
       // Порядок чтения потока. Дефолт (по подрубрикам) не посылается вовсе —
       // его знает сервер.
       order?: ConceptOrder;
+      edition?: number;
       volume?: number;
       volume_part?: string;
       // Сужает поток до одного адреса (задача 13a) — точечное обновление

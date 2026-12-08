@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import { lazy, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { pagesApi, worksApi } from '../services/api';
@@ -35,7 +36,7 @@ import { citationPlaceFromLevels } from '../utils/citationPlace';
 import { pageNeighbours } from '../utils/pageNeighbours';
 import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { russianDate } from '../utils/russianDate';
-import { numericId, pagePath, workPath } from '../utils/paths';
+import { numericId, pagePath, printedPagePath, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
 
 const PageRangeView = lazy(() =>
@@ -222,6 +223,10 @@ const SinglePageView: React.FC = () => {
   // незачем. Показываем только там, где печатный счёт расходится с адресным,
   // либо там, где колонцифры нет вовсе (обложка вне счёта — «б/н»).
   const folio = printedFolio(page.page_number, work);
+  const shortPath =
+    work.printed_link_slug && work.volume_number && folio
+      ? printedPagePath(work.printed_link_slug, work.volume_number, folio)
+      : null;
   const folioLabel: string | null =
     folio === null ? 'б/н' : folio !== String(page.page_number) ? `стр. ${folio}` : null;
 
@@ -248,6 +253,22 @@ const SinglePageView: React.FC = () => {
             visiblePage={page.page_number}
             className="btn btn-secondary btn-sm"
           />
+          {shortPath && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(window.location.origin + shortPath);
+                  toast.success('Короткая ссылка скопирована');
+                } catch {
+                  toast.error('Не удалось скопировать ссылку');
+                }
+              }}
+            >
+              Скопировать короткую ссылку
+            </button>
+          )}
           {/* Заметка к выделенной цитате; видна только вошедшему. */}
           <NoteButton
             contentRef={contentRef}
@@ -345,7 +366,7 @@ const SinglePageView: React.FC = () => {
               не отправляем этот запрос впустую на самом частом экране проекта:
               сегодня это большинство работ. */}
           {work.volume_number != null && work.edition_id != null && (
-            <PageConcepts workId={page.work_id} pageId={page.id} />
+            <PageConcepts workId={page.work_id} pageId={page.id} editionId={work.edition_id} />
           )}
         </div>
 

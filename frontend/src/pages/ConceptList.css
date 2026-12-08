@@ -4,9 +4,26 @@
   padding: 2rem 1rem;
 }
 
+.concept-search-form {
+  margin: 1.25rem 0;
+}
+
+.concept-search-form label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+.concept-search-fields {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .concept-search {
-  width: 100%;
-  padding: 0.5rem;
+  min-width: 0;
+  flex: 1;
+  padding: 0.65rem 0.75rem;
+  font: inherit;
 }
 
 .concept-alphabet {

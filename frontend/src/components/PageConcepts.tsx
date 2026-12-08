@@ -7,6 +7,7 @@ import './PageConcepts.css';
 interface PageConceptsProps {
   workId: number | undefined;
   pageId: number | undefined;
+  editionId?: number;
 }
 
 // Замер на будущем ленинском корпусе: медиана — 13 понятий на полосу, у 7037
@@ -14,7 +15,7 @@ interface PageConceptsProps {
 // экранный, иначе счётчик «ещё N» врал бы.
 const SHOWN = 5;
 
-export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId }) => {
+export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId, editionId }) => {
   const { backlinks, isLoading, failed } = usePageConcepts(workId, pageId);
   const [expanded, setExpanded] = useState(false);
 
@@ -53,7 +54,9 @@ export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId }) =>
           <ul className="page-concepts-list">
             {shown.map((group) => (
               <li key={group.slug}>
-                <Link to={`/concepts/${group.slug}`}>{group.title}</Link>
+                <Link to={`/concepts/${group.slug}${editionId ? `?edition=${editionId}` : ''}`}>
+                  {group.title}
+                </Link>
                 <ul className="page-concepts-rubrics">
                   {group.entries.map((entry, i) => (
                     <li key={`${entry.concept_id}-${entry.rubric}-${i}`}>

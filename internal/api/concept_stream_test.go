@@ -747,6 +747,31 @@ func TestFragmentsCoverAllArticlesOfConcept(t *testing.T) {
 	if byRubric["сущность"] != 96 {
 		t.Fatalf("статья издания 4 (том 23) ушла в работу %d, ожидалась 96 — работа СВОЕГО издания, а не соседнего", byRubric["сущность"])
 	}
+
+	for _, tc := range []struct {
+		query string
+		work  int64
+		want  int
+	}{
+		{"?edition=1&volume=23", 7, 1},
+		{"?edition=4&volume=23", 96, 1},
+		{"?edition=4&reference_id=1", 0, 0},
+		{"?edition=4&offset=1", 0, 1},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			rec, body := fragmentsRequest(t, h, tc.query)
+			if rec.Code != http.StatusOK || body.Total != tc.want {
+				t.Fatalf("status %d, total %d, expected total %d", rec.Code, body.Total, tc.want)
+			}
+			if tc.work == 0 {
+				if len(body.Entries) != 0 {
+					t.Fatalf("unexpected entries: %+v", body.Entries)
+				}
+			} else if len(body.Entries) != 1 || body.Entries[0].WorkID != tc.work {
+				t.Fatalf("expected one entry from work %d, got %+v", tc.work, body.Entries)
+			}
+		})
+	}
 }
 
 func TestFragmentsEmptyForRedirectAndUnlinkedWork(t *testing.T) {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { conceptsApi } from '../services/api';
 import type { Concept, ConceptArticle, ConceptEntry, ConceptReference } from '../types';
@@ -158,6 +158,47 @@ describe('ConceptView', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('фильтрует адреса и вырезки по собранию и сохраняет выбор при возврате', async () => {
+    const second: ConceptArticle = {
+      ...ARTICLE,
+      id: 2,
+      edition_id: 4,
+      edition_title: 'Другое собрание',
+      references: [ref({ id: 2, page_start: 138, page_end: 138 })],
+    };
+    vi.spyOn(conceptsApi, 'get').mockImplementation(() =>
+      ok({ ...CONCEPT, articles: [ARTICLE, second] }),
+    );
+    vi.spyOn(conceptsApi, 'fragments').mockImplementation((_slug, params) =>
+      ok(params.edition === 4 ? { total: 0, entries: [] } : { total: 1, entries: [entry({})] }),
+    );
+    function GoBack() {
+      const navigate = useNavigate();
+      return <button onClick={() => void navigate(-1)}>Назад</button>;
+    }
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/concepts/abstrakciya?edition=4']}>
+        <Routes>
+          <Route path="/concepts/:slug" element={<ConceptView />} />
+          <Route path="/works/:workId/pages/:pageNumber" element={<GoBack />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const filter = await screen.findByRole('combobox', { name: 'Собрание' });
+    expect(filter).toHaveValue('4');
+    expect(screen.getByText('т. 4 · с. 138')).toBeVisible();
+    expect(screen.queryByText('т. 1 · с. 233—235')).not.toBeInTheDocument();
+
+    await user.selectOptions(filter, '1');
+    expect(screen.queryByText('т. 4 · с. 138')).not.toBeInTheDocument();
+    await screen.findByText('тело страницы 233');
+    await user.click(screen.getByRole('link', { name: 'открыть страницу тома' }));
+    await user.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('combobox', { name: 'Собрание' })).toHaveValue('1');
   });
 
   it('ведёт резолвнутый адрес на закреплённый в потоке блок страницы, когда страница уже загружена', async () => {
@@ -612,8 +653,8 @@ describe('ConceptView', () => {
 
     renderConcept();
 
-    expect(await screen.findByText('Сочинения')).toBeInTheDocument();
-    expect(screen.getByText('Философское наследие')).toBeInTheDocument();
+    expect(await screen.findByText('Сочинения', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Философское наследие', { selector: 'p' })).toBeInTheDocument();
   });
 });
 

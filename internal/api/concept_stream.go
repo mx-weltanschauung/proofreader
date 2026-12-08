@@ -16,6 +16,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"unicode/utf8"
@@ -205,13 +206,19 @@ func (h *IndexHandler) Fragments(w http.ResponseWriter, r *http.Request) {
 	// статьи разрешаются по СВОЕЙ карте томов — не по работе-указателю,
 	// которой у внешнего источника может не быть вовсе, и не по общей карте:
 	// два издания нумеруют тома независимо, и слияние подменило бы том.
-	refs, locs, err := conceptAddresses(ctx, h.index, c)
+	query := r.URL.Query()
+	articles := c.Articles
+	if edition, err := strconv.ParseInt(query.Get("edition"), 10, 64); err == nil && edition > 0 {
+		articles = slices.DeleteFunc(slices.Clone(articles), func(article *models.IndexArticle) bool {
+			return article.EditionID != edition
+		})
+	}
+	refs, locs, err := conceptAddresses(ctx, h.index, articles)
 	if err != nil {
 		http.Error(w, "Failed to resolve volume map", http.StatusInternalServerError)
 		return
 	}
 
-	query := r.URL.Query()
 	entries := collectEntries(refs, locs, parseFragmentFilter(query), parseEntryOrder(query))
 	resp.Total = len(entries)
 
@@ -290,7 +297,7 @@ type volumeMapper interface {
 	VolumeMap(ctx context.Context, editionID int64) ([]models.VolumeLocation, error)
 }
 
-// conceptAddresses собирает адреса ВСЕХ статей понятия вместе с местом
+// conceptAddresses собирает адреса переданных статей понятия вместе с местом
 // каждого адреса, найденным СТРОГО по карте издания его собственной статьи.
 //
 // Карты изданий сюда нельзя сливать в один общий словарь по номеру тома:
@@ -303,12 +310,12 @@ type volumeMapper interface {
 // (тот же исход, что и раньше — «незагруженный том», см.
 // TestCollectEntriesSkipsUnloadedVolumes), но остаётся в списке refs, чтобы
 // total считал его.
-func conceptAddresses(ctx context.Context, index volumeMapper, c *models.IndexConcept) ([]*models.IndexReference, map[int64]models.VolumeLocation, error) {
+func conceptAddresses(ctx context.Context, index volumeMapper, articles []*models.IndexArticle) ([]*models.IndexReference, map[int64]models.VolumeLocation, error) {
 	var refs []*models.IndexReference
 	locs := map[int64]models.VolumeLocation{}
 	maps := map[int64]map[volumeKey]models.VolumeLocation{}
 
-	for _, a := range c.Articles {
+	for _, a := range articles {
 		vols, ok := maps[a.EditionID]
 		if !ok {
 			raw, err := index.VolumeMap(ctx, a.EditionID)
@@ -673,7 +680,7 @@ func (h *IndexHandler) PutCuts(w http.ResponseWriter, r *http.Request) {
 	// против издания СВОЕЙ статьи (см. conceptAddresses): работы-указателя у
 	// внешнего источника может не быть вовсе, а слияние карт разных изданий
 	// в одну подменило бы том чужим.
-	refs, locs, err := conceptAddresses(ctx, h.index, c)
+	refs, locs, err := conceptAddresses(ctx, h.index, c.Articles)
 	if err != nil {
 		http.Error(w, "Failed to resolve volume map", http.StatusInternalServerError)
 		return
@@ -931,7 +938,7 @@ func (h *IndexHandler) ExpandPage(w http.ResponseWriter, r *http.Request) {
 	// против издания СВОЕЙ статьи (см. conceptAddresses): работы-указателя у
 	// внешнего источника может не быть вовсе, а слияние карт разных изданий
 	// в одну подменило бы том чужим.
-	refs, locs, err := conceptAddresses(ctx, h.index, c)
+	refs, locs, err := conceptAddresses(ctx, h.index, c.Articles)
 	if err != nil {
 		http.Error(w, "Failed to resolve volume map", http.StatusInternalServerError)
 		return

@@ -23,10 +23,10 @@ function backlink(over: Partial<ConceptBacklink>): ConceptBacklink {
   };
 }
 
-function renderConcepts() {
+function renderConcepts(editionId?: number) {
   return render(
     <MemoryRouter>
-      <PageConcepts workId={4} pageId={1001} />
+      <PageConcepts workId={4} pageId={1001} editionId={editionId} />
     </MemoryRouter>,
   );
 }
@@ -57,14 +57,14 @@ describe('PageConcepts', () => {
     expect(screen.getByText(/как приём исследования/)).toBeInTheDocument();
   });
 
-  it('ведёт на страницу понятия', async () => {
+  it('ведёт на страницу понятия с выбранным собранием', async () => {
     vi.spyOn(conceptsApi, 'forPage').mockImplementation(() => ok([backlink({})]));
 
-    renderConcepts();
+    renderConcepts(4);
 
     expect(await screen.findByRole('link', { name: /Абстракция/ })).toHaveAttribute(
       'href',
-      '/concepts/abstrakciya',
+      '/concepts/abstrakciya?edition=4',
     );
   });
 

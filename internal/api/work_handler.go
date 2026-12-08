@@ -92,6 +92,11 @@ func (h *WorkHandler) originalHidden(r *http.Request) func(workID int64) bool {
 // оригинала снят и ключ хранилища (file_path): файл не выдаётся ни ссылкой,
 // ни адресом в бакете.
 func (h *WorkHandler) workResponseFor(r *http.Request, wk *models.Work, hidden func(int64) bool) workResponse {
+	if wk.PrintedLinkStaffAmbiguous && isStaffRequest(r) {
+		scoped := *wk
+		scoped.PrintedLinkSlug = ""
+		wk = &scoped
+	}
 	if hidden(wk.ID) {
 		return workResponse{Work: redactWorkOriginal(wk, true)}
 	}

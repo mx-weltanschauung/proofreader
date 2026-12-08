@@ -132,14 +132,28 @@ export const ConceptList: React.FC = () => {
     <div className="concept-list-container">
       <h1>Предметный указатель</h1>
 
-      <input
-        type="search"
-        className="concept-search"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder="Поиск по названию"
-        aria-label="Поиск по названию понятия"
-      />
+      <form
+        className="concept-search-form"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearchParams(draft ? { q: draft } : {}, { replace: true });
+        }}
+      >
+        <label htmlFor="concept-search">Поиск по названию понятия</label>
+        <div className="concept-search-fields">
+          <input
+            id="concept-search"
+            type="search"
+            className="concept-search"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button type="submit" className="btn btn-primary">
+            Найти
+          </button>
+        </div>
+      </form>
 
       <div className="concept-alphabet">
         <button
