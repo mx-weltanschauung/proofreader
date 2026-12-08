@@ -1,0 +1,43 @@
+.page-markup-hints {
+  margin-block: 0.5rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.page-markup-hints summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.page-markup-hints dt {
+  font-weight: 600;
+  margin-block-start: 0.4rem;
+}
+
+.page-markup-hints dd {
+  margin-inline-start: 0;
+}
+
+.page-markup-hints pre {
+  margin-block: 0;
+  white-space: pre-wrap;
+}
+
+.page-markup-hints [role='status']:not(:empty) {
+  margin-block-start: 0.55rem;
+}
+
+.page-markup-findings {
+  margin-block: 0.55rem 0;
+  padding-inline-start: 1.15rem;
+}
+
+.page-markup-findings li + li {
+  margin-block-start: 0.55rem;
+}
+
+.page-markup-findings button {
+  margin-inline-end: 0.3rem;
+}
