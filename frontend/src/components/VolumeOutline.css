@@ -1,5 +1,5 @@
 .vol-toc {
-  margin-top: 2.5rem;
+  margin-top: 1.5rem;
 }
 
 /* Полоса поиска липкая: содержание тома длиннее экрана в разы, и искать
@@ -19,6 +19,11 @@
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-bg-primary);
+}
+
+/* Браузер прокручивает сфокусированную ссылку под обе липкие панели. */
+.vol-toc :is(.vol-toc-row a, .vol-toc-row button, .vol-cell) {
+  scroll-margin-top: calc(var(--site-header-height, 0px) + var(--vol-toc-bar-height, 0px) + 0.5rem);
 }
 
 .vol-toc-heading {
@@ -116,12 +121,18 @@
 
 @media (max-width: 768px) {
   .vol-toc-bar {
-    align-items: flex-start;
-    flex-direction: column;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .vol-toc-bar > .vol-toc-heading,
+  .vol-toc-search {
+    flex-basis: 100%;
   }
 
   .vol-toc-search input {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
+    width: auto;
   }
 }
 
@@ -131,7 +142,8 @@
 
 /* Путь до работы в выдаче поиска: видно, из какого раздела тома она пришла. */
 .vol-toc-path {
-  margin: 0 0 0 1.6rem;
+  margin: 0 0 0 2.1rem;
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
   color: var(--color-text-tertiary);
 }

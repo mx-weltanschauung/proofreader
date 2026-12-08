@@ -135,7 +135,7 @@ export const WorkDetail: React.FC = () => {
   }
 
   useEffect(() => {
-    // Карточка и ссылка на собрание работают, пока загружаются его название и слаг.
+    // До ответа ссылка на собрание работает по его числовому адресу.
     if (editionId === undefined || editionId === null) return;
     let cancelled = false;
     editionsApi
@@ -144,8 +144,7 @@ export const WorkDetail: React.FC = () => {
         if (!cancelled) setEdition(response.data);
       })
       .catch(() => {
-        // Ссылка на собрание останется без названия — координаты тома видны
-        // и без него.
+        // При ошибке ссылка сохранит числовой адрес.
       });
     return () => {
       cancelled = true;
@@ -317,7 +316,11 @@ export const WorkDetail: React.FC = () => {
 
   return (
     <div className="work-detail-container">
-      <Link to={editionHref ?? '/'} className="back-link">
+      <Link
+        to={editionHref ?? '/'}
+        className="back-link"
+        title={editionHref ? edition?.title || work.edition_title : undefined}
+      >
         ← {editionHref ? 'К собранию' : 'В читальню'}
       </Link>
 
@@ -325,7 +328,6 @@ export const WorkDetail: React.FC = () => {
 
       <VolumeMasthead
         work={work}
-        edition={edition}
         chapters={chapters}
         pages={pageMap}
         lastRead={recent.find((e) => e.workId === work.id) ?? null}

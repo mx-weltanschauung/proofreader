@@ -105,6 +105,11 @@ describe('WorkDetail', () => {
         '/editions/1-mae',
       );
     });
+    expect(
+      screen
+        .getAllByRole('link')
+        .filter((link) => link.getAttribute('href')?.startsWith('/editions/')),
+    ).toHaveLength(1);
   });
 
   it('ведёт к собранию по номеру, если сведения о нём не загрузились', async () => {
@@ -249,7 +254,9 @@ describe('WorkDetail', () => {
     await screen.findByRole('img', { name: 'Обрез тома' });
     // Постраничные клетки главы в содержании свёрнуты по умолчанию —
     // разворачиваем перед тем, как искать клетку по aria-label.
-    await user.click(screen.getByRole('button', { name: 'Постранично: Учредительный манифест' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Выбрать страницу: Учредительный манифест' }),
+    );
     await user.click(screen.getByRole('button', { name: 'вычитано машиной, 1' }));
     expect(screen.getByRole('link', { name: 'стр. 1, не вычитана' })).toHaveClass('is-dimmed');
   });
@@ -320,7 +327,9 @@ describe('WorkDetail', () => {
     await screen.findByRole('img', { name: 'Обрез тома' });
     // Постраничные клетки главы в содержании свёрнуты по умолчанию —
     // разворачиваем перед тем, как искать клетку по aria-label.
-    await user.click(screen.getByRole('button', { name: 'Постранично: Учредительный манифест' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Выбрать страницу: Учредительный манифест' }),
+    );
     await user.click(screen.getByRole('button', { name: 'вычитано машиной, 1' }));
     expect(screen.getByRole('link', { name: 'стр. 1, не вычитана' })).toHaveClass('is-dimmed');
 

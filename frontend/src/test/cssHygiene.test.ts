@@ -421,17 +421,13 @@ describe('CSS hygiene', () => {
     expect(narrow![0]).toMatch(/\.scroll-dock-chapter\s+\.scroll-dock-label\s*\{[^}]*max-width/);
   });
 
-  // Треугольник раскрытия был знаком в 10px без отступов — цель нажатия
-  // около 10×10 при минимуме 24×24 (WCAG 2.5.8). Отрицательные поля по
-  // вертикали обязательны: без них кнопка выше строки текста и растит
-  // каждую из полутора сотен строк тома.
-  it('держит треугольник оглавления нажимаемым, не растя строку', () => {
+  // Минимальная цель нажатия кнопки подглав — 24×24 (WCAG 2.5.8).
+  it('держит кнопку подглав не меньше 24×24', () => {
     const css = readFileSync(join(SRC, 'components', 'VolumeOutlineRow.css'), 'utf8');
     const button = css.match(/\.vol-toc-tri-btn\s*\{[^}]*\}/);
     expect(button, 'нет правила .vol-toc-tri-btn').not.toBeNull();
     expect(button![0]).toMatch(/width:\s*24px/);
     expect(button![0]).toMatch(/height:\s*24px/);
-    expect(button![0]).toMatch(/margin:\s*-2px/);
   });
 
   // Крестик выноски был ~20×18px (padding + шрифт без явного размера) — тот

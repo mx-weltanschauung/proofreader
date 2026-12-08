@@ -17,6 +17,7 @@ import { VolumeOutlineRow } from './VolumeOutlineRow';
 import { VolumeDepthControl } from './VolumeDepthControl';
 import { PageCells } from './PageCells';
 import { splitAuthor } from '../utils/chapterAuthor';
+import { pageRangeLabel } from '../utils/folio';
 import { uncoveredRanges } from '../utils/pageCoverage';
 import { plural } from '../utils/volumeLabel';
 import { useMeasuredHeight } from '../utils/useMeasuredHeight';
@@ -156,7 +157,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
       ? 'Работы не найдены'
       : 'Том ещё не расписан по главам';
 
-  const barRef = useMeasuredHeight<HTMLDivElement>('data-toc-bar-height');
+  const barRef = useMeasuredHeight<HTMLDivElement>('data-toc-bar-height', '--vol-toc-bar-height');
 
   return (
     <section className="vol-toc" aria-labelledby="vol-toc-title">
@@ -266,7 +267,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
             {outside.map((range) => (
               <li key={range.start}>
                 <p className="vol-toc-range">
-                  {range.start}—{range.end} ·{' '}
+                  {pageRangeLabel(range.start, range.end, work)} ·{' '}
                   {plural(range.end - range.start + 1, ['страница', 'страницы', 'страниц'])}
                 </p>
                 <PageCells
@@ -274,6 +275,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
                   pages={pagesInRange(range.start, range.end)}
                   editable={editable}
                   highlight={highlight}
+                  numbered
                 />
               </li>
             ))}

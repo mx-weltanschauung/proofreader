@@ -4,7 +4,7 @@
   gap: 2px;
 }
 
-/* Клетка — страница. Ссылка без текста: имя ей даёт aria-label. */
+/* В обрезе страницы компактные, в оглавлении — с номерами. */
 .vol-cell {
   width: 10px;
   height: 14px;
@@ -58,4 +58,36 @@
 
 .vol-cell.is-dimmed {
   opacity: 0.22;
+}
+
+.vol-cells.is-numbered {
+  gap: 0.3rem;
+}
+
+.vol-cells.is-numbered .vol-cell {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  width: auto;
+  height: 1.75rem;
+  padding-inline: 0.25rem;
+  border-radius: 4px;
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vol-cells.is-numbered .vol-cell.is-read {
+  background-color: var(--color-success-tint);
+}
+
+.vol-cells.is-numbered .vol-cell:hover,
+.vol-cells.is-numbered .vol-cell:focus-visible {
+  transform: none;
+}
+
+.vol-cells.is-numbered .vol-cell.is-dimmed {
+  opacity: 1;
+  background-color: var(--color-bg-primary);
+  border-color: var(--color-border-light);
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { Chapter, Edition, PageMapEntry, Work } from '../types';
+import type { Chapter, PageMapEntry, Work } from '../types';
 import type { LastRead } from '../hooks/useReadingProgress';
 import { VolumeMasthead } from './VolumeMasthead';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
@@ -13,8 +13,6 @@ const WORK = {
   volume_number: 16,
   page_offset: 0,
 } as Work;
-
-const EDITION = { id: 1, title: 'К. Маркс и Ф. Энгельс. Сочинения, 2-е изд.' } as Edition;
 
 const CHAPTERS = [
   { id: 1664, work_id: 41, title: 'К. Маркс. Манифест', start_page: 3, end_page: 11 } as Chapter,
@@ -28,42 +26,30 @@ const PAGES: PageMapEntry[] = [
 function setup(props: Partial<React.ComponentProps<typeof VolumeMasthead>> = {}) {
   return render(
     <MemoryRouter>
-      <VolumeMasthead
-        work={WORK}
-        edition={EDITION}
-        chapters={CHAPTERS}
-        pages={PAGES}
-        lastRead={null}
-        {...props}
-      />
+      <VolumeMasthead work={WORK} chapters={CHAPTERS} pages={PAGES} lastRead={null} {...props} />
     </MemoryRouter>,
   );
 }
 
 describe('VolumeMasthead', () => {
-  it('называет том и ведёт в собрание', () => {
-    setup();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'К. Маркс и Ф. Энгельс. Сочинения. Том 16',
-    );
-    expect(
-      screen.getByRole('link', { name: /К\. Маркс и Ф\. Энгельс\. Сочинения, 2-е изд\./ }),
-    ).toHaveAttribute('href', '/editions/1');
+  it('сохраняет полное заглавие, номер, часть и год без повторной ссылки на собрание', () => {
+    setup({
+      work: {
+        ...WORK,
+        edition_title: 'К. Маркс и Ф. Энгельс. Сочинения, 2-е изд.',
+        publication_year: 1960,
+        volume_part: 'II',
+      },
+    });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(WORK.title);
+    expect(screen.getByText('т. 16, II · 2-е изд. · 1960')).toBeInTheDocument();
+    expect(document.querySelector('a[href^="/editions"]')).toBeNull();
   });
 
-  // Условная нумерация собрания: строка над заглавием — одно собрание, без
-  // «т. 16» и без висящего разделителя.
-  it('у условной нумерации называет только собрание', () => {
-    setup({ work: { ...WORK, volume_order_only: true } });
-    const link = screen.getByRole('link', { name: /Сочинения, 2-е изд\./ });
-    expect(link).toHaveTextContent(/^К\. Маркс и Ф\. Энгельс\. Сочинения, 2-е изд\.$/);
-  });
-
-  it('у печатной нумерации ставит номер тома рядом с собранием', () => {
-    setup();
-    expect(screen.getByRole('link', { name: /Сочинения, 2-е изд\./ })).toHaveTextContent(
-      'К. Маркс и Ф. Энгельс. Сочинения, 2-е изд. · т. 16',
-    );
+  it('у условной нумерации показывает год без номера и разделителя', () => {
+    setup({ work: { ...WORK, volume_order_only: true, publication_year: 1960 } });
+    expect(screen.getByText('1960')).toBeInTheDocument();
+    expect(screen.queryByText(/т\. 16/)).toBeNull();
   });
 
   it('считает работы и страницы', () => {
@@ -238,7 +224,6 @@ describe('VolumeMasthead', () => {
           months: '',
         },
       } as Work,
-      edition: null,
     });
     expect(screen.getByRole('link', { name: 'Под знаменем марксизма' })).toHaveAttribute(
       'href',

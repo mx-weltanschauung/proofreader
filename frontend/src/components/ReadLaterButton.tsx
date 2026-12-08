@@ -10,7 +10,7 @@ import './ReadLaterButton.css';
 type Props = {
   target: ReadLaterTarget;
   title: string;
-  compact?: boolean;
+  compact?: boolean | 'icon';
 };
 
 export function ReadLaterButton(props: Props) {
@@ -41,7 +41,13 @@ function Toggle({ target, title, compact, userId }: Props & { userId: number }) 
   return (
     <button
       type="button"
-      className={compact ? 'read-later-compact' : 'btn btn-secondary'}
+      className={
+        compact === 'icon'
+          ? 'read-later-compact read-later-icon'
+          : compact
+            ? 'read-later-compact'
+            : 'btn btn-secondary'
+      }
       title={label}
       aria-label={`${label}: ${title}`}
       aria-pressed={saved}
@@ -52,7 +58,21 @@ function Toggle({ target, title, compact, userId }: Props & { userId: number }) 
         })
       }
     >
-      {saved ? 'Отложено' : 'Отложить'}
+      {compact === 'icon' ? (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M4 2h8v12l-4-3-4 3z"
+            fill={saved ? 'currentColor' : 'none'}
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : saved ? (
+        'Отложено'
+      ) : (
+        'Отложить'
+      )}
     </button>
   );
 }
