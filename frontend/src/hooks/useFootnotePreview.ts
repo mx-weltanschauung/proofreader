@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { openNoteSheet } from './noteSheet';
+import { bindNoteScanPreview, removeNoteScanButton } from './noteScanButtons';
 import {
   applyPlacement,
   closeActivePopover,
@@ -34,6 +35,7 @@ function scheduleClose(pop: HTMLElement): void {
 function noteBodyHTML(target: HTMLElement): string {
   const clone = target.cloneNode(true) as HTMLElement;
   clone.querySelectorAll('a.fn-back, a.footnote-return').forEach((el) => el.remove());
+  removeNoteScanButton(clone);
   return clone.innerHTML;
 }
 
@@ -90,6 +92,7 @@ export function useFootnotePreview(
         const pop = document.createElement('div');
         pop.className = 'popover-panel footnote-preview-popover';
         pop.innerHTML = noteBodyHTML(target);
+        if (!isSubscript(a)) bindNoteScanPreview(target, pop, pop, a);
 
         // Hovering the popover itself keeps it alive, so a long note can be
         // scrolled instead of vanishing the moment the pointer moves.
@@ -126,6 +129,7 @@ export function useFootnotePreview(
         const title = subscript ? 'Сноска' : `Примечание ${a.textContent ?? ''}`.trim();
         const sheet = openNoteSheet(a, title);
         sheet.body.innerHTML = noteBodyHTML(target);
+        if (!subscript) bindNoteScanPreview(target, sheet.root, sheet.body, a);
         sheet.setGoto(subscript ? '↓ К сноске внизу' : '↓ К примечанию внизу', () => {
           target.scrollIntoView({ block: 'start' });
         });

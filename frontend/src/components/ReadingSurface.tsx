@@ -12,6 +12,7 @@ import { printedFolio } from '../utils/folio';
 import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { useKatex } from '../hooks/useKatex';
 import { ClosedPageNote } from './ClosedPageNote';
+import { NoteScans, type NoteScanWork } from './NoteScans';
 import { usePageSeams } from '../hooks/usePageSeams';
 import { useSearchHighlight } from '../hooks/useSearchHighlight';
 import { useQuoteHighlight } from '../hooks/useQuoteHighlight';
@@ -48,6 +49,8 @@ export interface ReadingSurfaceProps {
   footnotesHtml: string;
   /** Работа-источник: нужна для печатных колонцифр и указателя примечаний. */
   work: ReadingWork;
+  /** Источник сканов. При переходе null отключает действие до загрузки текста новой записи. */
+  noteScanWork?: NoteScanWork | null;
   /** Шапка: заголовок и метаданные — своя у каждого потребителя. */
   header: React.ReactNode;
   /** Кнопки рядом с «Номера страниц» и «Режим чтения» (например шторка подглав). */
@@ -141,6 +144,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   pages,
   footnotesHtml,
   work,
+  noteScanWork = work,
   header,
   toolbarExtra,
   progressPercent,
@@ -528,6 +532,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             className="chapter-footnotes"
             dangerouslySetInnerHTML={{ __html: footnotesHtml }}
           />
+        )}
+        {noteScanWork && (
+          <NoteScans containerRef={footnotesRef} work={noteScanWork} revision={footnotesHtml} />
         )}
 
         {/* Тот же узел навигации, что и над текстом. Обёртка — ради нижнего

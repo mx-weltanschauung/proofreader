@@ -519,6 +519,7 @@ func (rt *Router) Setup() *mux.Router {
 	// Путь `page-map`, а не `pages/summary`: `/pages/{pageId}` объявлен выше и
 	// поймал бы `summary` как идентификатор страницы.
 	public.HandleFunc("/works/{workId}/page-map", rt.pageHandler.PageMap).Methods("GET")
+	public.HandleFunc("/works/{workId}/note-scans", rt.pageHandler.NoteScans).Methods("GET")
 
 	// История правок полосы (Editor и Admin only) — не authRequired.
 	// page_versions хранит полный прежний текст, включая то, что убрано

@@ -1,0 +1,51 @@
+.note-scan-trigger {
+  display: block;
+  margin-top: 0.4rem;
+}
+
+.note-scan-dialog {
+  box-sizing: border-box;
+  width: min(60rem, calc(100% - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  padding: clamp(0.5rem, 3vw, 1rem);
+  color: var(--color-text-primary);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.note-scan-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.note-scan-dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+html:has(.note-scan-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.note-scan-toolbar,
+.note-scan-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.note-scan-nav {
+  justify-content: center;
+}
+
+.note-scan-image {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: center;
+}

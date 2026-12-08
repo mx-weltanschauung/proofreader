@@ -12,6 +12,7 @@ import (
 
 	"proofreader/internal/middleware"
 	"proofreader/internal/models"
+	"proofreader/internal/repository"
 	"proofreader/pkg/markdown"
 	"proofreader/pkg/storage"
 )
@@ -19,6 +20,7 @@ import (
 // PageHandler handles page endpoints
 type PageHandler struct {
 	crossReferences *CrossReferenceHandler
+	noteScans       *repository.NoteScanRepository
 	pageRepo        PageStore
 	pageVersionRepo PageVersionStore
 	fragments       FragmentStore
@@ -168,6 +170,7 @@ func (h *PageHandler) Get(w http.ResponseWriter, r *http.Request) {
 // database ID. The response is identical to Get's, so the caller gets the ID
 // it needs for render/update/versions in the same round trip.
 func (h *PageHandler) GetByNumber(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	vars := mux.Vars(r)
 	workID, err := strconv.ParseInt(vars["workId"], 10, 64)
 	if err != nil {

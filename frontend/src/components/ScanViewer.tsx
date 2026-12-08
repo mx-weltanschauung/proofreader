@@ -6,12 +6,14 @@ import './ScanViewer.css';
 interface Props {
   src: string;
   alt: string;
+  inDialog?: boolean;
+  onImageError?: () => void;
   /** Сообщает наружу, открыт ли полноэкранный просмотр — например, чтобы
    *  страница на время отключила листание стрелками. */
   onOpenChange?: (open: boolean) => void;
 }
 
-export const ScanViewer: React.FC<Props> = ({ src, alt, onOpenChange }) => {
+export const ScanViewer: React.FC<Props> = ({ src, alt, inDialog, onImageError, onOpenChange }) => {
   const [full, setFull] = useState(false);
   const openRef = useRef<HTMLButtonElement>(null);
 
@@ -77,16 +79,24 @@ export const ScanViewer: React.FC<Props> = ({ src, alt, onOpenChange }) => {
     <div>
       {/* zoomType="click": при "hover" скан прыгал под указателем от любого
           случайного движения мыши по колонке. */}
-      <InnerImageZoom src={src} zoomSrc={src} zoomType="click" zoomScale={1.5} />
+      <InnerImageZoom
+        src={src}
+        zoomSrc={src}
+        zoomType="click"
+        zoomScale={1.5}
+        imgAttributes={{ alt, onError: onImageError }}
+      />
 
-      <button
-        type="button"
-        ref={openRef}
-        className="btn btn-secondary btn-sm scan-viewer-full"
-        onClick={open}
-      >
-        Во весь экран
-      </button>
+      {!inDialog && (
+        <button
+          type="button"
+          ref={openRef}
+          className="btn btn-secondary btn-sm scan-viewer-full"
+          onClick={open}
+        >
+          Во весь экран
+        </button>
+      )}
 
       {full && (
         <div
