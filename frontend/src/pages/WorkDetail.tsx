@@ -73,47 +73,55 @@ export const WorkDetail: React.FC = () => {
     setPrevId(id);
     setHighlight(null);
     setReordering(false);
+    setError('');
   }
 
-  const loadWorkDetail = useCallback(async () => {
-    // Битый сегмент id (numericId вернул null): грузить нечего, но флаг
-    // загрузки обязан сброситься — иначе карточка вечно висит на «Загружаем
-    // том…» вместо уже существующего экрана «Том не найден» ниже.
-    if (id === null) {
-      setIsLoading(false);
-      return;
-    }
+  const loadWorkDetail = useCallback(
+    async (signal?: AbortSignal) => {
+      // Битый сегмент id (numericId вернул null): грузить нечего, но флаг
+      // загрузки обязан сброситься — иначе карточка вечно висит на «Загружаем
+      // том…» вместо уже существующего экрана «Том не найден» ниже.
+      if (id === null) {
+        setIsLoading(false);
+        return;
+      }
 
-    try {
-      const [workResponse, chaptersResponse] = await Promise.all([
-        worksApi.get(id),
-        chaptersApi.list(id),
-      ]);
-      setWork(workResponse.data);
-      setChapters(chaptersResponse.data || []);
-    } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить том'));
-    } finally {
+      try {
+        const [workResponse, chaptersResponse] = await Promise.all([
+          worksApi.get(id),
+          chaptersApi.list(id),
+        ]);
+        if (signal?.aborted) return;
+        setWork(workResponse.data);
+        setChapters(chaptersResponse.data || []);
+      } catch (err: unknown) {
+        if (signal?.aborted) return;
+        setError(apiErrorMessage(err, 'Не удалось загрузить том'));
+      }
       setIsLoading(false);
-    }
 
-    // Карта страниц — отдельным запросом со своим catch: без неё обрез и
-    // клетки не рисуются, но содержание и крышка тома работают.
-    try {
-      const mapResponse = await worksApi.pageMap(id);
-      setPageMap(mapResponse.data || []);
-      setPageMapStatus('ok');
-    } catch {
-      setPageMap([]);
-      setPageMapStatus('failed');
-    }
-  }, [id]);
+      // Карта страниц — отдельным запросом со своим catch: без неё обрез и
+      // клетки не рисуются, но содержание и крышка тома работают.
+      try {
+        const mapResponse = await worksApi.pageMap(id);
+        if (signal?.aborted) return;
+        setPageMap(mapResponse.data || []);
+        setPageMapStatus('ok');
+      } catch {
+        if (signal?.aborted) return;
+        setPageMap([]);
+        setPageMapStatus('failed');
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
-    // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
-    // поэтому промис здесь честно отбрасывается, а не проглатывается.
+    // Поздние ответы от предыдущего тома не должны менять текущую карточку.
+    const request = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadWorkDetail();
+    void loadWorkDetail(request.signal);
+    return () => request.abort();
   }, [loadWorkDetail]);
 
   const editionId = work?.edition_id;

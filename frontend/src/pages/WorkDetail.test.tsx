@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
@@ -77,6 +77,9 @@ import { WorkDetail } from './WorkDetail';
 import { RECENT_KEY } from '../hooks/useReadingProgress';
 import { audioApi, worksApi, chaptersApi, editionsApi } from '../services/api';
 
+type WorkResponse = Awaited<ReturnType<typeof worksApi.get>>;
+const workInEdition = { data: { ...work, edition_id: 1 } } as WorkResponse;
+
 function setup() {
   return render(
     <MemoryRouter initialEntries={['/works/41']}>
@@ -94,9 +97,7 @@ describe('WorkDetail', () => {
   });
 
   it('ведёт с карточки тома на страницу его собрания', async () => {
-    vi.mocked(worksApi.get).mockResolvedValueOnce({
-      data: { ...work, edition_id: 1 },
-    } as Awaited<ReturnType<typeof worksApi.get>>);
+    vi.mocked(worksApi.get).mockResolvedValueOnce(workInEdition);
     setup();
     await waitFor(() => {
       expect(screen.getByRole('link', { name: '← К собранию' })).toHaveAttribute(
@@ -107,9 +108,7 @@ describe('WorkDetail', () => {
   });
 
   it('ведёт к собранию по номеру, если сведения о нём не загрузились', async () => {
-    vi.mocked(worksApi.get).mockResolvedValueOnce({
-      data: { ...work, edition_id: 1 },
-    } as Awaited<ReturnType<typeof worksApi.get>>);
+    vi.mocked(worksApi.get).mockResolvedValueOnce(workInEdition);
     vi.mocked(editionsApi.get).mockRejectedValueOnce(new Error('нет связи'));
     setup();
     expect(await screen.findByRole('link', { name: '← К собранию' })).toHaveAttribute(
@@ -126,9 +125,7 @@ describe('WorkDetail', () => {
   it('после перехода к недоступному тому возвращает в читальню', async () => {
     const user = userEvent.setup();
     vi.mocked(worksApi.get)
-      .mockResolvedValueOnce({ data: { ...work, edition_id: 1 } } as Awaited<
-        ReturnType<typeof worksApi.get>
-      >)
+      .mockResolvedValueOnce(workInEdition)
       .mockRejectedValueOnce({ response: { status: 404 } });
     render(
       <MemoryRouter initialEntries={['/works/41']}>
@@ -145,6 +142,38 @@ describe('WorkDetail', () => {
     expect(screen.getByRole('link', { name: '← В читальню' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('link', { name: '← К собранию' })).toBeNull();
     expect(screen.queryByRole('heading', { name: work.title })).toBeNull();
+  });
+
+  it('сохраняет ссылку на собрание при позднем ответе для другого тома', async () => {
+    const user = userEvent.setup();
+    let resolveOtherWork!: (response: WorkResponse) => void;
+    vi.mocked(worksApi.get)
+      .mockResolvedValueOnce(workInEdition)
+      .mockReturnValueOnce(new Promise<WorkResponse>((resolve) => (resolveOtherWork = resolve)))
+      .mockResolvedValueOnce(workInEdition);
+    render(
+      <MemoryRouter initialEntries={['/works/41']}>
+        <Link to="/works/42">Другой том</Link>
+        <Link to="/works/41">Первый том</Link>
+        <Routes>
+          <Route path="/works/:id" element={<WorkDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('link', { name: '← К собранию' });
+    await user.click(screen.getByRole('link', { name: 'Другой том' }));
+    expect(worksApi.get).toHaveBeenLastCalledWith(42);
+    await user.click(screen.getByRole('link', { name: 'Первый том' }));
+    expect(worksApi.get).toHaveBeenLastCalledWith(41);
+    await act(async () => {
+      resolveOtherWork({ data: { ...work, id: 42, edition_id: 2 } } as WorkResponse);
+    });
+
+    expect(screen.getByRole('link', { name: '← К собранию' })).toHaveAttribute(
+      'href',
+      '/editions/1-mae',
+    );
   });
 
   // Затравка «искать в томе» — одна из трёх точек входа в поиск, и обе
