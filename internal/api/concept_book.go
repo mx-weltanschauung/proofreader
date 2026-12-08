@@ -71,7 +71,7 @@ func (s *ConceptBookSource) Concept(ctx context.Context, slug string, rubric []s
 	if err != nil || c == nil {
 		return nil, fmt.Errorf("%w: понятие %q", seo.ErrNotFound, slug)
 	}
-	all, locs, err := conceptAddresses(ctx, s.index, c)
+	all, locs, err := conceptAddresses(ctx, s.index, c.Articles)
 	if err != nil {
 		return nil, fmt.Errorf("тома понятия %q: %w", slug, err)
 	}

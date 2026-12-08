@@ -33,6 +33,7 @@ export const ConceptView: React.FC = () => {
   const rubricPath = decodeRubricPath(params.get('rubric_path') ?? '');
   const volume = params.get('volume') ?? '';
   const order = parseConceptOrder(params.get('order'));
+  const editionParam = params.get('edition');
 
   // Средний сегмент — тот же, что печатает internal/seo/render_index.go
   // (Concept): «название — предметный указатель — Читальня».
@@ -70,19 +71,22 @@ export const ConceptView: React.FC = () => {
     };
   }, [slug]);
 
-  // Поток запрашивается только для статей: у отсылки адресов нет вовсе.
-  // Понятие может нести несколько статей от разных указателей — оно
-  // считается статьёй, если хотя бы одна из них не отсылка (та же логика,
-  // что у kind списка навигатора: IndexRepository.listConceptsQuery считает
-  // понятие статьёй, если хоть один указатель дал о нём статью).
-  const isArticle =
-    state.status === 'ok' && state.concept.articles.some((a) => a.kind !== 'redirect');
+  const allArticles = state.status === 'ok' ? state.concept.articles : [];
+  const editions = new Map(
+    allArticles.map((article) => [String(article.edition_id), article.edition_title]),
+  );
+  const edition = editionParam && editions.has(editionParam) ? editionParam : '';
+  const articles = edition
+    ? allArticles.filter((article) => String(article.edition_id) === edition)
+    : allArticles;
+  const isArticle = articles.some((article) => article.kind !== 'redirect');
   const stream = useConceptFragments(
     isArticle ? slug : undefined,
     rubric,
     rubricPath,
     volume,
     order,
+    edition ? Number(edition) : undefined,
   );
 
   // Множество адресов, уже приехавших в поток. Панель по нему решает, вести
@@ -109,19 +113,14 @@ export const ConceptView: React.FC = () => {
   }
 
   const concept = state.concept;
-  // Сумма адресов ВСЕХ статей: понятие с несколькими статьями показывает
-  // общий охват, а не охват первой попавшейся.
-  const addresses = concept.articles.reduce((sum, a) => sum + a.references.length, 0);
+  const addresses = articles.reduce((sum, article) => sum + article.references.length, 0);
 
-  // «Поделиться» несёт фильтр экрана — ровно четыре его параметра, которые
-  // этот экран сам и пишет в адрес (ниже); прочее в строке браузера получателю
-  // ни к чему. Подрубрика попадает и в подпись: иначе получатель прочёл бы
-  // «понятие целиком», а открыл кусок.
   const shareQuery = new URLSearchParams();
   for (const key of ['rubric', 'rubric_path', 'volume', 'order']) {
     const value = params.get(key);
     if (value) shareQuery.set(key, value);
   }
+  if (edition) shareQuery.set('edition', edition);
   const shareRubric = rubricPath.length > 0 ? rubricPath.join(' / ') : rubric;
   const shareTitle = `${shareRubric ? `${concept.title}: ${shareRubric}` : concept.title} — предметный указатель`;
   const sharePath = `/concepts/${concept.slug}${shareQuery.size > 0 ? `?${shareQuery}` : ''}`;
@@ -137,6 +136,15 @@ export const ConceptView: React.FC = () => {
     else updated.delete('rubric_path');
     if (next.volume) updated.set('volume', next.volume);
     else updated.delete('volume');
+    setParams(updated);
+  };
+
+  const onEditionChange = (next: string) => {
+    const updated = new URLSearchParams(params);
+    if (next) updated.set('edition', next);
+    else updated.delete('edition');
+    // Тома и подрубрики у собраний свои.
+    for (const key of ['volume', 'rubric', 'rubric_path']) updated.delete(key);
     setParams(updated);
   };
 
@@ -176,9 +184,23 @@ export const ConceptView: React.FC = () => {
             у каждой свой скан и свой work_id. */}
       </div>
 
+      {editions.size > 1 && (
+        <label className="concept-edition-filter">
+          Собрание
+          <select value={edition} onChange={(event) => onEditionChange(event.target.value)}>
+            <option value="">Все собрания</option>
+            {[...editions].map(([id, title]) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <div className="concept-view-columns">
         <ConceptAddressPanel
-          concept={concept}
+          concept={{ ...concept, articles }}
           rubric={rubric}
           rubricPath={rubricPath}
           volume={volume}

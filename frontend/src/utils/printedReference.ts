@@ -2,11 +2,27 @@ import type { Edition } from '../types';
 import { toRoman, type FolioSource } from './folio';
 import { parsePrintedPage } from './pageJump';
 
-interface PrintedReference {
-  source: string;
+export interface PrintedPageAddress {
   volume: number;
   part?: string;
   page: string;
+}
+
+interface PrintedReference extends PrintedPageAddress {
+  source: string;
+}
+
+export function parsePrintedPageAddress(volume: string, page: string): PrintedPageAddress | null {
+  const number = Number(volume);
+  if (!/^\d+$/.test(volume) || !Number.isSafeInteger(number) || number < 1) return null;
+  if (
+    !/^(?:\d+|[ivxlcdm]+)$/i.test(page) ||
+    (/^\d+$/.test(page) && !Number.isSafeInteger(Number(page))) ||
+    parsePrintedPage(page, { page_offset: 0 }) === null
+  ) {
+    return null;
+  }
+  return { volume: number, page: page.toUpperCase() };
 }
 
 // Маркеры тома и страницы отделяют их номера от года и номера издания.
@@ -27,17 +43,10 @@ export function parsePrintedReference(input: string): PrintedReference | null {
   if (!match?.groups) return null;
 
   const { source, volume, part, spinePart, page } = match.groups;
-  const number = Number(volume);
-  if (!Number.isSafeInteger(number) || number < 1 || !source.trim()) return null;
-  if (/^\d+$/.test(page) && !Number.isSafeInteger(Number(page))) return null;
-  if (parsePrintedPage(page, { page_offset: 0 }) === null) return null;
+  const address = parsePrintedPageAddress(volume, page);
+  if (!address || !source.trim()) return null;
 
-  return {
-    source: source.trim(),
-    volume: number,
-    part: part ?? spinePart,
-    page: page.toUpperCase(),
-  };
+  return { ...address, source: source.trim(), part: part ?? spinePart };
 }
 
 const EDITION_NUMBER =

@@ -28,7 +28,7 @@ const workColumns = `id, title, author, publication_date, publication_year, publ
 	file_path, status, edition_id, volume_number, volume_part, page_offset,
 	parent_work_id, role, numbering_style, precedes_volume, shelf_label, description, sources,
 	owner_id, created_at, updated_at,
-	slug_edition, slug_volume, slug_part, edition_title, volume_order_only,
+	slug_edition, slug_volume, slug_part, edition_title, printed_link_slug, printed_link_staff_ambiguous, volume_order_only,
 	closed, closed_by, scans_hidden, scans_hidden_by`
 
 // workOrderOnlyExpr — истинно, если нумерация томов в собрании работы
@@ -81,15 +81,34 @@ const workEditionTitleColumn = `
 	          WHERE e.id = COALESCE(works.edition_id,
 	                (SELECT p.edition_id FROM works p WHERE p.id = works.parent_work_id))), '') AS edition_title`
 
+// Для копирования короткой ссылки нужен единственный видимый том с этой
+// нумерацией. Сотрудник видит и закрытые варианты. Как и поиск по печатной
+// ссылке, для арабской колонцифры учитываем только арабские шкалы.
+const printedLinkJoin = `
+	LEFT JOIN LATERAL (
+	    SELECT
+	        CASE WHEN count(*) FILTER (WHERE work_closed_by(other.id) = '') = 0
+	             THEN cb_e.url_slug ELSE '' END AS slug,
+	        count(*) > 0 AS staff_ambiguous
+	    FROM works other
+	    WHERE other.edition_id = works.edition_id
+	      AND other.volume_number = works.volume_number
+	      AND other.id <> works.id AND other.numbering_style = 'arabic'
+	) printed_link ON works.role = 'volume' AND works.volume_number > 0
+	                  AND works.numbering_style = 'arabic'
+	                  AND cb_e.volume_numbering = 'printed' AND cb_e.url_slug <> ''`
+
 // worksWithSlug подставляется вместо `FROM works` во всех запросах, читающих
 // workColumns. Подзапрос назван works, поэтому условия и порядок остальных
 // запросов («WHERE parent_work_id = $1», «ORDER BY created_at DESC») работают
 // без правок; простой подзапрос Postgres разворачивает, так что фильтр по id
 // по-прежнему уходит внутрь.
 const worksWithSlug = `(SELECT works.*, ` + workSlugColumns + `,` + workEditionTitleColumn + `,
+	COALESCE(printed_link.slug, '') AS printed_link_slug,
+	COALESCE(printed_link.staff_ambiguous, false) AS printed_link_staff_ambiguous,
 	` + workOrderOnlyExpr + ` AS volume_order_only,
 	` + closedByCase + ` AS closed_by,
-	` + scansHiddenByCase + ` AS scans_hidden_by FROM works` + closedByJoins + `) works`
+	` + scansHiddenByCase + ` AS scans_hidden_by FROM works` + closedByJoins + printedLinkJoin + `) works`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -107,7 +126,7 @@ func scanWork(row rowScanner) (*models.Work, error) {
 		&w.ParentWorkID, &w.Role, &w.NumberingStyle, &w.PrecedesVolume,
 		&w.ShelfLabel, &w.Description, &w.Sources,
 		&w.OwnerID, &w.CreatedAt, &w.UpdatedAt,
-		&slugEdition, &slugVolume, &slugPart, &w.EditionTitle, &w.VolumeOrderOnly,
+		&slugEdition, &slugVolume, &slugPart, &w.EditionTitle, &w.PrintedLinkSlug, &w.PrintedLinkStaffAmbiguous, &w.VolumeOrderOnly,
 		&w.Closed, &w.ClosedBy, &w.ScansHidden, &w.ScansHiddenBy,
 	)
 	if err != nil {

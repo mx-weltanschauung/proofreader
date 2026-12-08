@@ -59,6 +59,10 @@ export function pagePath(work: Identified, pageNumber: number): string {
   return `${workPath(work)}/pages/${pageNumber}`;
 }
 
+export function printedPagePath(editionSlug: string, volume: number, folio: string): string {
+  return `/p/${encodeURIComponent(editionSlug)}/${volume}/${folio}`;
+}
+
 export function pageRangePath(work: Identified, range: string): string {
   return `${workPath(work)}/pages/${range}`;
 }

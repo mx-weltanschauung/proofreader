@@ -276,6 +276,50 @@ func TestWorkRepository_DescriptionRoundTrip(t *testing.T) {
 // клиенте в пределах жеста копирования, и четвёртого запроса в этот момент нет.
 // Читается на чтении, в works не хранится — иначе копия разошлась бы с
 // editions.title молча (то же правило, что у Work.Slug).
+func TestWorkRepository_PrintedLinkSlug(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	repo := NewWorkRepository(pool)
+	editions := NewEditionRepository(pool)
+
+	edition := &models.Edition{Title: "Пробное издание", Slug: "printed-link-test", URLSlug: "printtest"}
+	if err := editions.Create(ctx, edition, models.ClosureActor{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = editions.Delete(ctx, edition.ID) })
+	create := func(part *string) *models.Work {
+		t.Helper()
+		number := 1
+		work := newVolume(t, repo, "Пробный том")
+		work.EditionID, work.VolumeNumber, work.VolumePart = &edition.ID, &number, part
+		if err := repo.Update(ctx, work); err != nil {
+			t.Fatal(err)
+		}
+		return work
+	}
+	check := func(id int64, want string) {
+		t.Helper()
+		work, err := repo.GetByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if work.PrintedLinkSlug != want {
+			t.Errorf("printed_link_slug = %q, want %q", work.PrintedLinkSlug, want)
+		}
+	}
+
+	volume := create(nil)
+	check(volume.ID, edition.URLSlug)
+	part := "II"
+	other := create(&part)
+	check(volume.ID, "")
+	check(other.ID, "")
+	if _, err := NewClosedRepository(pool).SetWorkClosed(ctx, other.ID, true, models.ClosureActor{Name: "test"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	check(volume.ID, edition.URLSlug)
+}
+
 func TestWorkRepository_EditionTitleTravelsWithWork(t *testing.T) {
 	ctx := context.Background()
 	pool := testPool(t)

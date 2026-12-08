@@ -29,6 +29,7 @@ const WorkDetail = lazy(() =>
 const PageEditor = lazy(() =>
   import('./pages/PageEditor').then((m) => ({ default: m.PageEditor })),
 );
+const PrintedPageLink = lazy(() => import('./pages/PrintedPageLink'));
 const PageView = lazy(() => import('./pages/PageView').then((m) => ({ default: m.PageView })));
 const PageSuggest = lazy(() =>
   import('./pages/PageSuggest').then((m) => ({ default: m.PageSuggest })),
@@ -299,6 +300,7 @@ function App() {
                   }
                 />
                 <Route path="/works/:id" element={<WorkDetail />} />
+                <Route path="/p/:edition/:volume/:folio" element={<PrintedPageLink />} />
                 <Route path="/works/:workId/pages/:pageNumber" element={<PageView />} />
                 <Route path="/works/:workId/pages/:pageNumber/suggest" element={<PageSuggest />} />
                 {/* Публичный, без RequireRole: невошедший читатель видит на

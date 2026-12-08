@@ -175,6 +175,7 @@ export interface Work {
    * `author` — тот пуст у всех 159 работ.
    */
   edition_title?: string;
+  printed_link_slug?: string;
   author: string;
   publication_date?: string;
   publication_year?: number;
