@@ -17,7 +17,7 @@ import { SearchTrigger } from '../components/SearchTrigger';
 import { readRecent, type LastRead } from '../hooks/useReadingProgress';
 import type { Work, Chapter, Edition, PageMapEntry, PageStatus } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
-import { numericId, workPath } from '../utils/paths';
+import { editionPath, numericId, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
 import './WorkDetail.css';
 
@@ -132,8 +132,7 @@ export const WorkDetail: React.FC = () => {
   }
 
   useEffect(() => {
-    // Название собрания — только подпись к координатам тома; падение этого
-    // запроса не должно ломать саму карточку.
+    // Карточка и ссылка на собрание работают, пока загружаются его название и слаг.
     if (editionId === undefined || editionId === null) return;
     let cancelled = false;
     editionsApi
@@ -304,16 +303,18 @@ export const WorkDetail: React.FC = () => {
       <div className="error-state">
         <div>{error || 'Том не найден'}</div>
         <Link to="/" className="back-link">
-          ← К собранию
+          ← В читальню
         </Link>
       </div>
     );
   }
 
+  const editionHref = editionId == null ? null : editionPath(edition ?? { id: editionId });
+
   return (
     <div className="work-detail-container">
-      <Link to="/" className="back-link">
-        ← К собранию
+      <Link to={editionHref ?? '/'} className="back-link">
+        ← {editionHref ? 'К собранию' : 'В читальню'}
       </Link>
 
       {error && <div className="error-message">{error}</div>}

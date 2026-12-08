@@ -57,7 +57,9 @@ vi.mock('../services/api', () => ({
     delete: vi.fn(),
     move: vi.fn(),
   },
-  editionsApi: { get: vi.fn(() => Promise.resolve({ data: { id: 1, title: 'Собрание' } })) },
+  editionsApi: {
+    get: vi.fn(() => Promise.resolve({ data: { id: 1, title: 'Собрание', url_slug: 'mae' } })),
+  },
   pagesApi: {},
   marginNotesApi: { ofWork: vi.fn(() => Promise.resolve({ data: [] })) },
   // Панель поиска (за затравкой) рисует ScopePicker, а он тянет /shelf —
@@ -73,7 +75,7 @@ vi.mock('../services/api', () => ({
 
 import { WorkDetail } from './WorkDetail';
 import { RECENT_KEY } from '../hooks/useReadingProgress';
-import { audioApi, worksApi, chaptersApi } from '../services/api';
+import { audioApi, worksApi, chaptersApi, editionsApi } from '../services/api';
 
 function setup() {
   return render(
@@ -89,6 +91,36 @@ describe('WorkDetail', () => {
   beforeEach(() => {
     authUser.value = null;
     vi.clearAllMocks();
+  });
+
+  it('ведёт с карточки тома на страницу его собрания', async () => {
+    vi.mocked(worksApi.get).mockResolvedValueOnce({
+      data: { ...work, edition_id: 1 },
+    } as Awaited<ReturnType<typeof worksApi.get>>);
+    setup();
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: '← К собранию' })).toHaveAttribute(
+        'href',
+        '/editions/1-mae',
+      );
+    });
+  });
+
+  it('ведёт к собранию по номеру, если сведения о нём не загрузились', async () => {
+    vi.mocked(worksApi.get).mockResolvedValueOnce({
+      data: { ...work, edition_id: 1 },
+    } as Awaited<ReturnType<typeof worksApi.get>>);
+    vi.mocked(editionsApi.get).mockRejectedValueOnce(new Error('нет связи'));
+    setup();
+    expect(await screen.findByRole('link', { name: '← К собранию' })).toHaveAttribute(
+      'href',
+      '/editions/1',
+    );
+  });
+
+  it('возвращает с карточки отдельной книги в читальню', async () => {
+    setup();
+    expect(await screen.findByRole('link', { name: '← В читальню' })).toHaveAttribute('href', '/');
   });
 
   // Затравка «искать в томе» — одна из трёх точек входа в поиск, и обе
