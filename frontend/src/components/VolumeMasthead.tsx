@@ -11,6 +11,7 @@ import { ClosedBadge } from './ClosedBadge';
 import { ShareButton } from './ShareButton';
 import { FeatureHint } from './FeatureHint';
 import { chapterPath, editionPath, journalPath, pagePath, workPath } from '../utils/paths';
+import { workImageCaption } from '../utils/workSources';
 import './VolumeMasthead.css';
 
 interface Props {
@@ -86,6 +87,28 @@ export const VolumeMasthead: React.FC<Props> = ({
         // напечатал в форме.
         <p className="vol-masthead-description">{work.description}</p>
       )}
+
+      <section className="vol-masthead-sources" aria-label="Источники тома">
+        <h2>Источники</h2>
+        {work.sources ? (
+          <dl>
+            <div>
+              <dt>Текст</dt>
+              <dd>{work.sources.text || 'Источник не указан'}</dd>
+            </div>
+            <div>
+              <dt>Изображения</dt>
+              <dd>{workImageCaption(work.sources.image_kind)}</dd>
+            </div>
+            <div>
+              <dt>Вычитка</dt>
+              <dd>{work.sources.proofreading || 'Сведения о сверке не указаны'}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p>Сведения об источниках и&nbsp;сверке не&nbsp;указаны.</p>
+        )}
+      </section>
 
       {pages.length > 0 && (
         <p className="vol-masthead-figures">

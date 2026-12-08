@@ -149,7 +149,14 @@ export interface PersonDetail {
   articles: PersonArticle[];
 }
 
+export interface WorkSources {
+  text?: string;
+  image_kind?: 'facsimile' | 'electronic_pdf';
+  proofreading?: string;
+}
+
 export interface Work {
+  sources?: WorkSources;
   /** Журнальные координаты работы-номера; у остальных работ поля нет. */
   journal_issue?: WorkJournalIssue;
   id: number;

@@ -22,6 +22,7 @@ type workMeta struct {
 	PrecedesVolume *int
 	ShelfLabel     *string
 	Description    *string
+	Sources        *models.WorkSources
 
 	HasParentWorkID   bool
 	HasRole           bool
@@ -29,6 +30,7 @@ type workMeta struct {
 	HasPrecedesVolume bool
 	HasShelfLabel     bool
 	HasDescription    bool
+	HasSources        bool
 }
 
 func parseWorkMeta(body []byte) (workMeta, error) {
@@ -74,6 +76,12 @@ func parseWorkMeta(body []byte) (workMeta, error) {
 		}
 		m.HasDescription = true
 	}
+	if v, ok := raw["sources"]; ok {
+		if err := json.Unmarshal(v, &m.Sources); err != nil {
+			return workMeta{}, fmt.Errorf("sources: %w", err)
+		}
+		m.HasSources = true
+	}
 	return m, nil
 }
 
@@ -99,6 +107,32 @@ const shelfLabelLimit = 120
 // 2000 знаков — это примерно страница текста, дальше карточку тома лучше
 // разгружать ссылкой на отдельный текст, а не полем формы.
 const descriptionLimit = 2000
+
+// Keep each source description short enough for the volume card.
+func normalizeWorkSources(sources *models.WorkSources) (*models.WorkSources, error) {
+	if sources == nil {
+		return nil, nil
+	}
+	normalized := models.WorkSources{
+		Text:         strings.TrimSpace(sources.Text),
+		ImageKind:    sources.ImageKind,
+		Proofreading: strings.TrimSpace(sources.Proofreading),
+	}
+	switch normalized.ImageKind {
+	case "", models.WorkImageFacsimile, models.WorkImageElectronicPDF:
+	default:
+		return nil, fmt.Errorf("sources.image_kind must be facsimile or electronic_pdf")
+	}
+
+	const sourceLimit = 500
+	if len([]rune(normalized.Text)) > sourceLimit || len([]rune(normalized.Proofreading)) > sourceLimit {
+		return nil, fmt.Errorf("sources.text and sources.proofreading must be at most %d characters each", sourceLimit)
+	}
+	if normalized == (models.WorkSources{}) {
+		return nil, nil
+	}
+	return &normalized, nil
+}
 
 // applyWorkMeta сводит присланное с хранимым и проверяет получившуюся
 // комбинацию целиком, до всякой записи — отвергнутый запрос оставляет работу
@@ -218,11 +252,21 @@ func applyWorkMeta(w *models.Work, m workMeta) error {
 		return fmt.Errorf("work cannot be its own parent")
 	}
 
+	sources := w.Sources
+	if m.HasSources {
+		var err error
+		sources, err = normalizeWorkSources(m.Sources)
+		if err != nil {
+			return err
+		}
+	}
+
 	w.ParentWorkID = parent
 	w.Role = role
 	w.NumberingStyle = numbering
 	w.PrecedesVolume = precedes
 	w.ShelfLabel = shelfLabel
 	w.Description = description
+	w.Sources = sources
 	return nil
 }

@@ -26,7 +26,7 @@ func NewWorkRepository(pool *pgxpool.Pool) *WorkRepository {
 // читающих запроса сканируют их в одном порядке через scanWork.
 const workColumns = `id, title, author, publication_date, publication_year, publication_place, publisher, language, country,
 	file_path, status, edition_id, volume_number, volume_part, page_offset,
-	parent_work_id, role, numbering_style, precedes_volume, shelf_label, description,
+	parent_work_id, role, numbering_style, precedes_volume, shelf_label, description, sources,
 	owner_id, created_at, updated_at,
 	slug_edition, slug_volume, slug_part, edition_title, volume_order_only,
 	closed, closed_by, scans_hidden, scans_hidden_by`
@@ -105,7 +105,7 @@ func scanWork(row rowScanner) (*models.Work, error) {
 		&w.Country, &w.FilePath, &w.Status,
 		&w.EditionID, &w.VolumeNumber, &w.VolumePart, &w.PageOffset,
 		&w.ParentWorkID, &w.Role, &w.NumberingStyle, &w.PrecedesVolume,
-		&w.ShelfLabel, &w.Description,
+		&w.ShelfLabel, &w.Description, &w.Sources,
 		&w.OwnerID, &w.CreatedAt, &w.UpdatedAt,
 		&slugEdition, &slugVolume, &slugPart, &w.EditionTitle, &w.VolumeOrderOnly,
 		&w.Closed, &w.ClosedBy, &w.ScansHidden, &w.ScansHiddenBy,
@@ -145,13 +145,13 @@ func prepareWorkInsert(work *models.Work) ([]string, []any) {
 	}
 	cols := []string{"title", "author", "publication_date", "publication_year", "publication_place", "publisher", "language", "country", "file_path",
 		"status", "edition_id", "volume_number", "volume_part", "page_offset", "parent_work_id",
-		"role", "numbering_style", "precedes_volume", "shelf_label", "description", "owner_id", "closed", "scans_hidden"}
+		"role", "numbering_style", "precedes_volume", "shelf_label", "description", "sources", "owner_id", "closed", "scans_hidden"}
 	args := []any{
 		work.Title, work.Author, work.PublicationDate, work.PublicationYear, work.PublicationPlace, work.Publisher, work.Language,
 		work.Country, work.FilePath, work.Status,
 		work.EditionID, work.VolumeNumber, work.VolumePart, work.PageOffset,
 		work.ParentWorkID, work.Role, work.NumberingStyle, work.PrecedesVolume,
-		work.ShelfLabel, work.Description,
+		work.ShelfLabel, work.Description, work.Sources,
 		work.OwnerID, work.Closed, work.ScansHidden,
 	}
 	return cols, args
@@ -305,7 +305,7 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 		    country = $6, file_path = $7, status = $8,
 		    edition_id = $9, volume_number = $10, volume_part = $11, page_offset = $12,
 		    parent_work_id = $13, role = $14, numbering_style = $15, precedes_volume = $16,
-		    shelf_label = $17, description = $18, publication_place = $19, publisher = $20, publication_year = $21
+		    shelf_label = $17, description = $18, publication_place = $19, publisher = $20, publication_year = $21, sources = $22
 		WHERE id = $1
 		RETURNING updated_at
 	`
@@ -316,7 +316,7 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 		work.Language, work.Country, work.FilePath, work.Status,
 		work.EditionID, work.VolumeNumber, work.VolumePart, work.PageOffset,
 		work.ParentWorkID, work.Role, work.NumberingStyle, work.PrecedesVolume,
-		work.ShelfLabel, work.Description, work.PublicationPlace, work.Publisher, work.PublicationYear,
+		work.ShelfLabel, work.Description, work.PublicationPlace, work.Publisher, work.PublicationYear, work.Sources,
 	).Scan(&work.UpdatedAt)
 
 	if err != nil {

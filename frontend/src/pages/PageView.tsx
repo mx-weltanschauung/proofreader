@@ -8,6 +8,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import type { Work } from '../types';
 import { getPreviewUrl } from '../utils/url';
 import 'katex/dist/katex.min.css';
+import { workImageCaption } from '../utils/workSources';
 import './PageView.css';
 import { useNoteXrefs } from '../hooks/useNoteXrefs';
 import { useFootnotePreview } from '../hooks/useFootnotePreview';
@@ -351,13 +352,13 @@ const SinglePageView: React.FC = () => {
         <div className="page-view-right">
           {page.scan_restricted && (
             <div className="preview-section">
-              <h2>Скан страницы</h2>
-              <p>Скан доступен только администратору</p>
+              <h2>Изображение страницы</h2>
+              <p>Изображение доступно только администратору</p>
             </div>
           )}
           {previewUrl && (
             <div className="preview-section">
-              <h2>Скан страницы</h2>
+              <h2>{workImageCaption(work.sources?.image_kind)}</h2>
               <ScanViewer
                 src={previewUrl}
                 alt={`Страница ${page.page_number}`}
