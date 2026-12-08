@@ -61,9 +61,17 @@ describe('страница справки', () => {
     expect(download?.querySelector('a[href="#offline"]')).not.toBeNull();
   });
 
-  it('рассказывает, что это за место', () => {
+  it('из раздела о проекте ведёт к исходному коду и схеме базы данных', () => {
     setup();
-    expect(document.getElementById('about')).not.toBeNull();
+    const about = within(document.getElementById('about')!);
+    expect(about.getByRole('link', { name: 'Исходный код' })).toHaveAttribute(
+      'href',
+      'https://github.com/mx-weltanschauung/proofreader',
+    );
+    expect(about.getByRole('link', { name: 'Схема базы данных' })).toHaveAttribute(
+      'href',
+      'https://github.com/mx-weltanschauung/proofreader/tree/main/internal/database/migrations',
+    );
   });
 
   it('даёт быстрые переходы по темам без пустых ссылок', () => {

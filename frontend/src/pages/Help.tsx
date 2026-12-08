@@ -40,6 +40,8 @@ const HELP_TOPICS = [
   ['join', 'Аккаунт читателя'],
 ] as const;
 
+const PROOFREADER_REPOSITORY = 'https://github.com/mx-weltanschauung/proofreader';
+
 export const Help: React.FC = () => {
   const { siteName, siteDescription, supportUrl } = useSite();
   const [reset, setReset] = useState(false);
@@ -85,6 +87,17 @@ export const Help: React.FC = () => {
         <p>
           Регистрация для чтения не нужна. Настройки чтения и место, где вы остановились, хранятся в
           вашем браузере и никуда не уходят.
+        </p>
+        <p>
+          Читальня работает на открытой платформе Proofreader. Собрание объединяет тома. Глава
+          охватывает одну или несколько страниц тома. Текст каждой страницы хранится в Markdown.
+        </p>
+        <p>
+          <a href={PROOFREADER_REPOSITORY}>Исходный код</a>
+          {' · '}
+          <a href={`${PROOFREADER_REPOSITORY}/tree/main/internal/database/migrations`}>
+            Схема базы данных
+          </a>
         </p>
       </section>
 
@@ -619,7 +632,9 @@ export const Help: React.FC = () => {
           <li>
             <h3>Установите и подключите программу</h3>
             <p>
-              <a href="https://github.com/mx-weltanschauung/proofreader/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess">
+              <a
+                href={`${PROOFREADER_REPOSITORY}/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess`}
+              >
                 Скачайте последнюю успешную сборку proofread-assist
               </a>
               : внизу страницы сборки откройте Artifacts и выберите архив для своей системы. Для
@@ -701,7 +716,7 @@ export const Help: React.FC = () => {
             <p>
               После обновления программы скачайте новую сборку: сайт не обновляет её автоматически.
               Подробности о локальной Qwen и Tesseract есть в{' '}
-              <a href="https://github.com/mx-weltanschauung/proofreader/tree/main/volunteer/proofread-assist">
+              <a href={`${PROOFREADER_REPOSITORY}/tree/main/volunteer/proofread-assist`}>
                 инструкции к помощнику
               </a>
               .

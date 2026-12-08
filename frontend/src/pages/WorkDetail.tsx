@@ -17,7 +17,7 @@ import { SearchTrigger } from '../components/SearchTrigger';
 import { readRecent, type LastRead } from '../hooks/useReadingProgress';
 import type { Work, Chapter, Edition, PageMapEntry, PageStatus } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
-import { numericId, workPath } from '../utils/paths';
+import { editionPath, numericId, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
 import './WorkDetail.css';
 
@@ -59,14 +59,9 @@ export const WorkDetail: React.FC = () => {
 
   // Заход по старой числовой ссылке (/works/49) тихо подменяется каноном
   // (/works/49-lenin-t06), как только слаг стал известен из ответа сервера.
-  //
-  // Сравнение с `work.id === id` обязательно: WorkDetail не размонтируется
-  // при переходе на другую работу (например, по ссылке «Предваряющие
-  // материалы» — тот же маршрут, меняется только :id), и на один тик между
-  // сменой адреса и ответом сервера `work` ещё несёт данные прежней работы.
-  // Без сравнения канон строился бы по ней и совпадал со старым адресом, а
-  // не с новым — эффект тут же откатывал бы адрес обратно.
-  useCanonicalPath(work && work.id === id ? workPath(work) : null);
+  // При смене :id запрос ещё может лететь, а work — хранить предыдущий том.
+  const currentWork = work?.id === id ? work : null;
+  useCanonicalPath(currentWork ? workPath(currentWork) : null);
 
   // Переход на другую работу (например, по ссылке «Предваряющие материалы»)
   // не должен тащить подсветку статуса и режим перестановки глав с прежней
@@ -78,47 +73,55 @@ export const WorkDetail: React.FC = () => {
     setPrevId(id);
     setHighlight(null);
     setReordering(false);
+    setError('');
   }
 
-  const loadWorkDetail = useCallback(async () => {
-    // Битый сегмент id (numericId вернул null): грузить нечего, но флаг
-    // загрузки обязан сброситься — иначе карточка вечно висит на «Загружаем
-    // том…» вместо уже существующего экрана «Том не найден» ниже.
-    if (id === null) {
-      setIsLoading(false);
-      return;
-    }
+  const loadWorkDetail = useCallback(
+    async (signal?: AbortSignal) => {
+      // Битый сегмент id (numericId вернул null): грузить нечего, но флаг
+      // загрузки обязан сброситься — иначе карточка вечно висит на «Загружаем
+      // том…» вместо уже существующего экрана «Том не найден» ниже.
+      if (id === null) {
+        setIsLoading(false);
+        return;
+      }
 
-    try {
-      const [workResponse, chaptersResponse] = await Promise.all([
-        worksApi.get(id),
-        chaptersApi.list(id),
-      ]);
-      setWork(workResponse.data);
-      setChapters(chaptersResponse.data || []);
-    } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить том'));
-    } finally {
+      try {
+        const [workResponse, chaptersResponse] = await Promise.all([
+          worksApi.get(id),
+          chaptersApi.list(id),
+        ]);
+        if (signal?.aborted) return;
+        setWork(workResponse.data);
+        setChapters(chaptersResponse.data || []);
+      } catch (err: unknown) {
+        if (signal?.aborted) return;
+        setError(apiErrorMessage(err, 'Не удалось загрузить том'));
+      }
       setIsLoading(false);
-    }
 
-    // Карта страниц — отдельным запросом со своим catch: без неё обрез и
-    // клетки не рисуются, но содержание и крышка тома работают.
-    try {
-      const mapResponse = await worksApi.pageMap(id);
-      setPageMap(mapResponse.data || []);
-      setPageMapStatus('ok');
-    } catch {
-      setPageMap([]);
-      setPageMapStatus('failed');
-    }
-  }, [id]);
+      // Карта страниц — отдельным запросом со своим catch: без неё обрез и
+      // клетки не рисуются, но содержание и крышка тома работают.
+      try {
+        const mapResponse = await worksApi.pageMap(id);
+        if (signal?.aborted) return;
+        setPageMap(mapResponse.data || []);
+        setPageMapStatus('ok');
+      } catch {
+        if (signal?.aborted) return;
+        setPageMap([]);
+        setPageMapStatus('failed');
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
-    // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
-    // поэтому промис здесь честно отбрасывается, а не проглатывается.
+    // Поздние ответы от предыдущего тома не должны менять текущую карточку.
+    const request = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadWorkDetail();
+    void loadWorkDetail(request.signal);
+    return () => request.abort();
   }, [loadWorkDetail]);
 
   const editionId = work?.edition_id;
@@ -132,8 +135,7 @@ export const WorkDetail: React.FC = () => {
   }
 
   useEffect(() => {
-    // Название собрания — только подпись к координатам тома; падение этого
-    // запроса не должно ломать саму карточку.
+    // Карточка и ссылка на собрание работают, пока загружаются его название и слаг.
     if (editionId === undefined || editionId === null) return;
     let cancelled = false;
     editionsApi
@@ -299,21 +301,24 @@ export const WorkDetail: React.FC = () => {
     return <div className="loading-state">Загружаем том…</div>;
   }
 
-  if (!work) {
+  if (!work || id === null || (!currentWork && error)) {
     return (
       <div className="error-state">
         <div>{error || 'Том не найден'}</div>
         <Link to="/" className="back-link">
-          ← К собранию
+          ← В читальню
         </Link>
       </div>
     );
   }
 
+  const editionHref =
+    currentWork && editionId != null ? editionPath(edition ?? { id: editionId }) : null;
+
   return (
     <div className="work-detail-container">
-      <Link to="/" className="back-link">
-        ← К собранию
+      <Link to={editionHref ?? '/'} className="back-link">
+        ← {editionHref ? 'К собранию' : 'В читальню'}
       </Link>
 
       {error && <div className="error-message">{error}</div>}
