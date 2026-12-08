@@ -93,6 +93,30 @@ describe('PageSuggest', () => {
     expect(await screen.findByDisplayValue('Текст полосы до правки')).toBeInTheDocument();
   });
 
+  it('переходит из подсказки к сноске и отправляет исправленный черновик', async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(suggestionsApi, 'create').mockReturnValue(ok({ id: 8 }) as never);
+    renderSuggest({ ...PAGE, content_markdown: 'Строка.\nСноска[^s1]' });
+    await screen.findByDisplayValue(/Сноска/);
+    await user.click(screen.getByText('Разметка страницы'));
+    await user.click(screen.getByRole('button', { name: 'Проверить разметку' }));
+    await user.click(screen.getByRole('button', { name: /^Preview code/ }));
+    expect(screen.queryByDisplayValue(/Сноска/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Строка 2' }));
+    const field = (await screen.findByDisplayValue(/Сноска/)) as HTMLTextAreaElement;
+    expect(field).toHaveFocus();
+    expect(field.value.slice(field.selectionStart, field.selectionEnd)).toBe('[^s1]');
+
+    await user.keyboard('{Backspace}');
+    expect(screen.queryByRole('button', { name: 'Строка 2' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /предложить правку/i }));
+    expect(create).toHaveBeenCalledWith(
+      7,
+      42,
+      expect.objectContaining({ proposed_markdown: 'Строка.\nСноска' }),
+    );
+  });
+
   it('409 не стирает текст читателя', async () => {
     const user = userEvent.setup();
     vi.spyOn(suggestionsApi, 'create').mockRejectedValue({

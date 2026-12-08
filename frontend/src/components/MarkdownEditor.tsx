@@ -1,5 +1,6 @@
 import React from 'react';
-import MDEditor from '@uiw/react-md-editor';
+import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
+import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 import 'katex/dist/katex.min.css';
@@ -14,6 +15,7 @@ interface MarkdownEditorProps {
   onChange: (value: string) => void;
   onSubmit?: () => void;
   imageUrl?: string;
+  showMarkupHints?: boolean;
   /**
    * Opt-in: sanitize the live preview's rendered HTML.
    *
@@ -37,6 +39,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   onChange,
   onSubmit,
   imageUrl,
+  showMarkupHints = false,
   sanitizeUntrustedContent = false,
 }) => {
   const [value, setValue] = React.useState(initialContent);
@@ -46,6 +49,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const [viewMode, setViewMode] = React.useState<EditorViewMode>(
     imageUrl ? 'editor-scan' : 'editor-preview',
   );
+  const markupEditor = React.useRef<RefMDEditor>(null);
   const editorRef = React.useRef<HTMLDivElement>(null);
   const { prefs } = useReadingPrefs();
 
@@ -192,8 +196,10 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         </div>
       </div>
 
+      {showMarkupHints && <PageMarkupHints value={value} editor={markupEditor} />}
       {viewMode === 'editor-preview' ? (
         <MDEditor
+          ref={markupEditor}
           value={value}
           onChange={handleChange}
           height={600}
@@ -213,6 +219,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         >
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <MDEditor
+              ref={markupEditor}
               value={value}
               onChange={handleChange}
               height={600}

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import MDEditor from '@uiw/react-md-editor';
+import { useRef, useState } from 'react';
+import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
+import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 import 'katex/dist/katex.min.css';
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function ManualProofreadingEditor({ value, onChange, disabled }: Props) {
+  const editor = useRef<RefMDEditor>(null);
   const [preview, setPreview] = useState(false);
   const { prefs } = useReadingPrefs();
   const theme = resolveTheme(
@@ -44,7 +46,9 @@ export default function ManualProofreadingEditor({ value, onChange, disabled }: 
       </div>
       {/* Поле остаётся смонтированным, чтобы браузер сохранил выделение. */}
       <div hidden={preview}>
+        <PageMarkupHints value={value} editor={editor} />
         <MDEditor
+          ref={editor}
           value={value}
           onChange={(text) => onChange(text ?? '')}
           height="var(--manual-editor-height)"

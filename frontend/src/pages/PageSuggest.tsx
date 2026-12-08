@@ -250,6 +250,7 @@ export const PageSuggest: React.FC = () => {
               <MarkdownEditor
                 initialContent={content}
                 onChange={setContent}
+                showMarkupHints
                 sanitizeUntrustedContent
               />
             </div>
