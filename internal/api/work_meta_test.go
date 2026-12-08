@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -385,5 +386,48 @@ func TestApplyWorkMeta_JournalIssueRoleCannotChange(t *testing.T) {
 		if w.Role != tc.stored {
 			t.Errorf("%s: отвергнутый запрос изменил роль: %q", tc.name, w.Role)
 		}
+	}
+}
+
+func TestWorkSourcesSetPreserveClear(t *testing.T) {
+	work := &models.Work{}
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{`{"sources":{"text":"  Текст PDF  ","image_kind":"facsimile","proofreading":" Выборочная сверка "}}`,
+			`{"text":"Текст PDF","image_kind":"facsimile","proofreading":"Выборочная сверка"}`},
+		{`{"description":"Дополнительные сведения"}`,
+			`{"text":"Текст PDF","image_kind":"facsimile","proofreading":"Выборочная сверка"}`},
+		{`{"sources":null}`, ""},
+	} {
+		meta, err := parseWorkMeta([]byte(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyWorkMeta(work, meta); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(fields["sources"]); got != tc.want {
+			t.Fatalf("sources after %s = %s, want %s", tc.body, got, tc.want)
+		}
+	}
+}
+
+func TestWorkSourcesRejectUnknownImageKind(t *testing.T) {
+	meta, err := parseWorkMeta([]byte(`{"sources":{"image_kind":"pdf"}}`))
+	if err == nil {
+		err = applyWorkMeta(&models.Work{}, meta)
+	}
+	if err == nil || !strings.Contains(err.Error(), "image_kind") {
+		t.Fatalf("invalid image_kind: %v", err)
 	}
 }

@@ -138,15 +138,16 @@ type CreateWorkRequest struct {
 	// ID — необязательный явный id: публикатор заводит том на боевом под
 	// локальным id, чтобы ключ скана works/N/ был одним и тем же (спека
 	// 2026-10-03-local-scans-working-set). Ноль — id выдаст последовательность.
-	ID               int64             `json:"id,omitempty"`
-	Title            string            `json:"title"`
-	Author           string            `json:"author"`
-	PublicationDate  string            `json:"publication_date,omitempty"`
-	PublicationPlace string            `json:"publication_place,omitempty"`
-	Publisher        string            `json:"publisher,omitempty"`
-	Language         string            `json:"language"`
-	Country          string            `json:"country"`
-	Status           models.WorkStatus `json:"status"`
+	ID               int64               `json:"id,omitempty"`
+	Title            string              `json:"title"`
+	Sources          *models.WorkSources `json:"sources,omitempty"`
+	Author           string              `json:"author"`
+	PublicationDate  string              `json:"publication_date,omitempty"`
+	PublicationPlace string              `json:"publication_place,omitempty"`
+	Publisher        string              `json:"publisher,omitempty"`
+	Language         string              `json:"language"`
+	Country          string              `json:"country"`
+	Status           models.WorkStatus   `json:"status"`
 	// Closed — завести работу сразу закрытой (публикатор, закрытое издание).
 	// Update поле не читает: признак меняет только ClosedHandler.
 	Closed bool `json:"closed,omitempty"`
@@ -275,10 +276,16 @@ func (h *WorkHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Укажите год или дату издания")
 		return
 	}
+	sources, err := normalizeWorkSources(req.Sources)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Create work
 	work := &models.Work{
 		ID:                    req.ID,
 		Title:                 req.Title,
+		Sources:               sources,
 		Author:                req.Author,
 		PublicationDate:       date,
 		PublicationYear:       year,

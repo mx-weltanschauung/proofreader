@@ -341,12 +341,34 @@ describe('PageView', () => {
     renderAt('/works/3/pages/245');
 
     expect(await screen.findByRole('heading', { name: 'Содержимое' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Скан страницы' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Происхождение изображения неизвестно' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Работа:')).toBeInTheDocument();
     expect(screen.getByText('Статус:')).toBeInTheDocument();
   });
 
+  it.each([
+    ['facsimile', 'Факсимиле печатного издания'],
+    ['electronic_pdf', 'Страница электронного PDF'],
+  ] as const)('показывает подпись к изображению типа %s', async (image_kind, caption) => {
+    vi.spyOn(worksApi, 'get').mockImplementation(() =>
+      ok({ ...WORK, sources: { text: 'Текст электронного PDF', image_kind } }),
+    );
+    vi.spyOn(pagesApi, 'getByNumber').mockImplementation(() =>
+      ok({ ...PAGE_245, preview_url: 'https://example.test/scan-245.png' }),
+    );
+    vi.spyOn(pagesApi, 'render').mockImplementation(() => ok({ html: `<p>${HTML_245}</p>` }));
+
+    renderAt('/works/3/pages/245');
+
+    expect(await screen.findByRole('heading', { name: caption })).toBeInTheDocument();
+  });
+
   it('при ограничении показывает текст и объясняет отсутствие скана', async () => {
+    vi.spyOn(worksApi, 'get').mockImplementation(() =>
+      ok({ ...WORK, sources: { image_kind: 'facsimile' } }),
+    );
     vi.spyOn(pagesApi, 'getByNumber').mockImplementation(() =>
       ok({
         ...PAGE_245,
@@ -358,8 +380,9 @@ describe('PageView', () => {
     vi.spyOn(pagesApi, 'render').mockImplementation(() => ok({ html: `<p>${HTML_245}</p>` }));
     renderAt('/works/3/pages/245');
     expect(await screen.findByText(HTML_245)).toBeInTheDocument();
-    expect(screen.getByText('Скан доступен только администратору')).toBeInTheDocument();
+    expect(screen.getByText('Изображение доступно только администратору')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByText('Факсимиле печатного издания')).not.toBeInTheDocument();
   });
 
   it('называет статус страницы, а не показывает пустую плашку', async () => {

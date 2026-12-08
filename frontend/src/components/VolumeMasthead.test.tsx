@@ -147,6 +147,23 @@ describe('VolumeMasthead', () => {
     );
   });
 
+  it('показывает происхождение текста, факсимиле и основу сверки', () => {
+    setup({
+      work: {
+        ...WORK,
+        sources: {
+          text: 'Текст извлечён из электронного PDF.',
+          image_kind: 'facsimile',
+          proofreading: 'Выборочная сверка по печатному изданию.',
+        },
+      } as Work,
+    });
+    expect(screen.getByRole('heading', { name: 'Источники' })).toBeInTheDocument();
+    expect(screen.getByText('Текст извлечён из электронного PDF.')).toBeInTheDocument();
+    expect(screen.getByText('Факсимиле печатного издания')).toBeInTheDocument();
+    expect(screen.getByText('Выборочная сверка по печатному изданию.')).toBeInTheDocument();
+  });
+
   it('показывает описание тома, если оно есть', () => {
     setup({ work: { ...WORK, description: 'Первая часть собрания сочинений.' } as Work });
     expect(screen.getByText('Первая часть собрания сочинений.')).toBeInTheDocument();

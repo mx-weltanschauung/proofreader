@@ -74,6 +74,18 @@ type User struct {
 	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
 }
 
+// WorkSources describes the provenance of the text and currently displayed images.
+type WorkSources struct {
+	Text         string `json:"text,omitempty"`
+	ImageKind    string `json:"image_kind,omitempty"`
+	Proofreading string `json:"proofreading,omitempty"`
+}
+
+const (
+	WorkImageFacsimile     = "facsimile"
+	WorkImageElectronicPDF = "electronic_pdf"
+)
+
 // Work represents a literary work
 type Work struct {
 	ID    int64  `json:"id" db:"id"`
@@ -123,8 +135,9 @@ type Work struct {
 	ShelfLabel string `json:"shelf_label" db:"shelf_label"`
 	// Description — свободный текст о томе, заданный руками: почему в скане не
 	// хватает полос, откуда взят источник. Пустая строка — описания нет.
-	Description string `json:"description" db:"description"`
-	OwnerID     int64  `json:"owner_id" db:"owner_id"`
+	Description string       `json:"description" db:"description"`
+	Sources     *WorkSources `json:"sources,omitempty" db:"sources"`
+	OwnerID     int64        `json:"owner_id" db:"owner_id"`
 	// Closed — собственный признак «закрыт»: работу видят только сотрудники.
 	// Меняет его один путь — ClosedRepository.SetWorkClosed; общий Update
 	// колонку не пишет.

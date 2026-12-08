@@ -42,6 +42,36 @@
   white-space: pre-line;
 }
 
+.vol-masthead-sources {
+  margin-top: 0.9rem;
+  max-width: 65ch;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.vol-masthead-sources h2 {
+  margin: 0;
+  font-size: inherit;
+  color: var(--color-text-primary);
+}
+
+.vol-masthead-sources dl,
+.vol-masthead-sources p {
+  margin: 0.25rem 0 0;
+}
+
+.vol-masthead-sources dl > div {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.vol-masthead-sources dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .vol-masthead-figures {
   margin: 0.75rem 0 0;
   font-size: 0.9375rem;
