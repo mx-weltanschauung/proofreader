@@ -216,6 +216,7 @@ var routeAccess = map[string]access{
 	"GET /api/works/{workId}/pages/{pageId}/blocks":              accessPublic,
 	"GET /api/works/{workId}/pages/by-number/{pageNumber}":       accessPublic,
 	"GET /api/works/{workId}/page-map":                           accessPublic,
+	"GET /api/works/{workId}/note-scans":                         accessPublic,
 	"POST /api/works/{workId}/pages/{pageId}/suggestions":        accessReader,
 	"GET /api/suggestions/mine":                                  accessReader,
 	"GET /api/read-later":                                        accessReader,

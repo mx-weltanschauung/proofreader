@@ -749,6 +749,7 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 		"/api/collections/{nickname}/{slug}/download": downloads,
 		"/api/works/{id}/audio":                       {"", "format=m3u"},
 		"/api/works/{workId}/reading":                 {"", "from=1&count=50"},
+		"/api/works/{workId}/note-scans":              {"from=1&to=4"},
 		"/api/readers":                                {"q=" + f.readerNick},
 	}
 }

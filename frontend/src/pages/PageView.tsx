@@ -24,6 +24,7 @@ import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { PageConcepts } from '../components/PageConcepts';
 import { PagePager } from '../components/PagePager';
 import { ScanViewer } from '../components/ScanViewer';
+import { NoteScans } from '../components/NoteScans';
 import { CiteButton } from '../components/CiteButton';
 import { QuoteNotice } from '../components/QuoteNotice';
 import { CommentedMarginNotes } from '../components/ReaderComments';
@@ -340,6 +341,7 @@ const SinglePageView: React.FC = () => {
               data-page={page.page_number}
               dangerouslySetInnerHTML={{ __html: htmlContent }}
             />
+            <NoteScans containerRef={contentRef} work={work} revision={htmlContent} />
           </div>
           {/* Сервер и без этой проверки отвечает [] работе без обеих координат —
               не отправляем этот запрос впустую на самом частом экране проекта:

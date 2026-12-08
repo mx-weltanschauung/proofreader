@@ -124,7 +124,7 @@ export function openPopover(pop: HTMLElement, anchor: Element, opts: OpenOptions
   window.addEventListener('resize', onResize);
 }
 
-export function closeActivePopover(): void {
+export function closeActivePopover(focusOptions?: FocusOptions): void {
   window.removeEventListener('resize', onResize);
   cancelAnimationFrame(resizeFrame);
   // Whoever closes the popover, focus must not fall to <body>: removing a
@@ -136,5 +136,5 @@ export function closeActivePopover(): void {
   active = null;
   activeAnchor = null;
   activeSelfPlaced = false;
-  if (hadFocus && anchor instanceof HTMLElement) anchor.focus();
+  if (hadFocus && anchor instanceof HTMLElement) anchor.focus(focusOptions);
 }

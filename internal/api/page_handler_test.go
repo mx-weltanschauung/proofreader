@@ -662,6 +662,10 @@ func TestPageHandler_GetByNumber_ReturnsPage(t *testing.T) {
 
 	h.GetByNumber(rec, req)
 
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("page lookup must not cache scan visibility or signed URLs")
+	}
+
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}

@@ -268,6 +268,12 @@ export const worksApi = {
    *  нужен только статус: на томе в 840 страниц список отдаёт 4.2 МБ. */
   pageMap: (id: number) => api.get<PageMapEntry[]>(`/works/${id}/page-map`),
 
+  noteScans: (id: number, from: number, to: number, signal: AbortSignal) =>
+    api.get<Record<string, number[]>>(`/works/${id}/note-scans`, {
+      params: { from, to },
+      signal,
+    }),
+
   create: (data: Partial<Work>) => api.post<Work>('/works', data),
 
   update: (id: number, data: WorkUpdatePayload) => api.put<Work>(`/works/${id}`, data),

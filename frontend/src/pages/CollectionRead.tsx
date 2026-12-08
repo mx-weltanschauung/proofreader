@@ -56,6 +56,7 @@ export const CollectionRead: React.FC = () => {
   useEffect(() => {
     if (!slug || !itemId) return;
 
+    let active = true;
     const load = async () => {
       try {
         const [collectionResponse, pagesResponse] = await Promise.all([
@@ -63,24 +64,29 @@ export const CollectionRead: React.FC = () => {
           collectionsApi.itemPages(slug, Number(itemId), nickname),
         ]);
 
+        if (!active) return;
         setCollection(collectionResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setLoadedItemId(Number(itemId));
       } catch (err: unknown) {
+        if (!active) return;
         if (apiErrorStatus(err) === 410) {
           setSourceRemoved(true);
         } else {
           setError(apiErrorMessage(err, 'Не удалось загрузить элемент подборки'));
         }
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
     // поэтому промис здесь честно отбрасывается, а не проглатывается.
     void load();
+    return () => {
+      active = false;
+    };
   }, [slug, itemId, nickname]);
 
   const items = collection?.items ?? [];
@@ -213,6 +219,7 @@ export const CollectionRead: React.FC = () => {
         // сервером и лежат в source — второе применение смещения сдвинуло бы
         // колонцифры вдвое.
         work={readingWork}
+        noteScanWork={loadedItemId === entry.id ? { id: readingWork.id } : null}
         progressPercent={progress}
         toolbarRef={toolbarRef}
         onVisiblePageChange={setVisiblePage}

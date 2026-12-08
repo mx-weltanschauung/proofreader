@@ -3,7 +3,7 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { collectionsApi } from '../services/api';
+import { collectionsApi, worksApi } from '../services/api';
 import type { Collection } from '../types';
 import { CollectionRead } from './CollectionRead';
 import { SITE_NAME } from '../hooks/useDocumentTitle';
@@ -13,6 +13,7 @@ import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContex
 vi.mock('katex/dist/contrib/auto-render', () => ({ default: () => {} }));
 vi.mock('../services/api', () => ({
   collectionsApi: { get: vi.fn(), itemPages: vi.fn() },
+  worksApi: { noteScans: vi.fn() },
 }));
 
 function ok<T>(data: T): Promise<AxiosResponse<T>> {
@@ -192,6 +193,54 @@ describe('CollectionRead: где открывается следующая за�
     });
     return gate;
   }
+
+  it('подключает сканы только к примечаниям уже загруженной записи', async () => {
+    const gate = deferred();
+    const footnotes = (text: string) =>
+      `<ul><li id="fn:1-4" class="fn-item--endnote">${text}</li></ul>`;
+    vi.mocked(collectionsApi.itemPages).mockImplementation(async (_slug: string, id: number) => {
+      if (id === 2) await gate.promise;
+      return ok({
+        ...PAGES,
+        footnotes_html: footnotes(id === 1 ? 'Прежнее примечание' : 'Новое примечание'),
+      });
+    });
+    vi.mocked(worksApi.noteScans).mockReturnValue(ok({ '1-4': [201] }));
+    renderRead();
+    await screen.findByRole('button', { name: 'Скан примечания' });
+    vi.mocked(worksApi.noteScans).mockClear();
+
+    await userEvent.click(screen.getAllByRole('link', { name: /Людвиг Фейербах/ })[0]);
+
+    expect(screen.getByText('Прежнее примечание')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Скан примечания' })).toBeNull();
+    expect(worksApi.noteScans).not.toHaveBeenCalled();
+
+    await act(async () => {
+      gate.resolve();
+      await gate.promise;
+    });
+    await screen.findByRole('button', { name: 'Скан примечания' });
+    expect(screen.getByText('Новое примечание')).toBeInTheDocument();
+    expect(worksApi.noteScans).toHaveBeenCalledWith(42, 1, 1, expect.any(AbortSignal));
+  });
+
+  it('отбрасывает запоздавший ответ после возврата к предыдущей записи', async () => {
+    const gate = gateSecondItem();
+    renderRead();
+    await screen.findByText(/Философы лишь различным образом/);
+
+    await userEvent.click(screen.getAllByRole('link', { name: /Людвиг Фейербах/ })[0]);
+    await userEvent.click(screen.getAllByRole('link', { name: /Тезисы о Фейербахе/ })[0]);
+
+    await act(async () => {
+      gate.resolve();
+      await gate.promise;
+    });
+
+    expect(screen.getByText(/Философы лишь различным образом/)).toBeInTheDocument();
+    expect(screen.queryByText(/Людвиг Фейербах и конец/)).toBeNull();
+  });
 
   it('открывает следующую запись сверху, а не там, где брошена прежняя', async () => {
     const gate = gateSecondItem();

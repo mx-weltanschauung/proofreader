@@ -11,6 +11,7 @@ import './ReadingChunk.css';
 
 import type { ReadingPage } from '../types';
 import { ClosedPageNote } from './ClosedPageNote';
+import { NoteScans } from './NoteScans';
 import { useKatex } from '../hooks/useKatex';
 import { useNoteXrefs } from '../hooks/useNoteXrefs';
 import { useFootnotePreview } from '../hooks/useFootnotePreview';
@@ -163,6 +164,7 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
           </div>
         );
       })}
+      <NoteScans containerRef={rootRef} work={work} revision={pages} />
     </div>
   );
 };
