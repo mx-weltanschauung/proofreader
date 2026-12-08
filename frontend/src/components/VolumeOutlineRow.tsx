@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { PageMapEntry, PageStatus, Work } from '../types';
 import type { OutlineNode } from '../utils/volumeOutline';
 import { readinessLabel, readinessSegments } from '../utils/pageReadiness';
 import { splitAuthor } from '../utils/chapterAuthor';
+import { pageRangeLabel } from '../utils/folio';
 import { articleKindLabel } from '../utils/credits';
 import { CreditLinks } from './CreditLinks';
 import { PageCells } from './PageCells';
@@ -17,7 +18,7 @@ interface Props {
   pagesInRange: (start: number, end: number) => PageMapEntry[];
   editable: boolean;
   highlight: PageStatus | null;
-  /** Колонка автора рисуется на весь уровень или ни у кого: иначе правый край пляшет. */
+  /** Выделяет место для авторов там, где они есть в оглавлении. */
   showAuthors: boolean;
   onToggle: (node: OutlineNode) => void;
 }
@@ -41,6 +42,8 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   onToggle,
 }) => {
   const [cellsOpen, setCellsOpen] = useState(false);
+  const rowId = useId();
+  const subchaptersLabel = node.isOpen ? 'Скрыть подглавы' : 'Показать подглавы';
 
   const { chapter } = node;
   const { author, title } = splitAuthor(chapter.title);
@@ -51,28 +54,24 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   const pages = pagesInRange(chapter.start_page, chapter.end_page);
   const segments = readinessSegments(pages);
 
-  // Заголовок — только на двух верхних уровнях: там лежат работы тома при
-  // обеих его формах (в томе с обёрткой — вторым уровнем, в плоском —
-  // первым). Экран несёт <h2> «Содержание», поэтому счёт идёт с h3. Глубже
-  // заголовок ничего не добавляет: структуру несут вложенные <ul>. Правка
-  // чинит глубину, а не ширину — широкий плоский уровень (в 38 томах из 50,
-  // включая том 15 МиЭ) как был сотней соседних h3, так и остаётся; это
-  // осознанно. Граница та же, на которой заглавие уже меняет гарнитуру
-  // (`is-deep`).
+  // На двух верхних уровнях работы доступны в списке заголовков.
   const Title = node.level === 1 ? 'h3' : node.level === 2 ? 'h4' : 'p';
 
   return (
-    <li className="vol-toc-item">
-      <div className="vol-toc-row" style={{ paddingLeft: `${indent(node.level)}px` }}>
+    <li
+      className="vol-toc-item"
+      style={{ '--vol-toc-indent': `${indent(node.level)}px` } as CSSProperties}
+    >
+      <div className="vol-toc-row">
         <span className="vol-toc-tri">
           {node.hasChildren ? (
             <button
               type="button"
               className="vol-toc-tri-btn"
               aria-expanded={node.isOpen}
-              // Имя с заглавием: на уровне таких кнопок десятки, и в списке
-              // ссылок скринридера «Развернуть» без уточнения неразличимы.
-              aria-label={`${node.isOpen ? 'Свернуть' : 'Развернуть'}: ${title}`}
+              aria-controls={`${rowId}-subchapters`}
+              aria-label={`${subchaptersLabel}: ${title}`}
+              title={subchaptersLabel}
               onClick={() => onToggle(node)}
             >
               <span aria-hidden="true">{node.isOpen ? '▾' : '▸'}</span>
@@ -85,10 +84,6 @@ export const VolumeOutlineRow: React.FC<Props> = ({
           {kindLabel && <span className="vol-toc-kind">{kindLabel}</span>}
         </Title>
 
-        {/* Обёртка держит перенос на узком экране: на широком у неё
-            display: contents, и четыре её элемента остаются колонками самой
-            строки; на телефоне она становится своей flex-строкой под
-            заглавием. Без неё заглавию при 375px достаётся 45px из 345. */}
         <span className="vol-toc-meta">
           {showAuthors && (
             <span className="vol-toc-author">
@@ -100,34 +95,31 @@ export const VolumeOutlineRow: React.FC<Props> = ({
             <Link
               to={readPath(work, chapter.start_page)}
               className="vol-toc-read-link"
-              // Имя с заглавием: на уровне таких ссылок десятки, и одно
-              // «потоком» в списке ссылок скринридера ничего не различает.
               aria-label={`Читать потоком: ${title}`}
             >
-              потоком
+              Читать потоком
             </Link>
             {pages.length > 0 && (
-              <>
-                <span className="vol-toc-act-sep" aria-hidden="true">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  className="vol-toc-cells-btn"
-                  aria-expanded={cellsOpen}
-                  aria-label={`Постранично: ${title}`}
-                  onClick={() => setCellsOpen((open) => !open)}
-                >
-                  постранично
-                </button>
-              </>
+              <button
+                type="button"
+                className="vol-toc-cells-btn"
+                aria-expanded={cellsOpen}
+                aria-controls={`${rowId}-pages`}
+                aria-label={`Выбрать страницу: ${title}`}
+                onClick={() => setCellsOpen((open) => !open)}
+              >
+                Выбрать страницу
+              </button>
             )}
+            <ReadLaterButton
+              target={{ kind: 'chapter', id: chapter.id }}
+              title={title}
+              compact="icon"
+            />
           </span>
 
-          <ReadLaterButton target={{ kind: 'chapter', id: chapter.id }} title={title} compact />
-
           <span className="vol-toc-pages">
-            {chapter.start_page}—{chapter.end_page}
+            {pageRangeLabel(chapter.start_page, chapter.end_page, work)}
           </span>
 
           {/* Место под полоску занято всегда, даже когда сегментов нет: иначе
@@ -148,14 +140,26 @@ export const VolumeOutlineRow: React.FC<Props> = ({
         </span>
       </div>
 
-      {cellsOpen && (
-        <div className="vol-toc-cells" style={{ paddingLeft: `${indent(node.level) + 12}px` }}>
-          <PageCells work={work} pages={pages} editable={editable} highlight={highlight} />
+      {pages.length > 0 && (
+        <div className="vol-toc-cells" id={`${rowId}-pages`} hidden={!cellsOpen}>
+          {cellsOpen && (
+            <PageCells
+              work={work}
+              pages={pages}
+              editable={editable}
+              highlight={highlight}
+              numbered
+            />
+          )}
         </div>
       )}
 
-      {node.children.length > 0 && (
-        <ul className="vol-toc-list">
+      {node.hasChildren && (
+        <ul
+          className="vol-toc-list"
+          id={`${rowId}-subchapters`}
+          hidden={node.children.length === 0}
+        >
           {node.children.map((child) => (
             <VolumeOutlineRow
               key={child.chapter.id}

@@ -27,6 +27,7 @@
   font-weight: 500;
   line-height: 1.15;
   color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 /* Свободный текст редактора, не координата тома — поэтому не в ряд с

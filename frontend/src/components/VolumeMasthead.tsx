@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import type { Chapter, Edition, PageMapEntry, Work } from '../types';
+import type { Chapter, PageMapEntry, Work } from '../types';
 import type { LastRead } from '../hooks/useReadingProgress';
 import { volumeCoordinates } from '../utils/volumeCoordinates';
 import { plural, worksPlural } from '../utils/volumeLabel';
@@ -10,14 +10,12 @@ import { DownloadMenu } from './DownloadMenu';
 import { ClosedBadge } from './ClosedBadge';
 import { ShareButton } from './ShareButton';
 import { FeatureHint } from './FeatureHint';
-import { chapterPath, editionPath, journalPath, pagePath, workPath } from '../utils/paths';
+import { chapterPath, journalPath, pagePath, workPath } from '../utils/paths';
 import { workImageCaption } from '../utils/workSources';
 import './VolumeMasthead.css';
 
 interface Props {
   work: Work;
-  /** Собрание: только подпись к координатам тома, может не загрузиться. */
-  edition: Edition | null;
   chapters: Chapter[];
   pages: PageMapEntry[];
   lastRead: LastRead | null;
@@ -27,7 +25,6 @@ interface Props {
 
 export const VolumeMasthead: React.FC<Props> = ({
   work,
-  edition,
   chapters,
   pages,
   lastRead,
@@ -46,6 +43,12 @@ export const VolumeMasthead: React.FC<Props> = ({
 
   const resume = lastRead && lastRead.workId === work.id ? lastRead : null;
   const children = work.children ?? [];
+  // В названии собрания номер издания может быть указан после запятой.
+  const editionNumber = work.edition_title?.match(/(?:^|,\s*)(\d+[-‑]е\s+изд\.)\s*$/u)?.[1];
+  const editionDetails =
+    !work.journal_issue && work.edition_id != null
+      ? [volumeCoordinates(work), editionNumber, work.publication_year].filter(Boolean).join(' · ')
+      : '';
 
   // «Читать с начала» не нуждается в карте страниц — адрес считается из
   // первой главы, а на страницу №1 ссылка работает и без карты. Кнопки не
@@ -67,18 +70,12 @@ export const VolumeMasthead: React.FC<Props> = ({
         </p>
       )}
 
-      {!work.journal_issue && work.edition_id !== undefined && work.edition_id !== null && (
-        <p className="vol-masthead-eyebrow">
-          <Link to={editionPath({ id: work.edition_id, url_slug: edition?.url_slug })}>
-            {[edition?.title, volumeCoordinates(work)].filter(Boolean).join(' · ')}
-          </Link>
-        </p>
-      )}
-
       <h1 className="vol-masthead-title">
         {work.title}
         {!!work.closed_by && <ClosedBadge />}
       </h1>
+
+      {editionDetails && <p className="vol-masthead-figures">{editionDetails}</p>}
 
       {work.description?.trim() && (
         // Текстом, не HTML: описание — свободный ввод редактора, а не

@@ -15,3 +15,10 @@
   color: var(--color-accent);
   border-color: var(--color-accent);
 }
+
+.read-later-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.625rem;
+  padding: 0;
+}

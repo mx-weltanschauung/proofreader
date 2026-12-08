@@ -1,38 +1,30 @@
 import { useEffect, useRef } from 'react';
 
-/**
- * Кладёт высоту элемента в data-атрибут — крюк для замерщика вёрстки
- * (`frontend/scripts/measure-toc-bar.mjs`, он же `npm run measure:toc-bar`).
- * `--dump-dom` геометрии не отдаёт, поэтому высоту считает сама страница.
- *
- * Замер один на всю жизнь элемента: замерщик открывает страницу заново, а
- * без списка зависимостей эффект переписывал атрибут на каждый рендер — в
- * том числе на каждое нажатие клавиши в поиске.
- *
- * Ждём шрифты: Literata меняет высоту строки, и замер до её загрузки
- * занижает полосу.
- */
-export function useMeasuredHeight<T extends HTMLElement>(attribute: string) {
+/** Высота элемента для CSS родителя и замеров вёрстки. */
+export function useMeasuredHeight<T extends HTMLElement>(
+  attribute: string,
+  parentProperty: `--${string}`,
+) {
   const ref = useRef<T>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const node = ref.current;
+    if (!node) return;
+    const parent = node.parentElement;
     const measure = () => {
-      const node = ref.current;
-      if (cancelled || !node) return;
-      node.setAttribute(attribute, String(Math.round(node.getBoundingClientRect().height)));
+      const height = Math.round(node.getBoundingClientRect().height);
+      node.setAttribute(attribute, String(height));
+      parent?.style.setProperty(parentProperty, `${height}px`);
     };
 
-    if (document.fonts) {
-      void document.fonts.ready.then(measure).catch(measure);
-    } else {
-      measure();
-    }
-
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
     return () => {
-      cancelled = true;
+      observer.disconnect();
+      parent?.style.removeProperty(parentProperty);
     };
-  }, [attribute]);
+  }, [attribute, parentProperty]);
 
   return ref;
 }

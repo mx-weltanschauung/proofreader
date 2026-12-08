@@ -1,6 +1,5 @@
-/* Строка оглавления тома. Вложенность — настоящие <ul>, отступ считает
-   компонент: накопительный padding вложенных списков не даёт сжать глубокие
-   уровни (в томе 3 МиЭ их одиннадцать). */
+/* Отступ считается от общего края, чтобы вложенные списки не сужали
+   оглавление на каждом уровне. */
 .vol-toc-list {
   margin: 0;
   padding: 0;
@@ -8,15 +7,17 @@
 }
 
 .vol-toc-item {
+  --vol-toc-inset: var(--vol-toc-indent);
   margin: 0;
 }
 
 .vol-toc-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.6rem;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
+  padding-block: 0.3rem;
+  padding-inline-start: var(--vol-toc-inset);
+  border-bottom: 1px solid var(--color-border-light);
 }
 
 .vol-toc-row:hover {
@@ -25,144 +26,120 @@
 
 .vol-toc-tri {
   flex: none;
-  width: 1rem;
+  width: 1.5rem;
 }
 
-/* Знак крупнее (10px не читался), а цель нажатия — 24×24 по WCAG 2.5.8.
-   Отрицательные поля держат ВНЕШНИЙ размер кнопки прежним: без них она выше
-   строки текста и растит каждую из полутора сотен строк тома. По горизонтали
-   цель свисает по 4px за свою колонку и до заглавия не достаёт — между ними
-   gap: 0.6rem. */
 .vol-toc-tri-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   width: 24px;
   height: 24px;
-  margin: -2px -4px;
   border: 0;
-  background: none;
   padding: 0;
-  font-size: 0.875rem;
-  color: var(--color-text-tertiary);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
   line-height: 1;
 }
 
 .vol-toc-tri-btn:hover {
-  color: var(--color-text-primary);
+  color: var(--color-link-hover);
 }
 
-/* Заглавия работ — книжной засечной гарнитурой, как в карточке до переделки.
-   С третьего уровня — интерфейсной помельче: глубина читается гарнитурой, а не
-   только отступом, которого на одиннадцати уровнях не хватает. */
 .vol-toc-title {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-family: var(--reading-font-literata);
   font-size: 1rem;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 .vol-toc-title.is-deep {
   font-family: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 400;
 }
 
 .vol-toc-title a {
   color: var(--color-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 0.15em;
 }
 
-.vol-toc-title a:hover {
+.vol-toc-title a:hover,
+.vol-toc-title a:focus-visible {
   color: var(--color-link-hover);
+  text-decoration-color: currentColor;
 }
 
-.vol-toc-title.is-deep a {
-  color: var(--color-text-secondary);
-}
-
-/* Вид статьи номера журнала («документ», «рецензия») — помета после
-   заглавия, а не продолжение его: без отбивки и своей гарнитуры она
-   сливалась с ним («…студентовдокумент», пилот задачи 19). */
 .vol-toc-kind {
-  margin-left: 0.5rem;
+  margin-inline-start: 0.5rem;
   font-size: 0.75rem;
   font-weight: 400;
   color: var(--color-text-tertiary);
 }
 
-/* На широком экране обёртки для раскладки не существует: её четыре элемента
-   остаются прямыми колонками .vol-toc-row, как до её появления. Обёртка нужна
-   только затем, чтобы на узком экране их можно было увести на вторую строку
-   одним движением. */
 .vol-toc-meta {
   display: contents;
 }
 
 .vol-toc-author {
-  flex: none;
-  width: 5.5rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 0 0 7rem;
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 
-/* 9rem вместо 5.5rem: в колонке теперь два действия. При 1280px заглавию
-   достаётся около 840px, и эти 56 берутся оттуда. */
 .vol-toc-act {
+  display: flex;
   flex: none;
-  width: 9rem;
-  text-align: right;
+  align-items: center;
+  gap: 0.45rem;
 }
 
-.vol-toc-act-sep {
-  margin: 0 0.3rem;
-  font-size: 0.75rem;
-  color: var(--color-border-strong);
-}
-
-/* Действия приглушены, но всегда в порядке обхода: наведения нет ни с
-   клавиатуры, ни на телефоне, и прятать их под :hover значило бы отнять. */
 .vol-toc-read-link,
 .vol-toc-cells-btn {
-  border: 0;
-  background: none;
-  padding: 0;
-  font-size: 0.75rem;
-  color: var(--color-text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.625rem;
+  padding: 0 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.2;
 }
 
-.vol-toc-row:hover .vol-toc-read-link,
-.vol-toc-row:hover .vol-toc-cells-btn,
-.vol-toc-read-link:focus-visible,
-.vol-toc-cells-btn:focus-visible,
+.vol-toc-read-link {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.vol-toc-cells-btn {
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg-primary);
+  color: var(--color-text-secondary);
+}
+
+.vol-toc-cells-btn:hover,
 .vol-toc-cells-btn[aria-expanded='true'] {
+  border-color: var(--color-link);
   color: var(--color-link);
 }
 
-.vol-toc-read-link:hover {
-  color: var(--color-link-hover);
-}
-
 .vol-toc-pages {
-  flex: none;
-  width: 4.5rem;
-  text-align: right;
+  flex: 0 0 4.5rem;
+  text-align: end;
   font-size: 0.75rem;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .vol-toc-ready {
-  flex: none;
-  width: 3rem;
+  flex: 0 0 3rem;
+  align-self: center;
 }
 
 .vol-toc-ready-bar {
@@ -199,97 +176,46 @@
 }
 
 .vol-toc-cells {
-  padding-bottom: 0.4rem;
+  padding: 0.6rem 0 0.6rem calc(var(--vol-toc-inset) + 2.1rem);
 }
 
-/* Узкий экран: колонок нет, есть две строки. Прежнее решение — ужимать
-   колонки — упиралось в арифметику: при 375px фиксированные колонки с
-   зазорами съедали 300px из 345, и заглавию оставалось 45; на 320px строка
-   переполнялась. Теперь заглавие занимает свою строку целиком (329px при
-   375px), мета уходит под него. */
-@media (max-width: 768px) {
+@media (max-width: 960px) {
+  .vol-toc-item {
+    --vol-toc-inset: min(calc(var(--vol-toc-indent) * 0.4), 12vw);
+  }
+
   .vol-toc-row {
-    flex-wrap: wrap;
-    row-gap: 0.15rem;
-  }
-
-  /* 1.6rem — колонка треугольника (1rem) и зазор за ней (0.6rem): заглавие
-     остаётся рядом с треугольником и выталкивает мету переносом. */
-  .vol-toc-title {
-    flex-basis: calc(100% - 1.6rem);
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    row-gap: 0.2rem;
   }
 
   .vol-toc-meta {
+    grid-column: 2;
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-basis: calc(100% - 1.6rem);
-    /* Тем же отступом мета встаёт под заглавие, а не под треугольник. */
-    margin-left: 1.6rem;
-  }
-
-  /* Ширины колонок на второй строке не нужны — там элементы идут подряд по
-     содержимому, разделённые точкой. */
-  .vol-toc-author,
-  .vol-toc-act,
-  .vol-toc-pages {
-    width: auto;
-    text-align: left;
-  }
-
-  /* Подписи статьи журнала бывает четыре («М. Каммари, Ф. Константинов,
-     П. Юдин, Г. Дмитриев»): с flex: none строка меты не сжималась и
-     раздвигала страницу вбок на 360px (пилот задачи 19). Мета переносится:
-     короткая подпись остаётся целой, а действия уходят на следующую строку;
-     подпись шире строки сжимается многоточием. min-width: 0 у самой меты —
-     иначе её наименьшая ширина равна подписи целиком. */
-  .vol-toc-meta {
     flex-wrap: wrap;
-    row-gap: 0.15rem;
-    min-width: 0;
+    align-items: center;
+    gap: 0.2rem 0.6rem;
   }
 
   .vol-toc-author {
     flex: 0 1 auto;
-    min-width: 0;
-    max-width: 100%;
   }
 
-  /* Рубрика номера подписи не несёт: пустая колонка автора на второй строке
-     не нужна, и точка перед «потоком» тогда висела бы ни после чего. */
   .vol-toc-author:empty {
     display: none;
   }
 
-  .vol-toc-author:empty + .vol-toc-act::before {
-    content: none;
+  .vol-toc-act {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
   }
 
-  /* Точка ставится перед каждым соседом, кроме полоски: она не текст.
-     Селектор через :not() выдерживает пропавшую колонку автора — при
-     showAuthors=false первым идёт блок действий и точки перед собой не
-     получает. */
-  .vol-toc-meta > * + *:not(.vol-toc-ready)::before {
-    content: '·';
-    margin-right: 0.4rem;
-    color: var(--color-border-strong);
+  .vol-toc-pages {
+    flex: none;
   }
 
-  /* Полоска — к дальнему краю: мета читается слева направо как текст, а
-     готовность остаётся тем же правым столбиком, что и на широком экране. */
   .vol-toc-ready {
-    margin-left: auto;
-  }
-
-  /* Цель нажатия 24px по WCAG 2.5.8. Отрицательные поля держат ВНЕШНИЙ размер
-     прежним — иначе каждая из полутора сотен строк тома подрастёт. Приём тот
-     же, что у треугольника. */
-  .vol-toc-read-link,
-  .vol-toc-cells-btn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    margin-top: -4px;
-    margin-bottom: -4px;
+    margin-inline-start: auto;
   }
 }

@@ -97,19 +97,19 @@ describe('VolumeOutlineRow', () => {
 
   it('у листа треугольника нет', () => {
     setup(node(chapter(1881, 'Генрик Ибсен', 1, 2)));
-    expect(screen.queryByRole('button', { name: /Развернуть|Свернуть/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Показать подглавы|Скрыть подглавы/ })).toBeNull();
   });
 
   it('треугольник узла с детьми зовёт onToggle', async () => {
     const target = node(chapter(1876, 'Письма без адреса', 1, 73), { hasChildren: true });
     const { user, onToggle } = setup(target);
-    await user.click(screen.getByRole('button', { name: 'Развернуть: Письма без адреса' }));
+    await user.click(screen.getByRole('button', { name: 'Показать подглавы: Письма без адреса' }));
     expect(onToggle).toHaveBeenCalledWith(target);
   });
 
-  it('раскрытый узел зовётся «Свернуть» и объявляет aria-expanded', () => {
+  it('раскрытый узел зовётся «Скрыть подглавы» и объявляет aria-expanded', () => {
     setup(node(chapter(1876, 'Письма без адреса', 1, 73), { hasChildren: true, isOpen: true }));
-    const button = screen.getByRole('button', { name: 'Свернуть: Письма без адреса' });
+    const button = screen.getByRole('button', { name: 'Скрыть подглавы: Письма без адреса' });
     expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -123,12 +123,12 @@ describe('VolumeOutlineRow', () => {
     expect(screen.getByRole('img', { name: 'вычитана 1, всего 2' })).toBeInTheDocument();
   });
 
-  it('«постранично» раскрывает клетки и работает с клавиатуры', async () => {
+  it('«Выбрать страницу» раскрывает клетки и работает с клавиатуры', async () => {
     const { user } = setup(node(chapter(1, 'Начатая', 1, 2)), MIXED);
-    const button = screen.getByRole('button', { name: 'Постранично: Начатая' });
+    const button = screen.getByRole('button', { name: 'Выбрать страницу: Начатая' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     // Три шага табуляции: у листа треугольника нет, поэтому первым фокус
-    // берёт ссылка заглавия, вторым — «потоком», третьим — «постранично».
+    // берёт ссылка заглавия, вторым — «потоком», третьим — «Выбрать страницу».
     // Проверяется именно достижимость с клавиатуры, ради которой действия не
     // спрятаны под :hover.
     await user.tab();
@@ -136,20 +136,28 @@ describe('VolumeOutlineRow', () => {
     await user.tab();
     expect(button).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Постранично: Начатая' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Выбрать страницу: Начатая' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByRole('link', { name: /стр\. 1/ })).toBeInTheDocument();
+    const firstPage = screen.getByRole('link', { name: /стр\. 1/ });
+    const secondPage = screen.getByRole('link', { name: /стр\. 2/ });
+    expect(firstPage).toHaveTextContent('1');
+    expect(secondPage).toHaveTextContent('2');
+    await user.tab();
+    expect(firstPage).toHaveFocus();
+    await user.tab();
+    expect(secondPage).toHaveFocus();
+    expect(secondPage).toHaveAttribute('href', '/works/43/pages/2');
   });
 
   /*
    * Глава, чей диапазон страниц пуст (страницы тома до неё не доехали):
    * раскрывать нечего, и кнопки быть не должно.
    */
-  it('у главы с пустым диапазоном страниц кнопки «постранично» нет', () => {
+  it('у главы с пустым диапазоном страниц кнопки «Выбрать страницу» нет', () => {
     setup(node(chapter(1, 'Пустая', 900, 910)), []);
-    expect(screen.queryByRole('button', { name: /Постранично/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Выбрать страницу/ })).toBeNull();
   });
 
   /*

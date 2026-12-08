@@ -119,19 +119,21 @@ describe('VolumeOutline', () => {
 
   it('треугольник раскрывает узел глубже базовой глубины', async () => {
     const { user } = setup({}, '/works/43?depth=1');
-    await user.click(screen.getByRole('button', { name: 'Развернуть: Искусство и литература' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Показать подглавы: Искусство и литература' }),
+    );
     expect(screen.getByRole('link', { name: 'Письма без адреса' })).toBeInTheDocument();
   });
 
   it('треугольник сворачивает узел внутри базовой глубины', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: 'Свернуть: Письма без адреса' }));
+    await user.click(screen.getByRole('button', { name: 'Скрыть подглавы: Письма без адреса' }));
     expect(screen.queryByRole('link', { name: 'Письмо первое' })).toBeNull();
   });
 
   it('смена глубины гасит ручные раскрытия', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: 'Свернуть: Письма без адреса' }));
+    await user.click(screen.getByRole('button', { name: 'Скрыть подглавы: Письма без адреса' }));
     await user.click(screen.getByRole('button', { name: 'Глубина 2' }));
     await user.click(screen.getByRole('button', { name: 'Глубина 3' }));
     expect(screen.getByRole('link', { name: 'Письмо первое' })).toBeInTheDocument();
@@ -183,7 +185,7 @@ describe('VolumeOutline', () => {
 
   it('погашенный поиск возвращает прежнее дерево с прежними раскрытиями', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: 'Свернуть: Письма без адреса' }));
+    await user.click(screen.getByRole('button', { name: 'Скрыть подглавы: Письма без адреса' }));
     const box = screen.getByRole('searchbox', { name: 'Поиск по работам' });
     await user.type(box, 'ибсен');
     await user.clear(box);
@@ -298,7 +300,8 @@ describe('VolumeOutline', () => {
   it('блок вне оглавления виден при пустом запросе', () => {
     setup();
     expect(screen.getByText('Вне оглавления')).toBeInTheDocument();
-    expect(screen.getByText(/5—5/)).toBeInTheDocument();
+    expect(screen.getByText('5 · 1 страница')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'стр. 5, не вычитана' })).toHaveTextContent(/^5$/);
   });
 
   it('во время поиска блока вне оглавления нет', async () => {

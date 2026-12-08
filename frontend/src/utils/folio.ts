@@ -52,3 +52,11 @@ export function printedFolio(pageNumber: number, work: FolioSource): string | nu
   }
   return work.numbering_style === 'roman' ? toRoman(n) : String(n);
 }
+
+/** В оглавлении диапазон относится к той же нумерации, что и ссылки на страницы. */
+export function pageRangeLabel(start: number, end: number, work: FolioSource): string {
+  const first = printedFolio(start, work);
+  const last = printedFolio(end, work);
+  if (first && last) return start === end ? first : `${first}—${last}`;
+  return start === end ? `скан ${start}` : `сканы ${start}—${end}`;
+}
