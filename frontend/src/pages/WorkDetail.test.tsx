@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
 
 const work: Work = {
@@ -121,6 +121,30 @@ describe('WorkDetail', () => {
   it('возвращает с карточки отдельной книги в читальню', async () => {
     setup();
     expect(await screen.findByRole('link', { name: '← В читальню' })).toHaveAttribute('href', '/');
+  });
+
+  it('после перехода к недоступному тому возвращает в читальню', async () => {
+    const user = userEvent.setup();
+    vi.mocked(worksApi.get)
+      .mockResolvedValueOnce({ data: { ...work, edition_id: 1 } } as Awaited<
+        ReturnType<typeof worksApi.get>
+      >)
+      .mockRejectedValueOnce({ response: { status: 404 } });
+    render(
+      <MemoryRouter initialEntries={['/works/41']}>
+        <Link to="/works/42">Недоступный том</Link>
+        <Routes>
+          <Route path="/works/:id" element={<WorkDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('link', { name: '← К собранию' });
+    await user.click(screen.getByRole('link', { name: 'Недоступный том' }));
+    await screen.findByText('Не удалось загрузить том');
+    expect(screen.getByRole('link', { name: '← В читальню' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('link', { name: '← К собранию' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: work.title })).toBeNull();
   });
 
   // Затравка «искать в томе» — одна из трёх точек входа в поиск, и обе

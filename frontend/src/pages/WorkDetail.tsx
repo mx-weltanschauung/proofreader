@@ -59,14 +59,9 @@ export const WorkDetail: React.FC = () => {
 
   // Заход по старой числовой ссылке (/works/49) тихо подменяется каноном
   // (/works/49-lenin-t06), как только слаг стал известен из ответа сервера.
-  //
-  // Сравнение с `work.id === id` обязательно: WorkDetail не размонтируется
-  // при переходе на другую работу (например, по ссылке «Предваряющие
-  // материалы» — тот же маршрут, меняется только :id), и на один тик между
-  // сменой адреса и ответом сервера `work` ещё несёт данные прежней работы.
-  // Без сравнения канон строился бы по ней и совпадал со старым адресом, а
-  // не с новым — эффект тут же откатывал бы адрес обратно.
-  useCanonicalPath(work && work.id === id ? workPath(work) : null);
+  // При смене :id запрос ещё может лететь, а work — хранить предыдущий том.
+  const currentWork = work?.id === id ? work : null;
+  useCanonicalPath(currentWork ? workPath(currentWork) : null);
 
   // Переход на другую работу (например, по ссылке «Предваряющие материалы»)
   // не должен тащить подсветку статуса и режим перестановки глав с прежней
@@ -298,7 +293,7 @@ export const WorkDetail: React.FC = () => {
     return <div className="loading-state">Загружаем том…</div>;
   }
 
-  if (!work) {
+  if (!work || id === null || (!currentWork && error)) {
     return (
       <div className="error-state">
         <div>{error || 'Том не найден'}</div>
@@ -309,7 +304,8 @@ export const WorkDetail: React.FC = () => {
     );
   }
 
-  const editionHref = editionId == null ? null : editionPath(edition ?? { id: editionId });
+  const editionHref =
+    currentWork && editionId != null ? editionPath(edition ?? { id: editionId }) : null;
 
   return (
     <div className="work-detail-container">
