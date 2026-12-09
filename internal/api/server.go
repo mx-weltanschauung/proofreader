@@ -134,6 +134,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	indexHandler := NewIndexHandler(indexRepo, workRepo, editionRepo, viewPages, viewChapters, fragmentRepo, markdownRenderer).WithClosed(closedRepo)
 	collectionHandler := NewCollectionHandler(collectionRepo, viewPages, markdownRenderer, rangeCache, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders).WithClosed(closedRepo)
 	collectionHandler.crossReferences = crossReferences
+	marginNotes := repository.NewMarginNoteRepository(pool)
 	downloadSource := NewDownloadSource(
 		workRepo, viewChapters, viewPages, editionRepo, collectionRepo,
 		markdownRenderer, cfg.Server.PublicBaseURL,
@@ -148,6 +149,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		markdownRenderer, cfg.Server.PublicBaseURL,
 	)
 	downloadHandler := NewDownloadHandler(downloadSource).WithOpen(openDownload).WithClosed(closedRepo).
+		WithProofreadingNotes(marginNotes).
 		WithAudio(NewAudioPlaylist(audioRepo, audioRecordingRepo, workRepo, viewChapters, cfg.Server.PublicBaseURL).WithClosedSpans(closedRepo))
 	audioHandler := NewAudioHandler(audioRepo, audioRepo, audioRecordingRepo, viewChapters, audioStore, closedRepo).WithClosedSpans(closedRepo)
 	seoRepo := repository.NewSEORepository(pool)
@@ -289,7 +291,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
-		WithMarginNotes(NewMarginNoteHandler(repository.NewMarginNoteRepository(pool), workRepo, viewPages, viewChapters)).
+		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters)).
 		WithHelp(&HelpHandler{
 			store: repository.NewHelpRepository(pool), documents: documentRepo,
 			publicHost: publicHost, enabled: settingsRepo.HelpRequestsEnabled,

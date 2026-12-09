@@ -30,10 +30,11 @@ const downloadWriteDeadline = 10 * time.Minute
 // остальные. Закрытый том анониму не отдаёт уже closedGate маршрута, а
 // открытый источник — второй слой на случай маршрута мимо него.
 type DownloadHandler struct {
-	source *DownloadSource
-	open   *DownloadSource
-	audio  *AudioPlaylist
-	closed ClosedStore
+	source       *DownloadSource
+	open         *DownloadSource
+	audio        *AudioPlaylist
+	closed       ClosedStore
+	proofreading proofreadingNoteSource
 }
 
 // WithOpen подключает открытый источник для не-сотрудника. nil — всем полный
@@ -191,8 +192,12 @@ func (h *DownloadHandler) serve(
 	build func(context.Context) (*book.Book, error),
 ) {
 	format := r.URL.Query().Get("format")
+	proofreading := format == formatProofreading
+	if proofreading && !allowProofreadingDownload(w, r) {
+		return
+	}
 	writer, ok := book.ForFormat(format)
-	if !ok {
+	if !ok && !proofreading {
 		http.Error(w,
 			fmt.Sprintf("Неизвестный формат %q. Доступны: %s", format, strings.Join(append(book.Formats(), formatM3U), ", ")),
 			http.StatusBadRequest)
@@ -212,6 +217,11 @@ func (h *DownloadHandler) serve(
 		}
 		log.Printf("выгрузка %s: %v", asciiBase, err)
 		http.Error(w, "Не удалось собрать файл", http.StatusInternalServerError)
+		return
+	}
+
+	if proofreading {
+		h.writeProofreadingArchive(w, r, asciiBase, b)
 		return
 	}
 

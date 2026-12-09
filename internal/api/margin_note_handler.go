@@ -29,7 +29,7 @@ type marginChapterGetter interface {
 	GetByID(ctx context.Context, id int64) (*models.Chapter, error)
 }
 
-// MarginNoteHandler — личные заметки читателя на полях: цитата, глава, том.
+// MarginNoteHandler — личные заметки на полях и пометки вычитки.
 type MarginNoteHandler struct {
 	notes    MarginNoteStore
 	works    WorkStore
@@ -55,7 +55,7 @@ const marginMaxBody = (models.MarginNoteBodyMaxRunes+3*models.MarginNoteQuoteMax
 
 // marginDecode читает тело запроса под потолком; ok=false — ответ записан.
 // Сверх потолка — 413, как у предложений правки и обратной связи.
-func marginDecode(w http.ResponseWriter, r *http.Request, req *marginNoteRequest) bool {
+func marginDecode(w http.ResponseWriter, r *http.Request, req any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, marginMaxBody)
 	if err := json.NewDecoder(r.Body).Decode(req); err != nil {
 		var tooLarge *http.MaxBytesError
@@ -70,6 +70,7 @@ func marginDecode(w http.ResponseWriter, r *http.Request, req *marginNoteRequest
 }
 
 type marginNoteRequest struct {
+	Kind      string `json:"kind"`
 	Target    string `json:"target"`
 	ChapterID int64  `json:"chapter_id"`
 	StartPage int    `json:"start_page"`
@@ -123,6 +124,23 @@ func (h *MarginNoteHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	switch req.Kind {
+	case "", models.MarginNotePersonal:
+		req.Kind = models.MarginNotePersonal
+	case models.MarginNoteProofreading:
+		if !isStaffRequest(r) {
+			writeError(w, http.StatusForbidden, "Пометки вычитки доступны сотрудникам")
+			return
+		}
+		if req.Target != models.MarginTargetQuote || strings.TrimSpace(req.QuoteText) == "" {
+			writeError(w, http.StatusBadRequest, "Выделите цитату для пометки вычитки")
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "Неизвестный вид заметки")
+		return
+	}
+
 	body, ok := marginBody(w, req.Body)
 	if !ok {
 		return
@@ -160,7 +178,7 @@ func (h *MarginNoteHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	in := models.MarginNoteInput{OwnerID: ownerID, WorkID: workID, Target: req.Target, Body: body}
+	in := models.MarginNoteInput{OwnerID: ownerID, WorkID: workID, Target: req.Target, Body: body, Kind: req.Kind}
 	if req.Target == models.MarginTargetChapter || (req.Target == models.MarginTargetQuote && req.ChapterID != 0) {
 		chapter, err := h.chapters.GetByID(ctx, req.ChapterID)
 		if err != nil {
@@ -208,6 +226,7 @@ func (h *MarginNoteHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось сохранить заметку")
 		return
 	}
+	note.CanEditBody = note.Kind == models.MarginNoteProofreading
 	writeJSONStatus(w, http.StatusCreated, note)
 }
 
@@ -231,8 +250,9 @@ func (h *MarginNoteHandler) pageError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "Не удалось прочитать полосу")
 }
 
-// ListByWork — GET /works/{workId}/margin-notes: свои заметки тома.
+// ListByWork — личные заметки владельца и доступные пометки вычитки.
 func (h *MarginNoteHandler) ListByWork(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	ownerID, ok := marginClaims(w, r)
 	if !ok {
 		return
@@ -249,6 +269,9 @@ func (h *MarginNoteHandler) ListByWork(w http.ResponseWriter, r *http.Request) {
 	}
 	if items == nil {
 		items = []*models.MarginNote{}
+	}
+	for _, note := range items {
+		note.CanEditBody = note.Kind == models.MarginNoteProofreading && note.OwnerID == ownerID
 	}
 	writeJSONStatus(w, http.StatusOK, items)
 }
@@ -394,6 +417,46 @@ func (h *MarginNoteHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	note.CanEditBody = note.Kind == models.MarginNoteProofreading
+	writeJSONStatus(w, http.StatusOK, note)
+}
+
+// UpdateProofreadingStatus — PUT /margin-notes/{id}/status, только для сотрудников.
+func (h *MarginNoteHandler) UpdateProofreadingStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ownerID, ok := marginClaims(w, r)
+	if !ok {
+		return
+	}
+	if !isStaffRequest(r) {
+		writeError(w, http.StatusForbidden, "Пометки вычитки доступны сотрудникам")
+		return
+	}
+	id, err := strconv.ParseInt(mux.Vars(r)["id"], 10, 64)
+	if err != nil {
+		marginNotFound(w)
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if !marginDecode(w, r, &req) {
+		return
+	}
+	if req.Status != models.ProofreadingOpen && req.Status != models.ProofreadingResolved {
+		writeError(w, http.StatusBadRequest, "Неизвестный статус пометки")
+		return
+	}
+	note, err := h.notes.UpdateProofreadingStatus(r.Context(), id, req.Status)
+	if err != nil {
+		if storageNotFound(err) {
+			marginNotFound(w)
+		} else {
+			writeError(w, http.StatusInternalServerError, "Не удалось изменить статус пометки")
+		}
+		return
+	}
+	note.CanEditBody = note.OwnerID == ownerID
 	writeJSONStatus(w, http.StatusOK, note)
 }
 
