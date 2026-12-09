@@ -188,7 +188,7 @@ func (r *ManualProofreadingRepository) Decide(ctx context.Context, id, editorID 
 				return ErrManualChanged
 			}
 			if page.ContentMarkdown != live.Markdown {
-				if err := savePageEdit(ctx, tx, page, version, true); err != nil {
+				if err := savePageEdit(ctx, tx, page, version, true, nil); err != nil {
 					return err
 				}
 			}
@@ -231,7 +231,7 @@ func (r *ManualProofreadingRepository) AcceptSuggestion(ctx context.Context, id,
 		if tag.RowsAffected() == 0 {
 			return ErrSuggestionResolved
 		}
-		if err := savePageEdit(ctx, tx, page, version, true); err != nil {
+		if err := savePageEdit(ctx, tx, page, version, true, nil); err != nil {
 			return err
 		}
 		if taskID == 0 {

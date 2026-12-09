@@ -1,3 +1,4 @@
+import type { ParagraphStart } from '../types';
 import { pageAnchorId } from './pageAnchor';
 
 /** Страница читалки в том виде, в каком её склейка принимает и отдаёт. */
@@ -5,6 +6,7 @@ export interface StitchablePage {
   pageNumber: number;
   html: string;
   closed?: boolean;
+  paragraphStart?: ParagraphStart;
 }
 
 /** Страница после склейки. */
@@ -251,8 +253,10 @@ export function stitchPages(pages: StitchablePage[], marker: SeamMarker): Stitch
 
     const tailText = (tail.textContent ?? '').trimEnd();
     const headText = (head.textContent ?? '').trimStart();
+    const start = pages[i].paragraphStart;
+    if (!tailText.trim() || !headText.trim() || start === 'new_paragraph') continue;
     const hyphenated = tailText.endsWith('-');
-    if (!hyphenated && !continuesParagraph(tailText, headText)) continue;
+    if (start !== 'continue' && !hyphenated && !continuesParagraph(tailText, headText)) continue;
 
     const glued = hyphenated && !isPrintedHyphen(tailText, headText, words);
     if (glued) dropTrailingHyphen(tail);

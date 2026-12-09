@@ -130,7 +130,7 @@ func (f *fakePageGetter) MaxPageNumber(ctx context.Context, w int64) (int, error
 
 // Заглушка только на чтение: указатель полос не правит. Отказ, а не тихий
 // успех, — иначе тест, забредший сюда на запись, остался бы зелёным.
-func (f *fakePageGetter) SaveEdit(ctx context.Context, p *models.Page, v *models.PageVersion) error {
+func (f *fakePageGetter) SaveEdit(ctx context.Context, p *models.Page, v *models.PageVersion, _ *models.ParagraphStart) error {
 	return fmt.Errorf("fakePageGetter: правка полосы не поддерживается")
 }
 

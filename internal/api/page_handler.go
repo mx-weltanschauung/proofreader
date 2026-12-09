@@ -20,6 +20,7 @@ import (
 // PageHandler handles page endpoints
 type PageHandler struct {
 	crossReferences *CrossReferenceHandler
+	rangeCache      *RangeCache
 	noteScans       *repository.NoteScanRepository
 	pageRepo        PageStore
 	pageVersionRepo PageVersionStore
@@ -66,9 +67,10 @@ type CreatePageRequest struct {
 
 // UpdatePageRequest represents a request to update a page
 type UpdatePageRequest struct {
-	ContentMarkdown string            `json:"content_markdown"`
-	Status          models.PageStatus `json:"status"`
-	Comment         string            `json:"comment,omitempty"`
+	ParagraphStart  *models.ParagraphStart `json:"paragraph_start,omitempty"`
+	ContentMarkdown string                 `json:"content_markdown"`
+	Status          models.PageStatus      `json:"status"`
+	Comment         string                 `json:"comment,omitempty"`
 }
 
 // List retrieves all pages for a work
@@ -227,6 +229,11 @@ func (h *PageHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.ParagraphStart != nil && !req.ParagraphStart.Valid() {
+		writeError(w, http.StatusBadRequest, "Неизвестный вариант начала полосы")
+		return
+	}
+
 	// Сверка с работой из пути — тем же довесом, что и в Get: без неё PUT
 	// /works/142/pages/7 правил бы полосу работы 1.
 	page, ok := pageOfWork(w, r, h.pageRepo)
@@ -238,10 +245,14 @@ func (h *PageHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// а запись не должна обрываться с уходом клиента.
 	ctx := context.WithoutCancel(r.Context())
 	if err := applyPageEdit(ctx, h.pageRepo, h.pageVersionRepo, h.fragments, h.cuts,
-		page, req.ContentMarkdown, req.Status, claims.UserID, req.Comment); err != nil {
+		page, req.ContentMarkdown, req.Status, claims.UserID, req.Comment, req.ParagraphStart); err != nil {
 		log.Printf("apply page edit %d: %v", page.ID, err)
 		writeError(w, http.StatusInternalServerError, "Не удалось сохранить страницу")
 		return
+	}
+
+	if req.ParagraphStart != nil {
+		h.rangeCache.invalidateWork(page.WorkID)
 	}
 
 	// page.TextEditedAt был прочитан ДО правки (pageOfWork выше) и applyPageEdit
@@ -393,7 +404,7 @@ func (h *PageHandler) RestoreVersion(w http.ResponseWriter, r *http.Request) {
 	//
 	// Статус полосы возврат не трогает: page.Status передаётся как есть.
 	if err := applyPageEdit(ctx, h.pageRepo, h.pageVersionRepo, h.fragments, h.cuts,
-		page, version.ContentMarkdown, page.Status, claims.UserID, "Before restore"); err != nil {
+		page, version.ContentMarkdown, page.Status, claims.UserID, "Before restore", nil); err != nil {
 		log.Printf("restore page %d to version %d: %v", page.ID, versionID, err)
 		http.Error(w, "Failed to restore page", http.StatusInternalServerError)
 		return

@@ -106,7 +106,10 @@ func (f *fakePageStore) MaxPageNumber(ctx context.Context, workID int64) (int, e
 // репозитория: запоминает снимок и отвечает успехом. Сбой выражается
 // saveEditFn — и тогда снимок НЕ запоминается, потому что настоящая
 // транзакция его откатывает.
-func (f *fakePageStore) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion) error {
+func (f *fakePageStore) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion, paragraphStart *models.ParagraphStart) error {
+	if paragraphStart != nil {
+		page.ParagraphStart = *paragraphStart
+	}
 	if f.saveEditFn != nil {
 		return f.saveEditFn(ctx, page, version)
 	}

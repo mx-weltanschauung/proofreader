@@ -19,7 +19,14 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useSearchTerms } from '../hooks/useSearchTerms';
 import { useReadingPrefs } from '../contexts/readingPrefsContext';
 import { apiErrorMessage } from '../utils/apiError';
-import { chapterPath, numericId, pagePath, readPath, workPath } from '../utils/paths';
+import {
+  chapterPath,
+  numericId,
+  pagePath,
+  pageRangePath,
+  readPath,
+  workPath,
+} from '../utils/paths';
 import { missingPageMessage, parsePrintedPage } from '../utils/pageJump';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId } from '../utils/pageAnchor';
@@ -273,17 +280,18 @@ export const WorkRead: React.FC = () => {
             work,
             workTitleFor: (n: number) => citationPlace(work, chapters, n).workTitle,
             authorFor: (n: number) => citationPlace(work, chapters, n).author,
-            // Из потока чтения цитата ведёт на ПОЛОСУ, а не на адрес потока
-            // (`/read/{n}`), и это названная граница, а не недосмотр: поток
-            // пары якорей не разбирает вовсе — ни ?quote=, ни &to= он не
-            // читает, подсветки в нём нет, — и ссылка на него привела бы
-            // читателя в нужное место молча без подсветки цитаты. Полоса
-            // подсвечивает и говорит вслух, если текст правили.
-            quoteHref: (n: number, search: string) =>
-              `${pagePath({ id: numericWorkId, slug: work.slug }, n)}${search}`,
+            // Поток сам не подсвечивает цитаты. Для двух полос нужен
+            // диапазон, в котором доступны оба якоря.
+            quoteHref: (n: number, search: string, endPage?: number) => {
+              if (endPage === undefined || endPage === n || Math.abs(endPage - n) >= 200) {
+                return `${pagePath(work, n)}${search}`;
+              }
+              const range = `${Math.min(n, endPage)}-${Math.max(n, endPage)}`;
+              return `${pageRangePath(work, range)}${search}#${pageAnchorId(n)}`;
+            },
           }
         : undefined,
-    [work, chapters, numericWorkId],
+    [work, chapters],
   );
 
   // Переход к странице из панели. Подгруженная полоса — прокрутка; адрес

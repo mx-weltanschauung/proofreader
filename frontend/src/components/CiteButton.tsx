@@ -137,12 +137,13 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
     const keyCoversAll =
       selected !== null && selected.pageSpan.length === 1 && key === selected.head;
     const end = keyCoversAll ? '' : tail;
+    const endPage = end ? pages[pages.length - 1] : undefined;
     const params = [
       key ? `quote=${encodeURIComponent(key)}` : '',
       end ? `to=${encodeURIComponent(end)}` : '',
+      endPage !== undefined && endPage !== pages[0] ? `to_page=${endPage}` : '',
     ].filter(Boolean);
     const search = params.length > 0 ? `?${params.join('&')}` : '';
-    const endPage = end ? pages[pages.length - 1] : undefined;
     const url = `${window.location.origin}${quoteHref(pages[0], search, endPage)}`;
 
     // Диапазон ДЛЯ ПОДПИСИ — концы pageSpan (отсортированный список задетых

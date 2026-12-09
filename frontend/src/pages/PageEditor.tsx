@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { pagesApi, worksApi } from '../services/api';
-import type { PageStatus, Work } from '../types';
+import type { PageStatus, ParagraphStart, Work } from '../types';
 import { getPreviewUrl } from '../utils/url';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { usePageByNumber } from '../hooks/usePageByNumber';
@@ -36,6 +36,8 @@ export const PageEditor: React.FC = () => {
   const [content, setContent] = useState('');
   const [status, setStatus] = useState<PageStatus>('не_вычитана');
   const [comment, setComment] = useState('');
+  const [savedStart, setSavedStart] = useState<ParagraphStart>('auto');
+  const [paragraphStart, setParagraphStart] = useState<ParagraphStart>('auto');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -47,6 +49,8 @@ export const PageEditor: React.FC = () => {
     if (page) {
       setContent(page.content_markdown);
       setStatus(page.status);
+      setSavedStart(page.paragraph_start ?? 'auto');
+      setParagraphStart(page.paragraph_start ?? 'auto');
     }
   }
 
@@ -74,10 +78,14 @@ export const PageEditor: React.FC = () => {
     setError('');
 
     try {
-      await pagesApi.update(page.work_id, page.id, {
+      const { data: saved } = await pagesApi.update(page.work_id, page.id, {
         content_markdown: content,
         status,
+        paragraph_start: paragraphStart === savedStart ? undefined : paragraphStart,
       });
+      const savedParagraphStart = saved.paragraph_start ?? 'auto';
+      setSavedStart(savedParagraphStart);
+      setParagraphStart((current) => (current === paragraphStart ? savedParagraphStart : current));
       setComment('');
       toast.success('Страница сохранена!');
     } catch (err: unknown) {
@@ -133,6 +141,18 @@ export const PageEditor: React.FC = () => {
                   {s}
                 </option>
               ))}
+            </select>
+          </label>
+
+          <label>
+            Начало полосы
+            <select
+              value={paragraphStart}
+              onChange={(e) => setParagraphStart(e.target.value as ParagraphStart)}
+            >
+              <option value="auto">Автоматически</option>
+              <option value="continue">Продолжение предыдущего абзаца</option>
+              <option value="new_paragraph">Новый абзац</option>
             </select>
           </label>
 

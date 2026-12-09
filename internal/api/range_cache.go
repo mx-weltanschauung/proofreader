@@ -21,7 +21,8 @@ import (
 // Здесь же живёт единый полёт: без него ссылка на свежую главу, разосланная
 // нескольким читателям сразу, запускает столько же одинаковых рендеров.
 type RangeCache struct {
-	store *pagecache.Store
+	store   *pagecache.Store
+	storeMu sync.RWMutex
 
 	mu      sync.Mutex
 	flights map[pagecache.Key]*rangeFlight
@@ -159,7 +160,9 @@ func (c *RangeCache) buildOnce(
 
 	defer func() {
 		c.mu.Lock()
-		delete(c.flights, key)
+		if c.flights[key] == fl {
+			delete(c.flights, key)
+		}
 		c.mu.Unlock()
 		close(fl.done)
 	}()
@@ -171,12 +174,40 @@ func (c *RangeCache) buildOnce(
 	}
 
 	// Беда кэша не имеет права стать ошибкой читателю: тело уже собрано.
-	if err := c.store.Put(key, raw); err != nil {
-		log.Printf("не удалось записать кэш %+v: %v", key, err)
+	c.storeMu.RLock()
+	c.mu.Lock()
+	current := c.flights[key] == fl
+	c.mu.Unlock()
+	if current {
+		if err := c.store.Put(key, raw); err != nil {
+			log.Printf("не удалось записать кэш %+v: %v", key, err)
+		}
 	}
+	c.storeMu.RUnlock()
 
 	fl.raw = raw
 	return raw, nil
+}
+
+// invalidateWork сбрасывает диапазоны тома после смены начала полосы.
+// Уже начатый рендер может ответить своему читателю, но в кэш не вернётся.
+func (c *RangeCache) invalidateWork(workID int64) {
+	if c == nil {
+		return
+	}
+
+	c.storeMu.Lock()
+	defer c.storeMu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key := range c.flights {
+		if key.WorkID == workID {
+			delete(c.flights, key)
+		}
+	}
+	if _, _, err := c.store.PurgeWork(workID); err != nil {
+		log.Printf("сброс кэша диапазонов работы %d: %v", workID, err)
+	}
 }
 
 // waiterCount — сколько запросов сейчас ждут чужой сборки этого ключа.

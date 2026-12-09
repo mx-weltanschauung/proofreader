@@ -175,6 +175,27 @@ describe('WorkRead', () => {
     expect(screen.getByText('Текст страницы 43')).toBeInTheDocument();
   });
 
+  it('действует явное продолжение на границе загруженных окон', async () => {
+    const first = windowOf(43, 1, 44);
+    const next = windowOf(44, 1, null);
+    first.pages[0].html = '<p>Текст страницы 43.</p>';
+    next.pages[0].paragraph_start = 'continue';
+    vi.mocked(readingApi.window)
+      .mockResolvedValueOnce({ data: first } as never)
+      .mockResolvedValueOnce({ data: next } as never);
+    const { container } = renderAt('/works/47/read/43');
+    await screen.findByText('Текст страницы 43.');
+    const observer = await waitFor(() => {
+      const latest = [...FakeObserver.instances].reverse().find((o) => o.observed.some(isSentinel));
+      expect(latest).toBeDefined();
+      return latest!;
+    });
+    await act(async () => observer.enterOnly(isSentinel));
+    await screen.findByText('Текст страницы 44', { exact: false });
+
+    expect(container.querySelector('#chapter-page-43 p #chapter-page-44')).toHaveClass('page-seam');
+  });
+
   it('конец работы: отбивка и больше никаких запросов', async () => {
     vi.mocked(readingApi.window).mockResolvedValue({ data: windowOf(780, 5, null) } as never);
     renderAt('/works/47/read/780');

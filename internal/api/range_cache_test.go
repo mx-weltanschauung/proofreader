@@ -402,3 +402,33 @@ func TestChapterPagesFullRouterServesCachedBytesUnchanged(t *testing.T) {
 			rec.Body.Len(), len(want))
 	}
 }
+
+func TestInvalidateWorkDiscardsInFlightRange(t *testing.T) {
+	cache := NewRangeCache(pagecache.New(t.TempDir()))
+	key := pagecache.Key{WorkID: 47, Start: 1, End: 2}
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		cache.Serve(httptest.NewRecorder(), listPagesRequest(false), key, func() (any, error) {
+			close(entered)
+			<-release
+			return "старый режим", nil
+		})
+	}()
+	<-entered
+	cache.invalidateWork(key.WorkID)
+
+	newResponse := httptest.NewRecorder()
+	cache.Serve(newResponse, listPagesRequest(false), key, func() (any, error) {
+		return "новый режим", nil
+	})
+	close(release)
+	<-done
+
+	cachedResponse := httptest.NewRecorder()
+	if !cache.serveFromFile(cachedResponse, listPagesRequest(false), key) ||
+		cachedResponse.Body.String() != newResponse.Body.String() ||
+		newResponse.Body.String() != `"новый режим"` {
+		t.Fatalf("после сброса собрано %q, в кэше %q", newResponse.Body, cachedResponse.Body)
+	}
+}

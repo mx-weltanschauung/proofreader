@@ -321,10 +321,11 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   const stitched = useMemo(
     () =>
       stitchPages(
-        pages.map(({ page_number, html, closed_chapter }) => ({
+        pages.map(({ page_number, html, closed_chapter, paragraph_start }) => ({
           pageNumber: page_number,
           html,
           closed: Boolean(closed_chapter),
+          paragraphStart: paragraph_start,
         })),
         { href: pageHref, label: pageLabel, text: pageNumberText },
       ),

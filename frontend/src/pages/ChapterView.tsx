@@ -262,8 +262,8 @@ export const ChapterView: React.FC = () => {
     [workId, chapterId],
   );
 
-  // Кэш главы держится час и путей инвалидации не имеет — эта кнопка и есть
-  // вторая половина того размена. Перезапрос обязателен: без него редактор
+  // Кэш главы держит текст до часа — ручной сброс доступен в панели.
+  // Перезапрос обязателен: без него редактор
   // нажал бы, получил «готово» и продолжал смотреть прежний текст из
   // состояния компонента, то есть кнопка выглядела бы сломанной, будучи
   // исправной.
@@ -633,6 +633,7 @@ export const ChapterView: React.FC = () => {
         toolbarRef={toolbarRef}
         onVisiblePageChange={setVisiblePage}
         pageHref={pageHref}
+        printedPageNumbers
         crumbs={chapterCrumbs}
         highlightTerms={highlightTerms}
         quote={{

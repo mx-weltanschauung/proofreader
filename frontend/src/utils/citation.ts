@@ -143,7 +143,7 @@ export function citationMarkdown(text: string, signature: string, url: string): 
   const quoted = text
     .split('\n')
     .map((line) => `> ${line}`.replace(/\s+$/, ''))
-    .join('\n');
+    .join('\n>\n');
   return `${quoted}\n\n${citationLinkMarkdown(signature, url)}`;
 }
 
@@ -177,7 +177,7 @@ export function citationHtml(text: string, signature: string, url: string): stri
   const body = text
     .split('\n')
     .map((line) => esc(line))
-    .join('<br>');
+    .join('</p><p>');
   const link = esc(url);
   return `<blockquote><p>${body}</p><p>${esc(signature)}<br><a href="${link}">${link}</a></p></blockquote>`;
 }

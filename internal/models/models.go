@@ -30,6 +30,19 @@ const (
 	PageStatusNeedsAttention   PageStatus = "требует_внимания"
 )
 
+// ParagraphStart определяет, как полоса продолжает текст предыдущей.
+type ParagraphStart string
+
+const (
+	ParagraphStartAuto     ParagraphStart = "auto"
+	ParagraphStartContinue ParagraphStart = "continue"
+	ParagraphStartNew      ParagraphStart = "new_paragraph"
+)
+
+func (s ParagraphStart) Valid() bool {
+	return s == ParagraphStartAuto || s == ParagraphStartContinue || s == ParagraphStartNew
+}
+
 // WorkStatus represents the status of a work
 type WorkStatus string
 
@@ -243,15 +256,16 @@ type Category struct {
 
 // Page represents a page of a work
 type Page struct {
-	ID              int64      `json:"id" db:"id"`
-	WorkID          int64      `json:"work_id" db:"work_id"`
-	PageNumber      int        `json:"page_number" db:"page_number"`
-	PreviewPath     string     `json:"preview_path" db:"preview_path"`
-	ContentMarkdown string     `json:"content_markdown" db:"content_markdown"`
-	Status          PageStatus `json:"status" db:"status"`
-	ChapterID       *int64     `json:"chapter_id,omitempty" db:"chapter_id"`
-	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at" db:"updated_at"`
+	ID              int64          `json:"id" db:"id"`
+	WorkID          int64          `json:"work_id" db:"work_id"`
+	PageNumber      int            `json:"page_number" db:"page_number"`
+	PreviewPath     string         `json:"preview_path" db:"preview_path"`
+	ContentMarkdown string         `json:"content_markdown" db:"content_markdown"`
+	Status          PageStatus     `json:"status" db:"status"`
+	ParagraphStart  ParagraphStart `json:"paragraph_start,omitempty" db:"paragraph_start"`
+	ChapterID       *int64         `json:"chapter_id,omitempty" db:"chapter_id"`
+	CreatedAt       time.Time      `json:"created_at" db:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at" db:"updated_at"`
 
 	// TextEditedAt — когда текст полосы правили в последний раз:
 	// MAX(page_versions.created_at) СРЕДИ ВЕРСИЙ, чей текст отличается от

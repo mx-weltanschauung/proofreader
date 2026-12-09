@@ -225,7 +225,7 @@ func TestApplyPageEditWritesVersionThenPage(t *testing.T) {
 	cuts := &fakeDocumentCutStore{}
 
 	err := applyPageEdit(context.Background(), pages, versions, fragments, cuts,
-		page, "стало", models.PageStatusMachineProofread, 5, "принято предложение #1")
+		page, "стало", models.PageStatusMachineProofread, 5, "принято предложение #1", nil)
 	if err != nil {
 		t.Fatalf("applyPageEdit: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestApplyPageEditReanchorsBothMachines(t *testing.T) {
 
 	const edited = "ВСТАВКА. начало. Ленин писал так. конец."
 	if err := applyPageEdit(context.Background(), pages, versions,
-		fragments, cuts, page, edited, models.PageStatusProofread, 1, "правка"); err != nil {
+		fragments, cuts, page, edited, models.PageStatusProofread, 1, "правка", nil); err != nil {
 		t.Fatalf("правка не прошла: %v", err)
 	}
 
@@ -322,7 +322,7 @@ func TestApplyPageEditMarksCutStaleWithItsOwnVocabulary(t *testing.T) {
 
 	if err := applyPageEdit(context.Background(), pages, versions,
 		newFakeFragmentStore(), cuts, page, "этих слов здесь нет",
-		models.PageStatusProofread, 1, ""); err != nil {
+		models.PageStatusProofread, 1, "", nil); err != nil {
 		t.Fatalf("правка не прошла: %v", err)
 	}
 	if got := cuts.status(2); got != models.CutStatusStale {

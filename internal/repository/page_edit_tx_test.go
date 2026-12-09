@@ -64,7 +64,7 @@ func TestPageRepository_SaveEditRollsBackVersionWhenPageWriteFails(t *testing.T)
 	page.ContentMarkdown = "новый текст"
 	page.Status = ""
 
-	if err := pages.SaveEdit(ctx, page, snapshot); err == nil {
+	if err := pages.SaveEdit(ctx, page, snapshot, nil); err == nil {
 		t.Fatal("SaveEdit с пустым статусом обязан вернуть ошибку")
 	}
 
@@ -99,7 +99,7 @@ func TestPageRepository_SaveEditWritesBothRows(t *testing.T) {
 	page.ContentMarkdown = "стало"
 	page.Status = models.PageStatusProofread
 
-	if err := pages.SaveEdit(ctx, page, snapshot); err != nil {
+	if err := pages.SaveEdit(ctx, page, snapshot, nil); err != nil {
 		t.Fatalf("SaveEdit: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestSaveEditMarksOnlyCoveringAudioStale(t *testing.T) {
 	// Только статус.
 	page.Status = models.PageStatusProofread
 	if err := pages.SaveEdit(ctx, page, &models.PageVersion{
-		PageID: page.ID, ContentMarkdown: page.ContentMarkdown, VersionNumber: 1, UserID: 1}); err != nil {
+		PageID: page.ID, ContentMarkdown: page.ContentMarkdown, VersionNumber: 1, UserID: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := stale(); s[1] || s[2] || s[3] {
@@ -174,7 +174,7 @@ func TestSaveEditMarksOnlyCoveringAudioStale(t *testing.T) {
 	prev := page.ContentMarkdown
 	page.ContentMarkdown = "два, поправлено"
 	if err := pages.SaveEdit(ctx, page, &models.PageVersion{
-		PageID: page.ID, ContentMarkdown: prev, VersionNumber: 2, UserID: 1}); err != nil {
+		PageID: page.ID, ContentMarkdown: prev, VersionNumber: 2, UserID: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := stale(); s[1] || !s[2] || s[3] {
@@ -204,7 +204,7 @@ func TestSaveEditStalesOnlyOwnWorkAudio(t *testing.T) {
 	prev := page.ContentMarkdown
 	page.ContentMarkdown = "два, поправлено"
 	if err := pages.SaveEdit(ctx, page, &models.PageVersion{
-		PageID: page.ID, ContentMarkdown: prev, VersionNumber: 1, UserID: 1}); err != nil {
+		PageID: page.ID, ContentMarkdown: prev, VersionNumber: 1, UserID: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	own, _ := audioRepo.ListTracks(ctx, w)
@@ -214,5 +214,37 @@ func TestSaveEditStalesOnlyOwnWorkAudio(t *testing.T) {
 	}
 	if len(foreign) != 1 || foreign[0].Stale {
 		t.Errorf("дорожка чужого тома устарела от чужой правки: %+v", foreign)
+	}
+}
+
+func TestSaveEditParagraphStart(t *testing.T) {
+	ctx := context.Background()
+	pages, _, page := seedPageForEdit(t, "Потом перечитал письмо.")
+	for i, step := range []struct {
+		set  models.ParagraphStart
+		want models.ParagraphStart
+	}{
+		{models.ParagraphStartContinue, models.ParagraphStartContinue},
+		{"", models.ParagraphStartContinue}, // клиент не передал поле
+		{models.ParagraphStartNew, models.ParagraphStartNew},
+		{models.ParagraphStartAuto, models.ParagraphStartAuto},
+	} {
+		var start *models.ParagraphStart
+		if step.set != "" {
+			start = &step.set
+		}
+		snapshot := &models.PageVersion{
+			PageID: page.ID, ContentMarkdown: page.ContentMarkdown, VersionNumber: i + 1, UserID: 1,
+		}
+		if err := pages.SaveEdit(ctx, page, snapshot, start); err != nil {
+			t.Fatal(err)
+		}
+		reopened, err := pages.GetPageRange(ctx, page.WorkID, page.PageNumber, page.PageNumber)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(reopened) != 1 || reopened[0].ParagraphStart != step.want {
+			t.Fatalf("после записи %q в диапазоне ожидалось %q: %+v", step.set, step.want, reopened)
+		}
 	}
 }

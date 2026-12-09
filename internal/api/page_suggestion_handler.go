@@ -416,7 +416,7 @@ func (h *PageSuggestionHandler) Accept(w http.ResponseWriter, r *http.Request) {
 
 	// Статус полосы не трогаем: page.Status передаётся как есть.
 	if err := applyPageEdit(ctx, h.pages, h.versions, h.fragments, h.cuts,
-		page, req.ContentMarkdown, page.Status, claims.UserID, req.Comment); err != nil {
+		page, req.ContentMarkdown, page.Status, claims.UserID, req.Comment, nil); err != nil {
 		log.Printf("apply suggestion %d to page %d: %v", id, d.PageID, err)
 		writeError(w, http.StatusInternalServerError, "Не удалось применить правку")
 		return

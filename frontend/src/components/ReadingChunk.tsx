@@ -49,8 +49,8 @@ export interface ReadingChunkProps {
  * перевешивало бы обработчики на всём накопленном тексте, и к семисотой
  * странице это стоило бы больше, чем сэкономила кусочная загрузка.
  *
- * Содержимое окна после монтирования не меняется, поэтому все эффекты идут с
- * пустыми зависимостями и отрабатывают ровно один раз.
+ * При явном продолжении из следующего окна его полосы добавляются сюда.
+ * Эффекты обновляются вместе с содержимым затронутого окна.
  */
 export const ReadingChunk: React.FC<ReadingChunkProps> = ({
   pages,
@@ -62,9 +62,9 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useKatex(rootRef, []);
-  useNoteXrefs(rootRef, work.id, work.slug, []);
-  useFootnotePreview(rootRef, []);
+  useKatex(rootRef, [pages.length]);
+  useNoteXrefs(rootRef, work.id, work.slug, [pages.length]);
+  useFootnotePreview(rootRef, [pages.length]);
   // Адрес маркера — адрес самого потока (/works/{id}/read/{N}), поэтому
   // переход по нему пересобрал бы поток с этой полосы и выбросил всё
   // загруженное. Читателю нужна ссылка, которую можно скопировать и
@@ -73,8 +73,8 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
     window.history.replaceState(null, '', href);
   }, []);
 
-  usePageSeams(rootRef, [], markPlace);
-  useSearchHighlight(rootRef, highlightTerms, scrollToFirstHit, []);
+  usePageSeams(rootRef, [pages.length], markPlace);
+  useSearchHighlight(rootRef, highlightTerms, scrollToFirstHit, [pages.length]);
 
   // Печатный номер добавляется в подпись для скринридера только там, где счёт
   // расходится с адресным: у тома offset нулевой и дублировать нечего.
@@ -85,14 +85,18 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
       : `Страница ${pageNumber}`;
   };
 
-  // Содержимое окна после монтирования не меняется — склейка считается один
-  // раз, вместе с ним. Стык между двумя соседними окнами не склеивается:
-  // окна живут в разных контейнерах, а это один стык на полсотни страниц.
+  const pageNumberText = (n: number) => printedFolio(n, work) ?? String(n);
+
   const stitched = useMemo(
     () =>
       stitchPages(
-        pages.map(({ page_number, html }) => ({ pageNumber: page_number, html })),
-        { href: pageHref, label: pageLabel },
+        pages.map(({ page_number, html, closed_chapter, paragraph_start }) => ({
+          pageNumber: page_number,
+          html,
+          closed: Boolean(closed_chapter),
+          paragraphStart: paragraph_start,
+        })),
+        { href: pageHref, label: pageLabel, text: pageNumberText },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pages],
@@ -145,7 +149,7 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
                   markPlace(pageHref(page.page_number));
                 }}
               >
-                {page.page_number}
+                {pageNumberText(page.page_number)}
               </a>
             )}
             <ClosedPageNote chapter={page.closed_chapter} />

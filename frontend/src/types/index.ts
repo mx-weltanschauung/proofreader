@@ -496,6 +496,8 @@ export interface Category {
   updated_at: string;
 }
 
+export type ParagraphStart = 'auto' | 'continue' | 'new_paragraph';
+
 export interface Page {
   id: number;
   work_id: number;
@@ -506,6 +508,7 @@ export interface Page {
   scan_restricted?: boolean;
   content_markdown: string;
   status: PageStatus;
+  paragraph_start?: ParagraphStart;
   chapter_id?: number;
   created_at: string;
   updated_at: string;
@@ -1001,6 +1004,7 @@ export interface ChapterPage {
   html: string;
   /** Пустая полоса: маркер номера ей не рисуют, иначе он сядет на номер соседа. */
   blank: boolean;
+  paragraph_start?: ParagraphStart;
   /** Заглавие закрытой главы, накрывающей полосу; приходит только сотруднику. */
   closed_chapter?: string;
 }
@@ -1016,6 +1020,7 @@ export interface ReadingPage {
   notes_html: string;
   /** Пустая полоса: маркер номера ей не рисуют, иначе он сядет на номер соседа. */
   blank: boolean;
+  paragraph_start?: ParagraphStart;
   /** Заглавие закрытой главы, накрывающей полосу; приходит только сотруднику. */
   closed_chapter?: string;
 }
