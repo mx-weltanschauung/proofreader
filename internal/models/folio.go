@@ -2,8 +2,7 @@ package models
 
 import "strconv"
 
-// PrintedFolio подписывает колонцифру по правилам тома. Ноль и
-// отрицательные номера относятся к листам вне печатного счёта.
+// PrintedFolio форматирует печатный номер с учётом стиля нумерации.
 func PrintedFolio(n int, numbering string) string {
 	if n <= 0 {
 		return ""

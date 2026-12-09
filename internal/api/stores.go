@@ -344,6 +344,7 @@ type ClosedSpansStore interface {
 // Закрытость выводится при чтении по includeClosed; запись закрытого
 // отсекает обработчик ДО Create.
 type MarginNoteStore interface {
+	UpdateProofreadingStatus(ctx context.Context, id int64, status string) (*models.MarginNote, error)
 	Create(ctx context.Context, in models.MarginNoteInput) (*models.MarginNote, error)
 	UpdateBody(ctx context.Context, ownerID, id int64, body string, includeClosed bool) (*models.MarginNote, error)
 	Delete(ctx context.Context, ownerID, id int64, includeClosed bool) error

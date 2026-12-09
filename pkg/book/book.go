@@ -87,6 +87,8 @@ type Block struct {
 // бумаге (Internal + works.page_offset), он и попадает в выгрузку. В подборке
 // смещение у каждого элемента своё.
 type Page struct {
+	// SourceID связывает полосу выгрузки с пометками вычитки.
+	SourceID       int64
 	ParagraphStart models.ParagraphStart
 	NumberingStyle string
 	Internal       int

@@ -5,6 +5,7 @@ import type {
   ReadLaterEntry,
   ReadLaterTarget,
   MarginNote,
+  ProofreadingStatus,
   ReaderComment,
   ReaderCommentThread,
   CommentRevision,
@@ -925,6 +926,8 @@ export const marginNotesApi = {
   forExport: (ids: number[]) => api.post<MarginNote[]>('/margin-notes/export', { ids }),
   update: (id: number, body: string) =>
     api.put<MarginNote>(`/margin-notes/${id}`, { body }, KEEP_PAGE),
+  updateProofreadingStatus: (id: number, status: ProofreadingStatus) =>
+    api.put<MarginNote>(`/margin-notes/${id}/status`, { status }, KEEP_PAGE),
   remove: (id: number) => api.delete<void>(`/margin-notes/${id}`, KEEP_PAGE),
 };
 

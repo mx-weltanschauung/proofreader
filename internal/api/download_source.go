@@ -545,6 +545,7 @@ func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int,
 	out := make(book.Pages, len(window))
 	for i, p := range window {
 		out[i] = book.Page{
+			SourceID:       p.ID,
 			Internal:       p.PageNumber,
 			Printed:        p.PageNumber + offset,
 			ParagraphStart: p.ParagraphStart,

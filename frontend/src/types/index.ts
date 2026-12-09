@@ -1473,9 +1473,15 @@ export interface ReadLaterEntry {
   source: string;
 }
 
+export type MarginNoteKind = 'personal' | 'proofreading';
+export type ProofreadingStatus = 'open' | 'resolved';
+
 export interface MarginNote {
   id: number;
   work_id: number;
+  kind?: MarginNoteKind;
+  proofreading_status?: ProofreadingStatus;
+  can_edit_body?: boolean;
   target: MarginTarget;
   chapter_id: number | null;
   chapter_title: string;
@@ -1533,6 +1539,7 @@ export interface CommentRevision {
 export type CreateMarginNote =
   | {
       target: 'quote';
+      kind?: MarginNoteKind;
       chapter_id?: number;
       start_page: number;
       end_page: number;

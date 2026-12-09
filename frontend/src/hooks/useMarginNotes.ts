@@ -22,7 +22,7 @@ interface State {
 }
 
 /**
- * Свои заметки тома, разложенные по полосам; пустой список и без запроса у
+ * Доступные заметки тома; пустой список и без запроса у
  * анонима.
  *
  * `workId === null` — тоже без запроса: так зовёт хук поверхность, которой
@@ -35,7 +35,8 @@ interface State {
  */
 export function useMarginNotes(workId: number | null): MarginNotesState {
   const userId = useAuth((s) => s.user?.id ?? null);
-  const key = workId !== null && userId !== null ? `${workId}:${userId}` : null;
+  const role = useAuth((s) => s.user?.role);
+  const key = workId !== null && userId !== null ? `${workId}:${userId}:${role}` : null;
   const [state, setState] = useState<State>({
     key: null,
     notes: EMPTY,
