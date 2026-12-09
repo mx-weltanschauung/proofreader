@@ -229,6 +229,7 @@ var routeAccess = map[string]access{
 	"GET /api/margin-notes":                                      accessReader,
 	"PUT /api/margin-notes/{id}":                                 accessReader,
 	"DELETE /api/margin-notes/{id}":                              accessReader,
+	"PUT /api/margin-notes/{id}/status":                          accessStaff,
 	// Подборка: владение читателем, черновик и публикация. Правку и снятие с
 	// публикации может позвать только владелец (или сотрудник — легаси-строки
 	// без владельца), см. mayEdit в collection_handler.go.

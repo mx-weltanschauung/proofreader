@@ -581,6 +581,7 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/margin-notes/export", rt.marginNoteHandler.Export).Methods("POST")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Update).Methods("PUT")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Delete).Methods("DELETE")
+	staff.HandleFunc("/margin-notes/{id}/status", rt.marginNoteHandler.UpdateProofreadingStatus).Methods("PUT")
 
 	helpEnabled := rt.helpHandler.requireEnabled
 	staff.HandleFunc("/help-requests/review", helpEnabled(rt.helpHandler.ReviewQueue)).Methods("GET")

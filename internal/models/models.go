@@ -1035,22 +1035,29 @@ const (
 	MarginTargetChapter = "chapter"
 	MarginTargetQuote   = "quote"
 
+	MarginNotePersonal     = "personal"
+	MarginNoteProofreading = "proofreading"
+	ProofreadingOpen       = "open"
+	ProofreadingResolved   = "resolved"
+
 	MarginNoteBodyMaxRunes  = 10000
 	MarginNoteQuoteMaxRunes = 4000
 	// MarginNotesPerOwner — потолок заметок одного читателя.
 	MarginNotesPerOwner = 10000
 )
 
-// MarginNote — личная заметка читателя на полях: весь том, глава или цитата.
-// Видна только владельцу; своего признака «закрыта» у неё нет, закрытость
-// выводится при чтении по work_id, главе и полосам.
+// MarginNote — личная заметка или служебная пометка к цитате.
+// Видимость источника выводится при чтении по работе, главе и полосам.
 type MarginNote struct {
-	ID           int64  `json:"id"`
-	OwnerID      int64  `json:"-"`
-	WorkID       int64  `json:"work_id"`
-	Target       string `json:"target"`
-	ChapterID    *int64 `json:"chapter_id"`
-	ChapterTitle string `json:"chapter_title"`
+	ID                 int64  `json:"id"`
+	OwnerID            int64  `json:"-"`
+	Kind               string `json:"kind,omitempty"`
+	ProofreadingStatus string `json:"proofreading_status,omitempty"`
+	CanEditBody        bool   `json:"can_edit_body,omitempty"`
+	WorkID             int64  `json:"work_id"`
+	Target             string `json:"target"`
+	ChapterID          *int64 `json:"chapter_id"`
+	ChapterTitle       string `json:"chapter_title"`
 	// StartPage/EndPage — текущие номера полос из pages; nil — полосы больше нет.
 	StartPage *int `json:"start_page"`
 	EndPage   *int `json:"end_page"`
@@ -1086,7 +1093,7 @@ type MarginNoteWork struct {
 // MarginNoteInput — то, что пишет обработчик после проверки.
 type MarginNoteInput struct {
 	OwnerID, WorkID                      int64
-	Target                               string
+	Kind, Target                         string
 	ChapterID                            *int64
 	ChapterTitle                         string
 	StartPageID, EndPageID               *int64

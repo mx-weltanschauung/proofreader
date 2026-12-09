@@ -26,31 +26,25 @@ func NewReaderCommentRepository(pool *pgxpool.Pool) *ReaderCommentRepository {
 }
 
 // Якори, адреса и контекст читаются тем же запросом, что у личных заметок.
-var commentSelect = strings.Replace(strings.Replace(marginNoteSelect, "mn.owner_id,", "COALESCE(mn.owner_id,0),", 1), "\n\tFROM margin_notes mn", `, mn.author_nickname, mn.status, mn.revision, mn.published_body,
+var commentSelect = strings.Replace(marginNoteColumns, "mn.owner_id,", "COALESCE(mn.owner_id,0),", 1) + `,
+ mn.author_nickname, mn.status, mn.revision, mn.published_body,
  mn.published_revision, mn.reject_reason, mn.edited_at,
  COALESCE(mn.thread_id,0), mn.reply_to_nickname, mn.recipient_id, mn.reply_read_at, mn.removed,
  (SELECT count(*) FROM reader_comments reply WHERE reply.thread_id=mn.id AND reply.published_revision>0)
- FROM reader_comments mn`, 1)
+ FROM reader_comments mn` + marginAnchorJoins
 
-type commentScanner struct {
-	row   rowScanner
-	extra []any
-}
-
-func (s commentScanner) Scan(dest ...any) error { return s.row.Scan(append(dest, s.extra...)...) }
 func scanComment(row rowScanner) (*models.ReaderComment, error) {
 	c := &models.ReaderComment{}
-	n, err := scanMarginNote(commentScanner{row, []any{
+	err := scanMarginAnchor(row, &c.MarginNote,
 		&c.AuthorNickname, &c.Status, &c.Revision, &c.PublishedBody, &c.PublishedRevision, &c.RejectReason, &c.EditedAt,
 		&c.ThreadID, &c.ReplyToNickname, &c.RecipientID, &c.ReplyReadAt, &c.Removed, &c.ReplyCount,
-	}})
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCommentNotFound
+	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrCommentNotFound
-		}
 		return nil, err
 	}
-	c.MarginNote = *n
 	return c, nil
 }
 func commentClause(v models.CommentViewer) string {
@@ -198,7 +192,7 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 			}
 		} else if noteID > 0 {
 			// Сотрудник тоже не может превратить чужую личную заметку.
-			note, err := scanMarginNote(tx.QueryRow(ctx, marginNoteSelect+` WHERE mn.id=$1 AND mn.owner_id=$2`+marginOpenClause(v.Staff)+` FOR UPDATE OF mn`, noteID, v.ID))
+			note, err := scanMarginNote(tx.QueryRow(ctx, marginNoteSelect+` WHERE mn.id=$1 AND mn.owner_id=$2 AND mn.kind='personal'`+marginOpenClause(v.Staff)+` FOR UPDATE OF mn`, noteID, v.ID))
 			if err != nil {
 				return nil, ErrCommentNotFound
 			}

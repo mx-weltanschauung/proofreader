@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { canEdit, useAuth } from '../hooks/useAuth';
 import { API_BASE_URL } from '../services/api';
 import { FeatureHint } from './FeatureHint';
 import './DownloadMenu.css';
@@ -11,6 +12,8 @@ const FORMATS = [
   { id: 'md', name: 'Markdown', hint: 'исходный текст' },
   { id: 'html', name: 'HTML', hint: 'открыть в браузере' },
 ] as const;
+
+const PROOFREADING_FORMAT = 'proofreading';
 
 const REMEMBERED_FORMAT = 'download-format';
 
@@ -56,6 +59,7 @@ export function DownloadMenu({
   audio = false,
   withToken = false,
 }: DownloadMenuProps) {
+  const staff = useAuth((s) => canEdit(s.user));
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loadingFormat, setLoadingFormat] = useState<string | null>(null);
@@ -119,7 +123,7 @@ export function DownloadMenu({
     setLoadingFormat(format);
     try {
       let token: string | null = null;
-      if (withToken) {
+      if (withToken || format === PROOFREADING_FORMAT) {
         try {
           token = localStorage.getItem('token');
         } catch {
@@ -216,6 +220,25 @@ export function DownloadMenu({
               </li>
             );
           })}
+          {staff && (
+            <li>
+              <button
+                role="menuitem"
+                type="button"
+                className="download-menu__item"
+                onClick={() => {
+                  setOpen(false);
+                  void downloadPrepared(
+                    `${API_BASE_URL}${href}?format=${PROOFREADING_FORMAT}`,
+                    'proofreading.zip',
+                    PROOFREADING_FORMAT,
+                  );
+                }}
+              >
+                <span className="download-menu__name">Скачать текст с&nbsp;пометками вычитки</span>
+              </button>
+            </li>
+          )}
           {risHref && (
             <li>
               <a

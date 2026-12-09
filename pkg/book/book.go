@@ -83,6 +83,8 @@ type Block struct {
 // бумаге (Internal + works.page_offset), он и попадает в выгрузку. В подборке
 // смещение у каждого элемента своё.
 type Page struct {
+	// SourceID связывает полосу выгрузки с пометками вычитки.
+	SourceID int64
 	Internal int
 	Printed  int
 	HTML     string // содержимое <body>, уже прошедшее через xhtml.Body (снимается fragment() в pkg/markdown)

@@ -3,8 +3,56 @@ import { createPortal } from 'react-dom';
 import type { MarginNote } from '../types';
 import { marginNotesApi } from '../services/api';
 import { markQuotes, type MarkRequest } from '../utils/quoteMatch';
+import { apiErrorMessage } from '../utils/apiError';
 import { MarginNoteEditor } from './MarginNoteEditor';
 import './MarginNotes.css';
+
+function ProofreadingNoteStatus({
+  note,
+  onChange,
+}: {
+  note: MarginNote;
+  onChange(note: MarginNote): void;
+}) {
+  const resolved = note.proofreading_status === 'resolved';
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const changeStatus = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await marginNotesApi.updateProofreadingStatus(
+        note.id,
+        resolved ? 'open' : 'resolved',
+      );
+      onChange(data);
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Не удалось изменить статус пометки'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="margin-note-proofreading">
+      <div>Для вычитки · {resolved ? 'Решена' : 'Открыта'}</div>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={busy}
+        onClick={() => void changeStatus()}
+      >
+        {resolved ? 'Открыть снова' : 'Отметить решённой'}
+      </button>
+      {error && (
+        <div role="alert" className="margin-note-failure">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export interface MarginNotesProps {
   /**
@@ -211,7 +259,11 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
         .filter((n) => n.quote_key !== '')
         .map((n) => ({
           id: n.id,
-          span: { start: n.quote_key, end: n.quote_tail || undefined },
+          span: {
+            start: n.quote_key,
+            end: n.quote_tail || undefined,
+            endPage: n.end_page ?? n.snapshot_end_page ?? pageOfNote(n) ?? undefined,
+          },
           pageNumber: pageOfNote(n)!,
         }));
       // Подсветка — украшение чтения, а не его условие: если вёрстка полосы
@@ -375,12 +427,13 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
       if (window.getSelection()?.isCollapsed === false) return;
       const id = Number((mark.dataset.noteIds ?? '').split(' ')[0]);
       if (!Number.isInteger(id)) return;
-      setEditing(id);
+      const note = notes.find((n) => n.id === id);
+      if (note?.kind !== 'proofreading' || note.can_edit_body) setEditing(id);
       cards.current.get(id)?.scrollIntoView({ block: 'nearest' });
     };
     root.addEventListener('click', onClick);
     return () => root.removeEventListener('click', onClick);
-  }, [contentRef]);
+  }, [contentRef, notes]);
 
   const card = (p: Placed) => {
     // Раскладка пересчитывается отложенно; текст и видимость всегда из
@@ -389,7 +442,9 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
     if (!note) return null;
     const custom = renderCard?.(note);
     if (custom === null) return null;
-    const open = editing === note.id;
+    const proofreading = note.kind === 'proofreading';
+    const editable = !proofreading || note.can_edit_body;
+    const open = editable && editing === note.id;
     return (
       <div
         key={note.id}
@@ -409,7 +464,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
         {custom ??
           (open ? (
             <MarginNoteEditor
-              noteId={note.id}
+              noteId={proofreading ? undefined : note.id}
               initial={note.body}
               save={(body) => marginNotesApi.update(note.id, body).then((r) => r.data)}
               onSaved={(n) => {
@@ -425,7 +480,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
                 onDelete(note.id);
               }}
             />
-          ) : (
+          ) : editable ? (
             <button
               type="button"
               className="margin-note-open"
@@ -435,7 +490,10 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
             >
               {note.body}
             </button>
+          ) : (
+            <div className="margin-note-body">{note.body}</div>
           ))}
+        {proofreading && <ProofreadingNoteStatus note={note} onChange={onChange} />}
       </div>
     );
   };

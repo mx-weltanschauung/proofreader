@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { CreateMarginNote, MarginNote } from '../types';
+import type { CreateMarginNote, MarginNote, MarginNoteKind } from '../types';
 import { marginNotesApi, readerCommentsApi } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { canEdit, useAuth } from '../hooks/useAuth';
 import { readSelection, fullyInsideExcluded } from '../utils/quoteSelection';
 import { normalizeQuote } from '../utils/quoteMatch';
 import { quoteKey, quoteTail } from '../utils/quoteKey';
@@ -23,7 +23,7 @@ const QUOTE_TEXT_LIMIT = 1000;
 /** Отступ всплывающего редактора от выделения и от краёв окна, px. */
 const POPOVER_GAP = 8;
 
-type Quote = Omit<Extract<CreateMarginNote, { target: 'quote' }>, 'body'>;
+type Quote = Omit<Extract<CreateMarginNote, { target: 'quote' }>, 'body' | 'kind'>;
 
 /**
  * Есть ли непустое выделение внутри root. Та же дешёвая проверка, что у
@@ -98,7 +98,9 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
   const signedIn = useAuth((s) => s.user !== null);
   const [hasSelection, setHasSelection] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [asComment, setAsComment] = useState(false);
+  const staff = useAuth((s) => canEdit(s.user));
+  const [kind, setKind] = useState<MarginNoteKind | 'comment'>('personal');
+  const asComment = kind === 'comment';
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -152,6 +154,7 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
     const range = window.getSelection()?.getRangeAt(0);
     const rect =
       typeof range?.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+    setKind('personal');
     setOpened({
       quote,
       chapterId,
@@ -186,14 +189,25 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
             aria-label="Новая заметка"
           >
             <div className="margin-note-popover-quote">{opened.quote.quote_text}</div>
-            <label>
-              <input
-                type="checkbox"
-                checked={asComment}
-                onChange={(e) => setAsComment(e.target.checked)}
-              />
-              Публичный комментарий (после проверки)
-            </label>
+            {staff ? (
+              <label className="margin-note-kind">
+                Вид записи
+                <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                  <option value="personal">Личная</option>
+                  <option value="proofreading">Для вычитки</option>
+                  <option value="comment">Публичный комментарий</option>
+                </select>
+              </label>
+            ) : (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={asComment}
+                  onChange={(e) => setKind(e.target.checked ? 'comment' : 'personal')}
+                />
+                Публичный комментарий (после проверки)
+              </label>
+            )}
             <MarginNoteEditor
               kind={asComment ? 'comment' : 'note'}
               save={(body) =>
@@ -202,6 +216,7 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
                   : marginNotesApi.create(opened.workId, {
                       ...opened.quote,
                       chapter_id: opened.chapterId,
+                      ...(staff && kind === 'proofreading' && { kind }),
                       body,
                     })
                 ).then((r) => r.data)

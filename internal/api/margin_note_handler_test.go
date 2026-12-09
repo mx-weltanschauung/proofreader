@@ -52,6 +52,15 @@ func (f *fakeMarginNotes) UpdateBody(_ context.Context, ownerID, id int64, body 
 	return n, nil
 }
 
+func (f *fakeMarginNotes) UpdateProofreadingStatus(_ context.Context, id int64, status string) (*models.MarginNote, error) {
+	note := f.notes[id]
+	if note == nil || note.Kind != models.MarginNoteProofreading {
+		return nil, fmt.Errorf("margin note not found")
+	}
+	note.ProofreadingStatus = status
+	return note, nil
+}
+
 func (f *fakeMarginNotes) Delete(_ context.Context, ownerID, id int64, _ bool) error {
 	_, err := f.own(ownerID, id)
 	return err
