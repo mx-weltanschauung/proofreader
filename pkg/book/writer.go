@@ -18,11 +18,12 @@ type Writer interface {
 
 // writers — известные форматы. Заполняется по мере подключения писателей.
 var writers = map[string]Writer{
-	"md":   MarkdownWriter{},
-	"html": HTMLWriter{},
-	"epub": EPUBWriter{},
-	"fb2":  FB2Writer{},
-	"pdf":  PDFWriter{},
+	"md":               MarkdownWriter{},
+	"md-printed-pages": MarkdownWriter{PrintedPages: true},
+	"html":             HTMLWriter{},
+	"epub":             EPUBWriter{},
+	"fb2":              FB2Writer{},
+	"pdf":              PDFWriter{},
 }
 
 // ForFormat отдаёт писателя по имени формата из запроса.

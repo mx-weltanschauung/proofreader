@@ -115,7 +115,7 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 	meta.CacheVariant += fingerprint
 
 	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset))
+	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle))
 	return b, nil
 }
 
@@ -213,7 +213,7 @@ func (s *DownloadSource) Chapter(ctx context.Context, workID, chapterID int64) (
 	meta.CacheVariant += fingerprint
 
 	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections([]book.Node{node}, pages, work.PageOffset))
+	b.Sections = disambiguateFootnotes(s.buildSections([]book.Node{node}, pages, work.PageOffset, work.NumberingStyle))
 	return b, nil
 }
 
@@ -245,7 +245,7 @@ func (s *DownloadSource) PageRange(ctx context.Context, workID int64, from, to i
 		nodes = topLevelNodes(chaptersToNodes(chapters, s.chapterAnchors), first, last)
 	}
 	b := &book.Book{Meta: s.workMeta(ctx, work, pages, first, last)}
-	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset))
+	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle))
 	return b, nil
 }
 
@@ -415,7 +415,11 @@ func (s *DownloadSource) collectionItemSection(
 		}
 	}
 
-	rendered := s.renderRange(pages, start, end, offset)
+	numbering := ""
+	if row.NumberingStyle != nil {
+		numbering = *row.NumberingStyle
+	}
+	rendered := s.renderRange(pages, start, end, offset, numbering)
 	section := book.BuildSection(node, rendered.pages)
 	section.NotesHTML = rendered.notesHTML
 	section.Author = itemAuthor(row)
@@ -505,10 +509,10 @@ func buildTree(chapters []*models.Chapter) []*models.Chapter {
 // кусок. Вызови его на весь том — и получишь (1)…(1500) одной простынёй в
 // конце. По верхнеуровневой секции нумерация начинается заново в каждой
 // работе тома, а книжные номера эндноутов не трогаются в любом случае.
-func (s *DownloadSource) buildSections(nodes []book.Node, pages []*models.Page, offset int) []book.Section {
+func (s *DownloadSource) buildSections(nodes []book.Node, pages []*models.Page, offset int, numbering string) []book.Section {
 	sections := make([]book.Section, 0, len(nodes))
 	for _, node := range nodes {
-		rendered := s.renderRange(pages, node.Start, node.End, offset)
+		rendered := s.renderRange(pages, node.Start, node.End, offset, numbering)
 		section := book.BuildSection(node, rendered.pages)
 		section.NotesHTML = rendered.notesHTML
 		sections = append(sections, section)
@@ -521,7 +525,7 @@ type renderedRange struct {
 	notesHTML string
 }
 
-func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int) renderedRange {
+func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int, numbering string) renderedRange {
 	var window []*models.Page
 	for _, p := range pages {
 		if p.PageNumber >= from && p.PageNumber <= to {
@@ -541,8 +545,10 @@ func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int)
 	out := make(book.Pages, len(window))
 	for i, p := range window {
 		out[i] = book.Page{
-			Internal: p.PageNumber,
-			Printed:  p.PageNumber + offset,
+			Internal:       p.PageNumber,
+			Printed:        p.PageNumber + offset,
+			ParagraphStart: p.ParagraphStart,
+			NumberingStyle: numbering,
 			// CollectPages отдаёт готовый XHTML-фрагмент (контракт
 			// pkg/markdown). Раньше обёртку снимали здесь, а ошибку разбора
 			// глушили до пустого тела — рядом в файл едет markdown, и текст

@@ -1,6 +1,10 @@
 package book
 
-import "time"
+import (
+	"time"
+
+	"proofreader/internal/models"
+)
 
 // Book — то, что уедет в файл: выходные данные и дерево секций.
 type Book struct {
@@ -83,10 +87,12 @@ type Block struct {
 // бумаге (Internal + works.page_offset), он и попадает в выгрузку. В подборке
 // смещение у каждого элемента своё.
 type Page struct {
-	Internal int
-	Printed  int
-	HTML     string // содержимое <body>, уже прошедшее через xhtml.Body (снимается fragment() в pkg/markdown)
-	Markdown string // разметка для MD; имена сносок могут иметь префикс секции
+	ParagraphStart models.ParagraphStart
+	NumberingStyle string
+	Internal       int
+	Printed        int
+	HTML           string // содержимое <body>, уже прошедшее через xhtml.Body (снимается fragment() в pkg/markdown)
+	Markdown       string // разметка для MD; имена сносок могут иметь префикс секции
 	// RawMarkdown — исходный content_markdown до разнесения якорей сносок по
 	// секциям. PDF рендерит примечания заново постранично и должен видеть
 	// печатные номера, а не служебные префиксы MarkdownWriter.
