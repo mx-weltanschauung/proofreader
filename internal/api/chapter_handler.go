@@ -540,9 +540,10 @@ func (h *ChapterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // модель страницы везла бы рядом с вёрсткой тот же текст ещё раз и удваивала
 // сырой ответ (на главе в 222 полосы — 1.9 МБ вместо 0.97).
 type ChapterPage struct {
-	PageNumber int    `json:"page_number"`
-	HTML       string `json:"html"`
-	Blank      bool   `json:"blank"`
+	PageNumber     int                   `json:"page_number"`
+	HTML           string                `json:"html"`
+	Blank          bool                  `json:"blank"`
+	ParagraphStart models.ParagraphStart `json:"paragraph_start,omitempty"`
 	// ClosedChapter — заглавие закрытой главы, накрывающей полосу; только
 	// сотруднику.
 	ClosedChapter string `json:"closed_chapter,omitempty"`
@@ -564,8 +565,9 @@ func chapterPagesFromRange(pages []*models.Page, pageHTML []string, mark func(pa
 	result := make([]ChapterPage, len(pages))
 	for i, page := range pages {
 		result[i] = ChapterPage{
-			PageNumber: page.PageNumber,
-			HTML:       pageHTML[i],
+			PageNumber:     page.PageNumber,
+			ParagraphStart: page.ParagraphStart,
+			HTML:           pageHTML[i],
 			// Бит пустой полосы считается здесь: markdown фронту больше не
 			// возится, а маркер номера пустой полосе рисовать нельзя — её
 			// секция схлопывается, и маркер сел бы на номер соседа.

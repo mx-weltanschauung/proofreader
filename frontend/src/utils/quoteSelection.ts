@@ -212,26 +212,25 @@ export function readSelection(
   for (let i = 0; i < flat.text.length; i++) {
     const page = pageAt(i);
     const ch = flat.text[i];
+    const previousPage = pages[pages.length - 1];
+    // Пробельный узел между секциями не начинает новую полосу цитаты.
+    if (ch === ' ' && page !== previousPage) continue;
+    if (ch !== ' ') {
+      const block = nearestBlock(flat.nodes[i]);
+      if (lastContentBlock !== null && block !== lastContentBlock) {
+        text = text.trimEnd() + '\n';
+      }
+      lastContentBlock = block;
+    }
     if (pages.length === 0) {
       pages.push(page);
-    } else if (page !== pages[pages.length - 1]) {
+    } else if (page !== previousPage) {
       pages.push(page);
       text += ` ${marker(page)} `;
       tail = '';
-    } else if (
-      ch !== ' ' &&
-      lastContentBlock !== null &&
-      nearestBlock(flat.nodes[i]) !== lastContentBlock
-    ) {
-      // Смена <p> внутри одной полосы — настоящая граница абзаца (например,
-      // цитата из трёх абзацев). Перевод строки печатается ВМЕСТО пробела,
-      // на котором стоял переход, — иначе, скажем, второй абзац полосы,
-      // склеенный швом с концом первого, дал бы одну слитную строку.
-      text = text.replace(/ $/, '') + '\n';
     }
     text += ch;
     tail += ch;
-    if (ch !== ' ') lastContentBlock = nearestBlock(flat.nodes[i]);
     if (!headBroken) {
       if (page === pages[0]) head += ch;
       else headBroken = true;

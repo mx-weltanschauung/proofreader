@@ -9,7 +9,12 @@ const FORMATS = [
   { id: 'epub', name: 'EPUB', hint: 'читалки и телефоны' },
   { id: 'fb2', name: 'FB2', hint: 'читалки, привычные по флибусте' },
   { id: 'pdf', name: 'PDF', hint: 'постранично, для печати' },
-  { id: 'md', name: 'Markdown', hint: 'исходный текст' },
+  { id: 'md', name: 'Markdown', hint: 'исходный текст по полосам' },
+  {
+    id: 'md-printed-pages',
+    name: 'Markdown с печатными страницами',
+    hint: 'абзацы как при чтении',
+  },
   { id: 'html', name: 'HTML', hint: 'открыть в браузере' },
 ] as const;
 
@@ -22,7 +27,7 @@ interface DownloadMenuProps {
   href: string;
   label?: string;
   risHref?: string;
-  /** Есть звук — шестой пункт, плейлист .m3u. Запоминание формата на него
+  /** Есть звук — отдельный пункт, плейлист .m3u. Запоминание формата на него
    *  не распространяется: следующее «Скачать» — снова книга. */
   audio?: boolean;
   /** Закрытый том отдаётся только сотруднику: качаем с токеном и сохраняем сами. */
@@ -208,7 +213,7 @@ export function DownloadMenu({
                     onItemClick(
                       e,
                       `${API_BASE_URL}${href}?format=${format.id}`,
-                      `book.${format.id}`,
+                      `book.${format.id === 'md-printed-pages' ? 'md' : format.id}`,
                       format.id,
                     );
                     remember(format.id);

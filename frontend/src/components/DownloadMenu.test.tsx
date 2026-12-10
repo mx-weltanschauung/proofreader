@@ -18,10 +18,17 @@ describe('DownloadMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('offers all five formats', async () => {
+  it('offers the six book formats', async () => {
     await open();
     const menu = screen.getByRole('menu');
-    for (const name of [/EPUB/, /FB2/, /PDF/, /Markdown/, /HTML/]) {
+    for (const name of [
+      /EPUB/,
+      /FB2/,
+      /PDF/,
+      /^Markdown.*исходный текст/,
+      /Markdown с печатными страницами/,
+      /HTML/,
+    ]) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
     }
     expect(menu).toBeInTheDocument();
@@ -161,13 +168,13 @@ describe('DownloadMenu', () => {
   });
 
   describe('звук', () => {
-    it('с audio даёт шестой пункт — плейлист .m3u', async () => {
+    it('с audio добавляет плейлист .m3u', async () => {
       render(<DownloadMenu href="/api/works/4/download" audio />);
       await userEvent.click(screen.getByRole('button', { name: /Скачать/ }));
       const m3u = screen.getByRole('menuitem', { name: /Аудио — плейлист \.m3u/ });
       expect(m3u).toHaveAttribute('href', '/api/works/4/download?format=m3u');
       expect(m3u).toHaveTextContent('для VLC и других плееров');
-      expect(screen.getAllByRole('menuitem')).toHaveLength(6);
+      expect(screen.getAllByRole('menuitem')).toHaveLength(7);
     });
 
     // Спека: запоминание формата на плейлист не распространяется — иначе

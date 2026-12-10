@@ -107,11 +107,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
         work,
         workTitleFor: (n) => citationPlace(work, chapters, n).workTitle,
         authorFor: (n) => citationPlace(work, chapters, n).author,
-        quoteHref: (n, search, endPage) => {
-          // Якорь конца может повторяться на нескольких полосах диапазона.
-          const end = endPage === undefined ? '' : `&to_page=${endPage}`;
-          return `${pageRangePath(work, address)}${search}${end}${pageHref(n)}`;
-        },
+        quoteHref: (n, search) => `${pageRangePath(work, address)}${search}${pageHref(n)}`,
       }}
       crumbs={() => (
         <Link to={workPath(work)} className="back-link">

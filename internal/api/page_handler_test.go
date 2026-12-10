@@ -106,6 +106,20 @@ func TestPageHandler_Update_InvalidJSON(t *testing.T) {
 	}
 }
 
+func TestPageHandler_UpdateRejectsUnknownParagraphStart(t *testing.T) {
+	handler := createTestPageHandler()
+	req := httptest.NewRequest(http.MethodPut, "/api/works/1/pages/1", strings.NewReader(
+		`{"content_markdown":"текст","status":"вычитана","paragraph_start":"invalid"}`))
+	req = mux.SetURLVars(req, map[string]string{"workId": "1", "pageId": "1"})
+	rec := httptest.NewRecorder()
+
+	handler.Update(rec, authedRequest(req))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
 func TestPageHandler_Update_NoUserContext(t *testing.T) {
 	handler := createTestPageHandler()
 

@@ -229,7 +229,7 @@ func TestViewPagesWritesPassThrough(t *testing.T) {
 	if err := v.Create(ctx, &models.Page{WorkID: 1, PageNumber: 5}); err != nil || created != 1 {
 		t.Errorf("Create: %v, вызовов %d", err, created)
 	}
-	if err := v.SaveEdit(ctx, &models.Page{ID: 1005}, &models.PageVersion{}); err != nil || len(inner.savedVersions) != 1 {
+	if err := v.SaveEdit(ctx, &models.Page{ID: 1005}, &models.PageVersion{}, nil); err != nil || len(inner.savedVersions) != 1 {
 		t.Errorf("SaveEdit: %v, снимков %d", err, len(inner.savedVersions))
 	}
 }

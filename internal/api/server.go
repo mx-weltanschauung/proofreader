@@ -96,6 +96,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	viewPages := NewViewPages(pageRepo, closedRepo)
 	viewChapters := NewViewChapters(chapterRepo, closedRepo)
 	pageHandler := NewPageHandler(viewPages, pageVersionRepo, fragmentRepo, documentCutRepo, markdownRenderer, scans, cfg.S3.PresignTTL).WithScans(closedRepo)
+	pageHandler.rangeCache = rangeCache
 	pageHandler.noteScans = repository.NewNoteScanRepository(pool)
 	chapterHandler := NewChapterHandler(chapterRepo, viewPages, markdownRenderer, rangeCache).
 		WithRecordings(audioRecordingRepo).

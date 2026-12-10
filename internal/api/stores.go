@@ -27,7 +27,7 @@ type PageStore interface {
 	// доступен, четвёртый путь правки текста заводится одной строкой — а
 	// CLAUDE.md запрещает это ровно потому, что забытое переякоривание
 	// вырезок не падает, а молча уводит читателя не туда.
-	SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion) error
+	SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion, paragraphStart *models.ParagraphStart) error
 }
 
 // DocumentStore — срез репозитория разборов, которым пользуется обработчик.

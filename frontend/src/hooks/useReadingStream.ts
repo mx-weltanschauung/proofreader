@@ -47,6 +47,25 @@ interface StreamState {
   attempt: number;
 }
 
+function appendWindow(windows: LoadedWindow[], next: LoadedWindow): LoadedWindow[] {
+  const previous = windows[windows.length - 1];
+  const tail = previous?.pages[previous.pages.length - 1];
+  const head = next.pages[0];
+  if (
+    previous &&
+    tail &&
+    head?.paragraph_start === 'continue' &&
+    head.page_number === tail.page_number + 1 &&
+    !tail.blank &&
+    !head.blank &&
+    !tail.closed_chapter &&
+    !head.closed_chapter
+  ) {
+    return [...windows.slice(0, -1), { ...previous, pages: [...previous.pages, ...next.pages] }];
+  }
+  return [...windows, next];
+}
+
 function streamKey(workId: number | undefined, startPage: number | undefined): string {
   return `${workId ?? ''}|${startPage ?? ''}`;
 }
@@ -103,7 +122,7 @@ export function useReadingStream(
           if (prev.key !== key) return prev;
           return {
             ...prev,
-            windows: [...prev.windows, { from: requested, pages: res.data.pages }],
+            windows: appendWindow(prev.windows, { from: requested, pages: res.data.pages }),
             totalPages: res.data.total_pages,
             // Откуда следующее окно, знает только что пришедший ответ; null
             // закрывает hasMore. Само по себе это загрузку не запускает —

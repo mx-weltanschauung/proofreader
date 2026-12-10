@@ -24,10 +24,11 @@ const (
 // текст, свои сноски и один бит «рисовать ли маркер номера». На томе в 742
 // страницы полная модель страницы стоила бы мегабайты.
 type ReadingPage struct {
-	PageNumber int    `json:"page_number"`
-	HTML       string `json:"html"`
-	NotesHTML  string `json:"notes_html"`
-	Blank      bool   `json:"blank"`
+	PageNumber     int                   `json:"page_number"`
+	HTML           string                `json:"html"`
+	NotesHTML      string                `json:"notes_html"`
+	Blank          bool                  `json:"blank"`
+	ParagraphStart models.ParagraphStart `json:"paragraph_start,omitempty"`
 	// ClosedChapter — заглавие закрытой главы, накрывающей полосу; только
 	// сотруднику (остальным закрытой полосы нет вовсе).
 	ClosedChapter string `json:"closed_chapter,omitempty"`
@@ -181,10 +182,11 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 		// от чего не зависит.
 		html, notes := renderPageRange(h.renderer, []*models.Page{page}, refs)
 		result[i] = ReadingPage{
-			PageNumber: page.PageNumber,
-			HTML:       html[0],
-			NotesHTML:  markdown.RenderNotes(notes),
-			Blank:      strings.TrimSpace(page.ContentMarkdown) == "",
+			PageNumber:     page.PageNumber,
+			ParagraphStart: page.ParagraphStart,
+			HTML:           html[0],
+			NotesHTML:      markdown.RenderNotes(notes),
+			Blank:          strings.TrimSpace(page.ContentMarkdown) == "",
 		}
 		if mark != nil {
 			result[i].ClosedChapter = mark(page.PageNumber)

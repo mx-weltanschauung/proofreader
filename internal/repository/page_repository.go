@@ -26,13 +26,13 @@ func (r *PageRepository) Create(ctx context.Context, page *models.Page) error {
 	query := `
 		INSERT INTO pages (work_id, page_number, preview_path, content_markdown, status, chapter_id)
 		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, created_at, updated_at
+		RETURNING id, created_at, updated_at, paragraph_start
 	`
 
 	err := r.pool.QueryRow(
 		ctx, query,
 		page.WorkID, page.PageNumber, page.PreviewPath, page.ContentMarkdown, page.Status, page.ChapterID,
-	).Scan(&page.ID, &page.CreatedAt, &page.UpdatedAt)
+	).Scan(&page.ID, &page.CreatedAt, &page.UpdatedAt, &page.ParagraphStart)
 
 	if err != nil {
 		return fmt.Errorf("failed to create page: %w", err)
@@ -59,7 +59,7 @@ const textEditedAtSubquery = `(SELECT max(v.created_at) FROM page_versions v
 // GetByID retrieves a page by ID
 func (r *PageRepository) GetByID(ctx context.Context, id int64) (*models.Page, error) {
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id,
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start,
 		       created_at, updated_at,
 		       ` + textEditedAtSubquery + `
 		FROM pages
@@ -69,7 +69,7 @@ func (r *PageRepository) GetByID(ctx context.Context, id int64) (*models.Page, e
 	var page models.Page
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-		&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt, &page.TextEditedAt,
+		&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt, &page.TextEditedAt,
 	)
 
 	if err != nil {
@@ -85,7 +85,7 @@ func (r *PageRepository) GetByID(ctx context.Context, id int64) (*models.Page, e
 // GetByWorkAndPageNumber retrieves a page by work ID and page number
 func (r *PageRepository) GetByWorkAndPageNumber(ctx context.Context, workID int64, pageNumber int) (*models.Page, error) {
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id,
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start,
 		       created_at, updated_at,
 		       ` + textEditedAtSubquery + `
 		FROM pages
@@ -95,7 +95,7 @@ func (r *PageRepository) GetByWorkAndPageNumber(ctx context.Context, workID int6
 	var page models.Page
 	err := r.pool.QueryRow(ctx, query, workID, pageNumber).Scan(
 		&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-		&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt, &page.TextEditedAt,
+		&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt, &page.TextEditedAt,
 	)
 
 	if err != nil {
@@ -111,7 +111,7 @@ func (r *PageRepository) GetByWorkAndPageNumber(ctx context.Context, workID int6
 // ListByWork retrieves all pages for a work
 func (r *PageRepository) ListByWork(ctx context.Context, workID int64) ([]*models.Page, error) {
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, created_at, updated_at
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start, created_at, updated_at
 		FROM pages
 		WHERE work_id = $1
 		ORDER BY page_number
@@ -128,7 +128,7 @@ func (r *PageRepository) ListByWork(ctx context.Context, workID int64) ([]*model
 		var page models.Page
 		err := rows.Scan(
 			&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-			&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt,
+			&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan page: %w", err)
@@ -170,7 +170,7 @@ func (r *PageRepository) ListPageMap(ctx context.Context, workID int64) ([]model
 // ListByChapter retrieves all pages for a chapter
 func (r *PageRepository) ListByChapter(ctx context.Context, chapterID int64) ([]*models.Page, error) {
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, created_at, updated_at
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start, created_at, updated_at
 		FROM pages
 		WHERE chapter_id = $1
 		ORDER BY page_number
@@ -187,7 +187,7 @@ func (r *PageRepository) ListByChapter(ctx context.Context, chapterID int64) ([]
 		var page models.Page
 		err := rows.Scan(
 			&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-			&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt,
+			&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan page: %w", err)
@@ -235,13 +235,13 @@ func (r *PageRepository) Update(ctx context.Context, page *models.Page) error {
 // Номер версии считает вызывающий: уникальность (page_id, version_number)
 // сторожит база, и две одновременные правки не разъедутся молча — проигравшая
 // откатится целиком вместе со своим снимком.
-func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion) error {
+func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion, paragraphStart *models.ParagraphStart) error {
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		return savePageEdit(ctx, tx, page, version, false)
+		return savePageEdit(ctx, tx, page, version, false, paragraphStart)
 	})
 }
 
-func savePageEdit(ctx context.Context, tx pgx.Tx, page *models.Page, version *models.PageVersion, textOnly bool) error {
+func savePageEdit(ctx context.Context, tx pgx.Tx, page *models.Page, version *models.PageVersion, textOnly bool, paragraphStart *models.ParagraphStart) error {
 	// Редакторская правка и решение по сверке берут блокировку в одном порядке:
 	// полоса, затем запись версии.
 	var live string
@@ -269,11 +269,12 @@ func savePageEdit(ctx context.Context, tx pgx.Tx, page *models.Page, version *mo
 		SET content_markdown = $2,
 		    status = CASE WHEN $6 THEN status ELSE $3 END,
 		    chapter_id = CASE WHEN $6 THEN chapter_id ELSE $4 END,
-		    preview_path = CASE WHEN $6 THEN preview_path ELSE $5 END
+		    preview_path = CASE WHEN $6 THEN preview_path ELSE $5 END,
+		    paragraph_start = COALESCE($7, paragraph_start)
 		WHERE id = $1
-		RETURNING updated_at
-	`, page.ID, page.ContentMarkdown, page.Status, page.ChapterID, page.PreviewPath, textOnly,
-	).Scan(&page.UpdatedAt)
+		RETURNING updated_at, paragraph_start
+	`, page.ID, page.ContentMarkdown, page.Status, page.ChapterID, page.PreviewPath, textOnly, paragraphStart,
+	).Scan(&page.UpdatedAt, &page.ParagraphStart)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("page not found")
@@ -317,7 +318,7 @@ func (r *PageRepository) Delete(ctx context.Context, id int64) error {
 // GetPageRange retrieves pages in a range for a work
 func (r *PageRepository) GetPageRange(ctx context.Context, workID int64, startPage, endPage int) ([]*models.Page, error) {
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, created_at, updated_at
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start, created_at, updated_at
 		FROM pages
 		WHERE work_id = $1 AND page_number >= $2 AND page_number <= $3
 		ORDER BY page_number
@@ -334,7 +335,7 @@ func (r *PageRepository) GetPageRange(ctx context.Context, workID int64, startPa
 		var page models.Page
 		err := rows.Scan(
 			&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-			&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt,
+			&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan page: %w", err)
@@ -357,7 +358,7 @@ func (r *PageRepository) GetPagesByNumbers(ctx context.Context, workID int64, nu
 	}
 
 	query := `
-		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, created_at, updated_at
+		SELECT id, work_id, page_number, preview_path, content_markdown, status, chapter_id, paragraph_start, created_at, updated_at
 		FROM pages
 		WHERE work_id = $1 AND page_number = ANY($2)
 		ORDER BY page_number
@@ -374,7 +375,7 @@ func (r *PageRepository) GetPagesByNumbers(ctx context.Context, workID int64, nu
 		var page models.Page
 		err := rows.Scan(
 			&page.ID, &page.WorkID, &page.PageNumber, &page.PreviewPath, &page.ContentMarkdown,
-			&page.Status, &page.ChapterID, &page.CreatedAt, &page.UpdatedAt,
+			&page.Status, &page.ChapterID, &page.ParagraphStart, &page.CreatedAt, &page.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan page: %w", err)

@@ -39,8 +39,12 @@ func applyPageEdit(
 	newStatus models.PageStatus,
 	userID int64,
 	comment string,
+	paragraphStart *models.ParagraphStart,
 ) error {
-	return applyPageEditWithSave(ctx, pages.SaveEdit, versions, fragments, cuts, page, newMarkdown, newStatus, userID, comment)
+	save := func(ctx context.Context, page *models.Page, snapshot *models.PageVersion) error {
+		return pages.SaveEdit(ctx, page, snapshot, paragraphStart)
+	}
+	return applyPageEditWithSave(ctx, save, versions, fragments, cuts, page, newMarkdown, newStatus, userID, comment)
 }
 
 func applyPageEditWithSave(

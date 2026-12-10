@@ -250,6 +250,7 @@ describe('CiteButton', () => {
     // Хвост выделения — на полосе 6 («Текст шестой»), и якорь конца режется
     // из него, а не из полосы адреса.
     expect(decodeURIComponent(url)).toContain('to=шестой');
+    expect(written['text/plain']).toContain('&to_page=6');
   });
 
   // Ключ, накрывший всё выделение (двойной клик по одному слову, и оно на

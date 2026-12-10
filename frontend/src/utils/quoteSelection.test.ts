@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { pageText, readSelection } from './quoteSelection';
-import { stitchPages, type SeamMarker } from './stitchPages';
+import { stitchPages, type SeamMarker, type StitchablePage } from './stitchPages';
 
 const marker: SeamMarker = {
   href: (n) => `#p${n}`,
@@ -18,7 +18,7 @@ const marker: SeamMarker = {
  * права, а не бриф. Здесь эта разница больше не может возникнуть: секция
  * строится тем же кодом, что рисует экран.
  */
-function buildSurface(pages: { pageNumber: number; html: string }[]): HTMLElement {
+function buildSurface(pages: StitchablePage[]): HTMLElement {
   const stitched = stitchPages(pages, marker);
   const root = document.createElement('div');
   for (const { pageNumber, html, seamed } of stitched) {
@@ -89,6 +89,43 @@ describe('readSelection', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });
+
+  it.each([
+    {
+      paragraphStart: 'continue' as const,
+      left: 'Он закрыл книгу.',
+      right: 'Потом перечитал письмо.',
+      separator: ' ',
+      count: 1,
+    },
+    {
+      paragraphStart: 'new_paragraph' as const,
+      left: 'Он наконец произнёс:',
+      right: '— Пойдём домой.',
+      separator: '\n',
+      count: 2,
+    },
+  ])(
+    'цитата через стык, режим $paragraphStart',
+    ({ paragraphStart, left, right, separator, count }) => {
+      const el = buildSurface([
+        { pageNumber: 22, html: `<p>${left}</p>\n` },
+        { pageNumber: 23, html: `<p>${right}</p>\n`, paragraphStart },
+      ]);
+      const paragraphs = el.querySelectorAll('p');
+      expect(paragraphs).toHaveLength(count);
+      const start = paragraphs[0].firstChild!;
+      const last = paragraphs[paragraphs.length - 1];
+      const end = count === 1 ? last.querySelector('.page-seam')!.lastChild! : last.firstChild!;
+      selectBetween(start, 0, end, (end.textContent ?? '').length);
+
+      const got = readSelection(el, (n) => `[с. ${n}]`);
+      expect(got?.pages).toEqual([22, 23]);
+      expect(got?.head).toBe(left);
+      expect(got?.tail).toBe(right);
+      expect(got?.text).toBe(`${left}${separator}[с. 23] ${right}`);
+    },
+  );
 
   it('выделение внутри одной полосы: маркеров нет', () => {
     const el = surface();

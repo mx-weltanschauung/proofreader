@@ -36,12 +36,13 @@ type ItemRow struct {
 	ChapterStartPage *int
 	ChapterEndPage   *int
 
-	WorkTitle    *string
-	WorkAuthor   *string
-	PageOffset   *int
-	VolumeNumber *int
-	VolumePart   *string
-	EditionTitle *string
+	WorkTitle      *string
+	WorkAuthor     *string
+	PageOffset     *int
+	NumberingStyle *string
+	VolumeNumber   *int
+	VolumePart     *string
+	EditionTitle   *string
 	// WorkSlug — хвост адреса работы-источника (см. Work.Slug, workSlugFrom).
 	// Пусто, если источник (работа) пропал — тогда пусты и WorkTitle и всё
 	// остальное, добытое тем же LEFT JOIN.
@@ -637,7 +638,7 @@ var itemRowsQuery = `
 	       ci.snapshot_title, ci.snapshot_author, ci.author_override, ci.order_number, ci.meeting_position,
 	       ci.created_at, ci.updated_at,
 	       c.title, c.start_page, c.end_page,
-	       w.title, w.author, w.page_offset,
+	       w.title, w.author, w.page_offset, w.numbering_style,
 	       CASE WHEN e.volume_numbering = 'order' THEN NULL ELSE w.volume_number END,
 	       CASE WHEN e.volume_numbering = 'order' THEN NULL ELSE w.volume_part END,
 	       e.title,
@@ -679,7 +680,7 @@ func queryCollectionItemRows(ctx context.Context, db interface {
 			&row.Item.AuthorOverride, &row.Item.OrderNumber, &row.Item.MeetingPosition,
 			&row.Item.CreatedAt, &row.Item.UpdatedAt,
 			&row.ChapterTitle, &row.ChapterStartPage, &row.ChapterEndPage,
-			&row.WorkTitle, &row.WorkAuthor, &row.PageOffset,
+			&row.WorkTitle, &row.WorkAuthor, &row.PageOffset, &row.NumberingStyle,
 			&row.VolumeNumber, &row.VolumePart,
 			&row.EditionTitle,
 			&role, &precedesVolume, &slugEdition, &slugVolume, &slugPart,

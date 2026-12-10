@@ -212,8 +212,8 @@ func (v *ViewPages) Create(ctx context.Context, page *models.Page) error {
 	return v.pages.Create(ctx, page)
 }
 
-func (v *ViewPages) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion) error {
-	return v.pages.SaveEdit(ctx, page, version)
+func (v *ViewPages) SaveEdit(ctx context.Context, page *models.Page, version *models.PageVersion, paragraphStart *models.ParagraphStart) error {
+	return v.pages.SaveEdit(ctx, page, version, paragraphStart)
 }
 
 // ChapterReadStore — хранилище глав, которое оборачивает ViewChapters: срез

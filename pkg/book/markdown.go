@@ -7,24 +7,19 @@ import (
 	"strings"
 )
 
-// MarkdownWriter отдаёт исходный текст корпуса одним файлом .md.
-//
-// Единственный писатель мимо HTML-оси: он берёт content_markdown как есть,
-// вместе с родными сносками разметки. Формат для работы с текстом — цитировать,
-// грепать, обрабатывать своим инструментом, — а не для чтения в читалке.
-//
-// Текст страницы попадает в выгрузку буквально, без экранирования: если он
-// начинается с "#", получится заголовок верхнего уровня внутри секции. Это
-// осознанный выбор, а не недосмотр — формат существует именно для того,
-// чтобы отдавать исходный текст неизменным, и экранирование сломало бы то
-// единственное свойство, ради которого его выбирают.
-type MarkdownWriter struct{}
+// MarkdownWriter отдаёт разметку корпуса одним файлом .md вместе
+// с исходными сносками. В режиме PrintedPages он соединяет абзацы
+// и ставит печатные маркеры. Постраничный режим сохраняет разметку полос
+// буквально, включая уровни заголовков.
+type MarkdownWriter struct {
+	PrintedPages bool
+}
 
 func (MarkdownWriter) ContentType() string { return "text/markdown; charset=utf-8" }
 func (MarkdownWriter) Ext() string         { return "md" }
 
-func (MarkdownWriter) Write(w io.Writer, b *Book) error {
-	text, _ := MarkdownWithPageStarts(b)
+func (m MarkdownWriter) Write(w io.Writer, b *Book) error {
+	text, _ := writeMarkdown(b, m.PrintedPages)
 	_, err := io.WriteString(w, text)
 	return err
 }
@@ -44,7 +39,8 @@ type PageStart struct {
 // markdownOut — вывод писателя и то, что о нём нужно резчику на части.
 type markdownOut struct {
 	strings.Builder
-	starts []PageStart
+	starts       []PageStart
+	printedPages bool
 	// heading — смещение первого заголовка, ещё не накрытого полосой; -1 — нет.
 	heading int
 }
@@ -55,7 +51,11 @@ type markdownOut struct {
 // полосам, а искать маркер «[N]» в готовом тексте нельзя — такая строка
 // законна и в самом тексте корпуса.
 func MarkdownWithPageStarts(b *Book) (string, []PageStart) {
-	out := &markdownOut{heading: -1}
+	return writeMarkdown(b, false)
+}
+
+func writeMarkdown(b *Book, printedPages bool) (string, []PageStart) {
+	out := &markdownOut{heading: -1, printedPages: printedPages}
 
 	out.WriteString("# " + oneLine(b.Meta.Title) + "\n\n")
 	// TitleLines сама несёт название второй строкой (после авторов) — общий
@@ -94,6 +94,10 @@ func writeMarkdownSection(out *markdownOut, s Section, level int) {
 	for _, block := range s.Blocks {
 		if block.Child != nil {
 			writeMarkdownSection(out, *block.Child, level+1)
+			continue
+		}
+		if out.printedPages {
+			writePrintedMarkdownPages(out, block.Pages)
 			continue
 		}
 		for _, p := range block.Pages {
