@@ -142,6 +142,10 @@
   padding-inline-end: 5.5rem;
 }
 
+.volume-slab-row:has(> .read-later-icon) .volume-slab {
+  padding-inline-end: 3rem;
+}
+
 .volume-slab-row > .read-later-compact {
   position: absolute;
   z-index: 2;

@@ -11,17 +11,16 @@ import { VolumeShelf } from '../components/VolumeShelf';
 import { JournalShelf } from '../components/JournalShelf';
 import { OrganizationShelf } from '../components/OrganizationShelf';
 import { HomeToc } from '../components/HomeToc';
-import { PrintedPageLookup } from '../components/PrintedPageLookup';
+import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import type { EventOrganizationSummary, JournalSummary, ShelfEdition, ShelfWork } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { splitEditionVolumes } from '../utils/editionStats';
 import { corpusSentence } from '../utils/corpusSentence';
 import { buildHomeLayout } from '../utils/homeLayout';
 import { plural } from '../utils/volumeLabel';
-import { shownVolumeNumber } from '../utils/shownVolume';
 import { chapterPath, editionPath, workPath } from '../utils/paths';
 
-import { useInstancePage, useSite } from '../services/site';
+import { useSite } from '../services/site';
 import './Dashboard.css';
 
 export const Dashboard: React.FC = () => {
@@ -30,14 +29,12 @@ export const Dashboard: React.FC = () => {
   const [journals, setJournals] = useState<JournalSummary[]>([]);
   const [organizations, setOrganizations] = useState<EventOrganizationSummary[]>([]);
   const [recent, setRecent] = useState<LastRead[]>(() => readRecent());
-  const [lookupOpen, setLookupOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const { user } = useAuth();
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
 
   const { siteName } = useSite();
-  const hasReleases = useInstancePage('releases').status === 'ready';
   useDocumentTitle(siteName);
 
   useEffect(() => {
@@ -92,11 +89,6 @@ export const Dashboard: React.FC = () => {
     [shelves, organizations, journals, looseWorks],
   );
   const allShelves = useMemo(() => layout.sections.flatMap((s) => s.shelves), [layout]);
-  const hasPrintedLookup = shelves.some(
-    ({ edition, volumes }) =>
-      edition.volume_numbering !== 'order' &&
-      volumes.some((volume) => shownVolumeNumber(volume) !== undefined),
-  );
   // Пересланная ссылка «/#ed-…»: браузер разбирает якорь при загрузке, когда
   // полок ещё нет — они приезжают ответом сервера. Прокручиваем, когда
   // раскладка готова.
@@ -114,34 +106,7 @@ export const Dashboard: React.FC = () => {
       <h1 className="visually-hidden">{siteName}</h1>
 
       {error && <div className="error-message">{error}</div>}
-      <div className="home-actions">
-        <div className="home-actions-row">
-          {hasPrintedLookup && (
-            <button
-              type="button"
-              className="btn btn-secondary home-lookup-toggle"
-              aria-expanded={lookupOpen}
-              aria-controls="home-printed-lookup"
-              onClick={() => setLookupOpen((open) => !open)}
-            >
-              Поиск по печатной ссылке
-            </button>
-          )}
-          <Link to="/proofread/one" className="btn btn-secondary">
-            Вычитать одну страницу
-          </Link>
-          {hasReleases && (
-            <Link to="/releases" className="btn btn-secondary">
-              Что нового
-            </Link>
-          )}
-        </div>
-        {hasPrintedLookup && (
-          <div id="home-printed-lookup" hidden={!lookupOpen}>
-            <PrintedPageLookup shelves={shelves} />
-          </div>
-        )}
-      </div>
+      <HomeHeaderActions shelves={shelves} />
 
       {/* Верх страницы — одно место с двумя жильцами. Пришедшему впервые оно
           называет размер читальни; вернувшемуся к чтению — возвращает туда,
@@ -254,6 +219,7 @@ export const Dashboard: React.FC = () => {
                   // Страница собрания (EditionDetail) об этом не просит: за
                   // списком томов туда и приходят.
                   collapse
+                  readLaterIcon
                 />
               )}
             </section>
@@ -284,7 +250,7 @@ export const Dashboard: React.FC = () => {
                 <ReadLaterButton
                   target={{ kind: 'work', id: work.id }}
                   title={work.title}
-                  compact
+                  compact="icon"
                 />
               </li>
             ))}

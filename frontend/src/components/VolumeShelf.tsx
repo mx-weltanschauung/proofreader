@@ -33,6 +33,7 @@ interface Props {
    * списком томов туда и приходят.
    */
   collapse?: boolean;
+  readLaterIcon?: boolean;
 }
 
 /**
@@ -54,6 +55,7 @@ export const VolumeShelf: React.FC<Props> = ({
   currentWorkId,
   volumesPlanned,
   collapse = false,
+  readLaterIcon = false,
 }) => {
   // Штабель выкладывает не только книги: тому, которого в читальне нет,
   // остаётся его место — но не немой полосой задника, как прежде, а строкой,
@@ -110,7 +112,7 @@ export const VolumeShelf: React.FC<Props> = ({
                 <ReadLaterButton
                   target={{ kind: 'work', id: slot.volume.id }}
                   title={volumeName(slot.volume)}
-                  compact
+                  compact={readLaterIcon ? 'icon' : true}
                 />
               </div>
             );

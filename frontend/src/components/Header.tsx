@@ -61,7 +61,7 @@ const HeaderLink: React.FC<{ to: string; pathname: string; children: React.React
   </Link>
 );
 
-export const Header: React.FC = () => {
+export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ actionsRef }) => {
   const { siteName, siteTagline } = useSite();
   const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const { user, logout, isAuthenticated } = useAuth();
@@ -425,6 +425,7 @@ export const Header: React.FC = () => {
           </div>
         </nav>
       )}
+      {actionsRef && <div ref={actionsRef} />}
     </header>
   );
 };

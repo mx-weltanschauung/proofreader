@@ -2,8 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Dashboard } from './Dashboard';
-import { shelfApi } from '../services/api';
+import { Layout } from '../components/Layout';
+import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
+import { readLaterApi, shelfApi } from '../services/api';
+import { resetSiteForTests } from '../services/site';
 // useAuth — это и есть zustand-стор (create<AuthState>()), поэтому у него
 // есть setState: роль в тестах подменяется прямо на нём, без vi.mock.
 import { useAuth } from '../hooks/useAuth';
@@ -18,6 +22,7 @@ import type {
 } from '../types';
 
 vi.mock('../services/api', () => ({
+  readLaterApi: { list: vi.fn() },
   shelfApi: { get: vi.fn() },
 }));
 
@@ -155,21 +160,74 @@ describe('Dashboard', () => {
     expect(screen.queryByRole('link', { name: 'Разборы' })).not.toBeInTheDocument();
   });
 
-  it('показывает свёрнутый поиск по печатной ссылке в начале главной', async () => {
+  it('показывает поиск и быструю вычитку в шапке, а обновления в подвале', async () => {
     const user = userEvent.setup();
-    renderDashboard();
-    const lookup = await screen.findByRole('button', { name: 'Поиск по печатной ссылке' });
-    const proofread = screen.getByRole('link', { name: 'Вычитать одну страницу' });
-    expect(proofread).toHaveAttribute('href', '/proofread/one');
-    expect(lookup).toHaveAttribute('aria-expanded', 'false');
-    const input = screen.getByLabelText('Библиографическая ссылка');
-    expect(input).not.toBeVisible();
-    await user.click(lookup);
-    expect(lookup).toHaveAttribute('aria-expanded', 'true');
-    expect(input).toBeVisible();
-    await user.keyboard('{Enter}');
-    expect(lookup).toHaveAttribute('aria-expanded', 'false');
-    expect(input).not.toBeVisible();
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input) === '/releases.html'
+          ? new Response('<p>Обновление</p>', { headers: { 'X-Instance-File': '1' } })
+          : new Response('', { status: 404 }),
+      );
+    resetSiteForTests();
+    try {
+      render(
+        <MemoryRouter>
+          <ReadingPreferencesProvider>
+            <Layout>
+              <Dashboard />
+            </Layout>
+          </ReadingPreferencesProvider>
+        </MemoryRouter>,
+      );
+      const header = within(screen.getByRole('banner'));
+      const lookup = await header.findByRole('button', { name: 'Поиск по печатной ссылке' });
+      expect(header.getByRole('link', { name: 'Вычитать одну страницу' })).toHaveAttribute(
+        'href',
+        '/proofread/one',
+      );
+      const releases = await screen.findByRole('link', { name: 'Что нового' });
+      expect(screen.getByRole('contentinfo')).toContainElement(releases);
+      expect(releases).toHaveAttribute('href', '/releases');
+      expect(shelfApi.get).toHaveBeenCalledTimes(1);
+
+      const input = header.getByLabelText('Библиографическая ссылка');
+      expect(lookup).toHaveAttribute('aria-expanded', 'false');
+      expect(input).not.toBeVisible();
+      await user.click(lookup);
+      expect(lookup).toHaveAttribute('aria-expanded', 'true');
+      expect(input).toBeVisible();
+      await user.tab();
+      expect(input).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(lookup).toHaveFocus();
+      expect(lookup).toHaveAttribute('aria-expanded', 'false');
+      expect(input).not.toBeVisible();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('показывает значки закладки у тома и работы вне собраний', async () => {
+    mockShelf([shelfOf(EDITION, [volume(1, 1)])], [{ id: 2, title: 'Отдельная работа' }]);
+    useAuth.setState({
+      user: { id: 5, email: '', nickname: 'Читатель', role: 'reader' },
+      isAuthenticated: true,
+    });
+    vi.mocked(readLaterApi.list).mockResolvedValue({ data: [] } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const bookmarks = await screen.findAllByRole('button', { name: /^Отложить:/ });
+    expect(bookmarks).toHaveLength(2);
+    for (const bookmark of bookmarks) {
+      expect(bookmark.querySelector('svg')).toBeInTheDocument();
+      expect(bookmark.textContent).toBe('');
+    }
   });
 
   // Страница берёт всё одним ответом: прежде она делала шесть запросов в две
