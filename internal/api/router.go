@@ -14,6 +14,7 @@ import (
 
 // Router holds all API handlers and creates routes
 type Router struct {
+	translations       *TranslationHandler
 	proofread          *ProofreadHandler
 	manualProofreading *ManualProofreadingHandler
 	crossReferences    *CrossReferenceHandler
@@ -73,6 +74,11 @@ type Router struct {
 	siteHandler *SiteHandler
 	// staticArchiveHandler — вся читальня одним архивом (/help#offline).
 	staticArchiveHandler *StaticArchiveHandler
+}
+
+func (rt *Router) WithTranslations(h *TranslationHandler) *Router {
+	rt.translations = h
+	return rt
 }
 
 func (rt *Router) WithManualProofreading(h *ManualProofreadingHandler) *Router {
@@ -519,6 +525,17 @@ func (rt *Router) Setup() *mux.Router {
 	// Путь `page-map`, а не `pages/summary`: `/pages/{pageId}` объявлен выше и
 	// поймал бы `summary` как идентификатор страницы.
 	public.HandleFunc("/works/{workId}/page-map", rt.pageHandler.PageMap).Methods("GET")
+	public.HandleFunc("/works/{workId}/translations", rt.translations.List).Methods("GET")
+	staff.HandleFunc("/works/{workId}/translations", rt.translations.Create).Methods("POST")
+	public.HandleFunc("/works/{workId}/translations/{translationId}", rt.translations.Detail).Methods("GET")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}", rt.translations.Update).Methods("PUT")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/scope", rt.translations.Scope).Methods("GET")
+	public.HandleFunc("/works/{workId}/translations/{translationId}/pages/{pageNumber}", rt.translations.Page).Methods("GET")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/pages/{pageNumber}", rt.translations.SavePage).Methods("PUT")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/pages/{pageNumber}/versions", rt.translations.Versions).Methods("GET")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/chapters/{chapterId}", rt.translations.SaveTitle).Methods("PUT")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/alignments", rt.translations.AddAlignment).Methods("POST")
+	staff.HandleFunc("/works/{workId}/translations/{translationId}/alignments/{alignmentId}", rt.translations.DeleteAlignment).Methods("DELETE")
 	public.HandleFunc("/works/{workId}/note-scans", rt.pageHandler.NoteScans).Methods("GET")
 
 	// История правок полосы (Editor и Admin only) — не authRequired.

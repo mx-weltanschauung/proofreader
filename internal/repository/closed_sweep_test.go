@@ -63,6 +63,9 @@ type closedSweep struct {
 	openEd, closedEd               int64
 	proofreadOpen, proofreadClosed int64
 	manualOpen, manualClosed       int64
+
+	translationOpen, translationClosed int64
+
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
 	open, self, front, edVol, issue     int64
@@ -602,6 +605,15 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 	f.manualOpen = manualTask(f.ch.pages[1], f.ch.parent)
 	f.manualClosed = manualTask(f.ch.pages[2], f.ch.closed)
 
+	f.translationOpen = one(`INSERT INTO translations (source_work_id, language, title, published)
+        VALUES ($1, 'en', 'Open translation', true) RETURNING id`, f.ch.work)
+	f.translationClosed = one(`INSERT INTO translations (source_work_id, language, title, published)
+        VALUES ($1, 'en', $2, true) RETURNING id`, f.self, closedMarker)
+	exec(`INSERT INTO translation_pages (translation_id, page_id, revision, content_markdown, source_markdown, reviewed, manual)
+        VALUES ($1, $2, 1, 'Open page', '', true, true), ($1, $3, 1, $4, '', true, true),
+               ($5, $6, 1, $7, '', true, true)`, f.translationOpen, f.ch.pages[1], f.ch.pages[3], chapterMarker,
+		f.translationClosed, f.pages[f.self], closedMarker)
+
 	return f
 }
 
@@ -689,6 +701,8 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"works/{workId}":                 works,
 		"chapters/{id}":                  chapters,
 		"pages/{pageId}":                 pages,
+		"pages/{pageNumber}":             {"1", "3"},
+		"translations/{translationId}":   ids(f.translationOpen, f.translationClosed),
 		"by-number/{pageNumber}":         {"1", "3"},
 		"range/{range}":                  {"1-4", "2-3"},
 		"versions/{versionId}":           {"1"},
@@ -800,6 +814,10 @@ func closedSweepSilent() map[string]string {
 		"/api/closures/latest":                                    staff,
 		"/api/works/{workId}/pages/{pageId}/versions":             staff,
 		"/api/works/{workId}/pages/{pageId}/versions/{versionId}": staff,
+
+		"/api/works/{workId}/translations/{translationId}/scope":                       staff,
+		"/api/works/{workId}/translations/{translationId}/pages/{pageNumber}/versions": staff,
+
 		"/api/static-archive":                                     "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
 		"/api/static-archive/download":                            "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
 		"/mcp":                                                    "GET отвечает 405 по устройству; MCP проверяет sweepMCP",
@@ -821,6 +839,7 @@ func closedDirectValues(f *closedSweep) map[string]map[string]bool {
 	}
 	works := set(itoa(f.self), itoa(f.front), itoa(f.edVol), itoa(f.issue))
 	return map[string]map[string]bool{
+		"translations/{translationId}":   set(itoa(f.translationClosed)),
 		"tasks/{id}":                     set(itoa(f.manualClosed)),
 		"proofread-runs/{id}":            set(itoa(f.proofreadClosed)),
 		"cross-references/{referenceId}": set(itoa(f.readingRefs[1]), itoa(f.readingRefs[2])),

@@ -1,3 +1,4 @@
+import { TranslationLinks } from '../components/TranslationLinks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -333,6 +334,8 @@ export const WorkDetail: React.FC = () => {
         lastRead={recent.find((e) => e.workId === work.id) ?? null}
         hasAudio={hasAudio}
       />
+
+      <TranslationLinks work={work} />
 
       <TargetNotes
         workId={work.id}

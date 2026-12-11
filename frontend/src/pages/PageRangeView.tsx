@@ -1,3 +1,4 @@
+import { TranslationLinks } from '../components/TranslationLinks';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ReadingSurface } from '../components/ReadingSurface';
@@ -117,6 +118,11 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       header={
         <header className="chapter-header">
           <h1>{title}</h1>
+          <TranslationLinks
+            work={work}
+            from={range.pages[0]?.page_number}
+            to={range.pages[range.pages.length - 1]?.page_number}
+          />
           {!work.closed_by &&
             range.pages.length > 0 &&
             !range.pages.some((page) => page.closed_chapter) && (

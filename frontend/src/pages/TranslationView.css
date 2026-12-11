@@ -1,0 +1,135 @@
+.translation-view {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.translation-view > header {
+  margin-block: 1.5rem;
+}
+
+.translation-panel {
+  margin-block: 1.25rem;
+}
+
+.translation-panel > summary,
+.translation-title-edit > summary,
+.translation-history summary {
+  cursor: pointer;
+}
+
+.translation-form {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  margin-block: 0.75rem;
+  max-width: 100%;
+}
+
+.translation-form > fieldset,
+.translation-form > .w-md-editor {
+  width: 100%;
+  min-width: 0;
+}
+
+.translation-form fieldset {
+  border: 0;
+  padding: 0;
+}
+
+.translation-fields label,
+.translation-form > label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.translation-form > label:has(input[type='checkbox']) {
+  display: block;
+}
+
+.translation-fields,
+.translation-page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: end;
+}
+
+.translation-source {
+  max-height: 28rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.translation-source-panel {
+  --source-accent: var(--color-info);
+  --source-heading-bg: var(--color-info-tint);
+  --source-heading-ink: var(--color-info-ink);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-inline-start: 0.25rem solid var(--source-accent);
+  border-radius: 0.6rem;
+  background-color: var(--color-bg-secondary);
+}
+
+.translation-source-panel[data-stale] {
+  --source-accent: var(--color-warning);
+  --source-heading-bg: var(--color-warning-tint);
+  --source-heading-ink: var(--color-warning-ink);
+}
+
+.translation-source-panel > summary {
+  padding: 0.8rem 1rem;
+  background-color: var(--source-heading-bg);
+  color: var(--source-heading-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.translation-source-panel > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.translation-source-panel[open] > summary {
+  border-block-end: 1px solid var(--color-border-light);
+}
+
+.translation-source-panel > summary:focus-visible,
+.translation-source-body:focus-visible {
+  outline-offset: -3px;
+}
+
+.translation-source-body {
+  max-block-size: clamp(12rem, 34vh, 23rem);
+  overflow: auto;
+  padding: clamp(0.75rem, 2vw, 1.15rem);
+}
+
+.translation-source-body > .translation-source {
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  color: var(--color-text-primary);
+  font:
+    0.875rem / 1.65 ui-monospace,
+    Consolas,
+    monospace;
+}
+
+.translation-toc,
+.translation-history {
+  padding-inline-start: 1.4rem;
+}
+
+.translation-toc li {
+  margin-block: 0.6rem;
+}
+
+.translation-title-edit {
+  font-size: 0.9em;
+}

@@ -268,6 +268,11 @@ func (r *Renderer) RenderWithNotes(scope string, pageNumber int, markdownText st
 
 // RenderPageWithNotes renders one page with an optional per-fragment decorator.
 func (r *Renderer) RenderPageWithNotes(scope string, page PageContent) string {
+	mainHTML, notes := r.renderPageNoteSet(scope, page)
+	return mainHTML + RenderNotesWith(notes, NotesOptions{Inline: true})
+}
+
+func (r *Renderer) renderPageNoteSet(scope string, page PageContent) (string, NoteSet) {
 	mainHTML, items := r.renderPageNotes(scope, page.PageNumber, page.Content)
 	if page.Decorate != nil {
 		mainHTML = page.Decorate("", mainHTML)
@@ -294,7 +299,7 @@ func (r *Renderer) RenderPageWithNotes(scope string, page PageContent) string {
 	for _, n := range endnote {
 		set.Endnote = append(set.Endnote, *n)
 	}
-	return fragment(mainHTML) + RenderNotesWith(set, NotesOptions{Inline: true})
+	return fragment(mainHTML), set
 }
 
 // render — тот же рендер, но целым документом: с DOCTYPE, <head> и <body>.

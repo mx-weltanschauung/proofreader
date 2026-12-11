@@ -421,6 +421,18 @@ var routeAccess = map[string]access{
 	"GET /api/admin/stats/health":             accessAdmin,
 	"DELETE /api/cache":                       accessAdmin,
 	"GET /api/export":                         accessAdmin,
+
+	"GET /api/works/{workId}/translations":                                             accessPublic,
+	"POST /api/works/{workId}/translations":                                            accessStaff,
+	"GET /api/works/{workId}/translations/{translationId}":                             accessPublic,
+	"PUT /api/works/{workId}/translations/{translationId}":                             accessStaff,
+	"GET /api/works/{workId}/translations/{translationId}/scope":                       accessStaff,
+	"GET /api/works/{workId}/translations/{translationId}/pages/{pageNumber}":          accessPublic,
+	"PUT /api/works/{workId}/translations/{translationId}/pages/{pageNumber}":          accessStaff,
+	"GET /api/works/{workId}/translations/{translationId}/pages/{pageNumber}/versions": accessStaff,
+	"PUT /api/works/{workId}/translations/{translationId}/chapters/{chapterId}":        accessStaff,
+	"POST /api/works/{workId}/translations/{translationId}/alignments":                 accessStaff,
+	"DELETE /api/works/{workId}/translations/{translationId}/alignments/{alignmentId}": accessStaff,
 }
 
 func TestRouterClassifiesEveryRoute(t *testing.T) {

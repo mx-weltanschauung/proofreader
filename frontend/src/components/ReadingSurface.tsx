@@ -53,6 +53,10 @@ export interface ReadingSurfaceProps {
   noteScanWork?: NoteScanWork | null;
   /** Шапка: заголовок и метаданные — своя у каждого потребителя. */
   header: React.ReactNode;
+  language?: string;
+  /** Заметки и исправления привязаны к тексту оригинала. */
+  sourceAnnotations?: boolean;
+  footer?: React.ReactNode;
   /** Кнопки рядом с «Номера страниц» и «Режим чтения» (например шторка подглав). */
   toolbarExtra?: React.ReactNode;
   /**
@@ -146,6 +150,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   work,
   noteScanWork = work,
   header,
+  language = 'ru',
+  sourceAnnotations = true,
+  footer,
   toolbarExtra,
   progressPercent,
   remainingReadingTime,
@@ -193,7 +200,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // Хук зовётся всегда (правило хуков), а запрос идёт, только когда заметки
   // не пришли пропом: `null` — «не грузить». Нулевой id — работа-источник
   // элемента подборки ещё не известна (CollectionRead), спрашивать не о чем.
-  const ownNotes = useMarginNotes(marginNotes || work.id <= 0 ? null : work.id);
+  const ownNotes = useMarginNotes(
+    !sourceAnnotations || marginNotes || work.id <= 0 ? null : work.id,
+  );
   const notes = marginNotes ?? ownNotes;
   const pageNumbers = useMemo(() => pages.map((p) => p.page_number), [pages]);
 
@@ -385,7 +394,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               </span>
             </Link>
           )}
-          {visiblePage !== null && (
+          {sourceAnnotations && visiblePage !== null && (
             <Link
               to={`${pagePath(work, visiblePage)}/suggest`}
               className="btn btn-secondary reading-suggest-link"
@@ -405,7 +414,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           )}
           {/* Заметка к выделенной цитате — рядом с «Цитировать»: тот же жест
               (выделить и нажать), другой адресат. Видна только вошедшему. */}
-          {work.id > 0 && (
+          {sourceAnnotations && work.id > 0 && (
             <NoteButton
               contentRef={contentRef}
               workId={work.id}
@@ -457,21 +466,24 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
 
         {/* Слой полей стоит вплотную перед колонкой: на широком окне карточки
             висят в нём на высоте своих цитат, на узком уходят под абзацы. */}
-        <CommentedMarginNotes
-          workId={work.id}
-          readerComments={readerComments}
-          contentRef={contentRef}
-          notes={notes.notes}
-          pageNumbers={pageNumbers}
-          deps={[pages, footnotesHtml]}
-          onChange={notes.replace}
-          onDelete={notes.drop}
-        />
+        {sourceAnnotations && (
+          <CommentedMarginNotes
+            workId={work.id}
+            readerComments={readerComments}
+            contentRef={contentRef}
+            notes={notes.notes}
+            pageNumbers={pageNumbers}
+            deps={[pages, footnotesHtml]}
+            onChange={notes.replace}
+            onDelete={notes.drop}
+          />
+        )}
 
         <div
           ref={contentRef}
           className={`chapter-pages-content ${showPageInfo ? 'show-page-info' : ''}`}
-          lang="ru"
+          lang={language}
+          dir={language === 'ru' ? undefined : 'auto'}
         >
           {pages.length === 0 ? (
             <div className="empty-state">{emptyState}</div>
@@ -531,6 +543,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           <div
             ref={footnotesRef}
             className="chapter-footnotes"
+            lang={language}
+            dir={language === 'ru' ? undefined : 'auto'}
             dangerouslySetInnerHTML={{ __html: footnotesHtml }}
           />
         )}
@@ -542,6 +556,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             отступа: копии различимы только снаружи, а прежняя разметка отбивала
             нижний блок от сносок сильнее верхнего. */}
         {nav && <div className="chapter-nav-bottom">{nav}</div>}
+        {footer}
       </article>
     </div>
   );

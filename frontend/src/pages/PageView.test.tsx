@@ -15,6 +15,10 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import type { MarginNote } from '../types';
 
+vi.mock('../services/translations', () => ({
+  translationsApi: { list: async () => ({ data: [] }) },
+}));
+
 // KaTeX autorender ходит по реальному DOM и к делу здесь не относится.
 vi.mock('katex/dist/contrib/auto-render', () => ({ default: vi.fn() }));
 
