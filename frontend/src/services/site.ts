@@ -34,24 +34,28 @@ export const DEFAULT_SITE: SiteInfo = {
   monitoringUrl: '',
 };
 
-/** Страница /legal — доверенный HTML-фрагмент оператора (instance/legal.html). */
-export interface LegalState {
+type InstancePage = 'legal' | 'releases';
+
+/** Доверенный HTML-фрагмент из каталога instance/. */
+interface InstancePageState {
   status: 'loading' | 'missing' | 'ready';
   html?: string;
 }
 
 interface SiteStore {
   site: SiteInfo;
-  legal: LegalState;
+  pages: Partial<Record<InstancePage, InstancePageState>>;
 }
+
+const LOADING_PAGE: InstancePageState = { status: 'loading' };
 
 const useSiteStore = create<SiteStore>(() => ({
   site: DEFAULT_SITE,
-  legal: { status: 'loading' },
+  pages: {},
 }));
 
 let siteRequested = false;
-let legalRequested = false;
+const requestedPages = new Set<InstancePage>();
 
 function loadSite(): void {
   if (siteRequested) return;
@@ -80,20 +84,24 @@ function loadSite(): void {
 /**
  * Файл есть, только если его отдал nginx из каталога экземпляра: он ставит
  * X-Instance-File. Без этой отметки 200 с HTML — это оболочка SPA (так
- * отвечает dev-сервер Vite на любой адрес), а не правовая информация.
+ * отвечает dev-сервер Vite на любой адрес).
  */
-function loadLegal(): void {
-  if (legalRequested) return;
-  legalRequested = true;
-  fetch('/legal.html')
+function loadInstancePage(page: InstancePage): void {
+  if (requestedPages.has(page)) return;
+  requestedPages.add(page);
+
+  const setPage = (state: InstancePageState) => {
+    useSiteStore.setState(({ pages }) => ({ pages: { ...pages, [page]: state } }));
+  };
+  fetch(`/${page}.html`)
     .then(async (r) => {
       if (r.ok && r.headers.get('x-instance-file')) {
-        useSiteStore.setState({ legal: { status: 'ready', html: await r.text() } });
+        setPage({ status: 'ready', html: await r.text() });
       } else {
-        useSiteStore.setState({ legal: { status: 'missing' } });
+        setPage({ status: 'missing' });
       }
     })
-    .catch(() => useSiteStore.setState({ legal: { status: 'missing' } }));
+    .catch(() => setPage({ status: 'missing' }));
 }
 
 export function useSite(): SiteInfo {
@@ -101,9 +109,13 @@ export function useSite(): SiteInfo {
   return useSiteStore((s) => s.site);
 }
 
-export function useLegal(): LegalState {
-  useEffect(loadLegal, []);
-  return useSiteStore((s) => s.legal);
+export function useInstancePage(page: InstancePage): InstancePageState {
+  useEffect(() => loadInstancePage(page), [page]);
+  return useSiteStore((s) => s.pages[page] ?? LOADING_PAGE);
+}
+
+export function useLegal(): InstancePageState {
+  return useInstancePage('legal');
 }
 
 /** Имя читальни вне React (метаданные проигрывателя): то, что уже известно. */
@@ -114,6 +126,6 @@ export function currentSiteName(): string {
 /** Только для тестов: вернуть стор к началу сессии. */
 export function resetSiteForTests(): void {
   siteRequested = false;
-  legalRequested = false;
-  useSiteStore.setState({ site: DEFAULT_SITE, legal: { status: 'loading' } });
+  requestedPages.clear();
+  useSiteStore.setState({ site: DEFAULT_SITE, pages: {} });
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useLegal, useSite } from '../services/site';
+import { useInstancePage, useLegal, useSite } from '../services/site';
 import './Footer.css';
 
 /** «18+» → «для читателей 18 лет и старше»: у знака должно быть внятное имя
@@ -17,6 +17,7 @@ export const Footer: React.FC = () => {
   // пустая ссылка — нет строки, а не ссылка в никуда.
   const { siteName, siteDescription, supportUrl, channelUrl, ageRating } = useSite();
   const hasLegal = useLegal().status === 'ready';
+  const hasReleases = useInstancePage('releases').status === 'ready';
 
   // Форма показывает «Вернуться к чтению» и кладёт этот путь в письмо: без
   // него владелец получит «на 412-й опечатка» и не узнает, в каком томе.
@@ -32,6 +33,7 @@ export const Footer: React.FC = () => {
           <h2 className="footer-heading">{siteName}</h2>
           <p className="footer-about">{siteDescription}</p>
           <Link to="/help#about">О проекте</Link>
+          {hasReleases && <Link to="/releases">Что нового</Link>}
           <Link to="/help">Справка</Link>
           {hasLegal && <Link to="/legal">Правовая информация</Link>}
           {supportUrl && (

@@ -7,12 +7,11 @@ import { resetSiteForTests } from '../services/site';
 const TELEGRAM_URL = 'https://t.me/example_channel';
 const BOOSTY_URL = 'https://example.org/donate';
 
-/** Экземпляр: /api/site отдаёт siteJSON, /legal.html — файл (или 404). */
-function mockInstance(siteJSON: object, legal: boolean) {
+function mockInstance(siteJSON: object, hasPages: boolean) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
     if (url.endsWith('/api/site')) return new Response(JSON.stringify(siteJSON));
-    if (url.endsWith('/legal.html') && legal) {
+    if (hasPages && ['/legal.html', '/releases.html'].includes(url)) {
       return new Response('<h1>x</h1>', { headers: { 'x-instance-file': '1' } });
     }
     return new Response('', { status: 404 });
@@ -58,6 +57,7 @@ describe('подвал пустого экземпляра', () => {
     expect(screen.queryByText(/Телеграм-канал|Канал новостей/)).toBeNull();
     expect(screen.queryByText('Поддержать читальню')).toBeNull();
     expect(screen.queryByText('Правовая информация')).toBeNull();
+    expect(screen.queryByText('Что нового')).toBeNull();
     expect(container.querySelector('.age-badge')).toBeNull();
   });
 });
@@ -147,6 +147,14 @@ describe('подвал', () => {
     expect(screen.getByRole('link', { name: 'Правовая информация' })).toHaveAttribute(
       'href',
       '/legal',
+    );
+  });
+
+  it('ведёт к обновлениям экземпляра', async () => {
+    await renderFooter();
+    expect(await screen.findByRole('link', { name: 'Что нового' })).toHaveAttribute(
+      'href',
+      '/releases',
     );
   });
 
