@@ -1,3 +1,4 @@
+import { TranslationLinks } from '../components/TranslationLinks';
 import toast from 'react-hot-toast';
 import { lazy, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
@@ -338,6 +339,8 @@ const SinglePageView: React.FC = () => {
           )}
         </div>
       </div>
+
+      <TranslationLinks work={work} from={page.page_number} />
 
       <div className="page-view-two-columns">
         <div className="page-view-left">

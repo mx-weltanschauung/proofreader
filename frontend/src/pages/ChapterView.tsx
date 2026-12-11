@@ -1,3 +1,4 @@
+import { TranslationLinks } from '../components/TranslationLinks';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -715,6 +716,7 @@ export const ChapterView: React.FC = () => {
                   editable={canEdit(user)}
                 />
               )}
+            <TranslationLinks work={work} chapter={chapter.id} />
             <div className="chapter-meta">
               <span>
                 Страницы {chapter.start_page}—{chapter.end_page}

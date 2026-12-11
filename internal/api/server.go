@@ -281,6 +281,10 @@ func NewServer(d ServerDeps) *mux.Router {
 		authService,
 	).WithMCP(mcpHandler).
 		WithCrossReferences(crossReferences).
+		WithTranslations(&TranslationHandler{
+			repo: repository.NewTranslationRepository(pool), works: workRepo, pages: viewPages, chapters: viewChapters,
+			renderer: markdownRenderer,
+		}).
 		WithManualProofreading(&ManualProofreadingHandler{
 			tasks: manualProofreadingRepo, pages: viewPages, versions: pageVersionRepo,
 			fragments: fragmentRepo, cuts: documentCutRepo, storage: scans, ttl: cfg.S3.PresignTTL,

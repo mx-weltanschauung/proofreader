@@ -23,6 +23,9 @@ const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login
 const Join = lazy(() => import('./pages/Join').then((m) => ({ default: m.Join })));
 const WorkForm = lazy(() => import('./pages/WorkForm').then((m) => ({ default: m.WorkForm })));
 const WorkEdit = lazy(() => import('./pages/WorkEdit').then((m) => ({ default: m.WorkEdit })));
+const TranslationView = lazy(() =>
+  import('./pages/TranslationView').then((m) => ({ default: m.TranslationView })),
+);
 const WorkDetail = lazy(() =>
   import('./pages/WorkDetail').then((m) => ({ default: m.WorkDetail })),
 );
@@ -300,6 +303,10 @@ function App() {
                   }
                 />
                 <Route path="/works/:id" element={<WorkDetail />} />
+                <Route
+                  path="/works/:workId/translations/:translationId"
+                  element={<TranslationView />}
+                />
                 <Route path="/p/:edition/:volume/:folio" element={<PrintedPageLink />} />
                 <Route path="/works/:workId/pages/:pageNumber" element={<PageView />} />
                 <Route path="/works/:workId/pages/:pageNumber/suggest" element={<PageSuggest />} />

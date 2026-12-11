@@ -21,6 +21,10 @@ import { RECENT_KEY, readRecent, storageKey } from '../hooks/useReadingProgress'
 // приём, что и в Dashboard.test.tsx).
 import { useAuth } from '../hooks/useAuth';
 
+vi.mock('../services/translations', () => ({
+  translationsApi: { list: async () => ({ data: [] }) },
+}));
+
 // KaTeX autorender walks the real DOM and is irrelevant here; the mock also
 // gives Task 2 a call counter.
 const { renderMathMock } = vi.hoisted(() => ({ renderMathMock: vi.fn() }));

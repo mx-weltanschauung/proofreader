@@ -4,6 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
 
+vi.mock('../services/translations', () => ({
+  translationsApi: { list: async () => ({ data: [] }) },
+}));
+
 const work: Work = {
   id: 41,
   title: 'К. Маркс и Ф. Энгельс. Сочинения. Том 16',
