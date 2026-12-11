@@ -57,24 +57,29 @@ get() {
   docker exec "$NAME" sh -c "rm -f /tmp/body; wget -S -q -O /tmp/body http://127.0.0.1$1 2>/tmp/h; code=\$(awk '/^  HTTP\\//{c=\$2} END{print c}' /tmp/h); mark=\$(grep -ci 'x-instance-file' /tmp/h); echo \"\$code|\$mark|\$(cat /tmp/body 2>/dev/null)\""
 }
 
-test_empty_instance_serves_build_and_hides_legal() {
+test_empty_instance_serves_build_and_hides_optional_pages() {
   rm -rf "${WORK:?}/instance/"*
   start_nginx
   [[ "$(get /favicon.svg)" == "200|0|favicon-сборки" ]] || fail "иконка без экземпляра: $(get /favicon.svg)"
   [[ "$(get /site.webmanifest)" == '200|0|{"name":"сборка"}' ]] || fail "manifest без экземпляра: $(get /site.webmanifest)"
-  local legal; legal="$(get /legal.html)"
-  [[ "$legal" == 404* ]] || fail "/legal.html без файла обязан быть 404, а не оболочкой SPA: $legal"
+  local page response
+  for page in /legal.html /releases.html; do
+    response="$(get "$page")"
+    [[ "$response" == 404* ]] || fail "$page без файла обязан быть 404: $response"
+  done
 }
 
 test_instance_files_override_build() {
   echo 'favicon-экземпляра' >"$WORK/instance/favicon.svg"
   echo '{"name":"экземпляр"}' >"$WORK/instance/site.webmanifest"
   echo '<h1>право</h1>' >"$WORK/instance/legal.html"
+  echo '<article>Выпуск</article>' >"$WORK/instance/releases.html"
   echo 'ключ' >"$WORK/instance/abc123.txt"
   start_nginx
   [[ "$(get /favicon.svg)" == "200|0|favicon-экземпляра" ]] || fail "иконка экземпляра не взяла верх: $(get /favicon.svg)"
   [[ "$(get /site.webmanifest)" == '200|0|{"name":"экземпляр"}' ]] || fail "manifest экземпляра: $(get /site.webmanifest)"
   [[ "$(get /legal.html)" == "200|1|<h1>право</h1>" ]] || fail "legal.html экземпляра: $(get /legal.html)"
+  [[ "$(get /releases.html)" == "200|1|<article>Выпуск</article>" ]] || fail "releases.html экземпляра: $(get /releases.html)"
   [[ "$(get /abc123.txt)" == "200|0|ключ" ]] || fail "файл подтверждения поисковика: $(get /abc123.txt)"
 }
 

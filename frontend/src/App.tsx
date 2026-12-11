@@ -143,6 +143,7 @@ const CollectionRead = lazy(() =>
 );
 const Help = lazy(() => import('./pages/Help').then((m) => ({ default: m.Help })));
 const Legal = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Legal })));
+const Releases = lazy(() => import('./pages/Releases').then((m) => ({ default: m.Releases })));
 const Feedback = lazy(() => import('./pages/Feedback').then((m) => ({ default: m.Feedback })));
 const UsersList = lazy(() =>
   import('./pages/admin/UsersList').then((m) => ({ default: m.UsersList })),
@@ -265,6 +266,7 @@ function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/legal" element={<Legal />} />
+                <Route path="/releases" element={<Releases />} />
                 <Route element={<HelpRequestRoutes />}>
                   <Route path="/help-requests" element={<HelpBoard />} />
                   <Route path="/help-requests/new" element={<HelpRequestForm />} />

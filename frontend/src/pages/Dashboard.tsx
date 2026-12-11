@@ -21,7 +21,7 @@ import { plural } from '../utils/volumeLabel';
 import { shownVolumeNumber } from '../utils/shownVolume';
 import { chapterPath, editionPath, workPath } from '../utils/paths';
 
-import { useSite } from '../services/site';
+import { useInstancePage, useSite } from '../services/site';
 import './Dashboard.css';
 
 export const Dashboard: React.FC = () => {
@@ -37,6 +37,7 @@ export const Dashboard: React.FC = () => {
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
 
   const { siteName } = useSite();
+  const hasReleases = useInstancePage('releases').status === 'ready';
   useDocumentTitle(siteName);
 
   useEffect(() => {
@@ -129,6 +130,11 @@ export const Dashboard: React.FC = () => {
           <Link to="/proofread/one" className="btn btn-secondary">
             Вычитать одну страницу
           </Link>
+          {hasReleases && (
+            <Link to="/releases" className="btn btn-secondary">
+              Что нового
+            </Link>
+          )}
         </div>
         {hasPrintedLookup && (
           <div id="home-printed-lookup" hidden={!lookupOpen}>
