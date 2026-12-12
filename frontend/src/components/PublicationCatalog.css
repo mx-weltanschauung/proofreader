@@ -34,3 +34,7 @@
 .other-editions h2 {
   font-size: 1.15rem;
 }
+
+.publication-list {
+  overflow-wrap: anywhere;
+}

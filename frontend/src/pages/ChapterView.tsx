@@ -14,7 +14,7 @@ import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { DownloadMenu } from '../components/DownloadMenu';
-import { OtherEditions } from '../components/OtherEditions';
+import { CompositionLinks } from '../components/CompositionLinks';
 import { AudioPanel } from '../components/AudioPanel';
 import { AudioQueueControl } from '../components/AudioQueueControl';
 import { RecordingManager } from '../components/RecordingManager';
@@ -707,15 +707,12 @@ export const ChapterView: React.FC = () => {
                 onDelete={marginNotes.drop}
               />
             )}
-            {!chapter.is_apparatus &&
-              (work.journal_issue ? chapter.article_kind : chapter.type === 'story') && (
-                <OtherEditions
-                  key={chapter.id}
-                  work={work.id}
-                  chapter={chapter.id}
-                  editable={canEdit(user)}
-                />
-              )}
+            <CompositionLinks
+              key={JSON.stringify([work.id, chapter.id, user?.id, user?.role])}
+              work={work}
+              chapter={chapter}
+              editable={staff}
+            />
             <TranslationLinks work={work} chapter={chapter.id} />
             <div className="chapter-meta">
               <span>

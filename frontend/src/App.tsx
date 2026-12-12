@@ -72,6 +72,9 @@ const ChapterForm = lazy(() =>
 );
 const ManualProofreading = lazy(() => import('./pages/ManualProofreading'));
 const ProofreadChapter = lazy(() => import('./pages/ProofreadChapter'));
+const CompositionView = lazy(() =>
+  import('./pages/CompositionView').then((m) => ({ default: m.CompositionView })),
+);
 const ChapterView = lazy(() =>
   import('./pages/ChapterView').then((m) => ({ default: m.ChapterView })),
 );
@@ -288,6 +291,7 @@ function App() {
                 <Route path="/feedback" element={<Feedback />} />
                 <Route path="/search" element={<Search />} />
                 <Route path="/catalog" element={<Catalog />} />
+                <Route path="/compositions/:id" element={<CompositionView />} />
                 <Route
                   path="/works/new"
                   element={

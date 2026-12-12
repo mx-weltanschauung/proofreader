@@ -8,10 +8,12 @@ export function OtherEditions({
   work,
   chapter,
   editable,
+  shownIds,
 }: {
   work: number;
   chapter: number;
   editable: boolean;
+  shownIds: number[];
 }) {
   const [list, setList] = useState<Publication[]>();
   const [error, setError] = useState('');
@@ -21,7 +23,9 @@ export function OtherEditions({
   useEffect(() => {
     const controller = new AbortController();
     void catalogApi.editions(work, chapter, controller.signal).then(
-      ({ data }) => setList(data),
+      ({ data }) => {
+        if (!controller.signal.aborted) setList(data);
+      },
       (err: unknown) => {
         if (!controller.signal.aborted && apiErrorStatus(err) !== 404) {
           setError(apiErrorMessage(err, 'Не удалось загрузить другие издания'));
@@ -46,30 +50,35 @@ export function OtherEditions({
     }
   };
 
-  if (!list?.length && !editable && !error) return null;
+  const visible = list?.filter((p) => !shownIds.includes(p.id)) ?? [];
+  if (!visible.length && !editable && !error) return null;
 
   return (
     <section className="other-editions" aria-label="Другие издания">
-      <h2>Другие издания</h2>
-      {list && list.length > 0 && (
-        <PublicationList
-          publications={list}
-          linkByEdition
-          action={
-            editable
-              ? (p) => (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busy}
-                    onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
-                  >
-                    Убрать связь
-                  </button>
-                )
-              : undefined
-          }
-        />
+      {visible.length > 0 && (
+        <>
+          <h2>Другие издания</h2>
+          <PublicationList publications={visible} linkByEdition />
+        </>
+      )}
+      {editable && !!list?.length && (
+        <details>
+          <summary>Управление парами изданий</summary>
+          <PublicationList
+            publications={list}
+            linkByEdition
+            action={(p) => (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
+              >
+                Убрать связь
+              </button>
+            )}
+          />
+        </details>
       )}
       {error && (
         <p role="alert" className="error-message">
