@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { compositionPath, compositionsApi, type Composition } from '../services/compositions';
 import type { Chapter, Work } from '../types';
 import { apiErrorStatus } from '../utils/apiError';
 import { CompositionPublications, CompositionReference } from './CompositionPublications';
+import { canLinkPublication } from '../utils/chapterAddress';
+import { chapterPath } from '../utils/paths';
+import { CompositionEditor } from './CompositionEditor';
 import { OtherEditions } from './OtherEditions';
 
 export function CompositionLinks({
@@ -15,6 +18,9 @@ export function CompositionLinks({
   chapter: Chapter;
   editable: boolean;
 }) {
+  const navigate = useNavigate();
+  const returnTo = chapterPath(work, chapter);
+  const [editorAddress, setEditorAddress] = useState<string>();
   const [card, setCard] = useState<Composition | null>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -37,18 +43,23 @@ export function CompositionLinks({
     card?.publications.filter(({ publication }) => publication.id !== chapter.id) ?? [];
   const legacy =
     !chapter.is_apparatus && (work.journal_issue ? chapter.article_kind : chapter.type === 'story');
+  const canCreate = editable && card === null && canLinkPublication(work, chapter);
   return (
     <>
       {card && (
         <section className="other-editions" aria-label="Произведение">
-          <CompositionReference card={card} />
+          <CompositionReference card={card} state={{ returnTo }} />
           {others.length > 0 && (
             <>
               <h2>Другие публикации</h2>
               <CompositionPublications publications={others} />
             </>
           )}
-          {editable && <Link to={compositionPath(card.id)}>Изменить карточку</Link>}
+          {editable && (
+            <Link to={compositionPath(card.id)} state={{ edit: true, returnTo }}>
+              Изменить карточку
+            </Link>
+          )}
         </section>
       )}
       {failed && (
@@ -72,8 +83,27 @@ export function CompositionLinks({
           chapter={chapter.id}
           editable={editable}
           shownIds={others.map(({ publication }) => publication.id)}
+          onFromPair={canCreate && editorAddress === undefined ? setEditorAddress : undefined}
         />
       )}
+      {canCreate &&
+        (editorAddress === undefined ? (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setEditorAddress('')}
+          >
+            Связать публикации
+          </button>
+        ) : (
+          <CompositionEditor
+            source={{ work, chapter }}
+            initialAddress={editorAddress}
+            returnTo={returnTo}
+            onCancel={() => setEditorAddress(undefined)}
+            onSaved={(id) => void navigate(compositionPath(id), { state: { returnTo } })}
+          />
+        ))}
     </>
   );
 }

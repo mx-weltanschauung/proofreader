@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { catalogApi, type Publication } from '../services/catalog';
 import { PublicationList } from './PublicationList';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
+import { parseChapterAddress } from '../utils/chapterAddress';
 import './PublicationCatalog.css';
 
 export function OtherEditions({
@@ -9,11 +10,13 @@ export function OtherEditions({
   chapter,
   editable,
   shownIds,
+  onFromPair,
 }: {
   work: number;
   chapter: number;
   editable: boolean;
   shownIds: number[];
+  onFromPair?: (path: string) => void;
 }) {
   const [list, setList] = useState<Publication[]>();
   const [error, setError] = useState('');
@@ -68,14 +71,26 @@ export function OtherEditions({
             publications={list}
             linkByEdition
             action={(p) => (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={busy}
-                onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
-              >
-                Убрать связь
-              </button>
+              <div className="catalog-controls">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
+                >
+                  Убрать связь
+                </button>
+                {onFromPair && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busy}
+                    onClick={() => onFromPair(p.path)}
+                  >
+                    Создать карточку по паре
+                  </button>
+                )}
+              </div>
             )}
           />
         </details>
@@ -95,19 +110,8 @@ export function OtherEditions({
               const form = event.currentTarget;
               const data = new FormData(form);
               const address = String(data.get('address')).trim();
-              let target: URL | undefined;
-              try {
-                target = new URL(address, window.location.origin);
-              } catch {
-                // Ниже форма подскажет, какая ссылка подходит.
-              }
-              const match =
-                target?.origin === window.location.origin
-                  ? /^\/works\/(\d+)(?:-[^/]+)?\/chapters\/(\d+)(?:-[^/]+)?\/?$/.exec(
-                      target.pathname,
-                    )
-                  : null;
-              if (!match) {
+              const target = parseChapterAddress(address, window.location.origin);
+              if (!target) {
                 setError('Укажите ссылку на\u00a0главу или журнальную статью');
                 return;
               }
@@ -115,8 +119,8 @@ export function OtherEditions({
                 catalogApi.confirmEdition(
                   work,
                   chapter,
-                  Number(match[1]),
-                  Number(match[2]),
+                  target.workId,
+                  target.chapterId,
                   String(data.get('evidence')).trim(),
                 ),
               ).then((saved) => {

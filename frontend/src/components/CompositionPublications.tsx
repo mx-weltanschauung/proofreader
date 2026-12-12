@@ -28,10 +28,18 @@ export function CompositionMetadata({ card }: { card: CompositionSummary }) {
   return text && <div className="search-volume-meta">{text}</div>;
 }
 
-export function CompositionReference({ card }: { card: CompositionSummary }) {
+export function CompositionReference({
+  card,
+  state,
+}: {
+  card: CompositionSummary;
+  state?: { returnTo: string };
+}) {
   return (
     <>
-      <Link to={compositionPath(card.id)}>{card.title}</Link>
+      <Link to={compositionPath(card.id)} state={state}>
+        {card.title}
+      </Link>
       <CompositionMetadata card={card} />
     </>
   );

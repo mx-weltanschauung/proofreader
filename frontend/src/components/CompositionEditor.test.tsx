@@ -1,0 +1,173 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { chaptersApi, worksApi } from '../services/api';
+import { compositionsApi, type Composition } from '../services/compositions';
+import { card } from '../test/compositionFixture';
+import type { Chapter, Work } from '../types';
+import { CompositionEditor } from './CompositionEditor';
+
+const work = { id: 3, title: 'Сборник', role: 'volume', language: 'ru' } as Work;
+const chapter = (id: number) =>
+  ({
+    id,
+    work_id: work.id,
+    title: ['Rede', 'Доклад', 'Из журнала', 'Приложение'][id - 127],
+    type: 'chapter',
+    start_page: 2,
+    end_page: 4,
+  }) as Chapter;
+const staffCard: Composition = {
+  ...card,
+  revision: 4,
+  publications: card.publications.map((p) => ({
+    ...p,
+    checked: { title: p.publication.title, start_page: 2, end_page: 4 },
+    evidence: 'Прежняя сверка',
+    checked_work_id: 3,
+    start_page: 2,
+    end_page: 4,
+  })),
+};
+const addr = (id: number) => `/works/3/chapters/${id}`;
+
+beforeEach(() => {
+  vi.spyOn(worksApi, 'get').mockResolvedValue({ data: work } as never);
+  vi.spyOn(chaptersApi, 'get').mockImplementation(
+    async (_work, id) => ({ data: chapter(id) }) as never,
+  );
+  vi.spyOn(compositionsApi, 'byChapter').mockResolvedValue({ data: null } as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function show(props: Partial<React.ComponentProps<typeof CompositionEditor>> = {}) {
+  const handlers = { onCancel: vi.fn(), onSaved: vi.fn(), onReload: vi.fn(), onRemoved: vi.fn() };
+  render(
+    <MemoryRouter>
+      <CompositionEditor source={{ work, chapter: chapter(127) }} {...handlers} {...props} />
+    </MemoryRouter>,
+  );
+  return handlers;
+}
+
+async function verify(id?: number) {
+  const user = userEvent.setup();
+  if (id !== undefined) await user.type(screen.getByLabelText('Адрес главы'), addr(id));
+  await user.click(screen.getByRole('button', { name: 'Проверить публикацию' }));
+  return user;
+}
+
+it('создаёт карточку старой пары после повторной сверки каждой строки', async () => {
+  const create = vi
+    .spyOn(compositionsApi, 'create')
+    .mockResolvedValue({ data: { id: 8 } } as never);
+  const handlers = show({ initialAddress: addr(128) });
+  const user = await verify();
+  await screen.findByRole('group', { name: 'Доклад' });
+  await user.type(screen.getByLabelText('Общее заглавие'), 'Новое произведение');
+  expect(screen.getByRole('button', { name: 'Сохранить карточку' })).toBeDisabled();
+  for (const title of ['Rede', 'Доклад']) {
+    const row = within(screen.getByRole('group', { name: title }));
+    await user.type(row.getByLabelText('Основание сверки'), 'Сверены начало и финал');
+    await user.click(row.getByRole('checkbox', { name: 'Подтверждаю сверку' }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      publications: [127, 128].map((id) =>
+        expect.objectContaining({ chapter_id: id, confirm: true }),
+      ),
+    }),
+  );
+  expect(handlers.onSaved).toHaveBeenCalledWith(8);
+});
+
+it.each([
+  [false, true],
+  [true, false],
+  [true, true],
+])(
+  'предлагает нужную карточку для уже связанных глав (%s, %s)',
+  async (sourceLinked, targetLinked) => {
+    vi.mocked(compositionsApi.byChapter).mockImplementation(
+      async (_work, id) =>
+        ({
+          data: (id === 127 ? sourceLinked : targetLinked) ? staffCard : null,
+        }) as never,
+    );
+    show();
+    await verify(128);
+    const link = await screen.findByRole('link', { name: staffCard.title });
+    expect(link).toHaveAttribute('href', '/compositions/1');
+    expect(screen.getByRole('button', { name: 'Сохранить карточку' })).toBeDisabled();
+  },
+);
+
+it('показывает две карточки и позволяет отменить', async () => {
+  vi.mocked(compositionsApi.byChapter).mockImplementation(
+    async (_work, id) =>
+      ({
+        data: id === 127 ? staffCard : { ...staffCard, id: 2, title: 'Другая карточка' },
+      }) as never,
+  );
+  const handlers = show();
+  const user = await verify(128);
+  expect(await screen.findByRole('link', { name: 'Другая карточка' })).toHaveAttribute(
+    'href',
+    '/compositions/2',
+  );
+  expect(screen.getByRole('link', { name: staffCard.title })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Отмена' }));
+  expect(handlers.onCancel).toHaveBeenCalled();
+});
+
+it('подтверждает отвязку и сохраняет ввод после конфликта', async () => {
+  const update = vi
+    .spyOn(compositionsApi, 'update')
+    .mockRejectedValue({ response: { status: 409 } });
+  show({ card: staffCard });
+  const user = userEvent.setup();
+  await user.clear(screen.getByLabelText('Общее заглавие'));
+  await user.type(screen.getByLabelText('Общее заглавие'), 'Уточнённое заглавие');
+  await user.click(
+    within(screen.getByRole('group', { name: 'Rede' })).getByRole('button', {
+      name: 'Отвязать публикацию',
+    }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(screen.getByText(/снова появиться/)).toBeVisible();
+  expect(update).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Подтвердить изменение состава' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Карточка или публикация изменилась');
+  expect(screen.getByLabelText('Общее заглавие')).toHaveValue('Уточнённое заглавие');
+  expect(update).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({
+      revision: 4,
+      publications: [128, 129].map((id) =>
+        expect.objectContaining({
+          chapter_id: id,
+          confirm: false,
+          evidence: 'Прежняя сверка',
+        }),
+      ),
+    }),
+  );
+});
+
+it('удаляет карточку только после отдельного подтверждения', async () => {
+  const remove = vi.spyOn(compositionsApi, 'remove').mockResolvedValue({} as never);
+  const handlers = show({ card: staffCard });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Удалить карточку' }));
+  expect(screen.getByText(/Главы сохранятся/)).toBeVisible();
+  expect(remove).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Подтвердить удаление карточки' }));
+  expect(remove).toHaveBeenCalledWith(1, 4);
+  expect(handlers.onRemoved).toHaveBeenCalled();
+});
