@@ -93,3 +93,46 @@ func (in *CompositionInput) Validate(create bool) error {
 	}
 	return nil
 }
+
+type CompositionAuthor struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type CompositionSummary struct {
+	ID               int64               `json:"id"`
+	Title            string              `json:"title"`
+	DateText         string              `json:"date_text"`
+	Authors          []CompositionAuthor `json:"authors"`
+	PublicationCount int                 `json:"publication_count"`
+}
+
+type CompositionReview struct {
+	Checked       CompositionSnapshot `json:"checked"`
+	CheckedWorkID int64               `json:"checked_work_id"`
+	Evidence      string              `json:"evidence"`
+	ConfirmedBy   *int64              `json:"confirmed_by"`
+	ConfirmedAt   time.Time           `json:"confirmed_at"`
+	StartPage     int                 `json:"start_page"`
+	EndPage       int                 `json:"end_page"`
+	Closed        bool                `json:"closed"`
+	Ineligible    bool                `json:"ineligible"`
+	Stale         bool                `json:"stale"`
+}
+
+type CompositionMember struct {
+	Publication Publication `json:"publication"`
+	CompositionDescription
+	*CompositionReview
+}
+
+type Composition struct {
+	CompositionSummary
+	Revision     *int64              `json:"revision,omitempty"`
+	Publications []CompositionMember `json:"publications"`
+}
+
+type CompositionResults struct {
+	Compositions []CompositionSummary `json:"compositions"`
+	More         bool                 `json:"more"`
+}
