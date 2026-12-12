@@ -22,7 +22,7 @@ func TestScansHiddenSweep(t *testing.T) {
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	ctx := context.Background()
-	var workID, pageID, chapterID int64
+	var workID, pageID, chapterID, neighbourID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO works (title, author, language, country, file_path, owner_id)
 		VALUES ('Открытый текст', 'Автор', 'ru', 'ru', 'works/1001/original/secret.pdf', 1) RETURNING id`).Scan(&workID); err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestScansHiddenSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page)
-		VALUES ($1, 'Соседка', 'chapter', 1, 1, 2) RETURNING id`, workID).Scan(new(int64)); err != nil {
+		VALUES ($1, 'Соседка', 'chapter', 1, 1, 2) RETURNING id`, workID).Scan(&neighbourID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page)
@@ -51,7 +51,22 @@ func TestScansHiddenSweep(t *testing.T) {
 	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != 200 {
 		t.Fatalf("set scans: %d %s", res.code, res.text)
 	}
+	cardID, err := repository.NewSearchRepository(pool).SaveComposition(ctx, 0, 1, models.CompositionInput{
+		Title: "Две публикации", Publications: []models.CompositionMemberInput{
+			compositionSource(t, pool, chapterID), compositionSource(t, pool, neighbourID),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for role, token := range map[string]string{"anonymous": "", "editor": editor, "administrator": admin} {
+		card := sweepDo(t, router, fmt.Sprintf("/api/compositions/%d", cardID), token)
+		if card.code != 200 || !strings.Contains(card.text, `"publication_count":2`) ||
+			strings.Contains(card.text, "secret.png") || strings.Contains(card.text, "secret.pdf") {
+			t.Errorf("%s composition: %d %s", role, card.code, card.text)
+		}
+
 		chapterPages := sweepDo(t, router, fmt.Sprintf("/api/works/%d/chapters/%d/pages", workID, chapterID), token)
 		if chapterPages.code != 200 || !strings.Contains(chapterPages.text, "ТЕКСТ-ДОСТУПЕН") || strings.Contains(chapterPages.text, "secret.png") {
 			t.Errorf("%s chapter reading: %d %s", role, chapterPages.code, chapterPages.text)

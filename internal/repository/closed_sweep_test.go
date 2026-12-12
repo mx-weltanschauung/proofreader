@@ -64,7 +64,8 @@ type closedSweep struct {
 	proofreadOpen, proofreadClosed int64
 	manualOpen, manualClosed       int64
 
-	translationOpen, translationClosed int64
+	translationOpen, translationClosed  int64
+	compositionMixed, compositionClosed int64
 
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
@@ -703,6 +704,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"pages/{pageId}":                 pages,
 		"pages/{pageNumber}":             {"1", "3"},
 		"translations/{translationId}":   ids(f.translationOpen, f.translationClosed),
+		"compositions/{id}":              ids(f.compositionMixed, f.compositionClosed),
 		"by-number/{pageNumber}":         {"1", "3"},
 		"range/{range}":                  {"1-4", "2-3"},
 		"versions/{versionId}":           {"1"},
@@ -751,13 +753,14 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 		"/api/proofread-runs": {"work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.parent), "work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.closed)},
 		"/api/search": {"q=" + q, "q=" + url.QueryEscape("сокровенном"), "q=" + q + "&terms_only=1",
 			"q=" + q + "&editions=" + itoa(f.openEd) + "," + itoa(f.closedEd), "q=" + q + "&works=" + all},
-		"/api/catalog":                {"title=" + q, "author=" + q},
-		"/api/journals/{slug}/search": {"q=" + q + "&from=1800&to=2099"},
-		"/api/search/pages":           append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
-		"/api/works":                  {"", "limit=500"},
-		"/api/persons":                {"q=" + url.QueryEscape("Иван")},
-		"/api/concepts":               {"", "q=" + url.QueryEscape("Сокровен")},
-		"/api/works/{id}/download":    downloads,
+		"/api/catalog":                                {"title=" + q, "author=" + q},
+		"/api/compositions":                           {"title=" + q, "author=" + q, "title=" + url.QueryEscape("Сводная карточка")},
+		"/api/journals/{slug}/search":                 {"q=" + q + "&from=1800&to=2099"},
+		"/api/search/pages":                           append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
+		"/api/works":                                  {"", "limit=500"},
+		"/api/persons":                                {"q=" + url.QueryEscape("Иван")},
+		"/api/concepts":                               {"", "q=" + url.QueryEscape("Сокровен")},
+		"/api/works/{id}/download":                    downloads,
 		"/api/works/{workId}/chapters/{id}/download":  downloads,
 		"/api/collections/{slug}/download":            downloads,
 		"/api/collections/{nickname}/{slug}/download": downloads,
@@ -818,11 +821,11 @@ func closedSweepSilent() map[string]string {
 		"/api/works/{workId}/translations/{translationId}/scope":                       staff,
 		"/api/works/{workId}/translations/{translationId}/pages/{pageNumber}/versions": staff,
 
-		"/api/static-archive":                                     "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
-		"/api/static-archive/download":                            "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
-		"/mcp":                                                    "GET отвечает 405 по устройству; MCP проверяет sweepMCP",
-		"/og/":                                                    "голый префикс — 404; карточки обходит sweepTokenless",
-		"/sitemap-":                                               "голый префикс — 404; куски карты обходит sweepTokenless от /sitemap.xml",
+		"/api/static-archive":          "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
+		"/api/static-archive/download": "архива в тесте нет (STATIC_ARCHIVE_URL пуст) — 404 всем",
+		"/mcp":                         "GET отвечает 405 по устройству; MCP проверяет sweepMCP",
+		"/og/":                         "голый префикс — 404; карточки обходит sweepTokenless",
+		"/sitemap-":                    "голый префикс — 404; куски карты обходит sweepTokenless от /sitemap.xml",
 	}
 }
 
@@ -840,6 +843,7 @@ func closedDirectValues(f *closedSweep) map[string]map[string]bool {
 	works := set(itoa(f.self), itoa(f.front), itoa(f.edVol), itoa(f.issue))
 	return map[string]map[string]bool{
 		"translations/{translationId}":   set(itoa(f.translationClosed)),
+		"compositions/{id}":              set(itoa(f.compositionClosed)),
 		"tasks/{id}":                     set(itoa(f.manualClosed)),
 		"proofread-runs/{id}":            set(itoa(f.proofreadClosed)),
 		"cross-references/{referenceId}": set(itoa(f.readingRefs[1]), itoa(f.readingRefs[2])),
@@ -1095,6 +1099,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 	})
 	seedSweepCrossReferences(t, pool, f)
 	seedHelpSweep(t, pool, f)
+	seedCompositionSweep(t, pool, f)
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
@@ -1102,6 +1107,17 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 	// Открытое, которое ссылается на закрытое, анониму отдаётся: без этого
 	// «маркера нет» значило бы только, что адреса неверны.
 	openCh := itoa(f.chapters[f.open])
+	for _, token := range []string{"", f.readerTok} {
+		path := fmt.Sprintf("/api/works/%d/chapters/%d/composition", f.ch.work, f.ch.neighbour)
+		if got := sweepDo(t, router, path, token); got.code != 200 ||
+			!strings.Contains(got.text, `"publication_count":1`) || !strings.Contains(got.text, "Сводная карточка") {
+			t.Fatalf("mixed composition: %d %s", got.code, got.text)
+		}
+		if got := sweepDo(t, router, "/api/compositions?title="+url.QueryEscape(closedMarker), token); got.code != 200 || !strings.Contains(got.text, `"compositions":[]`) {
+			t.Fatalf("hidden composition title: %d %s", got.code, got.text)
+		}
+	}
+
 	for _, path := range []string{
 		"/api/works/" + itoa(f.open), "/api/works/" + itoa(f.open) + "/pages",
 		"/api/works/" + itoa(f.open) + "/chapters/" + openCh + "/pages",

@@ -45,13 +45,21 @@ func publicationPath(p models.Publication) string {
 	return seo.ChapterPath(p.WorkID, p.WorkSlug, p.ID, p.Slug)
 }
 
-func (h *CatalogHandler) Search(w http.ResponseWriter, r *http.Request) {
+func catalogFilters(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	author := strings.TrimSpace(r.URL.Query().Get("author"))
 	title := strings.TrimSpace(r.URL.Query().Get("title"))
 	if utf8.RuneCountInString(author) > 200 || utf8.RuneCountInString(title) > 300 ||
 		(author == "" && title == "") || (author != "" && models.SearchTextTooShort(author)) ||
 		(title != "" && models.SearchTextTooShort(title)) {
 		writeError(w, http.StatusBadRequest, "Введите хотя бы два знака в каждом заполненном поле")
+		return "", "", false
+	}
+	return author, title, true
+}
+
+func (h *CatalogHandler) Search(w http.ResponseWriter, r *http.Request) {
+	author, title, ok := catalogFilters(w, r)
+	if !ok {
 		return
 	}
 	offset, ok := catalogOffset(w, r)
