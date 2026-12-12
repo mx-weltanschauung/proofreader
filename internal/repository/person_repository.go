@@ -170,14 +170,17 @@ func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) erro
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM persons WHERE id IN ($1, $2)`, intoID, fromID).Scan(&n); err != nil {
+	tag, err := tx.Exec(ctx, `SELECT id FROM persons WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, intoID, fromID)
+	if err != nil {
 		return err
 	}
-	if n != 2 {
+	if tag.RowsAffected() != 2 {
 		return ErrPersonNotFound
 	}
 	if _, err := tx.Exec(ctx, `UPDATE article_credits SET person_id = $1 WHERE person_id = $2`, intoID, fromID); err != nil {
+		return err
+	}
+	if err := mergeCompositionAuthors(ctx, tx, intoID, fromID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM persons WHERE id = $1`, fromID); err != nil {

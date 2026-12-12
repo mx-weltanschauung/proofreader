@@ -1,0 +1,219 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"proofreader/internal/models"
+)
+
+var (
+	ErrCompositionNotFound = errors.New("composition or source not found")
+	ErrCompositionInvalid  = errors.New("invalid composition")
+	ErrCompositionConflict = errors.New("composition or source has changed")
+)
+
+// В запросах участник — p, его том — w.
+const compositionEligibleSQL = `NOT p.is_apparatus AND (
+	(w.role = 'volume' AND p.type IN ('story','chapter'))
+	OR (w.role = 'journal_issue' AND p.article_kind IS NOT NULL
+		AND EXISTS (SELECT 1 FROM journal_issues ji WHERE ji.work_id = w.id)))`
+
+func lockCompositionChapters(ctx context.Context, tx pgx.Tx, id int64, extra []int64) error {
+	// Каскадное удаление тоже идёт от главы к карточке. Включаем прежних
+	// участников, чтобы отвязка соблюдала тот же порядок блокировок.
+	_, err := tx.Exec(ctx, `SELECT p.id FROM chapters p WHERE p.id = ANY($2)
+		OR p.id IN (SELECT chapter_id FROM composition_publications WHERE composition_id=$1)
+		ORDER BY p.id FOR UPDATE`, id, extra)
+	return err
+}
+
+func lockComposition(ctx context.Context, tx pgx.Tx, id, revision int64) error {
+	var current int64
+	err := tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE`, id).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCompositionNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if revision != current {
+		return ErrCompositionConflict
+	}
+	return nil
+}
+
+func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int64, in models.CompositionInput) (int64, error) {
+	if err := in.Validate(id == 0); err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrCompositionInvalid, err)
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	chapterIDs := make([]int64, 0, len(in.Publications))
+	for _, p := range in.Publications {
+		chapterIDs = append(chapterIDs, p.ChapterID)
+	}
+	if err := lockCompositionChapters(ctx, tx, id, chapterIDs); err != nil {
+		return 0, err
+	}
+	// Merge берёт блокировки авторов перед карточками.
+	tag, err := tx.Exec(ctx, `SELECT id FROM persons WHERE id=ANY($1) ORDER BY id FOR KEY SHARE`, in.AuthorIDs)
+	if err != nil {
+		return 0, err
+	}
+	if int(tag.RowsAffected()) != len(in.AuthorIDs) {
+		return 0, ErrCompositionNotFound
+	}
+
+	if id == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO compositions(title,date_text) VALUES ($1,$2) RETURNING id`, in.Title, in.DateText).Scan(&id)
+	} else {
+		err = lockComposition(ctx, tx, id, in.Revision)
+		if err == nil {
+			_, err = tx.Exec(ctx, `UPDATE compositions SET title=$2,date_text=$3,revision=revision+1 WHERE id=$1`, id, in.Title, in.DateText)
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	for _, member := range in.Publications {
+		if err := saveCompositionMember(ctx, tx, id, actorID, member); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM composition_publications WHERE composition_id=$1 AND NOT (chapter_id=ANY($2))`, id, chapterIDs); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM composition_authors WHERE composition_id=$1`, id); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO composition_authors(composition_id, position, person_id)
+		SELECT $1, n, person_id FROM unnest($2::bigint[]) WITH ORDINALITY AS a(person_id,n)`, id, in.AuthorIDs); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput) error {
+	var source models.CompositionSnapshot
+	var open, eligible bool
+	err := tx.QueryRow(ctx, `SELECT p.title,p.start_page,p.end_page,(`+publicationOpenSQL+`),(`+compositionEligibleSQL+`)
+		FROM chapters p JOIN works w ON w.id=p.work_id WHERE p.id=$1 AND p.work_id=$2`,
+		in.ChapterID, in.WorkID).Scan(&source.Title, &source.StartPage, &source.EndPage, &open, &eligible)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCompositionNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var compositionID int64
+	var old models.CompositionMemberInput
+	err = tx.QueryRow(ctx, `SELECT composition_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
+		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &old.Language, &old.Kind, &old.Extent,
+		&old.Translator, &old.Evidence, &old.Checked.Title, &old.Checked.StartPage, &old.Checked.EndPage)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if compositionID != 0 && compositionID != id {
+		return ErrCompositionConflict
+	}
+	if !in.Confirm {
+		if compositionID == id && in.CompositionDescription == old.CompositionDescription && in.Evidence == old.Evidence && in.Checked == old.Checked {
+			return nil
+		}
+		return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+	}
+	if source != in.Checked || !open || !eligible {
+		return ErrCompositionConflict
+	}
+
+	tag, err := tx.Exec(ctx, `INSERT INTO composition_publications(chapter_id,composition_id,language,kind,extent,
+		translator,evidence,confirmed_by,checked_work_id,checked_title,checked_start,checked_end)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		ON CONFLICT (chapter_id) DO UPDATE SET language=excluded.language,kind=excluded.kind,extent=excluded.extent,
+		translator=excluded.translator,evidence=excluded.evidence,confirmed_by=excluded.confirmed_by,
+		confirmed_at=now(),checked_work_id=excluded.checked_work_id,checked_title=excluded.checked_title,
+		checked_start=excluded.checked_start,checked_end=excluded.checked_end
+		WHERE composition_publications.composition_id=excluded.composition_id`,
+		in.ChapterID, id, in.Language, in.Kind, in.Extent, in.Translator, in.Evidence, actorID, in.WorkID,
+		in.Checked.Title, in.Checked.StartPage, in.Checked.EndPage)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrCompositionConflict
+	}
+	return err
+}
+
+func (r *SearchRepository) DeleteComposition(ctx context.Context, id, revision int64) error {
+	if id < 1 || revision < 1 {
+		return ErrCompositionInvalid
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockCompositionChapters(ctx, tx, id, nil); err != nil {
+		return err
+	}
+	if err := lockComposition(ctx, tx, id, revision); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM compositions WHERE id=$1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func mergeCompositionAuthors(ctx context.Context, tx pgx.Tx, intoID, fromID int64) error {
+	rows, err := tx.Query(ctx, `SELECT c.id FROM compositions c JOIN composition_authors a ON a.composition_id=c.id
+		WHERE a.person_id=$1 ORDER BY c.id FOR UPDATE OF c`, fromID)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		var removed *int
+		err := tx.QueryRow(ctx, `SELECT max(position) FROM composition_authors
+			WHERE composition_id=$1 AND person_id IN ($2,$3) HAVING count(*)=2`,
+			id, fromID, intoID).Scan(&removed)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if removed != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM composition_authors WHERE composition_id=$1 AND position=$2`, id, *removed); err != nil {
+				return err
+			}
+			// Сначала переносим позиции выше текущего диапазона, чтобы
+			// уникальность не зависела от порядка обновления строк.
+			var last int
+			if err := tx.QueryRow(ctx, `SELECT max(position) FROM composition_authors WHERE composition_id=$1`, id).Scan(&last); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE composition_authors SET position=position+$3
+				WHERE composition_id=$1 AND position>$2`, id, *removed, last); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE composition_authors SET position=position-$2-1
+				WHERE composition_id=$1 AND position>$2`, id, last); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE composition_authors SET person_id=$3 WHERE composition_id=$1 AND person_id=$2`, id, fromID, intoID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE compositions SET revision=revision+1 WHERE id=$1`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
