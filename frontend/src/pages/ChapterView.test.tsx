@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import type { AudioQueueItem, Chapter, User, Work, ReaderComment } from '../types';
 import {
@@ -13,6 +13,10 @@ import {
   readerCommentsApi,
   proofreadAPI,
 } from '../services/api';
+import { catalogApi } from '../services/catalog';
+import { compositionsApi } from '../services/compositions';
+import { translationsApi } from '../services/translations';
+import { card } from '../test/compositionFixture';
 import { findChapterById } from '../utils/chapterTree';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 import { RECENT_KEY, readRecent, storageKey } from '../hooks/useReadingProgress';
@@ -22,7 +26,7 @@ import { RECENT_KEY, readRecent, storageKey } from '../hooks/useReadingProgress'
 import { useAuth } from '../hooks/useAuth';
 
 vi.mock('../services/translations', () => ({
-  translationsApi: { list: async () => ({ data: [] }) },
+  translationsApi: { list: vi.fn(async () => ({ data: [] })) },
 }));
 
 // KaTeX autorender walks the real DOM and is irrelevant here; the mock also
@@ -91,6 +95,105 @@ function renderChapter() {
       </ReadingPreferencesProvider>
     </MemoryRouter>,
   );
+}
+
+beforeEach(() => {
+  vi.spyOn(compositionsApi, 'byChapter').mockImplementation(() => ok(null));
+});
+
+describe('Произведение в главе', () => {
+  beforeEach(() => {
+    useAuth.setState({ user: null });
+    vi.spyOn(chaptersApi, 'get').mockImplementation((_work, id) =>
+      ok({ ...CHAPTER, id, parent_id: 100 }),
+    );
+    vi.spyOn(worksApi, 'get').mockImplementation(() => ok(WORK));
+    vi.spyOn(chaptersApi, 'listPages').mockImplementation(() =>
+      ok({ pages: PAGES, footnotes_html: '' }),
+    );
+    vi.spyOn(chaptersApi, 'list').mockImplementation(() => ok([] as Chapter[]));
+  });
+
+  afterEach(() => {
+    cleanup();
+    useAuth.setState({ user: null });
+    vi.mocked(translationsApi.list).mockResolvedValue({ data: [] } as never);
+  });
+
+  it('показывает в подглаве две другие публикации', async () => {
+    vi.mocked(compositionsApi.byChapter).mockImplementation(() => ok(card));
+    renderChapter();
+    expect(await screen.findByRole('link', { name: card.title })).toHaveAttribute(
+      'href',
+      '/compositions/1',
+    );
+    expect(screen.getByRole('link', { name: 'Доклад' })).toHaveAttribute(
+      'href',
+      '/works/3/chapters/128',
+    );
+    expect(screen.getByRole('link', { name: 'Из журнала' })).toHaveAttribute(
+      'href',
+      '/works/3/chapters/129',
+    );
+    expect(screen.queryByRole('link', { name: 'Rede' })).not.toBeInTheDocument();
+  });
+
+  it('оставляет ссылку на карточку с единственной публикацией', async () => {
+    vi.mocked(compositionsApi.byChapter).mockImplementation(() =>
+      ok({
+        ...card,
+        publication_count: 1,
+        publications: card.publications.slice(0, 1),
+      }),
+    );
+    renderChapter();
+    expect(await screen.findByRole('link', { name: card.title })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Другие публикации' })).not.toBeInTheDocument();
+  });
+
+  it('сворачивает повтор старой пары и сохраняет ссылки на перевод', async () => {
+    vi.spyOn(chaptersApi, 'get').mockImplementation(() => ok({ ...CHAPTER, type: 'story' }));
+    vi.spyOn(catalogApi, 'editions').mockImplementation(() =>
+      ok([card.publications[1].publication]),
+    );
+    vi.mocked(compositionsApi.byChapter).mockImplementation(() => ok(card));
+    vi.mocked(translationsApi.list).mockResolvedValue({
+      data: [{ id: 8, language: 'en', title: 'Отдельный перевод', published: true }],
+    } as never);
+    renderChapter();
+    expect(await screen.findByRole('link', { name: /Отдельный перевод/ })).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Доклад' })).toBeVisible();
+    expect(document.querySelectorAll('a[href="/works/3/chapters/128"]')).toHaveLength(1);
+  });
+
+  it('отбрасывает запоздалый результат после перехода в другую главу', async () => {
+    const gate = deferred();
+    const lookup = vi.mocked(compositionsApi.byChapter).mockImplementationOnce(async () => {
+      await gate.promise;
+      return ok(card);
+    });
+    render(
+      <MemoryRouter initialEntries={['/works/3/chapters/127']}>
+        <ReadingPreferencesProvider>
+          <CompositionTestNavigation />
+          <Routes>
+            <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
+          </Routes>
+        </ReadingPreferencesProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(lookup).toHaveBeenCalledWith(3, 127, expect.any(AbortSignal)));
+    await userEvent.click(screen.getByRole('button', { name: 'Сменить главу' }));
+    await waitFor(() => expect(lookup).toHaveBeenCalledWith(3, 128, expect.any(AbortSignal)));
+    await act(async () => gate.resolve());
+    expect(lookup.mock.calls[0][2].aborted).toBe(true);
+    expect(screen.queryByRole('link', { name: card.title })).not.toBeInTheDocument();
+  });
+});
+
+function CompositionTestNavigation() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate('/works/3/chapters/128')}>Сменить главу</button>;
 }
 
 describe('ChapterView page markers', () => {

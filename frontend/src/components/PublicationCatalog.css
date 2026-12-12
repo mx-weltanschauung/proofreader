@@ -34,3 +34,65 @@
 .other-editions h2 {
   font-size: 1.15rem;
 }
+
+.publication-list {
+  overflow-wrap: anywhere;
+}
+
+.composition-editor {
+  margin-block: 1rem;
+}
+
+.composition-form,
+.composition-fields {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.composition-form {
+  border: 0;
+  padding: 0;
+}
+
+.composition-fields {
+  border: 1px solid var(--color-border, GrayText);
+  border-radius: 0.4rem;
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+}
+
+.composition-evidence {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.composition-evidence textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--color-bg, Canvas);
+  border: 1px solid var(--color-border, GrayText);
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.5rem;
+}
+
+.catalog-controls .composition-confirm {
+  display: flex;
+  align-items: center;
+}
+
+.catalog-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catalog-modes label {
+  display: flex;
+  align-items: center;
+}

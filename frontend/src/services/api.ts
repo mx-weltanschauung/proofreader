@@ -263,7 +263,7 @@ export interface ScansHiddenResult {
 export const worksApi = {
   list: (params?: { limit?: number; offset?: number }) => api.get<Work[]>('/works', { params }),
 
-  get: (id: number) => api.get<Work>(`/works/${id}`),
+  get: (id: number, signal?: AbortSignal) => api.get<Work>(`/works/${id}`, { signal }),
 
   /** Номера и статусы всех страниц. Лёгкая замена pagesApi.list там, где
    *  нужен только статус: на томе в 840 страниц список отдаёт 4.2 МБ. */
@@ -357,8 +357,8 @@ export const chaptersApi = {
   putCredits: (workId: number, chapterId: number, credits: CreditInput[]) =>
     api.put<ArticleCredit[]>(`/works/${workId}/chapters/${chapterId}/credits`, credits),
 
-  get: (workId: number, chapterId: number) =>
-    api.get<Chapter>(`/works/${workId}/chapters/${chapterId}`),
+  get: (workId: number, chapterId: number, signal?: AbortSignal) =>
+    api.get<Chapter>(`/works/${workId}/chapters/${chapterId}`, { signal }),
 
   create: (workId: number, data: Partial<Chapter>) =>
     api.post<Chapter>(`/works/${workId}/chapters`, data),

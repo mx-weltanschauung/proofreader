@@ -20,8 +20,7 @@ const publicationOpenSQL = `p.work_id NOT IN (SELECT id FROM closed_works)
 // отсутствует, закрыта вместе с соседней главой или лежит вне печатного
 // счёта, номер для неё не выводится. Доступ к публикации проверяется
 // по работе и главе, как в читалке.
-var publicationColumns = `
-	SELECT p.id, p.work_id, p.title, w.title, w.role, coalesce(e.title, ''),
+var publicationFields = ` p.id, p.work_id, p.title, w.title, w.role, coalesce(e.title, ''),
 	       CASE WHEN e.volume_numbering = 'order' THEN NULL ELSE w.volume_number END,
 	       CASE WHEN e.volume_numbering = 'order' THEN NULL ELSE w.volume_part END,
 	       coalesce(j.title, ''), coalesce(i.year, w.publication_year, extract(year FROM w.publication_date)::int),
@@ -34,7 +33,9 @@ var publicationColumns = `
 	       ` + searchWorkSlugColumns + `,
 	       ARRAY(SELECT ac.printed FROM article_credits ac
 	             WHERE ac.chapter_id = p.id AND ac.role = 'author' ORDER BY ac.position)
-	FROM catalog_publications p
+`
+
+const publicationJoins = `
 	JOIN works w ON w.id = p.work_id
 	LEFT JOIN editions e ON e.id = w.edition_id
 	LEFT JOIN journal_issues i ON i.work_id = w.id
@@ -42,19 +43,22 @@ var publicationColumns = `
 	LEFT JOIN pages first ON first.work_id = p.work_id AND first.page_number = p.start_page
 	LEFT JOIN pages last ON last.work_id = p.work_id AND last.page_number = p.end_page
 	CROSS JOIN (SELECT CASE WHEN $1 THEN '{}'::int8multirange ELSE ` + closedSpansSQL + ` END AS spans) cs
+`
+
+var publicationColumns = `SELECT ` + publicationFields + ` FROM catalog_publications p ` + publicationJoins + `
 	WHERE (w.role <> 'journal_issue' OR j.id IS NOT NULL)
 	  AND ($1 OR (` + publicationOpenSQL + `))
 `
 
-func scanPublication(row rowScanner) (models.Publication, error) {
+func scanPublication(row rowScanner, extra ...any) (models.Publication, error) {
 	var p models.Publication
 	var numbering, slugEdition, role string
 	var first, last int
 	var slugVolume *int
 	var slugPart *string
-	err := row.Scan(&p.ID, &p.WorkID, &p.Title, &p.WorkTitle, &role, &p.EditionTitle, &p.Volume, &p.VolumePart,
+	err := row.Scan(append([]any{&p.ID, &p.WorkID, &p.Title, &p.WorkTitle, &role, &p.EditionTitle, &p.Volume, &p.VolumePart,
 		&p.JournalTitle, &p.Year, &p.Issue, &p.Place, &p.Publisher, &numbering, &first, &last,
-		&slugEdition, &slugVolume, &slugPart, &p.Authors)
+		&slugEdition, &slugVolume, &slugPart, &p.Authors}, extra...)...)
 	if err != nil {
 		return p, err
 	}

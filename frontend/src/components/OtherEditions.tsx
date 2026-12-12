@@ -2,16 +2,21 @@ import { useEffect, useState } from 'react';
 import { catalogApi, type Publication } from '../services/catalog';
 import { PublicationList } from './PublicationList';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
+import { parseChapterAddress } from '../utils/chapterAddress';
 import './PublicationCatalog.css';
 
 export function OtherEditions({
   work,
   chapter,
   editable,
+  shownIds,
+  onFromPair,
 }: {
   work: number;
   chapter: number;
   editable: boolean;
+  shownIds: number[];
+  onFromPair?: (path: string) => void;
 }) {
   const [list, setList] = useState<Publication[]>();
   const [error, setError] = useState('');
@@ -21,7 +26,9 @@ export function OtherEditions({
   useEffect(() => {
     const controller = new AbortController();
     void catalogApi.editions(work, chapter, controller.signal).then(
-      ({ data }) => setList(data),
+      ({ data }) => {
+        if (!controller.signal.aborted) setList(data);
+      },
       (err: unknown) => {
         if (!controller.signal.aborted && apiErrorStatus(err) !== 404) {
           setError(apiErrorMessage(err, 'Не удалось загрузить другие издания'));
@@ -46,30 +53,47 @@ export function OtherEditions({
     }
   };
 
-  if (!list?.length && !editable && !error) return null;
+  const visible = list?.filter((p) => !shownIds.includes(p.id)) ?? [];
+  if (!visible.length && !editable && !error) return null;
 
   return (
     <section className="other-editions" aria-label="Другие издания">
-      <h2>Другие издания</h2>
-      {list && list.length > 0 && (
-        <PublicationList
-          publications={list}
-          linkByEdition
-          action={
-            editable
-              ? (p) => (
+      {visible.length > 0 && (
+        <>
+          <h2>Другие издания</h2>
+          <PublicationList publications={visible} linkByEdition />
+        </>
+      )}
+      {editable && !!list?.length && (
+        <details>
+          <summary>Управление парами изданий</summary>
+          <PublicationList
+            publications={list}
+            linkByEdition
+            action={(p) => (
+              <div className="catalog-controls">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
+                >
+                  Убрать связь
+                </button>
+                {onFromPair && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     disabled={busy}
-                    onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
+                    onClick={() => onFromPair(p.path)}
                   >
-                    Убрать связь
+                    Создать карточку по паре
                   </button>
-                )
-              : undefined
-          }
-        />
+                )}
+              </div>
+            )}
+          />
+        </details>
       )}
       {error && (
         <p role="alert" className="error-message">
@@ -86,19 +110,8 @@ export function OtherEditions({
               const form = event.currentTarget;
               const data = new FormData(form);
               const address = String(data.get('address')).trim();
-              let target: URL | undefined;
-              try {
-                target = new URL(address, window.location.origin);
-              } catch {
-                // Ниже форма подскажет, какая ссылка подходит.
-              }
-              const match =
-                target?.origin === window.location.origin
-                  ? /^\/works\/(\d+)(?:-[^/]+)?\/chapters\/(\d+)(?:-[^/]+)?\/?$/.exec(
-                      target.pathname,
-                    )
-                  : null;
-              if (!match) {
+              const target = parseChapterAddress(address, window.location.origin);
+              if (!target) {
                 setError('Укажите ссылку на\u00a0главу или журнальную статью');
                 return;
               }
@@ -106,8 +119,8 @@ export function OtherEditions({
                 catalogApi.confirmEdition(
                   work,
                   chapter,
-                  Number(match[1]),
-                  Number(match[2]),
+                  target.workId,
+                  target.chapterId,
                   String(data.get('evidence')).trim(),
                 ),
               ).then((saved) => {

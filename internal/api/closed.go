@@ -120,6 +120,7 @@ func closedGate(store ClosedStore) mux.MiddlewareFunc {
 				return
 			}
 			if closedBy != "" {
+				w.Header().Set("Cache-Control", "private, no-store")
 				writeError(w, http.StatusNotFound, "Не найдено")
 				return
 			}

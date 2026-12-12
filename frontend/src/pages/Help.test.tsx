@@ -86,6 +86,14 @@ describe('страница справки', () => {
     }
   });
 
+  it('объясняет поиск произведения по заглавию публикации и повторную сверку пары', () => {
+    setup();
+    const search = within(document.getElementById('search')!.closest('section')!);
+    expect(search.getByRole('link', { name: 'Каталоге' })).toHaveAttribute('href', '/catalog');
+    expect(search.getByText(/по заглавию любой доступной публикации/)).toBeVisible();
+    expect(search.getByText(/старую пару изданий/i)).toBeVisible();
+  });
+
   it('объясняет, где отложить чтение и открыть полку', () => {
     setup();
     const navigation = screen.getByRole('navigation', { name: 'Разделы справки' });
