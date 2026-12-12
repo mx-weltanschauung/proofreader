@@ -149,7 +149,7 @@ export function CompositionView() {
   const { user } = useAuth();
   const number = /^\d+$/.test(id ?? '') ? Number(id) : 0;
   return (
-    <main className="search-container">
+    <div className="search-container">
       {Number.isSafeInteger(number) && number > 0 ? (
         <CompositionCard
           key={JSON.stringify([number, user?.id, user?.role])}
@@ -159,6 +159,6 @@ export function CompositionView() {
       ) : (
         <p role="alert">Карточка недоступна</p>
       )}
-    </main>
+    </div>
   );
 }

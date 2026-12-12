@@ -171,3 +171,49 @@ it('удаляет карточку только после отдельного
   expect(remove).toHaveBeenCalledWith(1, 4);
   expect(handlers.onRemoved).toHaveBeenCalled();
 });
+
+it('перечитывает источники после конфликта создания и сохраняет введённые сведения', async () => {
+  const create = vi
+    .spyOn(compositionsApi, 'create')
+    .mockRejectedValueOnce({ response: { status: 409 } })
+    .mockResolvedValueOnce({ data: { id: 8 } } as never);
+  const handlers = show({ initialAddress: addr(128) });
+  const user = await verify();
+  await screen.findByRole('group', { name: 'Доклад' });
+  await user.type(screen.getByLabelText('Общее заглавие'), 'Новое произведение');
+  for (const title of ['Rede', 'Доклад']) {
+    const row = within(screen.getByRole('group', { name: title }));
+    await user.type(row.getByLabelText('Основание сверки'), 'Сверено');
+    await user.click(row.getByRole('checkbox', { name: 'Подтверждаю сверку' }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  await screen.findByRole('alert');
+  vi.mocked(chaptersApi.get).mockImplementation(
+    async (_work, id) =>
+      ({
+        data: { ...chapter(id), end_page: id === 127 ? 5 : 4 },
+      }) as never,
+  );
+  await user.click(screen.getByRole('button', { name: 'Проверить публикации заново' }));
+  expect(await screen.findByText(/Текущая версия.*2–5/)).toBeVisible();
+  expect(screen.getByLabelText('Общее заглавие')).toHaveValue('Новое произведение');
+  expect(screen.getByRole('button', { name: 'Сохранить карточку' })).toBeDisabled();
+  for (const title of ['Rede', 'Доклад']) {
+    const row = within(screen.getByRole('group', { name: title }));
+    expect(row.getByLabelText('Основание сверки')).toHaveValue('Сверено');
+    await user.click(row.getByRole('checkbox', { name: 'Подтверждаю сверку' }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(create).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      publications: expect.arrayContaining([
+        expect.objectContaining({
+          chapter_id: 127,
+          checked: { title: 'Rede', start_page: 2, end_page: 5 },
+          confirm: true,
+        }),
+      ]),
+    }),
+  );
+  expect(handlers.onSaved).toHaveBeenCalledWith(8);
+});

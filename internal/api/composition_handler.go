@@ -15,7 +15,7 @@ import (
 func compositionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrCompositionNotFound):
-		writeError(w, http.StatusNotFound, "Карточка, публикация или автор не найдены")
+		writeError(w, http.StatusNotFound, "Не найдено")
 	case errors.Is(err, repository.ErrCompositionConflict):
 		writeError(w, http.StatusConflict, "Карточка или публикация изменилась. Проверьте данные перед сохранением")
 	case errors.Is(err, repository.ErrCompositionInvalid):

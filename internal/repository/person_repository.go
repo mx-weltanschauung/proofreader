@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"proofreader/internal/models"
@@ -189,6 +188,19 @@ func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) erro
 	return tx.Commit(ctx)
 }
 
+// Перед изменением подписей или карточек блокируем всех людей в одном
+// порядке со слиянием, которому нужно обновить те же ссылки.
+func lockPersonsForReference(ctx context.Context, tx pgx.Tx, ids []int64) error {
+	tag, err := tx.Exec(ctx, `SELECT id FROM persons WHERE id=ANY($1) ORDER BY id FOR KEY SHARE`, ids)
+	if err != nil {
+		return err
+	}
+	if int(tag.RowsAffected()) != len(ids) {
+		return ErrPersonNotFound
+	}
+	return nil
+}
+
 // ReplaceCredits заменяет подпись статьи списком целиком (позиции с 1).
 func (r *PersonRepository) ReplaceCredits(ctx context.Context, chapterID int64, credits []models.CreditInput) error {
 	tx, err := r.pool.Begin(ctx)
@@ -196,16 +208,24 @@ func (r *PersonRepository) ReplaceCredits(ctx context.Context, chapterID int64, 
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	seen := make(map[int64]bool)
+	var ids []int64
+	for _, credit := range credits {
+		if credit.PersonID != nil && !seen[*credit.PersonID] {
+			ids = append(ids, *credit.PersonID)
+			seen[*credit.PersonID] = true
+		}
+	}
+	if err := lockPersonsForReference(ctx, tx, ids); err != nil {
+		return err
+	}
+
 	if _, err := tx.Exec(ctx, `DELETE FROM article_credits WHERE chapter_id = $1`, chapterID); err != nil {
 		return err
 	}
 	for i, c := range credits {
 		_, err := tx.Exec(ctx, `INSERT INTO article_credits (chapter_id, position, role, printed, person_id)
 			VALUES ($1, $2, $3, $4, $5)`, chapterID, i+1, c.Role, c.Printed, c.PersonID)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "article_credits_person_id_fkey" {
-			return ErrPersonNotFound
-		}
 		if err != nil {
 			return err
 		}

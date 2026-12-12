@@ -58,32 +58,42 @@ func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int6
 	for _, p := range in.Publications {
 		chapterIDs = append(chapterIDs, p.ChapterID)
 	}
+	authorErr := lockPersonsForReference(ctx, tx, in.AuthorIDs)
+	if authorErr != nil && !errors.Is(authorErr, ErrPersonNotFound) {
+		return 0, authorErr
+	}
 	if err := lockCompositionChapters(ctx, tx, id, chapterIDs); err != nil {
 		return 0, err
 	}
-	// Merge берёт блокировки авторов перед карточками.
-	tag, err := tx.Exec(ctx, `SELECT id FROM persons WHERE id=ANY($1) ORDER BY id FOR KEY SHARE`, in.AuthorIDs)
-	if err != nil {
-		return 0, err
+	if id != 0 {
+		// После слияния автора старая вкладка получит конфликт ревизии.
+		if err := lockComposition(ctx, tx, id, in.Revision); err != nil {
+			return 0, err
+		}
 	}
-	if int(tag.RowsAffected()) != len(in.AuthorIDs) {
+	if authorErr != nil {
 		return 0, ErrCompositionNotFound
 	}
 
 	if id == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO compositions(title,date_text) VALUES ($1,$2) RETURNING id`, in.Title, in.DateText).Scan(&id)
 	} else {
-		err = lockComposition(ctx, tx, id, in.Revision)
-		if err == nil {
-			_, err = tx.Exec(ctx, `UPDATE compositions SET title=$2,date_text=$3,revision=revision+1 WHERE id=$1`, id, in.Title, in.DateText)
-		}
+		_, err = tx.Exec(ctx, `UPDATE compositions SET title=$2,date_text=$3,revision=revision+1 WHERE id=$1`, id, in.Title, in.DateText)
 	}
 	if err != nil {
 		return 0, err
 	}
 
+	sources, err := readCompositionSources(ctx, tx, chapterIDs)
+	if err != nil {
+		return 0, err
+	}
 	for _, member := range in.Publications {
-		if err := saveCompositionMember(ctx, tx, id, actorID, member); err != nil {
+		source, ok := sources[member.ChapterID]
+		if !ok || source.workID != member.WorkID {
+			return 0, ErrCompositionNotFound
+		}
+		if err := saveCompositionMember(ctx, tx, id, actorID, member, source); err != nil {
 			return 0, err
 		}
 	}
@@ -100,22 +110,38 @@ func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int6
 	return id, tx.Commit(ctx)
 }
 
-func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput) error {
-	var source models.CompositionSnapshot
-	var open, eligible bool
-	err := tx.QueryRow(ctx, `SELECT p.title,p.start_page,p.end_page,(`+publicationOpenSQL+`),(`+compositionEligibleSQL+`)
-		FROM chapters p JOIN works w ON w.id=p.work_id WHERE p.id=$1 AND p.work_id=$2`,
-		in.ChapterID, in.WorkID).Scan(&source.Title, &source.StartPage, &source.EndPage, &open, &eligible)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrCompositionNotFound
-	}
-	if err != nil {
-		return err
-	}
+type compositionSource struct {
+	workID         int64
+	snapshot       models.CompositionSnapshot
+	open, eligible bool
+}
 
+// Проверяем весь состав в одном снимке, включая закрытие через том,
+// издание, журнал и предков. Сами главы уже заблокированы для записи.
+func readCompositionSources(ctx context.Context, tx pgx.Tx, chapterIDs []int64) (map[int64]compositionSource, error) {
+	rows, err := tx.Query(ctx, `SELECT p.id,p.work_id,p.title,p.start_page,p.end_page,(`+publicationOpenSQL+`),(`+compositionEligibleSQL+`)
+		FROM chapters p JOIN works w ON w.id=p.work_id WHERE p.id=ANY($1)`, chapterIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	sources := make(map[int64]compositionSource, len(chapterIDs))
+	for rows.Next() {
+		var id int64
+		var source compositionSource
+		if err := rows.Scan(&id, &source.workID, &source.snapshot.Title, &source.snapshot.StartPage,
+			&source.snapshot.EndPage, &source.open, &source.eligible); err != nil {
+			return nil, err
+		}
+		sources[id] = source
+	}
+	return sources, rows.Err()
+}
+
+func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput, source compositionSource) error {
 	var compositionID int64
 	var old models.CompositionMemberInput
-	err = tx.QueryRow(ctx, `SELECT composition_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
+	err := tx.QueryRow(ctx, `SELECT composition_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
 		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &old.Language, &old.Kind, &old.Extent,
 		&old.Translator, &old.Evidence, &old.Checked.Title, &old.Checked.StartPage, &old.Checked.EndPage)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -130,7 +156,7 @@ func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in
 		}
 		return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
 	}
-	if source != in.Checked || !open || !eligible {
+	if source.snapshot != in.Checked || !source.open || !source.eligible {
 		return ErrCompositionConflict
 	}
 

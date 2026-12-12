@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"proofreader/internal/models"
 )
@@ -191,5 +192,61 @@ func TestPersonExplicitIDTaken(t *testing.T) {
 	}
 	if err := repo.Create(ctx, &models.Person{ID: 7171, Name: "Я. Захер"}); !errors.Is(err, ErrIDTaken) {
 		t.Fatalf("занятый id при том же имени: %v", err)
+	}
+}
+
+func TestPersonMergeConcurrentCreditReplacement(t *testing.T) {
+	f := newCreditFixture(t, "merge-credits")
+	pool := testPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	into := &models.Person{Name: "А. Первов"}
+	from := &models.Person{Name: "А. Второв"}
+	for _, p := range []*models.Person{into, from} {
+		if err := f.persons.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	credits := []models.CreditInput{{Role: "author", Printed: "А. Второв", PersonID: &from.ID}}
+	if err := f.persons.ReplaceCredits(ctx, f.article.ID, credits); err != nil {
+		t.Fatal(err)
+	}
+
+	guard, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = guard.Rollback(context.Background()) }()
+	if _, err := guard.Exec(ctx, `SELECT 1 FROM article_credits WHERE chapter_id=$1 FOR UPDATE`, f.article.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	waitForLock := func(pattern string) {
+		t.Helper()
+		for {
+			var waiting bool
+			err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE $1)`, pattern).Scan(&waiting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	replacement := make(chan error, 1)
+	go func() { replacement <- f.persons.ReplaceCredits(ctx, f.article.ID, credits) }()
+	waitForLock("DELETE FROM article_credits%")
+	merge := make(chan error, 1)
+	go func() { merge <- f.persons.Merge(ctx, into.ID, from.ID) }()
+	waitForLock("%person%")
+	if err := guard.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	replaceErr, mergeErr := <-replacement, <-merge
+	if replaceErr != nil || mergeErr != nil {
+		t.Fatalf("replace=%v, merge=%v", replaceErr, mergeErr)
 	}
 }

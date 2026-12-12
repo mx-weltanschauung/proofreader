@@ -24,6 +24,18 @@ interface Source {
   chapter: Chapter;
 }
 
+async function loadSource(workId: number, chapterId: number, signal: AbortSignal) {
+  const [{ data: work }, { data: chapter }, { data: card }] = await Promise.all([
+    worksApi.get(workId, signal),
+    chaptersApi.get(workId, chapterId, signal),
+    compositionsApi.byChapter(workId, chapterId, signal),
+  ]);
+  if (work.id !== workId || chapter.id !== chapterId || chapter.work_id !== workId) {
+    throw new Error('Глава по этому адресу не найдена');
+  }
+  return { work, chapter, card };
+}
+
 interface DraftPublication {
   publication: Publication;
   current: CompositionSnapshot;
@@ -145,6 +157,7 @@ function PublicationFields({
         <label>
           Вид
           <select
+            aria-label="Вид"
             value={input.kind}
             disabled={row.locked}
             onChange={(event) =>
@@ -159,6 +172,7 @@ function PublicationFields({
         <label>
           Полнота
           <select
+            aria-label="Полнота"
             value={input.extent}
             disabled={row.locked}
             onChange={(event) =>
@@ -290,6 +304,14 @@ export function CompositionEditor({
     !conflict &&
     linked.length === 0;
 
+  const startLookup = () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setChecking(true);
+    return controller.signal;
+  };
+
   const checkAddress = async () => {
     setLookupError('');
     setLinked([]);
@@ -303,27 +325,17 @@ export function CompositionEditor({
       setLookupError('Эта публикация уже в списке');
       return;
     }
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    setChecking(true);
+    const signal = startLookup();
     try {
-      const [{ data: work }, { data: chapter }, { data: targetCard }, sourceCard] =
-        await Promise.all([
-          worksApi.get(workId, controller.signal),
-          chaptersApi.get(workId, chapterId, controller.signal),
-          compositionsApi.byChapter(workId, chapterId, controller.signal),
-          source
-            ? compositionsApi
-                .byChapter(source.work.id, source.chapter.id, controller.signal)
-                .then(({ data }) => data)
-            : card,
-        ]);
-      if (controller.signal.aborted) return;
-      if (work.id !== workId || chapter.id !== chapterId || chapter.work_id !== workId) {
-        setLookupError('Глава по этому адресу не найдена');
-        return;
-      }
+      const [{ work, chapter, card: targetCard }, sourceCard] = await Promise.all([
+        loadSource(workId, chapterId, signal),
+        source
+          ? compositionsApi
+              .byChapter(source.work.id, source.chapter.id, signal)
+              .then(({ data }) => data)
+          : card,
+      ]);
+      if (signal.aborted) return;
       const existing = original.find((row) => row.publication.id === chapterId);
       if (existing && targetCard?.id === card?.id) {
         setRows((current) => [...current, memberDraft(existing)]);
@@ -354,10 +366,56 @@ export function CompositionEditor({
       setRows((current) => [...current, sourceDraft({ work, chapter })]);
       setAddress('');
     } catch (err: unknown) {
-      if (!controller.signal.aborted)
-        setLookupError(apiErrorMessage(err, 'Не удалось проверить публикацию'));
+      if (!signal.aborted) setLookupError(apiErrorMessage(err, 'Не удалось проверить публикацию'));
     } finally {
-      if (!controller.signal.aborted) setChecking(false);
+      if (!signal.aborted) setChecking(false);
+    }
+  };
+
+  const refreshSources = async () => {
+    setLookupError('');
+    const signal = startLookup();
+    try {
+      const sources = await Promise.all(
+        rows.map(({ input }) => loadSource(input.work_id, input.chapter_id, signal)),
+      );
+      if (signal.aborted) return;
+      const free = sources.filter(({ card }) => !card);
+      const cards = new Map<number, RelatedComposition>();
+      for (const { card } of sources) {
+        if (card) cards.set(card.id, { card });
+      }
+      if (cards.size > 0) {
+        const links = [...cards.values()];
+        if (links.length === 1 && free.length === 1) {
+          links[0].address = chapterPath(free[0].work, free[0].chapter);
+        }
+        setLinked(links);
+        return;
+      }
+
+      const refreshed = sources.map(({ work, chapter }, i) => {
+        const row = rows[i];
+        const fresh = sourceDraft({ work, chapter });
+        const { checked } = row.input;
+        return {
+          ...fresh,
+          input: { ...row.input, confirm: false },
+          stale:
+            checked.title !== fresh.current.title ||
+            checked.start_page !== fresh.current.start_page ||
+            checked.end_page !== fresh.current.end_page,
+          locked: !canLinkPublication(work, chapter),
+        };
+      });
+      setRows(refreshed);
+      setLinked([]);
+      setConflict(false);
+      setError('');
+    } catch (err: unknown) {
+      if (!signal.aborted) setLookupError(apiErrorMessage(err, 'Не удалось перечитать источники'));
+    } finally {
+      if (!signal.aborted) setChecking(false);
     }
   };
 
@@ -579,12 +637,19 @@ export function CompositionEditor({
       {busy && <p role="status">Сохраняем изменения…</p>}
       {error && <p role="alert">{error}</p>}
       {conflict &&
-        (onReload ? (
+        (card && onReload ? (
           <button type="button" className="btn btn-secondary" onClick={onReload}>
             Перечитать карточку
           </button>
         ) : (
-          <p>Проверьте адреса глав ещё раз. Введённые сведения можно скопировать из формы.</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={checking}
+            onClick={() => void refreshSources()}
+          >
+            Проверить публикации заново
+          </button>
         ))}
     </form>
   );

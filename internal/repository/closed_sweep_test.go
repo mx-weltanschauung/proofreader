@@ -922,9 +922,10 @@ func expandRoute(t *testing.T, tpl string, vars map[string][]string, direct map[
 }
 
 type sweepResponse struct {
-	code int
-	text string // тело (разжатое) и заголовки, по которым уходят адреса
-	loc  string
+	code         int
+	text         string // тело (разжатое) и заголовки, по которым уходят адреса
+	loc          string
+	cacheControl string
 }
 
 func sweepDo(t *testing.T, h http.Handler, path, token string) sweepResponse {
@@ -956,7 +957,7 @@ func sweepDo(t *testing.T, h http.Handler, path, token string) sweepResponse {
 		}
 	}
 	text := string(body) + "\n" + rec.Header().Get("Location") + "\n" + strings.Join(rec.Header().Values("Link"), "\n")
-	return sweepResponse{code: rec.Code, text: text, loc: rec.Header().Get("Location")}
+	return sweepResponse{code: rec.Code, text: text, loc: rec.Header().Get("Location"), cacheControl: rec.Header().Get("Cache-Control")}
 }
 
 // sweepFollow — sweepDo, который идёт по постоянному редиректу краулера на
@@ -1116,6 +1117,12 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		if got := sweepDo(t, router, "/api/compositions?title="+url.QueryEscape(closedMarker), token); got.code != 200 || !strings.Contains(got.text, `"compositions":[]`) {
 			t.Fatalf("hidden composition title: %d %s", got.code, got.text)
 		}
+		closed := sweepDo(t, router, fmt.Sprintf("/api/works/%d/chapters/%d/composition", f.self, f.chapters[f.self]), token)
+		missing := sweepDo(t, router, "/api/works/999999999/chapters/999999999/composition", token)
+		if closed.code != 404 || closed != missing || closed.cacheControl != "private, no-store" {
+			t.Fatalf("closed source differs from missing source: %+v / %+v", closed, missing)
+		}
+
 	}
 
 	for _, path := range []string{

@@ -219,6 +219,12 @@ func TestPersonMergeCompositionAuthors(t *testing.T) {
 		if err := persons.Merge(ctx, into, from); err != nil {
 			t.Fatal(err)
 		}
+		stale := in
+		stale.Revision = 1
+		if _, err := search.SaveComposition(ctx, id, 1, stale); !errors.Is(err, ErrCompositionConflict) {
+			t.Fatalf("save with merged author at old revision: %v", err)
+		}
+
 		var ids []int64
 		var rev int
 		if err := testPool(t).QueryRow(ctx, `SELECT revision,ARRAY(SELECT person_id FROM composition_authors

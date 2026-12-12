@@ -707,12 +707,14 @@ export const ChapterView: React.FC = () => {
                 onDelete={marginNotes.drop}
               />
             )}
-            <CompositionLinks
-              key={JSON.stringify([work.id, chapter.id, user?.id, user?.role])}
-              work={work}
-              chapter={chapter}
-              editable={staff}
-            />
+            {work.id === workId && chapter.id === chapterId && (
+              <CompositionLinks
+                key={JSON.stringify([work.id, chapter.id, user?.id, user?.role])}
+                work={work}
+                chapter={chapter}
+                editable={staff}
+              />
+            )}
             <TranslationLinks work={work} chapter={chapter.id} />
             <div className="chapter-meta">
               <span>
