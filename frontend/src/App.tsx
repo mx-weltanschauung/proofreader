@@ -175,6 +175,9 @@ const ClosuresAdmin = lazy(() =>
 const AdminInstructions = lazy(() =>
   import('./pages/admin/AdminInstructions').then((m) => ({ default: m.AdminInstructions })),
 );
+const CorpusRelations = lazy(() =>
+  import('./pages/admin/CorpusRelations').then((m) => ({ default: m.CorpusRelations })),
+);
 const StaffSections = lazy(() =>
   import('./pages/StaffSections').then((m) => ({ default: m.StaffSections })),
 );
@@ -532,6 +535,14 @@ function App() {
                   element={
                     <RequireRole roles={['administrator']}>
                       <AdminInstructions />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/admin/instructions/corpus-relations"
+                  element={
+                    <RequireRole roles={['administrator']}>
+                      <CorpusRelations />
                     </RequireRole>
                   }
                 />
