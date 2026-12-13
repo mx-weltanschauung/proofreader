@@ -4,6 +4,7 @@ import type { AxiosResponse } from 'axios';
 import App from './App';
 import { useAuth } from './hooks/useAuth';
 import { documentsApi, settingsApi, suggestionsApi } from './services/api';
+import { compositionsApi } from './services/compositions';
 
 // Сторож адреса «/documents/review»: он обязан открывать очередь модерации,
 // а не карточку разбора с id="review". На сервере (router.go) это была бы
@@ -164,4 +165,44 @@ describe('App — маршрут /documents/new', () => {
     expect(vi.mocked(documentsApi.view)).not.toHaveBeenCalled();
     expect(screen.queryByText(/документ не найден/i)).toBeNull();
   });
+});
+
+describe('App — маршрут /admin/compositions', () => {
+  beforeEach(() => {
+    vi.mocked(suggestionsApi.queue).mockReturnValue(ok({ items: [], total: 0 }));
+  });
+
+  it.each(['administrator', 'editor', 'reader', null] as const)(
+    'проверяет доступ для роли %s',
+    async (role) => {
+      const list = vi.spyOn(compositionsApi, 'adminList').mockResolvedValue(
+        await ok({
+          compositions: [],
+          more: false,
+          options: { languages: [], editions: [], works: [] },
+        }),
+      );
+      useAuth.setState({
+        user: role ? { id: 1, email: 'user@example.org', role } : null,
+        token: role ? 't' : null,
+        isAuthenticated: role !== null,
+        isLoading: false,
+      });
+      window.history.pushState({}, '', '/admin/compositions');
+      try {
+        render(<App />);
+        if (role === 'administrator') {
+          expect(
+            await screen.findByRole('heading', { name: 'Карточки произведений' }),
+          ).toBeVisible();
+          await waitFor(() => expect(list).toHaveBeenCalled());
+        } else {
+          await waitFor(() => expect(window.location.pathname).toBe(role ? '/' : '/login'));
+          expect(list).not.toHaveBeenCalled();
+        }
+      } finally {
+        list.mockRestore();
+      }
+    },
+  );
 });

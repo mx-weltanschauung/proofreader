@@ -42,6 +42,7 @@ export const STAFF_GROUPS: StaffGroup[] = [
     links: [
       { to: '/admin/users', label: 'Пользователи' },
       { to: '/admin/feedback', label: 'Обращения', count: 'feedback' },
+      { to: '/admin/compositions', label: 'Карточки произведений' },
       { to: '/admin/closures', label: 'Закрытия' },
       { to: '/admin/cache', label: 'Кэш' },
       { to: '/admin/settings', label: 'Настройки' },

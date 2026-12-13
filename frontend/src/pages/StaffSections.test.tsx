@@ -72,6 +72,7 @@ describe('StaffSections', () => {
       ['Пользователи', '/admin/users'],
       ['Обращения', '/admin/feedback'],
       ['Закрытия', '/admin/closures'],
+      ['Карточки произведений', '/admin/compositions'],
       ['Кэш', '/admin/cache'],
       ['Настройки', '/admin/settings'],
       ['Инструкции', '/admin/instructions'],

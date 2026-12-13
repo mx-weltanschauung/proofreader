@@ -15,6 +15,23 @@ export interface CompositionSummary {
   publication_count: number;
 }
 
+export interface AdminCompositionRow extends CompositionSummary {
+  languages: string[];
+  needs_review: boolean;
+}
+
+export interface AdminCompositionOptions {
+  languages: string[];
+  editions: { id: number; title: string }[];
+  works: { id: number; title: string }[];
+}
+
+export interface AdminCompositionResults {
+  compositions: AdminCompositionRow[];
+  options: AdminCompositionOptions;
+  more: boolean;
+}
+
 export interface CompositionSnapshot {
   title: string;
   start_page: number;
@@ -79,6 +96,8 @@ export const compositionsApi = {
       params,
       signal,
     }),
+  adminList: (params: URLSearchParams, signal: AbortSignal) =>
+    api.get<AdminCompositionResults>('/admin/compositions', { params, signal }),
   create: (input: CompositionInput) => api.post<{ id: number }>('/compositions', input),
   update: (id: number, input: CompositionInput) =>
     api.put<{ id: number }>(compositionPath(id), input),

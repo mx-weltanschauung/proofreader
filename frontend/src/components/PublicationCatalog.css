@@ -23,6 +23,10 @@
   padding: 0.4rem 0.5rem;
 }
 
+.composition-admin-filters select {
+  min-width: 0;
+}
+
 .publication-list li {
   padding: 0.45rem 0;
 }

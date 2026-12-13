@@ -55,7 +55,7 @@ func (h *CatalogHandler) ChapterComposition(w http.ResponseWriter, r *http.Reque
 
 func (h *CatalogHandler) SearchCompositions(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	author, title, ok := catalogFilters(w, r)
+	author, title, ok := catalogFilters(w, r, true)
 	if !ok {
 		return
 	}
