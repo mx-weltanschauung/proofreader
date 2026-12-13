@@ -422,3 +422,29 @@ func TestViewChaptersHidesClosedRowWithoutSpans(t *testing.T) {
 		t.Errorf("FindByPage(13) = %v, %v", c, err)
 	}
 }
+
+func TestHiddenSpansMany(t *testing.T) {
+	want := []models.PageSpan{{Start: 2, End: 3}}
+	v := NewViewPages(nil, batchSpanStore{spanStore{4: want}})
+	got, err := v.HiddenSpansMany(context.Background(), []int64{4, 5})
+	if err != nil || !slices.Equal(got[4], want) || len(got[5]) != 0 {
+		t.Fatalf("guest: %v, %v", got, err)
+	}
+	got, err = v.HiddenSpansMany(roleCtx(models.RoleEditor), []int64{4})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("editor: %v, %v", got, err)
+	}
+	if _, err := NewViewPages(nil, spanStore{}).HiddenSpansMany(context.Background(), []int64{4}); err == nil {
+		t.Fatal("expected error for non-batch store")
+	}
+}
+
+type batchSpanStore struct{ spanStore }
+
+func (s batchSpanStore) ClosedSpansMany(_ context.Context, ids []int64) (map[int64][]models.PageSpan, error) {
+	out := make(map[int64][]models.PageSpan)
+	for _, id := range ids {
+		out[id] = s.spanStore[id]
+	}
+	return out, nil
+}

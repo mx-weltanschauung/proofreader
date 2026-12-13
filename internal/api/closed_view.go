@@ -74,6 +74,19 @@ func (v *ViewPages) HiddenSpans(ctx context.Context, workID int64) ([]models.Pag
 	return v.closed.ClosedSpans(ctx, workID)
 }
 
+func (v *ViewPages) HiddenSpansMany(ctx context.Context, ids []int64) (map[int64][]models.PageSpan, error) {
+	if v.closed == nil || staffContext(ctx) || len(ids) == 0 {
+		return nil, nil
+	}
+	store, ok := v.closed.(interface {
+		ClosedSpansMany(context.Context, []int64) (map[int64][]models.PageSpan, error)
+	})
+	if !ok {
+		return nil, errors.New("batch closed spans unavailable")
+	}
+	return store.ClosedSpansMany(ctx, ids)
+}
+
 // HasClosedIn — есть ли в диапазоне полос закрытые, независимо от зрителя.
 // По нему обработчики глав и подборок идут мимо кэша диапазонов: файл,
 // собранный сотрудником, нёс бы закрытое, а собранный не-сотрудником — дыру,

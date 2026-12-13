@@ -62,8 +62,8 @@ func (r *TranslationRepository) Update(ctx context.Context, t models.Translation
 
 func (r *TranslationRepository) Alignments(ctx context.Context, id int64) ([]models.TranslationAlignment, error) {
 	rows, err := r.pool.Query(ctx, `SELECT a.id, a.source_chapter_id,
-		COALESCE(s.start_page, a.source_from), COALESCE(s.end_page, a.source_to),
-		a.target_chapter_id, COALESCE(t.start_page, a.target_from), COALESCE(t.end_page, a.target_to)
+		`+alignmentSourceFrom+`, `+alignmentSourceTo+`,
+		a.target_chapter_id, `+alignmentTargetFrom+`, `+alignmentTargetTo+`
 		FROM translation_alignments a
 		LEFT JOIN chapters s ON s.id = a.source_chapter_id
 		LEFT JOIN chapters t ON t.id = a.target_chapter_id
@@ -98,7 +98,7 @@ func (r *TranslationRepository) PageNumbers(ctx context.Context, id int64, staff
 	rows, err := r.pool.Query(ctx, `SELECT p.page_number, tp.reviewed,
 		$2 AND tp.source_markdown IS DISTINCT FROM p.content_markdown, $2 AND tp.manual
 		FROM translation_pages tp JOIN pages p ON p.id = tp.page_id
-		WHERE tp.translation_id = $1 AND ($2 OR tp.reviewed) ORDER BY p.page_number`, id, staff)
+		WHERE tp.translation_id = $1 AND `+translationPageVisibleSQL+` ORDER BY p.page_number`, id, staff)
 	if err != nil {
 		return nil, err
 	}
@@ -209,3 +209,11 @@ func (r *TranslationRepository) SaveTitle(ctx context.Context, t models.Translat
 	}
 	return err
 }
+
+const (
+	alignmentSourceFrom       = `COALESCE(s.start_page, a.source_from)`
+	alignmentSourceTo         = `COALESCE(s.end_page, a.source_to)`
+	alignmentTargetFrom       = `COALESCE(t.start_page, a.target_from)`
+	alignmentTargetTo         = `COALESCE(t.end_page, a.target_to)`
+	translationPageVisibleSQL = `($2 OR tp.reviewed)`
+)
