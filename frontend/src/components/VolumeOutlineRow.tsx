@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import type { RowLinks } from '../utils/outlineTranslations';
 import type { PageMapEntry, PageStatus, Work } from '../types';
 import type { OutlineNode } from '../utils/volumeOutline';
 import { readinessLabel, readinessSegments } from '../utils/pageReadiness';
@@ -10,6 +11,7 @@ import { CreditLinks } from './CreditLinks';
 import { PageCells } from './PageCells';
 import { chapterPath, readPath } from '../utils/paths';
 import { ReadLaterButton } from './ReadLaterButton';
+import { OutlineTranslationLinks } from './OutlineTranslationLinks';
 import './VolumeOutlineRow.css';
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
   pagesInRange: (start: number, end: number) => PageMapEntry[];
   editable: boolean;
   highlight: PageStatus | null;
+  translations?: ReadonlyMap<number, RowLinks>;
   /** Выделяет место для авторов там, где они есть в оглавлении. */
   showAuthors: boolean;
   onToggle: (node: OutlineNode) => void;
@@ -39,6 +42,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   editable,
   highlight,
   showAuthors,
+  translations,
   onToggle,
 }) => {
   const [cellsOpen, setCellsOpen] = useState(false);
@@ -46,6 +50,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   const subchaptersLabel = node.isOpen ? 'Скрыть подглавы' : 'Показать подглавы';
 
   const { chapter } = node;
+  const translation = translations?.get(chapter.id);
   const { author, title } = splitAuthor(chapter.title);
   // Метка вида, повторяющая заглавие («Выступление выступление» — речи на
   // сессии в ПЗМ 1933 № 3), ничего не добавляет: её нет.
@@ -80,7 +85,9 @@ export const VolumeOutlineRow: React.FC<Props> = ({
         </span>
 
         <Title className={`vol-toc-title${node.level >= 3 ? ' is-deep' : ''}`}>
-          <Link to={chapterPath(work, chapter)}>{title}</Link>
+          <Link id={`toc-chapter-${chapter.id}`} to={chapterPath(work, chapter)}>
+            {title}
+          </Link>
           {kindLabel && <span className="vol-toc-kind">{kindLabel}</span>}
         </Title>
 
@@ -140,6 +147,8 @@ export const VolumeOutlineRow: React.FC<Props> = ({
         </span>
       </div>
 
+      {translation && <OutlineTranslationLinks row={translation} title={translation.localTitle} />}
+
       {pages.length > 0 && (
         <div className="vol-toc-cells" id={`${rowId}-pages`} hidden={!cellsOpen}>
           {cellsOpen && (
@@ -168,6 +177,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
               pagesInRange={pagesInRange}
               editable={editable}
               highlight={highlight}
+              translations={translations}
               showAuthors={showAuthors}
               onToggle={onToggle}
             />

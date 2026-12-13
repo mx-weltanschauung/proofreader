@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import type { RowLinks } from '../utils/outlineTranslations';
 import type { Chapter, PageMapEntry, PageStatus, Work } from '../types';
 import {
   countNodes,
@@ -30,9 +31,17 @@ interface Props {
   pages: PageMapEntry[];
   editable: boolean;
   highlight: PageStatus | null;
+  translations?: ReadonlyMap<number, RowLinks>;
 }
 
-export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable, highlight }) => {
+export const VolumeOutline: React.FC<Props> = ({
+  work,
+  chapters,
+  pages,
+  editable,
+  highlight,
+  translations,
+}) => {
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState<string | null>(null);
   const [state, setState] = useState<OutlineState>(emptyOutlineState);
@@ -233,6 +242,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
                   pagesInRange={pagesInRange}
                   editable={editable}
                   highlight={highlight}
+                  translations={translations}
                   showAuthors={showAuthors}
                   onToggle={() => {}}
                 />
@@ -250,6 +260,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
               pagesInRange={pagesInRange}
               editable={editable}
               highlight={highlight}
+              translations={translations}
               showAuthors={showAuthors}
               onToggle={onToggle}
             />

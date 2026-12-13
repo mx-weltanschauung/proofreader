@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
@@ -309,4 +309,47 @@ describe('VolumeOutline', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по работам' }), 'ибсен');
     expect(screen.queryByText('Вне оглавления')).toBeNull();
   });
+});
+
+it('показывает перевод во вложенной строке и в поиске', async () => {
+  const chapters = [
+    chapter(1, 'Раздел', 1, 4, [chapter(2, 'Река вечером', 1, 2), chapter(3, 'Река утром', 2, 4)]),
+  ];
+  const { user } = setup({
+    chapters,
+    translations: new Map([
+      [
+        2,
+        {
+          direction: 'forward',
+          hostedOnly: false,
+          localTitle: 'Река вечером',
+          links: [
+            { key: 'river', label: 'Английский перевод · Evening', to: '/works/22/chapters/202' },
+          ],
+          cardPath: '/compositions/51',
+        },
+      ],
+    ]),
+  });
+  const ownLinks = (name: string) => {
+    const row = screen.getByRole('link', { name }).closest('li')!;
+    return row.querySelector(':scope > .outline-translation-links');
+  };
+  expect(ownLinks('Раздел')).toBeNull();
+  expect(ownLinks('Река утром')).toBeNull();
+  const links = within(ownLinks('Река вечером') as HTMLElement);
+  expect(links.getByRole('link', { name: /Английский перевод.*Река вечером/ })).toHaveAttribute(
+    'href',
+    '/works/22/chapters/202',
+  );
+  expect(links.getAllByRole('link', { name: /О\sпроизведении/ })).toHaveLength(1);
+  expect(ownLinks('Река вечером')?.querySelector('a a')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Скрыть подглавы: Раздел' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await user.type(screen.getByRole('searchbox'), 'Река');
+  expect(ownLinks('Река вечером')).not.toBeNull();
+  expect(ownLinks('Река утром')).toBeNull();
 });

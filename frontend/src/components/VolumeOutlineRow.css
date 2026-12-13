@@ -219,3 +219,33 @@
     margin-inline-start: auto;
   }
 }
+
+.outline-translation-links {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.vol-toc-item > .outline-translation-links {
+  padding: 0.35rem 0.25rem 0.45rem calc(var(--vol-toc-inset) + 2.1rem);
+}
+
+.outline-translation-links a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.outline-translation-status {
+  color: var(--color-text-secondary);
+}
+
+.outline-translation-links a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 0.15rem;
+}

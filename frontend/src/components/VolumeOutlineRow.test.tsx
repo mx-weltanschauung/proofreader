@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
+import type { RowLinks } from '../utils/outlineTranslations';
 import type { OutlineNode } from '../utils/volumeOutline';
 import { VolumeOutlineRow } from './VolumeOutlineRow';
 
@@ -26,7 +27,12 @@ const MIXED: PageMapEntry[] = [
   { page_number: 2, status: 'не_вычитана' },
 ];
 
-function setup(target: OutlineNode, pages: PageMapEntry[] = RAW, showAuthors = false) {
+function setup(
+  target: OutlineNode,
+  pages: PageMapEntry[] = RAW,
+  showAuthors = false,
+  translations?: Map<number, RowLinks>,
+) {
   const user = userEvent.setup();
   const onToggle = vi.fn();
   const { container } = render(
@@ -40,6 +46,7 @@ function setup(target: OutlineNode, pages: PageMapEntry[] = RAW, showAuthors = f
           highlight={null}
           showAuthors={showAuthors}
           onToggle={onToggle}
+          translations={translations}
         />
       </ul>
     </MemoryRouter>,
@@ -246,4 +253,40 @@ describe('VolumeOutlineRow', () => {
     expect(container.querySelector('.vol-toc-kind')).toBeNull();
     expect(screen.getByText('И. Рубин')).toBeInTheDocument();
   });
+});
+
+it('две цели перевода доступны с клавиатуры', async () => {
+  const { user } = setup(
+    node(chapter(1, 'Река', 1, 2)),
+    [],
+    false,
+    new Map([
+      [
+        1,
+        {
+          direction: 'forward',
+          hostedOnly: false,
+          localTitle: 'Река',
+          links: [
+            { key: 'river', label: 'Английский перевод · River', to: '/works/22/chapters/202' },
+            {
+              key: 'fluss',
+              label: 'Немецкий перевод · Fluss',
+              to: '/works/33/chapters/303',
+              draft: true,
+            },
+          ],
+        },
+      ],
+    ]),
+  );
+  const first = screen.getByRole('link', { name: /Английский перевод.*Река/ });
+  const second = screen.getByRole('link', { name: /Немецкий перевод.*Черновик.*Река/ });
+  screen.getByRole('link', { name: 'Читать потоком: Река' }).focus();
+  await user.tab();
+  expect(first).toHaveFocus();
+  await user.tab();
+  expect(second).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(first).toHaveFocus();
 });
