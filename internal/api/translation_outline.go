@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"maps"
 	"net/http"
 	"slices"
@@ -52,8 +53,9 @@ type outlineAligned struct {
 }
 
 type outlinePage struct {
-	Number    int  `json:"number"`
-	Unchecked bool `json:"unchecked,omitempty"`
+	Number    int   `json:"number"`
+	Unchecked bool  `json:"unchecked,omitempty"`
+	ChapterID int64 `json:"chapter_id,omitempty"`
 }
 
 type outlineHosted struct {
@@ -97,15 +99,30 @@ func (h *TranslationHandler) Outline(w http.ResponseWriter, r *http.Request) {
 		translationError(w, err)
 		return
 	}
-	chapters := make(map[int64]*models.Chapter)
-	if hasPairs {
-		tree, err := h.chapters.ListByWorkHierarchical(ctx, workID)
+	pageNumbers := make(map[int]struct{})
+	for _, t := range translations {
+		if t.TargetWorkID != nil {
+			continue
+		}
+		entry := data[t.ID]
+		entry.Pages = slices.DeleteFunc(entry.Pages, func(p models.TranslationPageInfo) bool {
+			return !numberVisible(p.Number, hidden[t.SourceWorkID])
+		})
+		for _, p := range entry.Pages {
+			pageNumbers[p.Number] = struct{}{}
+		}
+		data[t.ID] = entry
+	}
+
+	var chapters map[int64]outlineChapter
+	if hasPairs || len(pageNumbers) > 0 {
+		chapters, err = h.chapters.outlineChapters(ctx, workID)
 		if err != nil {
 			translationError(w, err)
 			return
 		}
-		collectOutlineChapters(chapters, tree)
 	}
+	owners := outlinePageOwners(chapters, slices.Sorted(maps.Keys(pageNumbers)))
 
 	items := make([]any, 0, len(translations))
 	for _, t := range translations {
@@ -116,9 +133,9 @@ func (h *TranslationHandler) Outline(w http.ResponseWriter, r *http.Request) {
 		if t.TargetWorkID == nil {
 			pages := make([]outlinePage, 0)
 			for _, p := range data[t.ID].Pages {
-				if numberVisible(p.Number, hidden[t.SourceWorkID]) {
-					pages = append(pages, outlinePage{Number: p.Number, Unchecked: !p.Reviewed})
-				}
+				pages = append(pages, outlinePage{
+					Number: p.Number, Unchecked: !p.Reviewed, ChapterID: owners[p.Number],
+				})
 			}
 			if staff || len(pages) > 0 {
 				entry.Kind = "hosted"
@@ -137,15 +154,62 @@ func (h *TranslationHandler) Outline(w http.ResponseWriter, r *http.Request) {
 	}{items})
 }
 
-func collectOutlineChapters(out map[int64]*models.Chapter, tree []*models.Chapter) {
-	for _, c := range tree {
-		out[c.ID] = c
-		collectOutlineChapters(out, c.Children)
+// Для всех версий перевода достаточно одного прохода по номерам и границам.
+func outlinePageOwners(chapters map[int64]outlineChapter, numbers []int) map[int]int64 {
+	owners := make(map[int]int64)
+	if len(numbers) == 0 {
+		return owners
 	}
+	starts := make([]outlineChapter, 0, len(chapters))
+	for _, c := range chapters {
+		if c.StartPage <= c.EndPage {
+			starts = append(starts, c)
+		}
+	}
+	ends := slices.Clone(starts)
+	slices.SortFunc(starts, func(a, b outlineChapter) int { return cmp.Compare(a.StartPage, b.StartPage) })
+	slices.SortFunc(ends, func(a, b outlineChapter) int { return cmp.Compare(a.EndPage, b.EndPage) })
+
+	active := make(map[int64]bool)
+	leaves := make(map[int64]bool)
+	start, end := 0, 0
+	for _, number := range numbers {
+		for start < len(starts) && starts[start].StartPage <= number {
+			c := starts[start]
+			active[c.ID] = true
+			if c.leaf {
+				leaves[c.ID] = true
+			}
+			start++
+		}
+		for end < len(ends) && ends[end].EndPage < number {
+			delete(active, ends[end].ID)
+			delete(leaves, ends[end].ID)
+			end++
+		}
+		if len(leaves) != 1 {
+			continue
+		}
+		for id := range leaves {
+			covered := 0
+			for c := chapters[id]; c.Chapter != nil; c = chapters[*c.ParentID] {
+				if active[c.ID] {
+					covered++
+				}
+				if c.ParentID == nil {
+					break
+				}
+			}
+			if covered == len(active) {
+				owners[number] = id
+			}
+		}
+	}
+	return owners
 }
 
 func makeOutlineAligned(entry outlineTranslation, t models.Translation, data repository.OutlineData, workID int64,
-	hidden map[int64][]models.PageSpan, chapters map[int64]*models.Chapter,
+	hidden map[int64][]models.PageSpan, chapters map[int64]outlineChapter,
 ) outlineAligned {
 	destID, dest := *t.TargetWorkID, data.Target
 	reverse := t.SourceWorkID != workID
@@ -160,9 +224,14 @@ func makeOutlineAligned(entry outlineTranslation, t models.Translation, data rep
 			continue
 		}
 		here, there := alignmentDirection(p.TranslationAlignment, reverse)
+		// Читалка полос принимает только положительные номера. Номер 0
+		// остаётся допустимым местом в своём томе и у собственного перевода.
+		if there.ChapterID == nil && *there.From <= 0 {
+			continue
+		}
 		if here.ChapterID != nil {
 			chapter := chapters[*here.ChapterID]
-			if chapter == nil || chapter.StartPage != *here.From || chapter.EndPage != *here.To {
+			if chapter.Chapter == nil || chapter.StartPage != *here.From || chapter.EndPage != *here.To {
 				continue
 			}
 		}

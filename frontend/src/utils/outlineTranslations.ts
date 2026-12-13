@@ -22,6 +22,7 @@ export type ReadLink = {
   to: string;
   draft?: boolean;
   unchecked?: boolean;
+  origin?: string;
 };
 
 export type RowLinks = {
@@ -87,11 +88,12 @@ function alignedCandidate(
   const descriptor = languageLabel(language, item.original, card);
   const extent = card?.extent === 'abridged' ? ' с\u00a0сокращениями' : '';
   const longRange = there.chapter_id === undefined && there.to - there.from >= 200;
-  const page = printedFolio(there.from, item) ?? `скан ${there.from}`;
+  const page = printedFolio(there.from, item);
+  const start = page ? `с\u00a0${page}` : `со\u00a0скана\u00a0${there.from}`;
   const target =
     there.chapter_id !== undefined
       ? there.title
-      : `${longRange ? `Читать с\u00a0${page} · ` : ''}${folios(there, item)}`;
+      : `${longRange ? `Читать ${start} · ` : ''}${folios(there, item)}`;
   const label = `${descriptor}${extent} · ${target}`;
   const to = longRange ? pagePath(destination, there.from) : alignedPath(destination, there);
   const key = there.chapter_id !== undefined ? to : `${destination.id}/${there.from}-${there.to}`;
@@ -99,10 +101,9 @@ function alignedCandidate(
   return {
     key: here.chapter_id === undefined ? `${here.from}-${here.to}:${key}` : key,
     to,
-    label:
-      here.chapter_id === undefined
-        ? `${local[0].toUpperCase()}${local.slice(1)} → ${label}`
-        : label,
+    label,
+    origin:
+      here.chapter_id === undefined ? `${local[0].toUpperCase()}${local.slice(1)}` : undefined,
     item,
     language,
     destinationChapter: there.chapter_id,
@@ -138,47 +139,28 @@ function readingLinks(candidates: Candidate[]): ReadLink[] {
     ({ item }) => `перевод №\u00a0${item.id}`,
   ];
   for (const suffix of suffixes) {
+    const signature = (link: Candidate) => `${link.origin ?? ''}\n${link.label}`;
     const counts = new Map<string, number>();
-    for (const { label } of links) counts.set(label, (counts.get(label) ?? 0) + 1);
     for (const link of links) {
-      if (counts.get(link.label) === 1) continue;
+      const key = signature(link);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    for (const link of links) {
+      if (counts.get(signature(link)) === 1) continue;
       const text = suffix(link);
       if (text) link.label += ` · ${text}`;
     }
   }
   return links
     .sort((a, b) => (a.localFrom ?? 0) - (b.localFrom ?? 0))
-    .map(({ key, label, to, draft, unchecked }) => ({ key, label, to, draft, unchecked }));
-}
-
-function hostedOwners(entries: ChapterEntry[], numbers: number[]) {
-  const starts = [...entries].sort((a, b) => a.chapter.start_page - b.chapter.start_page);
-  const ends = [...entries].sort((a, b) => a.chapter.end_page - b.chapter.end_page);
-  const active = new Set<ChapterEntry>();
-  const leaves = new Set<ChapterEntry>();
-  const owners = new Map<number, number>();
-  let start = 0;
-  let end = 0;
-  for (const number of numbers) {
-    while (starts[start]?.chapter.start_page <= number) {
-      const entry = starts[start++];
-      active.add(entry);
-      if (!entry.chapter.children?.length) leaves.add(entry);
-    }
-    while (ends[end]?.chapter.end_page < number) {
-      const entry = ends[end++];
-      active.delete(entry);
-      leaves.delete(entry);
-    }
-    if (leaves.size !== 1) continue;
-    const [leaf] = leaves;
-    let covered = 0;
-    for (let entry: ChapterEntry | undefined = leaf; entry; entry = entry.parent) {
-      if (active.has(entry)) covered++;
-    }
-    if (covered === active.size) owners.set(number, leaf.chapter.id);
-  }
-  return owners;
+    .map(({ key, label, to, draft, unchecked, origin }) => ({
+      key,
+      label,
+      to,
+      draft,
+      unchecked,
+      origin,
+    }));
 }
 
 function runs(numbers: number[]): OutlineSpan[] {
@@ -246,26 +228,19 @@ export function buildOutlineTranslations(
 
   const rows = new Map<number, Candidate[]>();
   const pages: Candidate[] = [];
-  const pageNumbers = new Set<number>();
-  const manage = data.items.map((item) => {
-    if (item.kind === 'hosted') for (const page of item.pages) pageNumbers.add(page.number);
-    return {
-      key: String(item.id),
-      title: item.title,
-      label: item.kind === 'aligned' ? 'Соответствия' : 'Открыть перевод',
-      to: translationPath({ id: item.source_work_id }, item.id),
-      draft: item.draft,
-    };
-  });
-  const owners = hostedOwners(
-    [...entries.values()],
-    [...pageNumbers].sort((a, b) => a - b),
-  );
+  const manage = data.items.map((item) => ({
+    key: String(item.id),
+    title: item.title,
+    label: item.kind === 'aligned' ? 'Соответствия' : 'Открыть перевод',
+    to: translationPath({ id: item.source_work_id }, item.id),
+    draft: item.draft,
+  }));
   for (const item of data.items) {
     if (item.kind === 'aligned') {
       for (const pair of item.pairs) {
         const { here, there } = pair;
         if (!validSpan(here) || !validSpan(there)) continue;
+        if (there.chapter_id === undefined && there.from <= 0) continue;
         if (here.chapter_id === undefined) {
           pages.push(alignedCandidate(work, item, pair));
           continue;
@@ -288,11 +263,18 @@ export function buildOutlineTranslations(
         series = [];
       }
       series.push(page);
-      const id = owners.get(page.number);
-      if (id === undefined) continue;
-      const row = selected.get(id) ?? { checked: [], unchecked: [] };
+      const chapter =
+        page.chapter_id === undefined ? undefined : entries.get(page.chapter_id)?.chapter;
+      if (
+        !chapter ||
+        chapter.children?.length ||
+        page.number < chapter.start_page ||
+        page.number > chapter.end_page
+      )
+        continue;
+      const row = selected.get(chapter.id) ?? { checked: [], unchecked: [] };
       row[page.unchecked ? 'unchecked' : 'checked'].push(page);
-      selected.set(id, row);
+      selected.set(chapter.id, row);
     }
     if (series.length) pages.push(hostedCandidate(work, item, series));
     for (const [id, { checked, unchecked }] of selected) {
@@ -304,6 +286,7 @@ export function buildOutlineTranslations(
 
   const byChapter = new Map<number, RowLinks>();
   const ordered: Chapter[] = [];
+  const localTitles = new Map<string, number>();
   for (const entry of entries.values()) {
     const { chapter } = entry;
     const candidates = rows.get(chapter.id);
@@ -320,6 +303,7 @@ export function buildOutlineTranslations(
       titleCounts.get(chapter.title) === 1
         ? chapter.title
         : [chapter.title, parents.join(' / '), place].filter(Boolean).join(' · ');
+    localTitles.set(localTitle, (localTitles.get(localTitle) ?? 0) + 1);
     byChapter.set(chapter.id, {
       links,
       cardPath: card === undefined ? undefined : compositionPath(card),
@@ -328,6 +312,9 @@ export function buildOutlineTranslations(
       hostedOnly: candidates.every(({ item }) => item.kind === 'hosted'),
     });
     ordered.push(chapter);
+  }
+  for (const [id, row] of byChapter) {
+    if ((localTitles.get(row.localTitle) ?? 0) > 1) row.localTitle += ` · глава №\u00a0${id}`;
   }
   return { byChapter, ordered, pages: readingLinks(pages), manage };
 }

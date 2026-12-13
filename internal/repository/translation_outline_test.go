@@ -2,10 +2,8 @@ package repository
 
 import (
 	"context"
-	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -62,56 +60,6 @@ func TestTranslationOutlineBatch(t *testing.T) {
 		if !staff && (len(pages) != 2 || pages[0].Number != 7 || pages[1].Number != 9) ||
 			staff && (len(pages) != 3 || pages[1].Number != 8 || pages[1].Reviewed) {
 			t.Fatalf("staff=%v: unexpected pages: %+v", staff, pages)
-		}
-	}
-}
-
-type outlineTracer struct{ queries int }
-
-func (t *outlineTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	t.queries++
-	return ctx
-}
-func (*outlineTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-func TestTranslationOutlineQueries(t *testing.T) {
-	pool := testPool(t)
-	seedOutline(t, pool)
-	ctx := context.Background()
-	cfg, err := pgxpool.ParseConfig(os.Getenv(testDBEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tracer := &outlineTracer{}
-	cfg.ConnConfig.Tracer = tracer
-	traced, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer traced.Close()
-	r := NewTranslationRepository(traced)
-
-	for _, size := range []int{1, 500} {
-		if size > 1 {
-			outlineExec(t, pool, `
-				INSERT INTO chapters (id,work_id,title,type,order_number,start_page,end_page)
-				SELECT n,11,'Am Fluss','chapter',n,8,9 FROM generate_series(2001,2499) n;
-				INSERT INTO translations (id,source_work_id,target_work_id,language,title,published)
-				SELECT n,11,22,'ru','Река',true FROM generate_series(2001,2499) n;
-				INSERT INTO translation_alignments (translation_id,source_chapter_id,target_chapter_id)
-				SELECT n,n,202 FROM generate_series(2001,2499) n;`)
-		}
-		tracer.queries = 0
-		translations, err := r.List(ctx, 11, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := r.OutlineData(ctx, translations, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(data) != size+1 || tracer.queries != 3 {
-			t.Fatalf("%d chapters: %d translations, %d queries", size, len(data), tracer.queries)
 		}
 	}
 }

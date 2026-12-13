@@ -87,7 +87,7 @@ export type OutlinePair = {
     extent: 'full' | 'abridged' | 'unknown';
   };
 };
-export type OutlinePage = { number: number; unchecked?: true };
+export type OutlinePage = { number: number; unchecked?: true; chapter_id?: number };
 export type OutlineItem = {
   id: number;
   source_work_id: number;

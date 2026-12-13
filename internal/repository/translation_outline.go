@@ -54,8 +54,8 @@ const translationOutlinePairs = `
 		WHERE m.chapter_id IN (SELECT source_chapter_id FROM pairs UNION SELECT target_chapter_id FROM pairs)
 			AND ` + compositionVisibleSQL + `
 	)
-	SELECT tr.id, s.title, s.language, s.numbering_style, s.page_offset,
-		t.title, t.language, t.numbering_style, t.page_offset,
+	SELECT tr.id, s.title, COALESCE(s.language,''), s.numbering_style, s.page_offset,
+		t.title, COALESCE(t.language,''), t.numbering_style, t.page_offset,
 		p.id, p.source_chapter_id, p.source_from, p.source_to, COALESCE(p.source_title,''),
 		p.target_chapter_id, p.target_from, p.target_to, COALESCE(p.target_title,''),
 		COALESCE(mt.composition_id,0), COALESCE(ms.language,''), COALESCE(ms.kind,''), COALESCE(ms.extent,''),

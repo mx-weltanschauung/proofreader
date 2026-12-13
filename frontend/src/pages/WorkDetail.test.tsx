@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
@@ -586,10 +586,12 @@ describe('переводы тома', () => {
       .mockReset()
       .mockResolvedValue({ data: rows } as Awaited<ReturnType<typeof chaptersApi.list>>);
     translationMocks.outline.mockResolvedValueOnce(outlineResponse(alignedItem));
-    const user = userEvent.setup();
-    setup();
-    await screen.findByRole('link', { name: /Английский перевод/ });
-    await user.type(screen.getByRole('searchbox'), 'Рассказ 1');
+    const { container } = setup();
+    await waitFor(() => {
+      expect(container.querySelectorAll('.vol-toc-title a')).toHaveLength(size);
+      expect(container.querySelector('a[href="/works/91/chapters/611"]')).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Рассказ 1' } });
     expect(translationMocks.outline).toHaveBeenCalledTimes(1);
     expect(translationMocks.list).not.toHaveBeenCalled();
     expect(translationMocks.detail).not.toHaveBeenCalled();

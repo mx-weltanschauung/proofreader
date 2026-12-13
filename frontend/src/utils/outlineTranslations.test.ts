@@ -120,15 +120,16 @@ describe('buildOutlineTranslations', () => {
         { here: { from: 4, to: 4 }, there: { from: 3, to: 203 } },
         { here: { from: 7, to: 7 }, there: { from: 0, to: 0 } },
         { here: { from: 8, to: 8 }, there: { from: 3, to: 2 } },
+        { here: { from: 8, to: 8 }, there: { from: 0, to: 2 } },
       ],
     });
     expect(result.pages).toMatchObject([
-      { to: '/works/22/pages/3-202', label: 'Скан 0 → Русский перевод · с.\u00a0I–CC' },
+      { to: '/works/22/pages/3-202', origin: 'Скан 0', label: 'Русский перевод · с.\u00a0I–CC' },
       {
         to: '/works/22/pages/3',
-        label: 'С.\u00a04 → Русский перевод · Читать с\u00a0I · с.\u00a0I–CCI',
+        origin: 'С.\u00a04',
+        label: 'Русский перевод · Читать с\u00a0I · с.\u00a0I–CCI',
       },
-      { to: '/works/22/pages/0', label: 'С.\u00a07 → Русский перевод · скан 0' },
     ]);
   });
 
@@ -140,7 +141,12 @@ describe('buildOutlineTranslations', () => {
       translator: '',
       language: 'en',
       kind: 'hosted',
-      pages: [{ number: 0 }, { number: 7 }, { number: 8, unchecked: true }, { number: 9 }],
+      pages: [
+        { number: 0 },
+        { number: 7 },
+        { number: 8, unchecked: true, chapter_id: 101 },
+        { number: 9, chapter_id: 101 },
+      ],
     } satisfies OutlineItem;
     const result = index(hosted);
     expect([...result.byChapter.keys()]).toEqual([101]);
@@ -153,5 +159,37 @@ describe('buildOutlineTranslations', () => {
     );
     expect(index({ ...hosted, pages: [{ number: 7 }] }).ordered).toEqual([]);
     expect(buildOutlineTranslations(work, [], { items: [hosted] }).pages).toHaveLength(4);
+  });
+  it('не назначает перевод контейнеру после скрытия единственного дочернего узла', () => {
+    const result = buildOutlineTranslations(work, [chapter(100, 0, 20)], {
+      items: [
+        {
+          id: 72,
+          source_work_id: 11,
+          title: 'River',
+          translator: '',
+          language: 'en',
+          kind: 'hosted',
+          pages: [{ number: 9 }],
+        },
+      ],
+    });
+    expect(result.ordered).toEqual([]);
+    expect(result.pages).toMatchObject([{ to: '/works/11/translations/72?page=9' }]);
+  });
+
+  it('различает одноимённые строки с одинаковыми родителями и полосами', () => {
+    const first = { ...chapter(101, 7, 9), title: 'Письмо' };
+    const second = { ...first, id: 103 };
+    const result = buildOutlineTranslations(work, [chapter(100, 1, 10, [first, second])], {
+      items: [
+        {
+          ...other,
+          pairs: [other.pairs[0], { ...other.pairs[0], here: { chapter_id: 103, from: 7, to: 9 } }],
+        },
+      ],
+    });
+    expect(result.byChapter.get(101)?.localTitle).toContain('глава №\u00a0101');
+    expect(result.byChapter.get(103)?.localTitle).toContain('глава №\u00a0103');
   });
 });

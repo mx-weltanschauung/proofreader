@@ -307,6 +307,34 @@ func (v *ViewChapters) ListByWorkHierarchical(ctx context.Context, workID int64)
 	return pruneClosed(tree), nil
 }
 
+type outlineChapter struct {
+	*models.Chapter
+	leaf bool
+}
+
+// Определяем лист до фильтрации дерева. Закрытая подглава не делает
+// родителя листом, но сама по-прежнему не входит в доступное множество.
+func (v *ViewChapters) outlineChapters(ctx context.Context, workID int64) (map[int64]outlineChapter, error) {
+	tree, err := v.chapters.ListByWorkHierarchical(ctx, workID)
+	if err != nil {
+		return nil, err
+	}
+	staff := staffContext(ctx)
+	out := make(map[int64]outlineChapter)
+	var collect func([]*models.Chapter)
+	collect = func(chapters []*models.Chapter) {
+		for _, chapter := range chapters {
+			if !staff && chapterIsClosed(chapter) {
+				continue
+			}
+			out[chapter.ID] = outlineChapter{Chapter: chapter, leaf: len(chapter.Children) == 0}
+			collect(chapter.Children)
+		}
+	}
+	collect(tree)
+	return out, nil
+}
+
 // FindByPage — глава закрытой полосы для не-сотрудника не существует: самой
 // полосы для него нет. Самая узкая глава открытой полосы открыта по
 // определению (закрытая глава закрыла бы полосу), но строка проверяется всё
