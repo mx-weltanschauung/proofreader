@@ -45,6 +45,7 @@ export const STAFF_GROUPS: StaffGroup[] = [
       { to: '/admin/closures', label: 'Закрытия' },
       { to: '/admin/cache', label: 'Кэш' },
       { to: '/admin/settings', label: 'Настройки' },
+      { to: '/admin/instructions', label: 'Инструкции' },
     ],
   },
   {

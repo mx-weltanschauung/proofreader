@@ -74,6 +74,7 @@ describe('StaffSections', () => {
       ['Закрытия', '/admin/closures'],
       ['Кэш', '/admin/cache'],
       ['Настройки', '/admin/settings'],
+      ['Инструкции', '/admin/instructions'],
     ])
       expect(within(management).getByRole('link', { name: new RegExp(name) })).toHaveAttribute(
         'href',
@@ -101,6 +102,7 @@ describe('StaffSections', () => {
     expect(screen.queryByRole('region', { name: 'Управление' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Читатели' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Статистика' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Инструкции' })).toBeNull();
     await screen.findByRole('link', { name: 'Комментарии 4' });
     expect(feedbackApi.unreadCount).not.toHaveBeenCalled();
   });
