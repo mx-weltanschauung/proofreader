@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import '../Help.css';
 
@@ -9,6 +10,9 @@ export function AdminInstructions() {
   return (
     <article className="help">
       <h1>{title}</h1>
+      <p>
+        <Link to="/admin/instructions/corpus-relations">Схема связей корпуса</Link>
+      </p>
       <section id="outline-translations" aria-labelledby="outline-translations-title">
         <h2 id="outline-translations-title">Как связать оригинал и перевод в оглавлении</h2>
         <p>
