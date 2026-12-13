@@ -1,0 +1,61 @@
+.volume-translations,
+.volume-translation-error {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.volume-translations summary {
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.volume-translation-chapters,
+.volume-translation-manage ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.volume-translations details[open] > :is(ul, .outline-translation-links) {
+  margin-block-start: 0.5rem;
+  padding-inline-start: 1rem;
+}
+
+.volume-translation-chapter,
+.volume-translation-error {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  min-width: 0;
+}
+
+.volume-translation-chapter > .outline-translation-links {
+  flex: 1 0 100%;
+}
+
+.volume-translation-chapter button,
+.volume-translation-error button {
+  max-width: 100%;
+}
+
+.volume-translation-manage ul {
+  margin-block-end: 0.5rem;
+}
+
+.volume-translations :is(summary, button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 0.15rem;
+}
+
+@media (max-width: 600px) {
+  .volume-translation-chapter {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

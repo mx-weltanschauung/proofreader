@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { describe, it, expect } from 'vitest';
+import { useEffect, useState } from 'react';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -352,4 +352,64 @@ it('показывает перевод во вложенной строке и 
   await user.type(screen.getByRole('searchbox'), 'Река');
   expect(ownLinks('Река вечером')).not.toBeNull();
   expect(ownLinks('Река утром')).toBeNull();
+});
+
+it('открывает путь сквозь фильтры, сохраняет соседнюю ветвь и фокусирует заглавие один раз', async () => {
+  const tree = [
+    chapter(11, 'А. Иванова. Первый рассказ', 1, 2, [
+      chapter(12, 'Подраздел', 1, 2, [chapter(13, 'Вечер у реки', 1, 1)]),
+    ]),
+    chapter(21, 'П. Орлов. Второй рассказ', 3, 4, [chapter(22, 'Тихая долина', 3, 4)]),
+  ];
+  const scroll = vi.fn();
+  const oldScroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scroll;
+  const onRevealed = vi.fn();
+  const user = userEvent.setup();
+  function Host() {
+    const [reveal, setReveal] = useState<{ id: number; serial: number }>();
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setReveal({ id: 13, serial: (reveal?.serial ?? 0) + 1 })}
+        >
+          К реке
+        </button>
+        <VolumeOutline
+          work={WORK}
+          chapters={tree}
+          pages={PAGES}
+          editable={false}
+          highlight={null}
+          reveal={reveal}
+          onRevealed={onRevealed}
+        />
+      </>
+    );
+  }
+  try {
+    render(
+      <MemoryRouter initialEntries={['/works/43?depth=1']}>
+        <Host />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Показать подглавы: Второй рассказ' }));
+    await user.type(screen.getByRole('searchbox'), 'рассказ');
+    await user.click(screen.getByRole('button', { name: 'П. Орлов' }));
+    expect(screen.queryByRole('link', { name: 'Вечер у реки' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'К реке' }));
+    expect(screen.getByRole('link', { name: 'Вечер у реки' })).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Тихая долина' })).toBeVisible();
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(onRevealed.mock.calls).toEqual([[1]]);
+    expect(scroll.mock.calls).toEqual([[{ block: 'center' }]]);
+    await user.click(screen.getByRole('button', { name: 'Скрыть подглавы: Первый рассказ' }));
+    expect(screen.queryByRole('link', { name: 'Вечер у реки' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'К реке' }));
+    expect(screen.getByRole('link', { name: 'Вечер у реки' })).toHaveFocus();
+    expect(scroll).toHaveBeenCalledTimes(2);
+  } finally {
+    HTMLElement.prototype.scrollIntoView = oldScroll;
+  }
 });

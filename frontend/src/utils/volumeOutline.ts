@@ -230,6 +230,33 @@ export function toggleNode(node: OutlineNode, depth: number, state: OutlineState
   return { expanded, collapsed };
 }
 
+export function revealChapter(
+  chapters: Chapter[],
+  id: number,
+  depth: number,
+  state: OutlineState,
+): OutlineState | null {
+  const ancestors: number[] = [];
+  function find(tree: Chapter[]): boolean {
+    for (const chapter of tree) {
+      if (chapter.id === id) return true;
+      ancestors.push(chapter.id);
+      if (find(childrenOf(chapter))) return true;
+      ancestors.pop();
+    }
+    return false;
+  }
+  if (!find(chapters)) return null;
+
+  const expanded = new Set(state.expanded);
+  const collapsed = new Set(state.collapsed);
+  ancestors.forEach((ancestor, i) => {
+    if (i + 1 < depth) collapsed.delete(ancestor);
+    else expanded.add(ancestor);
+  });
+  return { expanded, collapsed };
+}
+
 /**
  * Дерево, отфильтрованное предикатом рекурсивно — а не только по корню.
  * Фасет автора живёт на любом уровне (в томе 6 — на втором), и резать одни
