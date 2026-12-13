@@ -169,6 +169,9 @@ const SettingsAdmin = lazy(() =>
 const ClosuresAdmin = lazy(() =>
   import('./pages/admin/ClosuresAdmin').then((m) => ({ default: m.ClosuresAdmin })),
 );
+const AdminInstructions = lazy(() =>
+  import('./pages/admin/AdminInstructions').then((m) => ({ default: m.AdminInstructions })),
+);
 const StaffSections = lazy(() =>
   import('./pages/StaffSections').then((m) => ({ default: m.StaffSections })),
 );
@@ -518,6 +521,14 @@ function App() {
                   element={
                     <RequireRole roles={['administrator']}>
                       <SettingsAdmin />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/admin/instructions"
+                  element={
+                    <RequireRole roles={['administrator']}>
+                      <AdminInstructions />
                     </RequireRole>
                   }
                 />
