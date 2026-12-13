@@ -184,3 +184,51 @@ it('показывает ошибку и позволяет сбросить ф�
   await expectQuery({});
   expect(await screen.findByRole('link', { name: card.title })).toBeVisible();
 });
+
+it('различает одноимённые собрания и тома', async () => {
+  vi.mocked(compositionsApi.adminList).mockResolvedValue(
+    response({
+      ...page,
+      options: {
+        ...options,
+        editions: [...options.editions, { id: 8, title: 'Собрание' }],
+        works: [...options.works, { id: 11, title: 'Сборник' }],
+      },
+    }),
+  );
+  show();
+  const user = userEvent.setup();
+  await screen.findByRole('link', { name: card.title });
+  const edition = screen.getByLabelText('Собрание');
+  const work = screen.getByLabelText('Том');
+  await user.selectOptions(
+    edition,
+    within(edition).getByRole('option', { name: 'Собрание · ID 8' }),
+  );
+  await user.selectOptions(work, within(work).getByRole('option', { name: 'Сборник · ID 11' }));
+  await user.click(screen.getByRole('button', { name: 'Применить' }));
+  await expectQuery({ edition_id: '8', work_id: '11' });
+});
+
+it('сбрасывает ещё не применённые фильтры', async () => {
+  show('?needs_review=1');
+  const user = userEvent.setup();
+  await screen.findByRole('link', { name: card.title });
+  await user.type(screen.getByLabelText('Заглавие'), 'Доклад');
+  await user.selectOptions(screen.getByLabelText('Язык публикации'), 'de');
+  await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
+  await expectQuery({});
+  expect(screen.getByRole('radio', { name: 'Все карточки' })).toBeChecked();
+  expect(screen.getByLabelText('Заглавие')).toHaveValue('');
+  expect(screen.getByLabelText('Язык публикации')).toHaveValue('');
+});
+
+it('повторяет загрузку с теми же фильтрами после временной ошибки', async () => {
+  vi.mocked(compositionsApi.adminList).mockRejectedValueOnce(new Error('Временная ошибка'));
+  show();
+  await screen.findByRole('alert');
+  await userEvent.click(screen.getByRole('button', { name: 'Попробовать снова' }));
+  expect(await screen.findByRole('link', { name: card.title })).toBeVisible();
+  expect(compositionsApi.adminList).toHaveBeenCalledTimes(2);
+  await expectQuery({});
+});

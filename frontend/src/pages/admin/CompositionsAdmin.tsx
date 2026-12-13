@@ -26,6 +26,17 @@ const KINDS = [
   { value: 'unknown', label: 'Не указан' },
 ];
 
+function sourceFilterOptions(sources: AdminCompositionOptions['works']) {
+  const titleCounts = new Map<string, number>();
+  for (const { title } of sources) {
+    titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  }
+  return sources.map(({ id, title }) => ({
+    value: String(id),
+    label: (titleCounts.get(title) ?? 0) > 1 ? `${title} · ID ${id}` : title,
+  }));
+}
+
 function FilterSelect({
   name,
   label,
@@ -65,6 +76,7 @@ function CompositionResults({
 }) {
   const [data, setData] = useState<AdminCompositionResults>();
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void compositionsApi.adminList(new URLSearchParams(query), controller.signal).then(
@@ -80,13 +92,25 @@ function CompositionResults({
       },
     );
     return () => controller.abort();
-  }, [query, onOptions]);
+  }, [query, onOptions, attempt]);
 
   if (error)
     return (
-      <p role="alert" className="error-message">
-        {error}
-      </p>
+      <>
+        <p role="alert" className="error-message">
+          {error}
+        </p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            setError('');
+            setAttempt((previous) => previous + 1);
+          }}
+        >
+          Попробовать снова
+        </button>
+      </>
     );
   if (!data) return <p role="status">Загружаем карточки…</p>;
 
@@ -133,6 +157,8 @@ function CompositionResults({
 function CompositionList() {
   const [params, setParams] = useSearchParams();
   const [options, setOptions] = useState(EMPTY_OPTIONS);
+  const [formReset, setFormReset] = useState(0);
+  const query = params.toString();
   const review = params.get('needs_review') === '1';
 
   const setReview = (needsReview: boolean) => {
@@ -171,7 +197,7 @@ function CompositionList() {
       </div>
       <form
         className="catalog-controls composition-admin-filters"
-        key={JSON.stringify(FILTERS.map((name) => params.get(name)))}
+        key={JSON.stringify([formReset, ...FILTERS.map((name) => params.get(name))])}
         onSubmit={apply}
       >
         <label>
@@ -219,19 +245,26 @@ function CompositionList() {
           name="edition_id"
           label="Собрание"
           initial={params.get('edition_id') ?? ''}
-          options={options.editions.map(({ id, title }) => ({ value: String(id), label: title }))}
+          options={sourceFilterOptions(options.editions)}
         />
         <FilterSelect
           name="work_id"
           label="Том"
           initial={params.get('work_id') ?? ''}
-          options={options.works.map(({ id, title }) => ({ value: String(id), label: title }))}
+          options={sourceFilterOptions(options.works)}
         />
         <button type="submit" className="btn btn-primary">
           Применить
         </button>
-        {params.size > 0 && (
-          <button type="button" className="btn btn-secondary" onClick={() => setParams({})}>
+        {query && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setFormReset((previous) => previous + 1);
+              setParams({});
+            }}
+          >
             Сбросить фильтры
           </button>
         )}
