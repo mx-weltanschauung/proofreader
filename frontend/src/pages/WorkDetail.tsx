@@ -1,4 +1,3 @@
-import { TranslationLinks } from '../components/TranslationLinks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -8,15 +7,18 @@ import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { VolumeMasthead } from '../components/VolumeMasthead';
 import { VolumeScale } from '../components/VolumeScale';
+import { VolumeTranslationSummary } from '../components/VolumeTranslationSummary';
 import { VolumeOutline } from '../components/VolumeOutline';
 import { VolumeManagePanel } from '../components/VolumeManagePanel';
 import { VolumeAudio } from '../components/VolumeAudio';
 import { TargetNotes } from '../components/TargetNotes';
 import { useMarginNotes } from '../hooks/useMarginNotes';
+import { useOutlineTranslations } from '../hooks/useOutlineTranslations';
 import { useWorkAudio } from '../hooks/useWorkAudio';
 import { SearchTrigger } from '../components/SearchTrigger';
 import { readRecent, type LastRead } from '../hooks/useReadingProgress';
-import type { Work, Chapter, Edition, PageMapEntry, PageStatus } from '../types';
+import type { Work, Chapter, Edition, PageMapEntry, PageStatus, User } from '../types';
+import { buildOutlineTranslations, type OutlineTranslations } from '../utils/outlineTranslations';
 import { apiErrorMessage } from '../utils/apiError';
 import { editionPath, numericId, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
@@ -24,10 +26,23 @@ import './WorkDetail.css';
 
 export const WorkDetail: React.FC = () => {
   const { id: idParam } = useParams<{ id: string }>();
-  const id = numericId(idParam);
+  const parsed = numericId(idParam);
+  const id = parsed !== null && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  const { user } = useAuth();
+  const viewer = user ? `${user.id}/${user.role}` : 'guest';
+  return <WorkDetailScreen key={`${id}/${viewer}`} id={id} user={user} />;
+};
+
+const emptyTranslations: OutlineTranslations = {
+  byChapter: new Map(),
+  ordered: [],
+  pages: [],
+  manage: [],
+};
+
+function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const marginNotes = useMarginNotes(id);
 
   const [work, setWork] = useState<Work | null>(null);
@@ -64,18 +79,32 @@ export const WorkDetail: React.FC = () => {
   const currentWork = work?.id === id ? work : null;
   useCanonicalPath(currentWork ? workPath(currentWork) : null);
 
-  // Переход на другую работу (например, по ссылке «Предваряющие материалы»)
-  // не должен тащить подсветку статуса и режим перестановки глав с прежней
-  // работы: легенда обреза рисует только статусы с ненулевым счётчиком, и
-  // если в новой работе такого статуса нет, подсветка гасит всё содержание,
-  // а снять её кнопкой неоткуда — легенда для неё не нарисована.
-  const [prevId, setPrevId] = useState(id);
-  if (prevId !== id) {
-    setPrevId(id);
-    setHighlight(null);
-    setReordering(false);
-    setError('');
-  }
+  const [translationRevision, setTranslationRevision] = useState(0);
+  const translations = useOutlineTranslations(id, translationRevision);
+  const translationIndex = useMemo(
+    () =>
+      currentWork && translations.data
+        ? buildOutlineTranslations(currentWork, chapters, translations.data)
+        : emptyTranslations,
+    [currentWork, chapters, translations.data],
+  );
+  const [focusRequest, setFocusRequest] = useState<{
+    id: number;
+    serial: number;
+    pending: boolean;
+  }>();
+  const onReveal = (chapterId: number) =>
+    setFocusRequest((previous) => ({
+      id: chapterId,
+      serial: (previous?.serial ?? 0) + 1,
+      pending: true,
+    }));
+  const onRevealed = useCallback((serial: number) => {
+    setFocusRequest((current) =>
+      current?.serial === serial ? { ...current, pending: false } : current,
+    );
+  }, []);
+  const refreshTranslations = () => setTranslationRevision((revision) => revision + 1);
 
   const loadWorkDetail = useCallback(
     async (signal?: AbortSignal) => {
@@ -171,6 +200,7 @@ export const WorkDetail: React.FC = () => {
     if (!work) return;
     try {
       await worksApi.setClosed(work.id, next, reason);
+      refreshTranslations();
       const { data } = await worksApi.get(work.id);
       setWork(data);
       toast.success(next ? 'Том закрыт' : 'Том открыт');
@@ -210,6 +240,7 @@ export const WorkDetail: React.FC = () => {
     if (!work) return;
     try {
       await chaptersApi.setClosed(work.id, chapterId, next, reason);
+      refreshTranslations();
       toast.success(next ? 'Глава закрыта' : 'Глава открыта');
       await loadWorkDetail();
     } catch (err: unknown) {
@@ -232,6 +263,7 @@ export const WorkDetail: React.FC = () => {
       const formData = new FormData();
       formData.append('file', file);
       await worksApi.uploadFile(work.id, formData);
+      refreshTranslations();
       toast.success('Файл загружен');
       void loadWorkDetail();
     } catch (err: unknown) {
@@ -250,6 +282,7 @@ export const WorkDetail: React.FC = () => {
     setError('');
     try {
       const response = await worksApi.createPages(work.id, pageRange || undefined);
+      refreshTranslations();
       toast.success(`Создано страниц: ${response.data.created_pages}`);
       void loadWorkDetail();
       return true;
@@ -265,6 +298,7 @@ export const WorkDetail: React.FC = () => {
     if (!work || !window.confirm('Удалить главу?')) return;
     try {
       await chaptersApi.delete(work.id, chapterId);
+      refreshTranslations();
       toast.success('Глава удалена');
       void loadWorkDetail();
     } catch (err: unknown) {
@@ -283,6 +317,7 @@ export const WorkDetail: React.FC = () => {
         parent_id: parentId,
         order_number: orderNumber,
       });
+      refreshTranslations();
       await loadWorkDetail();
     } catch (err: unknown) {
       setError(apiErrorMessage(err, 'Не удалось переставить главу'));
@@ -301,7 +336,7 @@ export const WorkDetail: React.FC = () => {
     return <div className="loading-state">Загружаем том…</div>;
   }
 
-  if (!work || id === null || (!currentWork && error)) {
+  if (!currentWork) {
     return (
       <div className="error-state">
         <div>{error || 'Том не найден'}</div>
@@ -320,7 +355,7 @@ export const WorkDetail: React.FC = () => {
       <Link
         to={editionHref ?? '/'}
         className="back-link"
-        title={editionHref ? edition?.title || work.edition_title : undefined}
+        title={editionHref ? edition?.title || currentWork.edition_title : undefined}
       >
         ← {editionHref ? 'К собранию' : 'В читальню'}
       </Link>
@@ -328,17 +363,30 @@ export const WorkDetail: React.FC = () => {
       {error && <div className="error-message">{error}</div>}
 
       <VolumeMasthead
-        work={work}
+        work={currentWork}
         chapters={chapters}
         pages={pageMap}
-        lastRead={recent.find((e) => e.workId === work.id) ?? null}
+        lastRead={recent.find((e) => e.workId === currentWork.id) ?? null}
         hasAudio={hasAudio}
       />
 
-      <TranslationLinks work={work} />
+      <VolumeTranslationSummary
+        work={currentWork}
+        index={translationIndex}
+        editable={editable}
+        onReveal={emptyVolume || reordering ? undefined : onReveal}
+      />
+      {translations.failed && (
+        <div className="volume-translation-error">
+          <span role="alert">Не удалось загрузить переводы</span>
+          <button type="button" onClick={translations.retry}>
+            Повторить
+          </button>
+        </div>
+      )}
 
       <TargetNotes
-        workId={work.id}
+        workId={currentWork.id}
         threadId={commentThreadId(searchParams)}
         notes={marginNotes.notes}
         onCreated={marginNotes.add}
@@ -349,7 +397,7 @@ export const WorkDetail: React.FC = () => {
       {!emptyVolume && (
         <div className="work-detail-search">
           <SearchTrigger
-            scope={{ editions: [], works: [work.id], chapters: [] }}
+            scope={{ editions: [], works: [currentWork.id], chapters: [] }}
             label="Искать в томе"
           />
         </div>
@@ -376,16 +424,19 @@ export const WorkDetail: React.FC = () => {
               легенда осталась там же, где и клетки, которыми она правит. */}
           {!reordering && (
             <VolumeOutline
-              work={work}
+              work={currentWork}
               chapters={chapters}
               pages={pageMap}
               editable={editable}
               highlight={highlight}
+              translations={translationIndex.byChapter}
+              reveal={focusRequest?.pending ? focusRequest : undefined}
+              onRevealed={onRevealed}
             />
           )}
 
           <VolumeScale
-            work={work}
+            work={currentWork}
             pages={pageMap}
             chapters={chapters}
             editable={editable}
@@ -397,7 +448,7 @@ export const WorkDetail: React.FC = () => {
 
       {audio && (hasAudio || editable) && (
         <VolumeAudio
-          work={work}
+          work={currentWork}
           audio={audio}
           chapters={chapters}
           editable={editable}
@@ -407,7 +458,7 @@ export const WorkDetail: React.FC = () => {
 
       {editable && (
         <VolumeManagePanel
-          work={work}
+          work={currentWork}
           chapters={chapters}
           isUploading={isUploading}
           isCreatingPages={isCreatingPages}
@@ -426,4 +477,4 @@ export const WorkDetail: React.FC = () => {
       )}
     </div>
   );
-};
+}

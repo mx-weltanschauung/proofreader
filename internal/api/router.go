@@ -532,6 +532,7 @@ func (rt *Router) Setup() *mux.Router {
 	// поймал бы `summary` как идентификатор страницы.
 	public.HandleFunc("/works/{workId}/page-map", rt.pageHandler.PageMap).Methods("GET")
 	public.HandleFunc("/works/{workId}/translations", rt.translations.List).Methods("GET")
+	public.HandleFunc("/works/{workId}/translation-outline", rt.translations.Outline).Methods("GET")
 	staff.HandleFunc("/works/{workId}/translations", rt.translations.Create).Methods("POST")
 	public.HandleFunc("/works/{workId}/translations/{translationId}", rt.translations.Detail).Methods("GET")
 	staff.HandleFunc("/works/{workId}/translations/{translationId}", rt.translations.Update).Methods("PUT")

@@ -298,19 +298,34 @@ func insertClosureScopeTx(ctx context.Context, tx pgx.Tx, kind, scope string, id
 // ClosedSpans — диапазоны полос закрытых глав работы (сами закрытые и их
 // потомки), по началу диапазона.
 func (r *ClosedRepository) ClosedSpans(ctx context.Context, workID int64) ([]models.PageSpan, error) {
-	rows, err := r.pool.Query(ctx,
-		`SELECT start_page, end_page FROM closed_chapters WHERE work_id = $1 ORDER BY start_page, end_page`, workID)
+	spans, err := r.ClosedSpansMany(ctx, []int64{workID})
+	if err != nil {
+		return nil, err
+	}
+	if spans[workID] == nil {
+		return []models.PageSpan{}, nil
+	}
+	return spans[workID], nil
+}
+
+func (r *ClosedRepository) ClosedSpansMany(ctx context.Context, ids []int64) (map[int64][]models.PageSpan, error) {
+	spans := make(map[int64][]models.PageSpan)
+	if len(ids) == 0 {
+		return spans, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT work_id, start_page, end_page FROM closed_chapters
+		WHERE work_id = ANY($1::bigint[]) ORDER BY work_id, start_page, end_page`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("closed spans: %w", err)
 	}
 	defer rows.Close()
-	spans := []models.PageSpan{}
 	for rows.Next() {
+		var id int64
 		var s models.PageSpan
-		if err := rows.Scan(&s.Start, &s.End); err != nil {
+		if err := rows.Scan(&id, &s.Start, &s.End); err != nil {
 			return nil, err
 		}
-		spans = append(spans, s)
+		spans[id] = append(spans[id], s)
 	}
 	return spans, rows.Err()
 }

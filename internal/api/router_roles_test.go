@@ -429,6 +429,7 @@ var routeAccess = map[string]access{
 	"GET /api/export":                         accessAdmin,
 
 	"GET /api/works/{workId}/translations":                                             accessPublic,
+	"GET /api/works/{workId}/translation-outline":                                      accessPublic,
 	"POST /api/works/{workId}/translations":                                            accessStaff,
 	"GET /api/works/{workId}/translations/{translationId}":                             accessPublic,
 	"PUT /api/works/{workId}/translations/{translationId}":                             accessStaff,

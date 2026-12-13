@@ -11,6 +11,7 @@ import {
   maxDepth,
   outlineMetrics,
   outlineTree,
+  revealChapter,
   toggleNode,
   searchTree,
   type OutlineNode,
@@ -447,4 +448,18 @@ describe('emptyOutlineState', () => {
     emptyOutlineState().expanded.add(1);
     expect(emptyOutlineState().expanded.size).toBe(0);
   });
+});
+
+it('открывает только предков выбранной главы', () => {
+  const tree = [
+    chapter(1, 'Раздел', [chapter(2, 'Подраздел', [chapter(3, 'Река')])]),
+    chapter(4, 'Другая ветвь'),
+  ];
+  const state = { expanded: new Set([4]), collapsed: new Set([1]) };
+  expect(revealChapter(tree, 3, 2, state)).toEqual({
+    expanded: new Set([4, 2]),
+    collapsed: new Set(),
+  });
+  expect(revealChapter(tree, 99, 2, state)).toBeNull();
+  expect([...state.collapsed]).toEqual([1]);
 });

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import type { RowLinks } from '../utils/outlineTranslations';
 import type { Chapter, PageMapEntry, PageStatus, Work } from '../types';
 import {
   countNodes,
@@ -8,6 +9,7 @@ import {
   filterOutlineTree,
   outlineMetrics,
   outlineTree,
+  revealChapter,
   searchTree,
   toggleNode,
   type OutlineNode,
@@ -30,13 +32,33 @@ interface Props {
   pages: PageMapEntry[];
   editable: boolean;
   highlight: PageStatus | null;
+  translations?: ReadonlyMap<number, RowLinks>;
+  reveal?: { id: number; serial: number };
+  onRevealed?: (serial: number) => void;
 }
 
-export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable, highlight }) => {
+export const VolumeOutline: React.FC<Props> = ({
+  work,
+  chapters,
+  pages,
+  editable,
+  highlight,
+  translations,
+  reveal,
+  onRevealed,
+}) => {
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState<string | null>(null);
   const [state, setState] = useState<OutlineState>(emptyOutlineState);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [prepared, setPrepared] = useState<number>();
+  const processed = useRef<number>();
+  const section = useRef<HTMLElement>(null);
+
+  const reset = () => {
+    setQuery('');
+    setAuthor(null);
+  };
 
   // Мерки тома считаются один раз: от них производны и глубина, и предел, и
   // набор сегментов, и общее число строк.
@@ -56,6 +78,24 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
     setState(emptyOutlineState());
     setAuthor(null);
   }
+
+  if (reveal && prepared !== reveal.serial) {
+    setPrepared(reveal.serial);
+    const next = revealChapter(chapters, reveal.id, depth, state);
+    if (next) {
+      reset();
+      setState(next);
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!reveal || prepared !== reveal.serial || processed.current === reveal.serial) return;
+    processed.current = reveal.serial;
+    const title = section.current?.querySelector<HTMLAnchorElement>(`#toc-chapter-${reveal.id}`);
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView?.({ block: 'center' });
+    onRevealed?.(reveal.serial);
+  }, [reveal, prepared, onRevealed]);
 
   const searching = query.trim() !== '';
 
@@ -141,11 +181,6 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
 
   const onToggle = (node: OutlineNode) => setState((prev) => toggleNode(node, depth, prev));
 
-  const reset = () => {
-    setQuery('');
-    setAuthor(null);
-  };
-
   const empty = searching ? visibleHits.length === 0 : visibleTree.length === 0;
 
   // Сбрасывать можно только то, что задано. В томе со страницами, но без
@@ -160,7 +195,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
   const barRef = useMeasuredHeight<HTMLDivElement>('data-toc-bar-height', '--vol-toc-bar-height');
 
   return (
-    <section className="vol-toc" aria-labelledby="vol-toc-title">
+    <section ref={section} className="vol-toc" aria-labelledby="vol-toc-title">
       <div className="vol-toc-bar" ref={barRef}>
         <h2 className="vol-toc-heading" id="vol-toc-title">
           Содержание
@@ -233,6 +268,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
                   pagesInRange={pagesInRange}
                   editable={editable}
                   highlight={highlight}
+                  translations={translations}
                   showAuthors={showAuthors}
                   onToggle={() => {}}
                 />
@@ -250,6 +286,7 @@ export const VolumeOutline: React.FC<Props> = ({ work, chapters, pages, editable
               pagesInRange={pagesInRange}
               editable={editable}
               highlight={highlight}
+              translations={translations}
               showAuthors={showAuthors}
               onToggle={onToggle}
             />

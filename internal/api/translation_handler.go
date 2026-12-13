@@ -189,6 +189,14 @@ func placesOverlap(a, b models.TranslationPlace) bool {
 	return *a.From <= *b.To && *b.From <= *a.To
 }
 
+func numberVisible(n int, hidden []models.PageSpan) bool {
+	return !inSpans(hidden, n)
+}
+
+func alignmentVisible(a models.TranslationAlignment, source, target []models.PageSpan) bool {
+	return !spansOverlap(source, *a.Source.From, *a.Source.To) && !spansOverlap(target, *a.Target.From, *a.Target.To)
+}
+
 func (h *TranslationHandler) visibleNumbers(r *http.Request, t models.Translation) ([]models.TranslationPageInfo, error) {
 	ctx := r.Context()
 	pages, err := h.repo.PageNumbers(ctx, t.ID, isStaffRequest(r))
@@ -199,7 +207,7 @@ func (h *TranslationHandler) visibleNumbers(r *http.Request, t models.Translatio
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(pages, func(p models.TranslationPageInfo) bool { return inSpans(hidden, p.Number) }), nil
+	return slices.DeleteFunc(pages, func(p models.TranslationPageInfo) bool { return !numberVisible(p.Number, hidden) }), nil
 }
 
 func (h *TranslationHandler) visibleAlignments(r *http.Request, t models.Translation) ([]models.TranslationAlignment, error) {
@@ -217,7 +225,7 @@ func (h *TranslationHandler) visibleAlignments(r *http.Request, t models.Transla
 		return nil, err
 	}
 	return slices.DeleteFunc(items, func(a models.TranslationAlignment) bool {
-		return spansOverlap(source, *a.Source.From, *a.Source.To) || spansOverlap(target, *a.Target.From, *a.Target.To)
+		return !alignmentVisible(a, source, target)
 	}), nil
 }
 

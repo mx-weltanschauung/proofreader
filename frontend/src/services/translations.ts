@@ -76,11 +76,47 @@ export interface TranslationVersion extends TranslationText {
   edited_at: string;
 }
 
+export type OutlineSpan = { from: number; to: number };
+export type OutlinePair = {
+  here: OutlineSpan & { chapter_id?: number };
+  there: OutlineSpan & ({ chapter_id: number; title: string } | { chapter_id?: never });
+  card?: {
+    id: number;
+    language: string;
+    kind: 'original_language' | 'translation' | 'unknown';
+    extent: 'full' | 'abridged' | 'unknown';
+  };
+};
+export type OutlinePage = { number: number; unchecked?: true; chapter_id?: number };
+export type OutlineItem = {
+  id: number;
+  source_work_id: number;
+  title: string;
+  translator: string;
+  language: string;
+  draft?: true;
+} & (
+  | {
+      kind: 'aligned';
+      original: boolean;
+      destination_work_id: number;
+      destination_title: string;
+      page_offset: number;
+      numbering_style: string;
+      pairs: OutlinePair[];
+    }
+  | { kind: 'hosted'; pages: OutlinePage[] }
+);
+export type TranslationOutline = { items: OutlineItem[] };
+
 const collection = (work: number) => `${workPath({ id: work })}/translations`;
 const detail = (work: number, id: number) => `${collection(work)}/${id}`;
 const page = (work: number, id: number, number: number) => `${detail(work, id)}/pages/${number}`;
 
 export const translationsApi = {
+  outline: (work: number, signal: AbortSignal) =>
+    api.get<TranslationOutline>(`${workPath({ id: work })}/translation-outline`, { signal }),
+
   list: (work: number, scope: Scope, signal: AbortSignal) =>
     api.get<TranslationLink[]>(collection(work), { params: scope, signal }),
 
