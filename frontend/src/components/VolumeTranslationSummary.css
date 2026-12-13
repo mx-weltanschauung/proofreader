@@ -59,3 +59,19 @@
     align-items: flex-start;
   }
 }
+
+.volume-translations :is(summary, button, a) {
+  scroll-margin-top: calc(var(--site-header-height, 0px) + 0.5rem);
+}
+
+.outline-translation-pair {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.4rem;
+}
+
+.outline-translation-pair a {
+  min-width: 0;
+  max-width: 100%;
+}
