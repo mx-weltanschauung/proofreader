@@ -166,6 +166,9 @@ const CacheAdmin = lazy(() =>
 const SettingsAdmin = lazy(() =>
   import('./pages/admin/SettingsAdmin').then((m) => ({ default: m.SettingsAdmin })),
 );
+const CompositionsAdmin = lazy(() =>
+  import('./pages/admin/CompositionsAdmin').then((m) => ({ default: m.CompositionsAdmin })),
+);
 const ClosuresAdmin = lazy(() =>
   import('./pages/admin/ClosuresAdmin').then((m) => ({ default: m.ClosuresAdmin })),
 );
@@ -529,6 +532,14 @@ function App() {
                   element={
                     <RequireRole roles={['administrator']}>
                       <AdminInstructions />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/admin/compositions"
+                  element={
+                    <RequireRole roles={['administrator']}>
+                      <CompositionsAdmin />
                     </RequireRole>
                   }
                 />
