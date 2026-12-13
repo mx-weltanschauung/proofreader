@@ -615,6 +615,11 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
                ($5, $6, 1, $7, '', true, true)`, f.translationOpen, f.ch.pages[1], f.ch.pages[3], chapterMarker,
 		f.translationClosed, f.pages[f.self], closedMarker)
 
+	hiddenAlignment := one(`INSERT INTO translations (source_work_id,target_work_id,language,title,translator,published)
+		VALUES ($1,$2,'eo',$3,$3,true) RETURNING id`, f.open, f.ch.work, chapterMarker)
+	exec(`INSERT INTO translation_alignments (translation_id,source_from,source_to,target_chapter_id)
+		VALUES ($1,1,1,$2)`, hiddenAlignment, f.ch.closed)
+
 	return f
 }
 

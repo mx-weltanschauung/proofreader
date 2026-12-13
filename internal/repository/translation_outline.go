@@ -139,3 +139,9 @@ func (r *TranslationRepository) outlinePairs(ctx context.Context, ids []int64, o
 	}
 	return rows.Err()
 }
+
+func (r *TranslationRepository) WorkExists(ctx context.Context, workID int64) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM works WHERE id = $1)`, workID).Scan(&exists)
+	return exists, err
+}
