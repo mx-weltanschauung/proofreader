@@ -713,6 +713,7 @@ export function CompositionEditor({
                 <CompositionVersionEditor
                   key={version.key}
                   value={version}
+                  compositionId={card?.id}
                   versions={versions}
                   publications={rows.map((row) => row.input)}
                   change={(changed) =>

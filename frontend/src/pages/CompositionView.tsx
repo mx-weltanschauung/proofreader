@@ -11,10 +11,17 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import {
   compositionPath,
   compositionStates,
+  versionKinds,
   compositionsApi,
   type Composition,
 } from '../services/compositions';
 import { chaptersApi } from '../services/api';
+import {
+  electronicDraftPath,
+  electronicEditionsApi,
+  newElectronicEditionPath,
+  type ElectronicDraftSummary,
+} from '../services/electronicEditions';
 import { parseChapterAddress } from '../utils/chapterAddress';
 import { apiErrorStatus } from '../utils/apiError';
 import { eventPath } from '../utils/paths';
@@ -26,6 +33,52 @@ interface CardNavigation {
   returnTo?: string;
   authorReturnTo?: string;
   authorName?: string;
+}
+
+function ElectronicEditionLinks({ card }: { card: Composition }) {
+  const [drafts, setDrafts] = useState<ElectronicDraftSummary[]>([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void electronicEditionsApi.list(card.id, controller.signal).then(
+      ({ data }) => {
+        if (!controller.signal.aborted) setDrafts(data);
+      },
+      () => {
+        if (!controller.signal.aborted) setError(true);
+      },
+    );
+    return () => controller.abort();
+  }, [card.id]);
+  if (!card.versions?.length && drafts.length === 0) return null;
+  return (
+    <section>
+      <h2>Электронные издания</h2>
+      <ul>
+        {card.versions?.map((version) => (
+          <li key={version.id}>
+            <Link to={newElectronicEditionPath(card.id, version.id)}>
+              Подготовить издание · {version.title || versionKinds[version.kind]} ·{' '}
+              {version.language}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {drafts.length > 0 && (
+        <>
+          <h3>Мои черновики</h3>
+          <ul>
+            {drafts.map((draft) => (
+              <li key={draft.id}>
+                <Link to={electronicDraftPath(draft.id)}>{draft.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {error && <p role="status">Не удалось загрузить список черновиков.</p>}
+    </section>
+  );
 }
 
 function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
@@ -151,6 +204,7 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
             Изменить карточку
           </button>
         ))}
+      {editable && !preview && !editing && <ElectronicEditionLinks card={card} />}
       {reloadPending && (
         <div className="catalog-controls">
           <p>При загрузке новой версии несохранённые правки будут удалены.</p>

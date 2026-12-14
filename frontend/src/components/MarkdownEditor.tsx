@@ -11,6 +11,7 @@ import InnerImageZoom from 'react-inner-image-zoom';
 import 'react-inner-image-zoom/lib/styles.min.css';
 
 interface MarkdownEditorProps {
+  textareaLabel?: string;
   initialContent: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
@@ -36,6 +37,7 @@ type EditorViewMode = 'editor-preview' | 'editor-scan';
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   initialContent,
+  textareaLabel,
   onChange,
   onSubmit,
   imageUrl,
@@ -207,6 +209,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           hideToolbar={false}
           enableScroll={true}
           visibleDragbar={true}
+          textareaProps={{ 'aria-label': textareaLabel }}
           previewOptions={previewOptions}
         />
       ) : (
@@ -227,6 +230,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               hideToolbar={false}
               enableScroll={true}
               visibleDragbar={false}
+              textareaProps={{ 'aria-label': textareaLabel }}
               previewOptions={previewOptions}
             />
           </div>

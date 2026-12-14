@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import {
   compositionStates,
   versionKinds,
@@ -7,6 +8,7 @@ import {
   type VersionInput,
 } from '../services/compositions';
 import { PersonPicker } from './PersonPicker';
+import { newElectronicEditionPath } from '../services/electronicEditions';
 
 export function BibliographyFields({
   value,
@@ -122,12 +124,14 @@ export function BibliographyFields({
 
 export function CompositionVersionEditor({
   value,
+  compositionId,
   versions,
   publications,
   change,
   remove,
 }: {
   value: VersionInput;
+  compositionId?: number;
   versions: VersionInput[];
   publications: CompositionMemberInput[];
   change: (version: VersionInput) => void;
@@ -155,6 +159,11 @@ export function CompositionVersionEditor({
   return (
     <fieldset className="composition-fields">
       <legend>{versionName(value, versions)}</legend>
+      {compositionId && value.id && (
+        <Link to={newElectronicEditionPath(compositionId, value.id)} target="_blank" rel="noopener">
+          Подготовить издание по сохранённой версии
+        </Link>
+      )}
       <div className="catalog-controls">
         <label>
           Заглавие версии
