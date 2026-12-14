@@ -72,6 +72,9 @@ const ChapterForm = lazy(() =>
 );
 const ManualProofreading = lazy(() => import('./pages/ManualProofreading'));
 const ProofreadChapter = lazy(() => import('./pages/ProofreadChapter'));
+const CompositionCreate = lazy(() =>
+  import('./pages/CompositionCreate').then((m) => ({ default: m.CompositionCreate })),
+);
 const CompositionView = lazy(() =>
   import('./pages/CompositionView').then((m) => ({ default: m.CompositionView })),
 );
@@ -300,6 +303,14 @@ function App() {
                 <Route path="/feedback" element={<Feedback />} />
                 <Route path="/search" element={<Search />} />
                 <Route path="/catalog" element={<Catalog />} />
+                <Route
+                  path="/compositions/new"
+                  element={
+                    <RequireRole roles={['administrator', 'editor']}>
+                      <CompositionCreate />
+                    </RequireRole>
+                  }
+                />
                 <Route path="/compositions/:id" element={<CompositionView />} />
                 <Route
                   path="/works/new"

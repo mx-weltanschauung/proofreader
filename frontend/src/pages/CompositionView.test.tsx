@@ -73,3 +73,53 @@ describe('CompositionView', () => {
     expect(screen.queryByText('Данные сотрудника')).not.toBeInTheDocument();
   });
 });
+
+it('показывает публичную библиографию без кнопок чтения', async () => {
+  vi.spyOn(compositionsApi, 'get').mockResolvedValue({
+    data: {
+      ...card,
+      publications: [],
+      versions: [],
+      bibliography: { state: 'published', titles: [], description: 'Справка о брошюре' },
+    },
+  } as never);
+  show();
+  expect(await screen.findByText('Текста пока нет')).toBeVisible();
+  expect(screen.getByText('Справка о брошюре')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Читать' })).not.toBeInTheDocument();
+});
+
+it('различает два перевода на один язык', async () => {
+  vi.spyOn(compositionsApi, 'get').mockResolvedValue({
+    data: {
+      ...card,
+      publications: card.publications.map((p, i) => ({ ...p, version_id: i < 2 ? 10 : 11 })),
+      versions: [
+        {
+          id: 10,
+          title: 'Первый перевод',
+          language: 'ru',
+          kind: 'translation',
+          contributors: [],
+          sources: [],
+        },
+        {
+          id: 11,
+          title: 'Второй перевод',
+          language: 'ru',
+          kind: 'translation',
+          contributors: [],
+          sources: [],
+        },
+      ],
+    },
+  } as never);
+  show();
+  for (const [title, count] of [
+    ['Первый перевод', 2],
+    ['Второй перевод', 1],
+  ] as const) {
+    const group = await screen.findByRole('region', { name: title });
+    expect(group.querySelectorAll('li')).toHaveLength(count);
+  }
+});

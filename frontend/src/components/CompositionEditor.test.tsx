@@ -217,3 +217,40 @@ it('перечитывает источники после конфликта с
   );
   expect(handlers.onSaved).toHaveBeenCalledWith(8);
 });
+
+it('публикует запись без текста', async () => {
+  const create = vi
+    .spyOn(compositionsApi, 'create')
+    .mockResolvedValue({ data: { id: 8 } } as never);
+  show({ bibliographyMode: true, source: undefined });
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Общее заглавие'), 'Библиографическая запись');
+  await user.selectOptions(screen.getByLabelText('Состояние карточки'), 'published');
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      bibliography: expect.objectContaining({ state: 'published' }),
+      versions: [],
+      publications: [],
+    }),
+  );
+});
+
+it('добавляет одну главу к выбранной версии', async () => {
+  const create = vi
+    .spyOn(compositionsApi, 'create')
+    .mockResolvedValue({ data: { id: 8 } } as never);
+  show({ bibliographyMode: true });
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Общее заглавие'), 'Брошюра');
+  const row = within(screen.getByRole('group', { name: 'Rede' }));
+  await user.type(row.getByLabelText('Основание сверки'), 'Сверено по брошюре');
+  await user.click(row.getByRole('checkbox', { name: 'Подтверждаю сверку' }));
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      publications: [expect.objectContaining({ chapter_id: 127, version_key: expect.any(String) })],
+      versions: [expect.objectContaining({ language: 'ru' })],
+    }),
+  );
+});

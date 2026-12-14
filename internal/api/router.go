@@ -445,6 +445,7 @@ func (rt *Router) Setup() *mux.Router {
 	staff.HandleFunc("/journal-issues/{id}", rt.journalHandler.UpdateIssue).Methods("PUT")
 	public.HandleFunc("/persons", rt.personHandler.Search).Methods("GET")
 	public.HandleFunc("/persons/{slug}", rt.personHandler.Get).Methods("GET")
+	staff.HandleFunc("/persons/by-id/{id}", rt.personHandler.GetByID).Methods("GET")
 	staff.HandleFunc("/persons", rt.personHandler.Create).Methods("POST")
 	staff.HandleFunc("/persons/{id}", rt.personHandler.Update).Methods("PUT")
 	staff.HandleFunc("/persons/{id}/merge", rt.personHandler.Merge).Methods("POST")

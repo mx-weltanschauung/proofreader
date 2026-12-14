@@ -172,11 +172,24 @@ func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in
 		return ErrCompositionConflict
 	}
 	if !in.Confirm {
-		if compositionID == id && (desiredVersion == 0 || desiredVersion == versionID) && in.CompositionDescription == old.CompositionDescription && in.Evidence == old.Evidence && in.Checked == old.Checked {
+		sameVersion := desiredVersion == 0 || desiredVersion == versionID
+		if compositionID != id || !sameVersion || in.Extent != old.Extent || in.Translator != old.Translator ||
+			in.Evidence != old.Evidence || in.Checked != old.Checked {
+			return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		}
+		if in.Language == old.Language && in.Kind == old.Kind {
 			return nil
 		}
-		return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		if desiredVersion == 0 {
+			return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		}
+		// В полной форме вид и язык меняются на уровне версии. Снимок
+		// и отметка сверки публикации остаются прежними.
+		_, err := tx.Exec(ctx, `UPDATE composition_publications SET language=$2,kind=$3 WHERE chapter_id=$1`,
+			in.ChapterID, in.Language, in.Kind)
+		return err
 	}
+
 	if source.snapshot != in.Checked || !source.open || !source.eligible {
 		return ErrCompositionConflict
 	}

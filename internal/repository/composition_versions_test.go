@@ -149,3 +149,38 @@ func TestCompositionVersions(t *testing.T) {
 		t.Fatalf("stale update: %v", err)
 	}
 }
+
+func TestCompositionVersionMetadataKeepsReview(t *testing.T) {
+	fixture := compositionFixture(t)
+	ctx := context.Background()
+	r := NewSearchRepository(testPool(t))
+	in := models.CompositionInput{Title: "Очерк", Bibliography: &models.CompositionBibliography{},
+		Versions:     versionInput(models.CompositionVersionInput{Key: "v", Language: "ru", Kind: "unknown"}),
+		Publications: fixture.Publications[:1]}
+	in.Publications[0].VersionKey = "v"
+	id, err := r.SaveComposition(ctx, 0, 1, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compositionExec(t, "UPDATE works SET closed=true WHERE id=10")
+	in.Revision = *before.Revision
+	version := &(*in.Versions)[0]
+	version.ID, version.Language, version.Kind = before.Versions[0].ID, "de", "author_revision"
+	in.Publications[0].Language, in.Publications[0].Kind, in.Publications[0].Confirm = "de", "original_language", false
+	if _, err := r.SaveComposition(ctx, id, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	after, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := after.Publications[0]
+	if !updated.Closed || updated.Language != "de" || updated.Kind != "original_language" ||
+		updated.Checked != before.Publications[0].Checked || !updated.ConfirmedAt.Equal(before.Publications[0].ConfirmedAt) {
+		t.Fatalf("publication after metadata update: %+v", updated)
+	}
+}

@@ -183,6 +183,7 @@ var routeAccess = map[string]access{
 	"POST /api/journals/{id}/issues":                accessStaff,
 	"PUT /api/journal-issues/{id}":                  accessStaff,
 	"GET /api/persons":                              accessPublic,
+	"GET /api/persons/by-id/{id}":                   accessStaff,
 	"GET /api/persons/{slug}":                       accessPublic,
 	"POST /api/persons":                             accessStaff,
 	"PUT /api/persons/{id}":                         accessStaff,

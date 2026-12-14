@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useAuth } from '../hooks/useAuth';
 import { catalogApi } from '../services/catalog';
 import { compositionsApi } from '../services/compositions';
 import { card } from '../test/compositionFixture';
@@ -37,6 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useAuth.setState({ user: null });
   vi.restoreAllMocks();
 });
 
@@ -98,4 +100,21 @@ it('сохраняет оба фильтра при смене режима и �
     ),
   );
   expect(screen.getByLabelText('Заглавие')).toHaveValue('Очерк');
+});
+
+it('скрывает формы от гостя', async () => {
+  const create = vi.spyOn(compositionsApi, 'create');
+  show('?mode=compositions&title=Rede');
+  await screen.findByRole('link', { name: card.title });
+  expect(screen.queryByRole('link', { name: 'Добавить произведение' })).not.toBeInTheDocument();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('открывает редактор из каталога сотрудника', () => {
+  useAuth.setState({ user: { id: 5, role: 'editor', email: 'editor@example.test' } });
+  show('?mode=compositions');
+  expect(screen.getByRole('link', { name: 'Добавить произведение' })).toHaveAttribute(
+    'href',
+    '/compositions/new',
+  );
 });

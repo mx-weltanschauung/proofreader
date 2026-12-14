@@ -100,3 +100,35 @@
   display: flex;
   align-items: center;
 }
+
+.composition-version {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color, #d7dce2);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.composition-version h3,
+.composition-version p {
+  margin: 0 0 0.5rem;
+}
+
+.composition-prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composition-fields,
+.composition-form {
+  min-inline-size: 0;
+}
+
+.composition-editor .catalog-controls > label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.composition-editor .catalog-controls :is(input, select) {
+  max-inline-size: 100%;
+}

@@ -52,7 +52,7 @@ export function CompositionLinks({
           {others.length > 0 && (
             <>
               <h2>Другие публикации</h2>
-              <CompositionPublications publications={others} />
+              <CompositionPublications publications={others} versions={card.versions} />
             </>
           )}
           {editable && (
@@ -88,13 +88,21 @@ export function CompositionLinks({
       )}
       {canCreate &&
         (editorAddress === undefined ? (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setEditorAddress('')}
-          >
-            Связать публикации
-          </button>
+          <div className="catalog-controls">
+            <Link
+              className="btn btn-secondary btn-sm"
+              to={`/compositions/new?work_id=${work.id}&chapter_id=${chapter.id}`}
+            >
+              Добавить произведение
+            </Link>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setEditorAddress('')}
+            >
+              Связать публикации
+            </button>
+          </div>
         ) : (
           <CompositionEditor
             source={{ work, chapter }}
