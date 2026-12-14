@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -182,5 +184,182 @@ func TestCompositionVersionMetadataKeepsReview(t *testing.T) {
 	if !updated.Closed || updated.Language != "de" || updated.Kind != "original_language" ||
 		updated.Checked != before.Publications[0].Checked || !updated.ConfirmedAt.Equal(before.Publications[0].ConfirmedAt) {
 		t.Fatalf("publication after metadata update: %+v", updated)
+	}
+}
+
+func TestCompositionVersionsLegacyAuthorRevision(t *testing.T) {
+	fixture := compositionFixture(t)
+	ctx := context.Background()
+	r := NewSearchRepository(testPool(t))
+	id, err := r.SaveComposition(ctx, 0, 1, fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := []models.CompositionVersionInput{}
+	for _, v := range before.Versions {
+		versions = append(versions, models.CompositionVersionInput{ID: v.ID, Key: fmt.Sprint(v.ID), Title: v.Title, Language: v.Language, Kind: "author_revision"})
+	}
+	fixture.Versions = &versions
+	fixture.Bibliography = &before.Bibliography
+	fixture.Revision = *before.Revision
+	for i := range fixture.Publications {
+		p := &fixture.Publications[i]
+		p.Kind = "original_language"
+		for _, m := range before.Publications {
+			if m.Publication.ID == p.ChapterID {
+				p.VersionKey = fmt.Sprint(m.VersionID)
+			}
+		}
+	}
+	if _, err := r.SaveComposition(ctx, id, 1, fixture); err != nil {
+		t.Fatal(err)
+	}
+	fixture.Revision++
+	fixture.Versions, fixture.Bibliography = nil, nil
+	for i := range fixture.Publications {
+		fixture.Publications[i].VersionKey = ""
+	}
+	fixture.Publications[0].Language = "de"
+	if _, err := r.SaveComposition(ctx, id, 1, fixture); err != nil {
+		t.Fatal(err)
+	}
+	after, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range after.Versions {
+		if v.Kind != "author_revision" {
+			t.Fatalf("legacy update changed version kind: %+v", v)
+		}
+	}
+}
+
+func TestCompositionVersionDeletedSourceStaysHidden(t *testing.T) {
+	fixture := compositionFixture(t)
+	ctx := context.Background()
+	r := NewSearchRepository(testPool(t))
+	closedChapter := fixture.Publications[1].ChapterID
+	in := models.CompositionInput{Title: "Очерк", Bibliography: &models.CompositionBibliography{State: models.CompositionPublished},
+		Versions: versionInput(
+			models.CompositionVersionInput{Key: "a", Language: "ru", Kind: "unknown",
+				Sources: []models.CompositionVersionSourceInput{{VersionKey: "b", ChapterID: &closedChapter, Citation: "Справка о закрытой главе"}}},
+			models.CompositionVersionInput{Key: "b", Language: "ru", Kind: "unknown"},
+		), Publications: fixture.Publications}
+	for i, key := range []string{"a", "b", "b"} {
+		in.Publications[i].VersionKey = key
+	}
+	id, err := r.SaveComposition(ctx, 0, 1, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compositionExec(t, "UPDATE chapters SET closed=true WHERE id=$1", closedChapter)
+	checkPublic := func() {
+		t.Helper()
+		card, err := r.Composition(ctx, id, false)
+		if err != nil || len(card.Publications) != 2 || len(card.Versions) != 2 || len(card.Versions[0].Sources) != 0 {
+			t.Fatalf("precise source became visible: %+v, %v", card, err)
+		}
+	}
+	checkPublic()
+	compositionExec(t, "DELETE FROM chapters WHERE id=$1", closedChapter)
+	checkPublic()
+	staff, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := staff.Versions[0].Sources
+	if len(sources) != 1 || !sources[0].ChapterMissing || sources[0].ChapterID != nil || sources[0].Citation != "Справка о закрытой главе" {
+		t.Fatalf("staff lost source provenance: %+v", sources)
+	}
+	in.Revision = *staff.Revision
+	in.Publications = []models.CompositionMemberInput{in.Publications[0], in.Publications[2]}
+	for i := range in.Publications {
+		in.Publications[i].Confirm = false
+	}
+	for i, v := range staff.Versions {
+		(*in.Versions)[i].ID = v.ID
+	}
+	source := &(*in.Versions)[0].Sources[0]
+	source.ChapterID, source.ChapterMissing = nil, true
+	if _, err := r.SaveComposition(ctx, id, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	checkPublic()
+}
+
+func TestCompositionVersionsGraphRejectsClaimOnUpcomingID(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	r := NewSearchRepository(pool)
+	in := models.CompositionInput{Title: "Очерк", Bibliography: &models.CompositionBibliography{},
+		Versions: versionInput(), Publications: []models.CompositionMemberInput{}}
+	id, err := r.SaveComposition(ctx, 0, 1, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var next int64
+	if err := pool.QueryRow(ctx, `SELECT last_value+1 FROM composition_versions_id_seq`).Scan(&next); err != nil {
+		t.Fatal(err)
+	}
+	in.Revision = 1
+	in.Versions = versionInput(
+		models.CompositionVersionInput{Key: "a", Language: "ru", Kind: "unknown", Sources: []models.CompositionVersionSourceInput{{VersionKey: "b"}}},
+		models.CompositionVersionInput{Key: "b", Language: "ru", Kind: "unknown", Sources: []models.CompositionVersionSourceInput{{VersionKey: "c"}}},
+		models.CompositionVersionInput{ID: next, Key: "c", Language: "ru", Kind: "unknown"},
+	)
+	if _, err := r.SaveComposition(ctx, id, 1, in); !errors.Is(err, ErrCompositionInvalid) {
+		t.Fatalf("save: %v", err)
+	}
+	card, err := r.Composition(ctx, id, true)
+	if err != nil || len(card.Versions) != 0 || *card.Revision != 1 {
+		t.Fatalf("rejected save changed card: %+v %v", card, err)
+	}
+}
+
+func TestCompositionVersionPublishesReviewedMetadata(t *testing.T) {
+	fixture := compositionFixture(t)
+	ctx := context.Background()
+	r := NewSearchRepository(testPool(t))
+	id, err := r.SaveComposition(ctx, 0, 1, fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.Composition(ctx, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := before.Versions[0]
+	// Используем версию старой главы, но заменяем её открытым переизданием.
+	var reprint models.CompositionMemberInput
+	for _, p := range fixture.Publications {
+		if p.ChapterID != before.Publications[0].Publication.ID {
+			reprint = p
+			break
+		}
+	}
+	reprint.VersionKey = "v"
+	var reviewed models.CompositionVersionInput
+	if err := json.Unmarshal([]byte(`{"confirm_metadata":true}`), &reviewed); err != nil {
+		t.Fatal(err)
+	}
+	reviewed.ID, reviewed.Key, reviewed.Language, reviewed.Kind, reviewed.Title = v.ID, "v", "ru", "unknown", "Заглавие после сверки"
+	reviewed.Contributors = []models.CompositionVersionContributor{{Role: "editor", Printed: "Редакция сверена"}}
+	in := models.CompositionInput{Title: fixture.Title, Revision: *before.Revision, Bibliography: &before.Bibliography,
+		Versions: versionInput(reviewed), Publications: []models.CompositionMemberInput{reprint}}
+
+	if _, err := r.SaveComposition(ctx, id, 1, in); err != nil {
+		t.Fatal(err)
+	}
+	after, err := r.Composition(ctx, id, false)
+	if err != nil || len(after.Versions) != 1 || after.Versions[0].Title != "Заглавие после сверки" || len(after.Versions[0].Contributors) != 1 {
+		t.Fatalf("public metadata: %+v %v", after, err)
+	}
+	found, err := r.Compositions(ctx, "", "Заглавие после сверки", false, 50, 0)
+	if err != nil || len(found.Compositions) != 1 {
+		t.Fatalf("search: %+v %v", found, err)
 	}
 }

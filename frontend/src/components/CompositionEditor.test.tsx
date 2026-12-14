@@ -254,3 +254,80 @@ it('добавляет одну главу к выбранной версии', 
     }),
   );
 });
+
+const bibliographyCard: Composition = {
+  ...staffCard,
+  bibliography: {
+    state: 'linked',
+    written_date: '',
+    first_published_date: '',
+    original_language: '',
+    original_title: '',
+    titles: [],
+    reference: '',
+    description: 'Былая справка',
+  },
+  versions: [
+    {
+      id: 10,
+      title: '',
+      language: 'ru',
+      kind: 'translation',
+      edition_label: '',
+      in_house: false,
+      contributors: [{ role: 'translator', printed: 'А. Леснова' }],
+      sources: [],
+    },
+    {
+      id: 11,
+      title: '',
+      language: 'ru',
+      kind: 'translation',
+      edition_label: '',
+      in_house: false,
+      contributors: [{ role: 'translator', printed: 'Б. Поляков' }],
+      sources: [],
+    },
+  ],
+  publications: staffCard.publications.map((p, i) => ({
+    ...p,
+    language: 'ru',
+    kind: 'translation',
+    version_id: i === 0 ? 10 : 11,
+  })),
+};
+
+it('просит проверить общие сведения при независимой публикации старой карточки', async () => {
+  const update = vi
+    .spyOn(compositionsApi, 'update')
+    .mockResolvedValue({ data: { id: 1 } } as never);
+  show({ card: bibliographyCard });
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Состояние карточки'), 'published');
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(update).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Подтвердить публикацию карточки' }));
+  expect(update).toHaveBeenCalled();
+});
+
+it('различает версии без заглавия по печатным подписям', () => {
+  show({ card: bibliographyCard });
+  const row = within(screen.getByRole('group', { name: 'Rede' }));
+  expect(row.getByRole('option', { name: /А\. Леснова/ })).toBeInTheDocument();
+  expect(row.getByRole('option', { name: /Б\. Поляков/ })).toBeInTheDocument();
+});
+
+it('сохраняет правки библиографии и версии после конфликта', async () => {
+  vi.spyOn(compositionsApi, 'update').mockRejectedValue({ response: { status: 409 } });
+  show({ card: bibliographyCard });
+  const user = userEvent.setup();
+  const description = screen.getByLabelText('Описание', { exact: true });
+  const version = screen.getAllByLabelText('Заглавие версии', { exact: true })[0];
+  await user.clear(description);
+  await user.type(description, 'Новая справка');
+  await user.type(version, 'Новое заглавие версии');
+  await user.click(screen.getByRole('button', { name: 'Сохранить карточку' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Карточка или публикация изменилась');
+  expect(description).toHaveValue('Новая справка');
+  expect(version).toHaveValue('Новое заглавие версии');
+});

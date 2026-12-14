@@ -38,21 +38,23 @@ type CompositionVersionContributor struct {
 }
 
 type CompositionVersionSourceInput struct {
-	VersionKey string `json:"version_key,omitempty"`
-	ChapterID  *int64 `json:"chapter_id,omitempty"`
-	Citation   string `json:"citation,omitempty"`
+	VersionKey     string `json:"version_key,omitempty"`
+	ChapterID      *int64 `json:"chapter_id,omitempty"`
+	Citation       string `json:"citation,omitempty"`
+	ChapterMissing bool   `json:"chapter_missing,omitempty"`
 }
 
 type CompositionVersionInput struct {
-	Key          string                          `json:"key"`
-	ID           int64                           `json:"id,omitempty"`
-	Title        string                          `json:"title"`
-	Language     string                          `json:"language"`
-	Kind         string                          `json:"kind"`
-	EditionLabel string                          `json:"edition_label"`
-	Contributors []CompositionVersionContributor `json:"contributors"`
-	Sources      []CompositionVersionSourceInput `json:"sources"`
-	InHouse      bool                            `json:"in_house"`
+	Key             string                          `json:"key"`
+	ID              int64                           `json:"id,omitempty"`
+	Title           string                          `json:"title"`
+	Language        string                          `json:"language"`
+	Kind            string                          `json:"kind"`
+	EditionLabel    string                          `json:"edition_label"`
+	Contributors    []CompositionVersionContributor `json:"contributors"`
+	Sources         []CompositionVersionSourceInput `json:"sources"`
+	InHouse         bool                            `json:"in_house"`
+	ConfirmMetadata bool                            `json:"confirm_metadata,omitempty"`
 }
 
 func validCompositionDate(s *string) bool {
@@ -133,7 +135,8 @@ func (v *CompositionVersionInput) validate() error {
 	for i := range v.Sources {
 		s := &v.Sources[i]
 		if !normalizeCompositionText(&s.Citation, 4000) || (s.VersionKey == "" && (s.Citation == "" || s.ChapterID != nil)) ||
-			(s.ChapterID != nil && *s.ChapterID < 1) {
+			(s.ChapterID != nil && (*s.ChapterID < 1 || s.ChapterMissing)) ||
+			(s.ChapterMissing && s.VersionKey == "") {
 			return fmt.Errorf("Выберите версию источника или укажите библиографическую ссылку до 4000 знаков")
 		}
 	}
@@ -141,18 +144,20 @@ func (v *CompositionVersionInput) validate() error {
 }
 
 type CompositionVersion struct {
-	ID           int64                           `json:"id"`
-	Title        string                          `json:"title"`
-	Language     string                          `json:"language"`
-	Kind         string                          `json:"kind"`
-	EditionLabel string                          `json:"edition_label"`
-	Contributors []CompositionVersionContributor `json:"contributors"`
-	Sources      []CompositionVersionSource      `json:"sources"`
-	InHouse      bool                            `json:"in_house"`
+	ID                int64                           `json:"id"`
+	Title             string                          `json:"title"`
+	Language          string                          `json:"language"`
+	Kind              string                          `json:"kind"`
+	EditionLabel      string                          `json:"edition_label"`
+	Contributors      []CompositionVersionContributor `json:"contributors"`
+	Sources           []CompositionVersionSource      `json:"sources"`
+	InHouse           bool                            `json:"in_house"`
+	InheritedMetadata bool                            `json:"inherited_metadata,omitempty"`
 }
 
 type CompositionVersionSource struct {
-	VersionID *int64 `json:"version_id,omitempty"`
-	ChapterID *int64 `json:"chapter_id,omitempty"`
-	Citation  string `json:"citation,omitempty"`
+	VersionID      *int64 `json:"version_id,omitempty"`
+	ChapterID      *int64 `json:"chapter_id,omitempty"`
+	Citation       string `json:"citation,omitempty"`
+	ChapterMissing bool   `json:"chapter_missing,omitempty"`
 }

@@ -172,6 +172,25 @@ func TestCompositionRecheck(t *testing.T) {
 	if _, err := repo.SaveComposition(ctx, id, 1, in); err != nil {
 		t.Fatal(err)
 	}
+	card, err := repo.Composition(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range card.Publications {
+		if p.Publication.ID != first.ChapterID {
+			continue
+		}
+		for _, v := range card.Versions {
+			if v.ID == p.VersionID {
+				if v.Title != first.Checked.Title {
+					t.Fatalf("inherited title after recheck: %q", v.Title)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("rechecked version not found")
+
 }
 
 func TestCompositionCascade(t *testing.T) {

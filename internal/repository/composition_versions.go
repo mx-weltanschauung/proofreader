@@ -90,6 +90,25 @@ func prepareCompositionVersions(ctx context.Context, tx pgx.Tx, id int64, in mod
 	if err := validateCompositionSources(versions, in.Publications); err != nil {
 		return nil, err
 	}
+	// Проверяем ID в составе до INSERT: новый ID из последовательности
+	// не может задним числом подтвердить принадлежность переданного ID.
+	var existing []int64
+	for _, v := range versions {
+		if v.ID != 0 {
+			existing = append(existing, v.ID)
+		}
+	}
+	if len(existing) > 0 {
+		var count int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM composition_versions WHERE composition_id=$1 AND id=ANY($2)`,
+			id, existing).Scan(&count); err != nil {
+			return nil, err
+		}
+		if count != len(existing) {
+			return nil, fmt.Errorf("%w: версия принадлежит другой карточке или была удалена", ErrCompositionInvalid)
+		}
+	}
+
 	b := in.Bibliography
 	if _, err := tx.Exec(ctx, `UPDATE compositions SET state=$2,written_date=$3,first_published_date=$4,
 		original_language=$5,original_title=$6,reference=$7,description=$8 WHERE id=$1`,
@@ -119,13 +138,11 @@ func prepareCompositionVersions(ctx context.Context, tx pgx.Tx, id int64, in mod
 				return nil, err
 			}
 		} else {
-			tag, err := tx.Exec(ctx, `UPDATE composition_versions SET position=$3,title=$4,language=$5,kind=$6,edition_label=$7,in_house=$8
-				WHERE composition_id=$1 AND id=$2`, id, versionID, i+1, v.Title, v.Language, v.Kind, v.EditionLabel, v.InHouse)
-			if err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE composition_versions SET position=$3,title=$4,language=$5,kind=$6,edition_label=$7,in_house=$8,
+				inherited_metadata=inherited_metadata AND NOT $9,
+				inherited_chapter_id=CASE WHEN $9 THEN NULL ELSE inherited_chapter_id END
+				WHERE composition_id=$1 AND id=$2`, id, versionID, i+1, v.Title, v.Language, v.Kind, v.EditionLabel, v.InHouse, v.ConfirmMetadata); err != nil {
 				return nil, err
-			}
-			if tag.RowsAffected() != 1 {
-				return nil, fmt.Errorf("%w: версия принадлежит другой карточке или была удалена", ErrCompositionInvalid)
 			}
 		}
 		keys[v.Key] = versionID
@@ -156,8 +173,9 @@ func finishCompositionVersions(ctx context.Context, tx pgx.Tx, id int64, version
 		versionID := keys[v.Key]
 		ids = append(ids, versionID)
 		for i, s := range v.Sources {
-			batch.Queue(`INSERT INTO composition_version_sources(composition_id,version_id,position,source_version_id,chapter_id,citation)
-				VALUES ($1,$2,$3,NULLIF($4,0),$5,$6)`, id, versionID, i+1, keys[s.VersionKey], s.ChapterID, s.Citation)
+			batch.Queue(`INSERT INTO composition_version_sources(composition_id,version_id,position,source_version_id,chapter_id,citation,exact_chapter)
+				VALUES ($1,$2,$3,NULLIF($4::bigint,0),$5,$6,$7)`, id, versionID, i+1, keys[s.VersionKey], s.ChapterID, s.Citation,
+				s.ChapterID != nil || s.ChapterMissing)
 		}
 	}
 	batch.Queue(`DELETE FROM composition_versions WHERE composition_id=$1 AND NOT (id=ANY($2))`, id, ids)
@@ -179,15 +197,19 @@ func insertLegacyCompositionVersion(ctx context.Context, tx pgx.Tx, id int64, in
 }
 
 func updateLegacyCompositionVersion(ctx context.Context, tx pgx.Tx, id int64, in, old models.CompositionMemberInput) error {
-	if in.Language == old.Language && in.Kind == old.Kind {
+	changedDescription := in.Language != old.Language || in.Kind != old.Kind
+	if !changedDescription && in.Checked.Title == old.Checked.Title {
 		return nil
 	}
-	// Только одиночная старая версия допускает изменение плоского вида и языка.
-	updated, err := tx.Exec(ctx, `UPDATE composition_versions v SET language=$2,kind=$3
-		WHERE v.id=$1 AND v.inherited_metadata AND v.inherited_chapter_id=$4
-		AND NOT EXISTS (SELECT 1 FROM composition_publications WHERE version_id=v.id AND chapter_id<>$4)`,
-		id, in.Language, in.Kind, in.ChapterID)
-	if err == nil && updated.RowsAffected() == 0 {
+	// Заглавие, которое всё ещё совпадает со снимком старой главы,
+	// следует за повторной сверкой. Самостоятельное заглавие сохраняем.
+	updated, err := tx.Exec(ctx, `UPDATE composition_versions v SET language=$2,
+		kind=CASE WHEN $3 THEN $4 ELSE v.kind END,
+		title=CASE WHEN v.title=$6 THEN $7 ELSE v.title END
+		WHERE v.id=$1 AND v.inherited_metadata AND v.inherited_chapter_id=$5
+		AND (NOT $8 OR NOT EXISTS (SELECT 1 FROM composition_publications WHERE version_id=v.id AND chapter_id<>$5))`,
+		id, in.Language, in.Kind != old.Kind, in.Kind, in.ChapterID, old.Checked.Title, in.Checked.Title, changedDescription)
+	if err == nil && changedDescription && updated.RowsAffected() == 0 {
 		return ErrCompositionConflict
 	}
 	return err

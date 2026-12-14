@@ -74,6 +74,7 @@ type closedSweep struct {
 	pages                               map[int64]int64 // работа → первая полоса
 	journalSlug, person                 string
 	openJournal, openPerson             string
+	openPersonID                        int64
 	closedConcept, openConcept          string
 	refs                                []int64
 	readingRefs                         [3]int64 // открытая цель, закрытый том, закрытая глава
@@ -270,9 +271,9 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		VALUES ($1::bigint, 1, 'Открытая статья.', 'works/' || $1::bigint || '/pages/page_1.png')`, openIssue)
 	f.ch.openArticle = one(`INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page, article_kind)
 		VALUES ($1, 'Открытая статья', 'chapter', 1, 1, 1, 'статья') RETURNING id`, openIssue)
-	openPerson := one(`INSERT INTO persons (name, sort_key, slug) VALUES ('Петров П. П.', 'петров', $1) RETURNING id`, f.openPerson)
+	f.openPersonID = one(`INSERT INTO persons (name, sort_key, slug) VALUES ('Петров П. П.', 'петров', $1) RETURNING id`, f.openPerson)
 	exec(`INSERT INTO article_credits (chapter_id, position, role, printed, person_id)
-		VALUES ($1, 1, 'author', 'П. Петров', $2)`, f.ch.openArticle, openPerson)
+		VALUES ($1, 1, 'author', 'П. Петров', $2)`, f.ch.openArticle, f.openPersonID)
 	// Закрытая статья открытого номера (своим признаком) и человек, у которого
 	// других статей нет: страница человека — 404, номер — без статьи.
 	f.ch.issue, f.ch.person = openIssue, "sidorov"
@@ -716,6 +717,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"editions/{id}":                  ids(f.openEd, f.closedEd),
 		"journals/{slug}":                {f.journalSlug, f.openJournal},
 		"persons/{slug}":                 {f.person, f.openPerson, f.ch.person},
+		"by-id/{id}":                     ids(f.openPersonID),
 		"categories/{id}":                ids(f.category),
 		"concepts/{slug}":                {f.closedConcept, f.openConcept, f.ch.concept},
 		"references/{refId}":             ids(f.refs...),
@@ -811,6 +813,7 @@ func closedSweepSilent() map[string]string {
 		"/api/feedback":                                           admin,
 		"/api/feedback/unread-count":                              admin,
 		"/api/readers":                                            admin,
+		"/api/persons/by-id/{id}":                                 staff,
 		"/api/readers/{nickname}/collections":                     admin,
 		"/api/users":                                              admin,
 		"/api/audio/queue":                                        staff,

@@ -154,7 +154,7 @@ export function CompositionVersionEditor({
     versions.some((v) => v.sources.some((source) => source.version_key === value.key));
   return (
     <fieldset className="composition-fields">
-      <legend>{versionName(value)}</legend>
+      <legend>{versionName(value, versions)}</legend>
       <div className="catalog-controls">
         <label>
           Заглавие версии
@@ -203,6 +203,16 @@ export function CompositionVersionEditor({
           Работа Читальни
         </label>
       </div>
+      {value.inherited_metadata && (
+        <label className="composition-confirm">
+          <input
+            type="checkbox"
+            checked={!!value.confirm_metadata}
+            onChange={(event) => update({ confirm_metadata: event.target.checked })}
+          />
+          Проверено заглавие и&nbsp;подписи версии для публикации независимо от исходной главы
+        </label>
+      )}
       {value.contributors.map((credit, index) => (
         <fieldset className="composition-fields" key={index}>
           <legend>Участник {index + 1}</legend>
@@ -276,6 +286,7 @@ export function CompositionVersionEditor({
                   updateSource(index, {
                     version_key: e.target.value || undefined,
                     chapter_id: undefined,
+                    chapter_missing: undefined,
                   })
                 }
               >
@@ -284,7 +295,7 @@ export function CompositionVersionEditor({
                   .filter((v) => v.key !== value.key)
                   .map((v) => (
                     <option value={v.key} key={v.key}>
-                      {versionName(v)}
+                      {versionName(v, versions)}
                     </option>
                   ))}
               </select>
@@ -295,7 +306,10 @@ export function CompositionVersionEditor({
                 <select
                   value={source.chapter_id ?? ''}
                   onChange={(e) =>
-                    updateSource(index, { chapter_id: Number(e.target.value) || undefined })
+                    updateSource(index, {
+                      chapter_id: Number(e.target.value) || undefined,
+                      chapter_missing: undefined,
+                    })
                   }
                 >
                   <option value="">Любая публикация версии</option>
@@ -326,6 +340,18 @@ export function CompositionVersionEditor({
               Удалить источник
             </button>
           </div>
+          {source.chapter_missing && (
+            <p>
+              Публикация источника удалена. Укажите новую или подтвердите ссылку на&nbsp;всю версию.{' '}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => updateSource(index, { chapter_missing: undefined })}
+              >
+                Сослаться на&nbsp;всю версию
+              </button>
+            </p>
+          )}
         </fieldset>
       ))}
       <div className="catalog-controls">

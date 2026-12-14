@@ -149,13 +149,14 @@ func readCompositionVersions(ctx context.Context, tx pgx.Tx, id int64, staff boo
 		versions = append(versions, m.VersionID)
 	}
 	rows, err := tx.Query(ctx, `SELECT v.id,
-		CASE WHEN inherited.visible THEN v.title ELSE '' END,v.language,v.kind,v.edition_label,v.in_house,
+		CASE WHEN inherited.visible THEN v.title ELSE '' END,v.language,v.kind,v.edition_label,v.in_house,$2 AND v.inherited_metadata,
 		coalesce((SELECT jsonb_agg(jsonb_build_object('role',cr.role,'printed',cr.printed,'person_id',cr.person_id) ORDER BY cr.position)
 			FROM composition_version_contributors cr WHERE cr.version_id=v.id AND inherited.visible),'[]'::jsonb),
-		coalesce((SELECT jsonb_agg(jsonb_build_object('version_id',s.source_version_id,'chapter_id',s.chapter_id,'citation',s.citation) ORDER BY s.position)
+		coalesce((SELECT jsonb_agg(jsonb_build_object('version_id',s.source_version_id,'chapter_id',s.chapter_id,'citation',s.citation,
+				'chapter_missing',s.exact_chapter AND s.chapter_id IS NULL) ORDER BY s.position)
 			FROM composition_version_sources s WHERE s.version_id=v.id
 			AND ($2 OR ((s.source_version_id IS NULL OR s.source_version_id=ANY($3))
-				AND (s.chapter_id IS NULL OR s.chapter_id=ANY($4))))),'[]'::jsonb)
+				AND (NOT s.exact_chapter OR s.chapter_id=ANY($4))))),'[]'::jsonb)
 		FROM composition_versions v
 		CROSS JOIN LATERAL (SELECT $2 OR NOT v.inherited_metadata OR EXISTS (SELECT 1 FROM unnest($3::bigint[],$4::bigint[]) AS m(version_id,chapter_id)
 			WHERE m.version_id=v.id AND m.chapter_id=v.inherited_chapter_id) AS visible) inherited
@@ -167,7 +168,7 @@ func readCompositionVersions(ctx context.Context, tx pgx.Tx, id int64, staff boo
 	}
 	result, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CompositionVersion, error) {
 		var v models.CompositionVersion
-		err := row.Scan(&v.ID, &v.Title, &v.Language, &v.Kind, &v.EditionLabel, &v.InHouse, &v.Contributors, &v.Sources)
+		err := row.Scan(&v.ID, &v.Title, &v.Language, &v.Kind, &v.EditionLabel, &v.InHouse, &v.InheritedMetadata, &v.Contributors, &v.Sources)
 		return v, err
 	})
 	if err != nil {

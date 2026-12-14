@@ -30,6 +30,7 @@ export interface VersionContributor {
 export interface VersionSource {
   version_id?: number;
   chapter_id?: number;
+  chapter_missing?: boolean;
   citation?: string;
 }
 
@@ -40,6 +41,7 @@ export interface CompositionVersion {
   kind: VersionKind;
   edition_label: string;
   in_house: boolean;
+  inherited_metadata?: boolean;
   contributors: VersionContributor[];
   sources: VersionSource[];
 }
@@ -47,6 +49,7 @@ export interface CompositionVersion {
 export interface VersionInput extends Omit<CompositionVersion, 'id' | 'sources'> {
   id?: number;
   key: string;
+  confirm_metadata?: boolean;
   sources: (Omit<VersionSource, 'version_id'> & { version_key?: string })[];
 }
 
@@ -202,6 +205,24 @@ export const emptyBibliography: Bibliography = {
   description: '',
 };
 
-export function versionName(v: VersionInput) {
-  return [v.title || versionKinds[v.kind], v.language, v.edition_label].filter(Boolean).join(' · ');
+function versionLabel(version: VersionInput) {
+  return [version.title || versionKinds[version.kind], version.language, version.edition_label]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function versionName(version: VersionInput, versions: VersionInput[]) {
+  const name = versionLabel(version);
+  const same = versions.filter((item) => versionLabel(item) === name);
+  if (same.length < 2) return name;
+  return [
+    name,
+    version.contributors
+      .map((credit) => credit.printed)
+      .filter(Boolean)
+      .join(', '),
+    `Версия ${same.findIndex((item) => item.key === version.key) + 1}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

@@ -164,7 +164,7 @@ function PublicationFields({
               <option value="">Выберите версию</option>
               {versions.map((v) => (
                 <option value={v.key} key={v.key}>
-                  {versionName(v)}
+                  {versionName(v, versions)}
                 </option>
               ))}
               <option value="new">Новая версия</option>
@@ -420,6 +420,8 @@ export function CompositionEditor({
         setSimilarError(apiErrorMessage(err, 'Не удалось найти похожие карточки'));
     }
   };
+  const publishLinked =
+    card?.bibliography?.state === 'linked' && bibliography.state === 'published';
   const allowed =
     !!title.trim() &&
     (bibliographyMode
@@ -604,7 +606,7 @@ export function CompositionEditor({
       onSubmit={(event) => {
         event.preventDefault();
         if (!allowed || busy || confirmation) return;
-        if (card && removed.length > 0) setConfirmation('save');
+        if (card && (removed.length > 0 || publishLinked)) setConfirmation('save');
         else void persist('save');
       }}
     >
@@ -840,15 +842,25 @@ export function CompositionEditor({
             <p>Главы сохранятся. Прежние пары и переводы останутся доступны.</p>
           ) : (
             <>
-              <ul>
-                {added.map(({ publication }) => (
-                  <li key={publication.id}>Добавить «{publication.title}»</li>
-                ))}
-                {removed.map(({ publication }) => (
-                  <li key={publication.id}>Отвязать «{publication.title}»</li>
-                ))}
-              </ul>
-              <p>Прежняя пара изданий может снова появиться у главы.</p>
+              {publishLinked && (
+                <p>
+                  Проверьте общие сведения. Читатели увидят заглавие, имена авторов
+                  и&nbsp;библиографию даже при закрытых публикациях.
+                </p>
+              )}
+              {removed.length > 0 && (
+                <>
+                  <ul>
+                    {added.map(({ publication }) => (
+                      <li key={publication.id}>Добавить «{publication.title}»</li>
+                    ))}
+                    {removed.map(({ publication }) => (
+                      <li key={publication.id}>Отвязать «{publication.title}»</li>
+                    ))}
+                  </ul>
+                  <p>Прежняя пара изданий может снова появиться у&nbsp;главы.</p>
+                </>
+              )}
             </>
           )}
           <div className="catalog-controls">
@@ -859,7 +871,9 @@ export function CompositionEditor({
             >
               {confirmation === 'remove'
                 ? 'Подтвердить удаление карточки'
-                : 'Подтвердить изменение состава'}
+                : publishLinked
+                  ? 'Подтвердить публикацию карточки'
+                  : 'Подтвердить изменение состава'}
             </button>
             <button
               type="button"

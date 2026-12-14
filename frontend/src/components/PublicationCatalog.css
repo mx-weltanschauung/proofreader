@@ -104,7 +104,7 @@
 .composition-version {
   margin-block: 1rem;
   padding: 1rem;
-  border: 1px solid var(--border-color, #d7dce2);
+  border: 1px solid var(--color-border, GrayText);
   border-radius: 0.5rem;
   overflow-wrap: anywhere;
 }

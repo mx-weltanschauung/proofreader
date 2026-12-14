@@ -69,6 +69,8 @@ CREATE TABLE composition_version_sources (
     position integer CHECK (position > 0),
     source_version_id bigint,
     chapter_id bigint,
+    -- После каскадного удаления главы ссылка требует новой сверки.
+    exact_chapter boolean NOT NULL DEFAULT false,
     citation text NOT NULL DEFAULT '',
     PRIMARY KEY (version_id, position),
     FOREIGN KEY (composition_id, version_id) REFERENCES composition_versions(composition_id, id) ON DELETE CASCADE,
@@ -77,7 +79,8 @@ CREATE TABLE composition_version_sources (
         ON DELETE SET NULL (chapter_id),
     CHECK (version_id <> source_version_id),
     CHECK (source_version_id IS NOT NULL OR btrim(citation) <> ''),
-    CHECK (chapter_id IS NULL OR source_version_id IS NOT NULL)
+    CHECK (chapter_id IS NULL OR exact_chapter),
+    CHECK (NOT exact_chapter OR source_version_id IS NOT NULL)
 );
 CREATE INDEX composition_version_sources_source_idx ON composition_version_sources(composition_id,source_version_id);
 CREATE INDEX composition_version_sources_publication_idx ON composition_version_sources(source_version_id,chapter_id)
