@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -249,4 +250,69 @@ func TestPersonMergeConcurrentCreditReplacement(t *testing.T) {
 	if replaceErr != nil || mergeErr != nil {
 		t.Fatalf("replace=%v, merge=%v", replaceErr, mergeErr)
 	}
+}
+
+func TestAuthorBibliographyMerge(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	people := NewPersonRepository(pool)
+	editions := NewEditionRepository(pool)
+	a, b, c := &models.Person{Name: "А. Белова"}, &models.Person{Name: "Анна Белова"}, &models.Person{Name: "В. Седов"}
+	for _, p := range []*models.Person{a, b, c} {
+		if err := people.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := []int64{b.ID, c.ID, a.ID}
+	e := &models.Edition{Title: "Совместное собрание", Slug: "joint", AuthorIDs: &ids}
+	if err := editions.Create(ctx, e, models.ClosureActor{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO compositions (id,title) VALUES (7,'Очерк Седова'); INSERT INTO composition_authors (composition_id,person_id,position) VALUES (7,"+strconv.FormatInt(c.ID, 10)+",1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := people.Merge(ctx, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want ...int64) {
+		t.Helper()
+		got, err := editions.GetByID(ctx, e.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Authors) != len(want) || got.Authors == nil {
+			t.Fatalf("authors: %+v", got.Authors)
+		}
+		for i, id := range want {
+			if got.Authors[i].ID != id || got.Authors[i].Slug == "" {
+				t.Fatalf("authors: %+v", got.Authors)
+			}
+		}
+	}
+	check(a.ID, c.ID)
+	var author int64
+	if err := pool.QueryRow(ctx, "SELECT person_id FROM composition_authors WHERE composition_id=7").Scan(&author); err != nil || author != c.ID {
+		t.Fatalf("composition author=%d: %v", author, err)
+	}
+	e.AuthorIDs = nil
+	e.Title = "Новое заглавие"
+	if err := editions.Update(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	check(a.ID, c.ID)
+	ids = []int64{a.ID, a.ID}
+	e.AuthorIDs = &ids
+	e.Title = "Ошибочная правка"
+	if err := editions.Update(ctx, e); !errors.Is(err, ErrDuplicateEditionAuthor) {
+		t.Fatalf("duplicate authors: %v", err)
+	}
+	got, err := editions.GetByID(ctx, e.ID)
+	if err != nil || got.Title != "Новое заглавие" {
+		t.Fatalf("failed update changed metadata: %+v %v", got, err)
+	}
+	ids = []int64{}
+	if err := editions.Update(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }

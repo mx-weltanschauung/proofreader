@@ -23,18 +23,42 @@ const (
 
 // PersonHandler — люди и подписи статей.
 type PersonHandler struct {
-	persons  PersonStore
-	credits  CreditStore
-	chapters ChapterStore
+	persons      PersonStore
+	credits      CreditStore
+	chapters     ChapterStore
+	bibliography PersonBibliographyStore
+	search       *SearchHandler
 }
 
 func NewPersonHandler(persons PersonStore, credits CreditStore, chapters ChapterStore) *PersonHandler {
 	return &PersonHandler{persons: persons, credits: credits, chapters: chapters}
 }
 
+func (h *PersonHandler) WithBibliography(store PersonBibliographyStore, search *SearchHandler) *PersonHandler {
+	h.bibliography = store
+	h.search = search
+	return h
+}
+
 // Search — подсказка формы подписи: люди по началу ключа. Публично.
 func (h *PersonHandler) Search(w http.ResponseWriter, r *http.Request) {
-	list, err := h.persons.Search(r.Context(), r.URL.Query().Get("q"), personSearchLimit)
+	q := r.URL.Query().Get("q")
+	if r.URL.Query().Get("browse") == "1" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		var list []models.Person
+		err := h.search.underSlot(r, func() error {
+			var err error
+			list, err = h.bibliography.SearchAuthors(r.Context(), q, isStaffRequest(r), personSearchLimit)
+			return err
+		})
+		if err != nil {
+			writeSearchError(w, err)
+			return
+		}
+		writeJSONStatus(w, http.StatusOK, list)
+		return
+	}
+	list, err := h.persons.Search(r.Context(), q, personSearchLimit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось найти авторов")
 		return
@@ -44,6 +68,7 @@ func (h *PersonHandler) Search(w http.ResponseWriter, r *http.Request) {
 
 // Get — страница автора. Публично.
 func (h *PersonHandler) Get(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	d, err := h.persons.Detail(r.Context(), mux.Vars(r)["slug"], isStaffRequest(r))
 	if errors.Is(err, repository.ErrPersonNotFound) {
 		writeError(w, http.StatusNotFound, "Автор не найден")

@@ -554,3 +554,25 @@ func TestEditionRejectsLongShelfGroup(t *testing.T) {
 		t.Fatalf("Update: ShelfGroup = %q после отказа, ожидалось прежнее", got)
 	}
 }
+
+func TestEditionUpdateAuthorIDs(t *testing.T) {
+	for _, tc := range []struct {
+		body     string
+		wantJSON string
+	}{
+		{`{"title":"Собрание","slug":"works"}`, "null"},
+		{`{"title":"Собрание","slug":"works","author_ids":[]}`, "[]"},
+		{`{"title":"Собрание","slug":"works","author_ids":[7,3]}`, "[7,3]"},
+	} {
+		f := &fakeEditionStore{editions: []*models.Edition{{ID: 1}}}
+		h := NewEditionHandler(f)
+		req := httptest.NewRequest(http.MethodPut, "/editions/1", strings.NewReader(tc.body))
+		req = mux.SetURLVars(req, map[string]string{"id": "1"})
+		w := httptest.NewRecorder()
+		h.Update(w, req)
+		data, err := json.Marshal(f.editions[0].AuthorIDs)
+		if w.Code != http.StatusOK || err != nil || string(data) != tc.wantJSON {
+			t.Fatalf("status=%d author_ids=%s: %v", w.Code, data, err)
+		}
+	}
+}

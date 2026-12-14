@@ -306,7 +306,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithHighlights(highlightHandler).
 		WithEvents(NewEventHandler(eventRepo, closedRepo).WithClosedChapters(closedRepo)).
 		WithSite(NewSiteHandler(cfg.Site)).
-		WithJournals(NewJournalHandler(journalRepo), NewPersonHandler(personRepo, personRepo, viewChapters)).
+		WithJournals(NewJournalHandler(journalRepo), NewPersonHandler(personRepo, personRepo, viewChapters).WithBibliography(personRepo, searchHandler)).
 		WithStaticArchive(NewStaticArchiveHandler(cfg.Server.StaticArchiveURL, &http.Client{Timeout: 5 * time.Second})).
 		WithStats(NewStatsHandler(statsRecorder, statsRepo, appMetrics, cfg.Server.TrustProxyHeaders)).
 		WithMetrics(appMetrics)

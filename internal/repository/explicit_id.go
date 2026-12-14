@@ -92,6 +92,15 @@ func insertRowClosure(ctx context.Context, pool *pgxpool.Pool, table, kind, titl
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	if err := insertRowClosureTx(ctx, tx, table, kind, title, closed, scansHidden, actor, reason, scanReason,
+		requireInheritedScans, id, cols, args, dest...); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func insertRowClosureTx(ctx context.Context, tx pgx.Tx, table, kind, title string, closed, scansHidden bool,
+	actor models.ClosureActor, reason, scanReason string, requireInheritedScans bool, id int64, cols []string, args []any, dest ...any) error {
 	if requireInheritedScans || scansHidden {
 		if err := lockScanStructure(ctx, tx); err != nil {
 			return err
@@ -123,5 +132,5 @@ func insertRowClosure(ctx context.Context, pool *pgxpool.Pool, table, kind, titl
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }

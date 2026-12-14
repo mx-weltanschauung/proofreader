@@ -88,13 +88,39 @@ func (r *PersonRepository) GetByID(ctx context.Context, id int64) (*models.Perso
 // Search — люди, чей ключ начинается с запроса (нормализованного тем же
 // PersonSortKey); знаки шаблона экранируются ПОСЛЕ нормализации.
 func (r *PersonRepository) Search(ctx context.Context, q string, limit int) ([]models.Person, error) {
+	return searchPeople(ctx, r.pool, q, limit, "")
+}
+
+// SearchAuthors ищет людей, страницы которых доступны зрителю. Поиск для
+// выбора человека в редакторской форме остаётся поиском по всему справочнику.
+func (r *PersonRepository) SearchAuthors(ctx context.Context, q string, staff bool, limit int) ([]models.Person, error) {
+	if staff {
+		return r.Search(ctx, q, limit)
+	}
+	tx, err := beginSearch(ctx, r.pool)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, err := searchPeople(ctx, tx, q, limit, " AND ("+authorPageAccessSQL+")")
+	if err != nil {
+		return nil, wrapSearchErr("search authors", err)
+	}
+	return result, tx.Commit(ctx)
+}
+
+type personQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func searchPeople(ctx context.Context, db personQuerier, q string, limit int, access string) ([]models.Person, error) {
 	key := models.PersonSortKey(q)
 	out := []models.Person{}
 	if key == "" {
 		return out, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT `+personColumns+` FROM persons
-		WHERE sort_key LIKE $1 ESCAPE '\' ORDER BY sort_key, id LIMIT $2`, escapeLikePattern(key)+"%", limit)
+	rows, err := db.Query(ctx, `SELECT `+personColumns+` FROM persons person
+		WHERE sort_key LIKE $1 ESCAPE '\'`+access+` ORDER BY sort_key, id LIMIT $2`, escapeLikePattern(key)+"%", limit)
 	if err != nil {
 		return nil, err
 	}
@@ -113,11 +139,16 @@ func (r *PersonRepository) Search(ctx context.Context, q string, limit int) ([]m
 // закрытых глав отброшены; был хоть один кредит и не осталось ни одного — автор «не найден»
 // (по одной только странице автора закрытый журнал иначе не скрыть).
 func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includeClosed bool) (*models.PersonDetail, error) {
-	p, err := scanPerson(r.pool.QueryRow(ctx, `SELECT `+personColumns+` FROM persons WHERE slug = $1`, personSlug))
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, `
+	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	p, err := scanPerson(tx.QueryRow(ctx, `SELECT `+personColumns+` FROM persons WHERE slug = $1`, personSlug))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
 		SELECT c.id, c.title, coalesce(c.article_kind, ''), ac.role, w.id, w.title, w.role,
 		       j.slug, j.title, ji.year, ji.label, c.start_page, c.end_page,
 		       work_closed_by(w.id) <> '' OR c.id IN (SELECT id FROM closed_chapters)
@@ -153,10 +184,46 @@ func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includ
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if hidden > 0 && len(d.Articles) == 0 {
+	if err := tx.QueryRow(ctx, `SELECT `+authorEditionsJSON+`, EXISTS (
+		SELECT 1 FROM composition_authors a JOIN compositions c ON c.id=a.composition_id
+		WHERE a.person_id=$2 AND ($1 OR `+authorVisibleCardSQL+`)), `+hasAuthorEventsSQL, includeClosed, p.ID).
+		Scan(&d.Editions, &d.HasCompositions, &d.HasEvents); err != nil {
+		return nil, err
+	}
+	if hidden > 0 && len(d.Articles) == 0 && len(d.Editions) == 0 && !d.HasCompositions {
 		return nil, ErrPersonNotFound
 	}
-	return d, nil
+	return d, tx.Commit(ctx)
+}
+
+// Если человек подписал только закрытые статьи, его страница доступна при
+// наличии открытого собрания или карточки. Люди без подписей доступны и без
+// этих связей. Алиас person — строка проверяемого человека.
+const authorPageAccessSQL = `coalesce((SELECT bool_or(` + publicationOpenSQL + `)
+	FROM article_credits a JOIN chapters p ON p.id=a.chapter_id
+	JOIN journal_issues ji ON ji.work_id=p.work_id WHERE a.person_id=person.id),true)
+	OR EXISTS (SELECT 1 FROM edition_authors ea JOIN editions e ON e.id=ea.edition_id
+		WHERE ea.person_id=person.id AND NOT e.closed)
+	OR EXISTS (SELECT 1 FROM composition_authors a JOIN compositions c ON c.id=a.composition_id
+		WHERE a.person_id=person.id AND ` + authorVisibleCardSQL + `)`
+
+// AuthorID проверяет доступ без выгрузки журнальных подписей, собраний и карточек.
+func (r *PersonRepository) AuthorID(ctx context.Context, personSlug string, staff bool) (int64, error) {
+	tx, err := beginSearch(ctx, r.pool)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id int64
+	err = tx.QueryRow(ctx, `SELECT id FROM persons person WHERE slug=$2 AND ($1 OR (`+authorPageAccessSQL+`))`,
+		staff, personSlug).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrPersonNotFound
+	}
+	if err != nil {
+		return 0, wrapSearchErr("locate author", err)
+	}
+	return id, tx.Commit(ctx)
 }
 
 // Merge переносит подписи fromID на intoID и удаляет fromID — одной транзакцией.
@@ -180,6 +247,15 @@ func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) erro
 		return err
 	}
 	if err := mergeCompositionPeople(ctx, tx, intoID, fromID); err != nil {
+		return err
+	}
+	// Из двух ссылок в одном собрании оставляем ту, что стояла первой.
+	if _, err := tx.Exec(ctx, `DELETE FROM edition_authors later USING edition_authors earlier
+		WHERE later.edition_id=earlier.edition_id AND later.position>earlier.position
+		  AND (later.person_id, earlier.person_id) IN (($1,$2),($2,$1))`, intoID, fromID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE edition_authors SET person_id=$1 WHERE person_id=$2`, intoID, fromID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM persons WHERE id = $1`, fromID); err != nil {

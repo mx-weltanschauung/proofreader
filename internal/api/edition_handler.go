@@ -55,7 +55,8 @@ type EditionRequest struct {
 	// ShelfGroup — раздел главной (models.NormalizeShelfGroup). Указатель по
 	// тому же доводу, что у VolumeNumbering: поле не пришло — при создании
 	// раздел по умолчанию, при правке прежний.
-	ShelfGroup *string `json:"shelf_group"`
+	ShelfGroup *string  `json:"shelf_group"`
+	AuthorIDs  *[]int64 `json:"author_ids"`
 }
 
 // shelfGroupOf — нормализованный раздел из тела запроса; nil — поле не
@@ -190,6 +191,7 @@ func (h *EditionHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Closed:            req.Closed,
 		ScansHidden:       req.ScansHidden,
 		ScanClosureReason: scanReason,
+		AuthorIDs:         req.AuthorIDs,
 	}
 	if shelfGroup != nil {
 		edition.ShelfGroup = *shelfGroup
@@ -197,6 +199,10 @@ func (h *EditionHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	ctx := context.Background()
 	if err := h.editionStore.Create(ctx, edition, closureActor(r), closeReason); err != nil {
+		if errors.Is(err, repository.ErrDuplicateEditionAuthor) || errors.Is(err, repository.ErrPersonNotFound) {
+			http.Error(w, "Проверьте список авторов собрания", http.StatusBadRequest)
+			return
+		}
 		if errors.Is(err, repository.ErrIDTaken) {
 			http.Error(w, fmt.Sprintf("edition id %d is already taken", req.ID), http.StatusConflict)
 			return
@@ -250,6 +256,7 @@ func (h *EditionHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	edition.AuthorIDs = req.AuthorIDs
 	edition.Title = req.Title
 	edition.Slug = req.Slug
 	edition.URLSlug = req.URLSlug
@@ -263,6 +270,10 @@ func (h *EditionHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.editionStore.Update(ctx, edition); err != nil {
+		if errors.Is(err, repository.ErrDuplicateEditionAuthor) || errors.Is(err, repository.ErrPersonNotFound) {
+			http.Error(w, "Проверьте список авторов собрания", http.StatusBadRequest)
+			return
+		}
 		http.Error(w, "Failed to update edition", http.StatusInternalServerError)
 		return
 	}

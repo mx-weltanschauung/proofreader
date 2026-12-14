@@ -279,4 +279,30 @@ describe('EventDetail', () => {
       screen.getByText(/Одно заседание может охватывать несколько разделов/),
     ).toBeInTheDocument();
   });
+  it('добавляет речь без карточки', async () => {
+    useAuth.setState({ user: { id: 1, role: 'editor' } as never });
+    const data: Detail = {
+      ...DETAIL,
+      sections: [
+        {
+          position: 0,
+          title: 'Открытие',
+          entries: [
+            { label: 'Доклад', targets: [target({ can_create_composition: true })] },
+            { label: 'Заключение', targets: [target({ chapter_id: 79, composition_id: 12 })] },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(eventsApi, 'event').mockImplementation(() => ok(data));
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Добавить произведение' })).toHaveAttribute(
+      'href',
+      '/compositions/new?work_id=7&chapter_id=70',
+    );
+    expect(screen.getByRole('link', { name: 'Карточка произведения' })).toHaveAttribute(
+      'href',
+      '/compositions/12',
+    );
+  });
 });

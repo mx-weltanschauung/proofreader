@@ -42,14 +42,16 @@ const (
 // цели — снимок. Broken: работа исчезла, либо цель-глава потеряла главу.
 // Closed заполняет обработчик и только для сотрудника.
 type EventTarget struct {
-	Kind      string `json:"kind"`
-	WorkID    *int64 `json:"work_id"`
-	ChapterID *int64 `json:"chapter_id"`
-	Label     string `json:"label"`
-	Title     string `json:"title"`
-	WorkTitle string `json:"work_title"`
-	Broken    bool   `json:"broken"`
-	Closed    bool   `json:"closed"`
+	Kind                 string `json:"kind"`
+	WorkID               *int64 `json:"work_id"`
+	ChapterID            *int64 `json:"chapter_id"`
+	Label                string `json:"label"`
+	Title                string `json:"title"`
+	WorkTitle            string `json:"work_title"`
+	Broken               bool   `json:"broken"`
+	Closed               bool   `json:"closed"`
+	CompositionID        *int64 `json:"composition_id,omitempty"`
+	CanCreateComposition bool   `json:"can_create_composition,omitempty"`
 }
 
 // EventEntry — строка пункта повестки («Доклад …») с целями.

@@ -320,15 +320,18 @@ func (r *EventRepository) EventDetail(ctx context.Context, slug string) (*models
 	rows, err := r.pool.Query(ctx, `
 		SELECT s.position, s.title, en.position, en.label,
 		       t.kind, t.work_id, t.chapter_id, t.label,
-		       CASE WHEN t.kind = 'chapter' THEN COALESCE(c.title, t.snapshot_title)
+		       CASE WHEN t.kind = 'chapter' THEN COALESCE(p.title, t.snapshot_title)
 		            ELSE COALESCE(w.title, t.snapshot_title) END,
 		       COALESCE(w.title, ''),
-		       (t.work_id IS NULL OR (t.kind = 'chapter' AND t.chapter_id IS NULL))
+		       (w.id IS NULL OR (t.kind = 'chapter' AND p.id IS NULL)),
+		       m.composition_id, coalesce(t.kind='chapter' AND m.chapter_id IS NULL
+		           AND (`+compositionEligibleSQL+`),false)
 		FROM event_sections s
 		LEFT JOIN event_entries en ON en.section_id = s.id
 		LEFT JOIN event_targets t ON t.entry_id = en.id
 		LEFT JOIN works w ON w.id = t.work_id
-		LEFT JOIN chapters c ON c.id = t.chapter_id
+		LEFT JOIN chapters p ON p.id=t.chapter_id AND p.work_id=t.work_id
+		LEFT JOIN composition_publications m ON m.chapter_id=p.id
 		WHERE s.event_id = $1
 		ORDER BY s.position, en.position, t.position`, d.ID)
 	if err != nil {
@@ -338,17 +341,18 @@ func (r *EventRepository) EventDetail(ctx context.Context, slug string) (*models
 	lastEntry := -1 // позиция последней строки текущего пункта
 	for rows.Next() {
 		var (
-			sPos              int
-			sTitle            string
-			ePos              *int
-			eLabel            *string
-			tKind, tLabel     *string
-			tTitle, workTitle *string
-			workID, chapterID *int64
-			broken            *bool
+			sPos                             int
+			sTitle                           string
+			ePos                             *int
+			eLabel                           *string
+			tKind, tLabel                    *string
+			tTitle, workTitle                *string
+			workID, chapterID, compositionID *int64
+			canCreate                        bool
+			broken                           *bool
 		)
 		if err := rows.Scan(&sPos, &sTitle, &ePos, &eLabel, &tKind, &workID, &chapterID, &tLabel,
-			&tTitle, &workTitle, &broken); err != nil {
+			&tTitle, &workTitle, &broken, &compositionID, &canCreate); err != nil {
 			return nil, err
 		}
 		if n := len(d.Sections); n == 0 || d.Sections[n-1].Position != sPos {
@@ -369,7 +373,7 @@ func (r *EventRepository) EventDetail(ctx context.Context, slug string) (*models
 		ent := &sec.Entries[len(sec.Entries)-1]
 		ent.Targets = append(ent.Targets, models.EventTarget{
 			Kind: *tKind, WorkID: workID, ChapterID: chapterID, Label: *tLabel,
-			Title: *tTitle, WorkTitle: *workTitle, Broken: *broken,
+			Title: *tTitle, WorkTitle: *workTitle, Broken: *broken, CompositionID: compositionID, CanCreateComposition: canCreate,
 		})
 	}
 	return &d, rows.Err()

@@ -89,6 +89,7 @@ func (h *EventHandler) GetOrganization(w http.ResponseWriter, r *http.Request) {
 // GetEvent — событие с повесткой. Публично. Слаг организации в адресе должен
 // быть слагом организации события.
 func (h *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	vars := mux.Vars(r)
 	d, err := h.store.EventDetail(r.Context(), vars["eventSlug"])
 	if err != nil {

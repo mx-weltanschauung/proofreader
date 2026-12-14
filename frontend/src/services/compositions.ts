@@ -1,10 +1,12 @@
 import api, { chaptersApi, worksApi } from './api';
+import type { ChapterEventLink } from '../types';
 import type { Publication } from './catalog';
 import { chapterPath } from '../utils/paths';
 
 export interface CompositionAuthor {
   id: number;
   name: string;
+  slug?: string;
 }
 
 export type CompositionState = 'draft' | 'published' | 'linked';
@@ -126,6 +128,7 @@ export interface CompositionMember extends CompositionDescription, Partial<Compo
 }
 
 export interface Composition extends CompositionSummary {
+  events?: ChapterEventLink[];
   revision?: number;
   publications: CompositionMember[];
   bibliography?: Bibliography;

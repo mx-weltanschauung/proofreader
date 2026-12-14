@@ -452,6 +452,12 @@ type Document struct {
 }
 
 // Edition is a collected-works series: the structural parent of volume works.
+type PersonLink struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
 type Edition struct {
 	ID    int64  `json:"id" db:"id"`
 	Title string `json:"title" db:"title"`
@@ -474,11 +480,13 @@ type Edition struct {
 	ShelfGroup string `json:"shelf_group" db:"shelf_group"`
 	// Closed — издание закрыто: его тома видят только сотрудники. Общий
 	// Update колонку не пишет, меняет её ClosedRepository.SetEditionClosed.
-	Closed            bool      `json:"closed" db:"closed"`
-	ScansHidden       bool      `json:"scans_hidden" db:"scans_hidden"`
-	ScanClosureReason string    `json:"-" db:"-"`
-	CreatedAt         time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at" db:"updated_at"`
+	Closed            bool         `json:"closed" db:"closed"`
+	ScansHidden       bool         `json:"scans_hidden" db:"scans_hidden"`
+	ScanClosureReason string       `json:"-" db:"-"`
+	CreatedAt         time.Time    `json:"created_at" db:"created_at"`
+	UpdatedAt         time.Time    `json:"updated_at" db:"updated_at"`
+	Authors           []PersonLink `json:"authors"`
+	AuthorIDs         *[]int64     `json:"-"`
 }
 
 // Виды нумерации томов собрания (editions.volume_numbering).

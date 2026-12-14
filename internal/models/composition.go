@@ -115,10 +115,7 @@ func (in *CompositionInput) Validate(create bool) error {
 	return nil
 }
 
-type CompositionAuthor struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-}
+type CompositionAuthor = PersonLink
 
 type CompositionSummary struct {
 	ID               int64               `json:"id"`
@@ -155,6 +152,7 @@ type Composition struct {
 	Publications []CompositionMember     `json:"publications"`
 	Bibliography CompositionBibliography `json:"bibliography"`
 	Versions     []CompositionVersion    `json:"versions"`
+	Events       []ChapterEventLink      `json:"events"`
 }
 
 type CompositionResults struct {

@@ -25,6 +25,10 @@ func visibleEvent(d *models.EventDetail, closed, closedChapters ClosedSet, staff
 				}
 				if staff {
 					t.Closed = isClosed
+					t.CanCreateComposition = t.CanCreateComposition && !isClosed
+				} else {
+					t.CompositionID = nil
+					t.CanCreateComposition = false
 				}
 				entry.Targets = append(entry.Targets, t)
 			}

@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CompositionReference } from '../components/CompositionPublications';
 import { PublicationList } from '../components/PublicationList';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { personsApi } from '../services/api';
+import type { Person } from '../types';
+import { authorPath } from '../utils/paths';
 import { catalogApi, type Publication } from '../services/catalog';
 import { compositionsApi, type CompositionSummary } from '../services/compositions';
 import { canEdit, useAuth } from '../hooks/useAuth';
@@ -13,7 +16,7 @@ import './Search.css';
 import '../components/PublicationCatalog.css';
 
 const PAGE_SIZE = 50;
-type CatalogMode = 'publications' | 'compositions';
+type CatalogMode = 'publications' | 'compositions' | 'authors';
 type Results = { more: boolean } & (
   | { publications: Publication[] }
   | { compositions: CompositionSummary[] }
@@ -28,7 +31,7 @@ function CatalogResults({
   author: string;
   title: string;
   offset: number;
-  mode: CatalogMode;
+  mode: Exclude<CatalogMode, 'authors'>;
 }) {
   const [results, setResults] = useState<Results>();
   const [error, setError] = useState('');
@@ -95,24 +98,66 @@ function CatalogResults({
   );
 }
 
+function CatalogAuthors({ query }: { query: string }) {
+  const [people, setPeople] = useState<Person[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void personsApi.searchAuthors(query, controller.signal).then(
+      ({ data }) => {
+        if (!controller.signal.aborted) setPeople(data);
+      },
+      (err: unknown) => {
+        if (!controller.signal.aborted) setError(apiErrorMessage(err, 'Не удалось найти авторов'));
+      },
+    );
+    return () => controller.abort();
+  }, [query]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!people) return <p role="status">Ищем авторов…</p>;
+  if (!people.length) return <p>Авторы не&nbsp;найдены</p>;
+  return (
+    <ul className="search-catalog-list publication-list">
+      {people.map((person) => (
+        <li key={person.id}>
+          <Link to={authorPath(person)}>{person.name}</Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const headings: Record<CatalogMode, string> = {
+  publications: 'Каталог публикаций',
+  compositions: 'Каталог произведений',
+  authors: 'Каталог авторов',
+};
+const submitLabel: Record<CatalogMode, string> = {
+  publications: 'Найти публикации',
+  compositions: 'Найти произведения',
+  authors: 'Найти авторов',
+};
+
 export function Catalog() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const mode: CatalogMode = params.get('mode') === 'compositions' ? 'compositions' : 'publications';
+  const modeParam = params.get('mode');
+  const mode: CatalogMode =
+    modeParam === 'compositions' || modeParam === 'authors' ? modeParam : 'publications';
   const author = (params.get('author') ?? '').trim();
-  const title = (params.get('title') ?? '').trim();
+  const title = mode === 'authors' ? '' : (params.get('title') ?? '').trim();
   const offset = Number(params.get('offset')) || 0;
   const tooShort =
     (author !== '' && isTooShortQuery(author)) || (title !== '' && isTooShortQuery(title));
-  const heading = mode === 'compositions' ? 'Каталог произведений' : 'Каталог публикаций';
+  const heading = headings[mode];
   useDocumentTitle(heading);
 
   const search = (form: HTMLFormElement, nextMode: CatalogMode) => {
     const data = new FormData(form);
     const next = new URLSearchParams();
-    if (nextMode === 'compositions') next.set('mode', nextMode);
-    for (const field of ['author', 'title']) {
-      const value = String(data.get(field)).trim();
+    if (nextMode !== 'publications') next.set('mode', nextMode);
+    for (const field of nextMode === 'authors' ? ['author'] : ['author', 'title']) {
+      const value = String(data.get(field) ?? '').trim();
       if (value) next.set(field, value);
     }
     setParams(next);
@@ -139,6 +184,7 @@ export function Catalog() {
             [
               { id: 'publications', label: 'Публикации' },
               { id: 'compositions', label: 'Произведения' },
+              { id: 'authors', label: 'Авторы' },
             ] as const
           ).map(({ id, label }) => (
             <label key={id}>
@@ -159,16 +205,19 @@ export function Catalog() {
           Автор
           <input name="author" defaultValue={author} minLength={2} maxLength={200} />
         </label>
-        <label>
-          Заглавие
-          <input name="title" defaultValue={title} minLength={2} maxLength={300} />
-        </label>
+        {mode !== 'authors' && (
+          <label>
+            Заглавие
+            <input name="title" defaultValue={title} minLength={2} maxLength={300} />
+          </label>
+        )}
         <button type="submit" className="btn btn-primary">
-          {mode === 'compositions' ? 'Найти произведения' : 'Найти публикации'}
+          {submitLabel[mode]}
         </button>
       </form>
       {tooShort && <p role="alert">Введите хотя бы два знака в&nbsp;каждом заполненном поле</p>}
-      {!tooShort && (author || title) && (
+      {!tooShort && mode === 'authors' && author && <CatalogAuthors key={author} query={author} />}
+      {!tooShort && mode !== 'authors' && (author || title) && (
         <CatalogResults
           key={JSON.stringify([author, title, offset, mode, user?.id, user?.role])}
           author={author}

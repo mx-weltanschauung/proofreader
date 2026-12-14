@@ -185,6 +185,8 @@ var routeAccess = map[string]access{
 	"GET /api/persons":                              accessPublic,
 	"GET /api/persons/by-id/{id}":                   accessStaff,
 	"GET /api/persons/{slug}":                       accessPublic,
+	"GET /api/persons/{slug}/compositions":          accessPublic,
+	"GET /api/persons/{slug}/events":                accessPublic,
 	"POST /api/persons":                             accessStaff,
 	"PUT /api/persons/{id}":                         accessStaff,
 	"POST /api/persons/{id}/merge":                  accessStaff,
