@@ -172,6 +172,25 @@ func TestCompositionRecheck(t *testing.T) {
 	if _, err := repo.SaveComposition(ctx, id, 1, in); err != nil {
 		t.Fatal(err)
 	}
+	card, err := repo.Composition(ctx, id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range card.Publications {
+		if p.Publication.ID != first.ChapterID {
+			continue
+		}
+		for _, v := range card.Versions {
+			if v.ID == p.VersionID {
+				if v.Title != first.Checked.Title {
+					t.Fatalf("inherited title after recheck: %q", v.Title)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("rechecked version not found")
+
 }
 
 func TestCompositionCascade(t *testing.T) {
@@ -190,8 +209,9 @@ func TestCompositionCascade(t *testing.T) {
 		t.Fatalf("cascade state: %d %d %v", rev, count, err)
 	}
 	compositionExec(t, "DELETE FROM works WHERE id IN (20,30)")
-	if err := testPool(t).QueryRow(ctx, "SELECT count(*) FROM compositions").Scan(&count); err != nil || count != 0 {
-		t.Fatalf("empty card: %d %v", count, err)
+	if err := testPool(t).QueryRow(ctx, `SELECT revision,(SELECT count(*) FROM composition_publications WHERE composition_id=$1)
+		FROM compositions WHERE id=$1`, id).Scan(&rev, &count); err != nil || rev <= 2 || count != 0 {
+		t.Fatalf("empty card: revision=%d publications=%d %v", rev, count, err)
 	}
 }
 

@@ -50,8 +50,8 @@ const translationOutlinePairs = `
 	), members AS (
 		SELECT m.chapter_id, m.composition_id, m.language, m.kind, m.extent
 		FROM composition_publications m JOIN chapters p ON p.id = m.chapter_id
-		JOIN works w ON w.id = p.work_id
-		WHERE m.chapter_id IN (SELECT source_chapter_id FROM pairs UNION SELECT target_chapter_id FROM pairs)
+		JOIN works w ON w.id = p.work_id JOIN compositions c ON c.id=m.composition_id
+		WHERE (` + compositionPublicStateSQL + `) AND m.chapter_id IN (SELECT source_chapter_id FROM pairs UNION SELECT target_chapter_id FROM pairs)
 			AND ` + compositionVisibleSQL + `
 	)
 	SELECT tr.id, s.title, COALESCE(s.language,''), s.numbering_style, s.page_offset,

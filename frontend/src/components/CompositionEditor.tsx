@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { chaptersApi, worksApi } from '../services/api';
 import type { Publication } from '../services/catalog';
 import {
   compositionPath,
   compositionsApi,
+  loadCompositionSource,
+  emptyBibliography,
+  versionName,
+  versionKey,
+  type CompositionSummary,
+  type VersionInput,
   type Composition,
   type CompositionAuthor,
   type CompositionDescription,
@@ -17,23 +22,12 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { canLinkPublication, parseChapterAddress } from '../utils/chapterAddress';
 import { chapterPath } from '../utils/paths';
 import { PersonPicker } from './PersonPicker';
+import { BibliographyFields, CompositionVersionEditor } from './CompositionVersionEditor';
 import './PublicationCatalog.css';
 
 interface Source {
   work: Work;
   chapter: Chapter;
-}
-
-async function loadSource(workId: number, chapterId: number, signal: AbortSignal) {
-  const [{ data: work }, { data: chapter }, { data: card }] = await Promise.all([
-    worksApi.get(workId, signal),
-    chaptersApi.get(workId, chapterId, signal),
-    compositionsApi.byChapter(workId, chapterId, signal),
-  ]);
-  if (work.id !== workId || chapter.id !== chapterId || chapter.work_id !== workId) {
-    throw new Error('Глава по этому адресу не найдена');
-  }
-  return { work, chapter, card };
 }
 
 interface DraftPublication {
@@ -93,6 +87,7 @@ function memberDraft(member: CompositionMember): DraftPublication {
     input: {
       work_id: publication.work_id,
       chapter_id: publication.id,
+      version_key: member.version_id ? versionKey(member.version_id) : undefined,
       checked: member.checked ?? current,
       evidence: member.evidence ?? '',
       confirm: false,
@@ -114,10 +109,14 @@ function snapshotDescription(value: CompositionSnapshot) {
 
 function PublicationFields({
   row,
+  versions,
+  addVersion,
   change,
   remove,
 }: {
   row: DraftPublication;
+  versions?: VersionInput[];
+  addVersion: () => void;
   change: (row: DraftPublication) => void;
   remove: () => void;
 }) {
@@ -145,30 +144,60 @@ function PublicationFields({
       )}
       {row.locked && <p>Эту публикацию можно оставить в карточке или отвязать.</p>}
       <div className="catalog-controls">
-        <label>
-          Язык
-          <input
-            value={input.language}
-            placeholder="ru"
-            disabled={row.locked}
-            onChange={(event) => update({ language: event.target.value })}
-          />
-        </label>
-        <label>
-          Вид
-          <select
-            aria-label="Вид"
-            value={input.kind}
-            disabled={row.locked}
-            onChange={(event) =>
-              update({ kind: event.target.value as CompositionDescription['kind'] })
-            }
-          >
-            <option value="unknown">Не указан</option>
-            <option value="original_language">Текст на языке оригинала</option>
-            <option value="translation">Перевод</option>
-          </select>
-        </label>
+        {versions ? (
+          <label>
+            Версия публикации
+            <select
+              value={input.version_key ?? ''}
+              disabled={row.locked}
+              onChange={(event) => {
+                if (event.target.value === 'new') addVersion();
+                else
+                  change({
+                    ...row,
+                    pending: true,
+                    ready: true,
+                    input: { ...input, version_key: event.target.value, confirm: false },
+                  });
+              }}
+            >
+              <option value="">Выберите версию</option>
+              {versions.map((v) => (
+                <option value={v.key} key={v.key}>
+                  {versionName(v, versions)}
+                </option>
+              ))}
+              <option value="new">Новая версия</option>
+            </select>
+          </label>
+        ) : (
+          <>
+            <label>
+              Язык
+              <input
+                value={input.language}
+                placeholder="ru"
+                disabled={row.locked}
+                onChange={(event) => update({ language: event.target.value })}
+              />
+            </label>
+            <label>
+              Вид
+              <select
+                aria-label="Вид"
+                value={input.kind}
+                disabled={row.locked}
+                onChange={(event) =>
+                  update({ kind: event.target.value as CompositionDescription['kind'] })
+                }
+              >
+                <option value="unknown">Не указан</option>
+                <option value="original_language">Текст на языке оригинала</option>
+                <option value="translation">Перевод</option>
+              </select>
+            </label>
+          </>
+        )}
         <label>
           Полнота
           <select
@@ -185,7 +214,7 @@ function PublicationFields({
           </select>
         </label>
         <label>
-          Переводчик
+          Подпись переводчика в издании
           <input
             value={input.translator}
             maxLength={300}
@@ -219,7 +248,12 @@ function PublicationFields({
             <input
               type="checkbox"
               checked={input.confirm}
-              disabled={!input.evidence.trim() || !input.language.trim()}
+              disabled={
+                !input.evidence.trim() ||
+                !(versions
+                  ? versions.find((v) => v.key === input.version_key)?.language.trim()
+                  : input.language.trim())
+              }
               onChange={(event) =>
                 change({
                   ...row,
@@ -238,8 +272,23 @@ function PublicationFields({
   );
 }
 
+function newVersion(key: string, row?: DraftPublication): VersionInput {
+  return {
+    key,
+    title: '',
+    language: row?.input.language ?? '',
+    kind: row?.input.kind ?? 'unknown',
+    edition_label: '',
+    in_house: false,
+    contributors: [],
+    sources: [],
+  };
+}
+
 interface EditorProps {
   card?: Composition;
+  bibliographyMode?: boolean;
+  initialAuthor?: CompositionAuthor;
   source?: Source;
   initialAddress?: string;
   returnTo?: string;
@@ -256,6 +305,8 @@ interface RelatedComposition {
 
 export function CompositionEditor({
   card,
+  bibliographyMode = !!card?.bibliography,
+  initialAuthor,
   source,
   initialAddress = '',
   returnTo,
@@ -266,10 +317,35 @@ export function CompositionEditor({
 }: EditorProps) {
   const [title, setTitle] = useState(card?.title ?? '');
   const [date, setDate] = useState(card?.date_text ?? '');
-  const [authors, setAuthors] = useState<CompositionAuthor[]>(card?.authors ?? []);
-  const [rows, setRows] = useState<DraftPublication[]>(() =>
-    card ? card.publications.map(memberDraft) : source ? [sourceDraft(source)] : [],
+  const [authors, setAuthors] = useState<CompositionAuthor[]>(
+    card?.authors ?? (initialAuthor ? [initialAuthor] : []),
   );
+  const [bibliography, setBibliography] = useState(card?.bibliography ?? emptyBibliography);
+  const nextVersion = useRef(0);
+  const [versions, setVersions] = useState<VersionInput[]>(
+    () =>
+      card?.versions?.map((v) => ({
+        ...v,
+        key: versionKey(v.id),
+        sources: v.sources.map(({ version_id, ...s }) => ({
+          ...s,
+          version_key: version_id ? versionKey(version_id) : undefined,
+        })),
+      })) ?? (source && bibliographyMode ? [newVersion('new-0', sourceDraft(source))] : []),
+  );
+  const [rows, setRows] = useState<DraftPublication[]>(() => {
+    if (card) return card.publications.map(memberDraft);
+    if (!source) return [];
+    const row = sourceDraft(source);
+    if (bibliographyMode) row.input.version_key = 'new-0';
+    return [row];
+  });
+  const [similar, setSimilar] = useState<{
+    title: string;
+    author: string;
+    cards: CompositionSummary[];
+  }>();
+  const [similarError, setSimilarError] = useState('');
   const [address, setAddress] = useState(initialAddress);
   const [lookupError, setLookupError] = useState('');
   const [linked, setLinked] = useState<RelatedComposition[]>([]);
@@ -280,12 +356,14 @@ export function CompositionEditor({
   const [confirmation, setConfirmation] = useState<'save' | 'remove'>();
   const request = useRef<AbortController | null>(null);
   const active = useRef(false);
+  const similarRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
       request.current?.abort();
+      similarRequest.current?.abort();
     };
   }, []);
 
@@ -296,9 +374,61 @@ export function CompositionEditor({
   const added = rows.filter(
     ({ publication }) => !original.some((row) => row.publication.id === publication.id),
   );
+  const byVersion = new Map(versions.map((v) => [v.key, v]));
+  const brokenSource = versions.some((version) =>
+    version.sources.some(
+      (origin) =>
+        origin.chapter_id !== undefined &&
+        !rows.some(
+          ({ input }) =>
+            input.chapter_id === origin.chapter_id && input.version_key === origin.version_key,
+        ),
+    ),
+  );
+  const addVersion = (row?: DraftPublication) => {
+    const key = `new-${++nextVersion.current}`;
+    setVersions((current) => [...current, newVersion(key, row)]);
+    if (row)
+      setRows((current) =>
+        current.map((r) =>
+          r.publication.id === row.publication.id
+            ? {
+                ...r,
+                pending: true,
+                ready: true,
+                input: { ...r.input, version_key: key, confirm: false },
+              }
+            : r,
+        ),
+      );
+  };
+  const similarAuthor = authors[0]?.name ?? '';
+  const checkSimilar = async () => {
+    similarRequest.current?.abort();
+    const controller = new AbortController();
+    similarRequest.current = controller;
+    setSimilarError('');
+    try {
+      const { data } = await compositionsApi.search(
+        { title: title.trim(), author: similarAuthor.trim(), offset: 0 },
+        controller.signal,
+      );
+      if (!controller.signal.aborted)
+        setSimilar({ title, author: similarAuthor, cards: data.compositions });
+    } catch (err) {
+      if (!controller.signal.aborted)
+        setSimilarError(apiErrorMessage(err, 'Не удалось найти похожие карточки'));
+    }
+  };
+  const publishLinked =
+    card?.bibliography?.state === 'linked' && bibliography.state === 'published';
   const allowed =
     !!title.trim() &&
-    rows.length >= (card ? 1 : 2) &&
+    (bibliographyMode
+      ? !brokenSource &&
+        versions.every((v) => v.language.trim()) &&
+        rows.every((row) => row.input.version_key && byVersion.has(row.input.version_key))
+      : rows.length >= (card ? 1 : 2)) &&
     rows.every((row) => !row.pending || row.input.confirm) &&
     !checking &&
     !conflict &&
@@ -328,7 +458,7 @@ export function CompositionEditor({
     const signal = startLookup();
     try {
       const [{ work, chapter, card: targetCard }, sourceCard] = await Promise.all([
-        loadSource(workId, chapterId, signal),
+        loadCompositionSource(workId, chapterId, signal),
         source
           ? compositionsApi
               .byChapter(source.work.id, source.chapter.id, signal)
@@ -377,7 +507,7 @@ export function CompositionEditor({
     const signal = startLookup();
     try {
       const sources = await Promise.all(
-        rows.map(({ input }) => loadSource(input.work_id, input.chapter_id, signal)),
+        rows.map(({ input }) => loadCompositionSource(input.work_id, input.chapter_id, signal)),
       );
       if (signal.aborted) return;
       const free = sources.filter(({ card }) => !card);
@@ -433,10 +563,23 @@ export function CompositionEditor({
           date_text: date,
           author_ids: authors.map((author) => author.id),
           revision: card?.revision,
-          publications: rows.map((row) => ({
-            ...row.input,
-            checked: row.input.confirm ? row.current : row.input.checked,
-          })),
+          ...(bibliographyMode ? { bibliography, versions } : {}),
+          publications: rows.map((row) => {
+            const version = byVersion.get(row.input.version_key ?? '');
+            return {
+              ...row.input,
+              ...(version
+                ? {
+                    language: version.language,
+                    kind:
+                      version.kind === 'author_revision'
+                        ? ('original_language' as const)
+                        : version.kind,
+                  }
+                : {}),
+              checked: row.input.confirm ? row.current : row.input.checked,
+            };
+          }),
         };
         const { data } = await (card
           ? compositionsApi.update(card.id, input)
@@ -463,12 +606,18 @@ export function CompositionEditor({
       onSubmit={(event) => {
         event.preventDefault();
         if (!allowed || busy || confirmation) return;
-        if (card && removed.length > 0) setConfirmation('save');
+        if (card && (removed.length > 0 || publishLinked)) setConfirmation('save');
         else void persist('save');
       }}
     >
       <fieldset className="composition-form" disabled={busy || !!confirmation}>
-        <legend>{card ? 'Изменить карточку' : 'Связать публикации'}</legend>
+        <legend>
+          {card
+            ? 'Изменить карточку'
+            : bibliographyMode
+              ? 'Карточка произведения'
+              : 'Связать публикации'}
+        </legend>
         <div className="catalog-controls">
           <label>
             Общее заглавие
@@ -513,6 +662,84 @@ export function CompositionEditor({
             }}
           />
         </fieldset>
+        {bibliographyMode && !card && (
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={title.trim().length < 2}
+              onClick={() => void checkSimilar()}
+            >
+              Найти похожие карточки
+            </button>
+            {similarError && <p role="alert">{similarError}</p>}
+            {similar?.title === title &&
+              similar.author === similarAuthor &&
+              (similar.cards.length ? (
+                <ul aria-label="Похожие карточки">
+                  {similar.cards.map((match) => (
+                    <li key={match.id}>
+                      <Link
+                        to={compositionPath(match.id)}
+                        state={
+                          source
+                            ? {
+                                edit: true,
+                                initialAddress: chapterPath(source.work, source.chapter),
+                                returnTo,
+                              }
+                            : undefined
+                        }
+                      >
+                        {match.title}
+                      </Link>
+                      {match.authors.length > 0 && (
+                        <> · {match.authors.map((author) => author.name).join(', ')}</>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Похожие карточки не найдены</p>
+              ))}
+          </>
+        )}
+        {bibliographyMode && (
+          <>
+            <BibliographyFields value={bibliography} change={setBibliography} />
+            <fieldset className="composition-fields">
+              <legend>Версии</legend>
+              {versions.map((version) => (
+                <CompositionVersionEditor
+                  key={version.key}
+                  value={version}
+                  versions={versions}
+                  publications={rows.map((row) => row.input)}
+                  change={(changed) =>
+                    setVersions((current) =>
+                      current.map((v) => (v.key === version.key ? changed : v)),
+                    )
+                  }
+                  remove={() =>
+                    setVersions((current) => current.filter((v) => v.key !== version.key))
+                  }
+                />
+              ))}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => addVersion()}
+              >
+                Добавить версию
+              </button>
+            </fieldset>
+            {brokenSource && (
+              <p role="alert">
+                После переноса или отвязки главы уточните публикацию источника в&nbsp;версии
+              </p>
+            )}
+          </>
+        )}
         <div className="catalog-controls">
           <label>
             Адрес главы
@@ -567,6 +794,8 @@ export function CompositionEditor({
           <PublicationFields
             key={row.publication.id}
             row={row}
+            versions={bibliographyMode ? versions : undefined}
+            addVersion={() => addVersion(row)}
             change={(changed) =>
               setRows((all) =>
                 all.map((r) => (r.publication.id === row.publication.id ? changed : r)),
@@ -585,6 +814,16 @@ export function CompositionEditor({
           <button type="button" className="btn btn-secondary" onClick={onCancel}>
             Отмена
           </button>
+          {bibliographyMode && card && (
+            <Link
+              className="btn btn-secondary"
+              target="_blank"
+              rel="noopener noreferrer"
+              to={`${compositionPath(card.id)}?preview=1${bibliography.state === 'draft' ? '' : `&preview_state=${bibliography.state}`}`}
+            >
+              Предпросмотр сохранённой карточки
+            </Link>
+          )}
           {card && (
             <button
               type="button"
@@ -603,15 +842,25 @@ export function CompositionEditor({
             <p>Главы сохранятся. Прежние пары и переводы останутся доступны.</p>
           ) : (
             <>
-              <ul>
-                {added.map(({ publication }) => (
-                  <li key={publication.id}>Добавить «{publication.title}»</li>
-                ))}
-                {removed.map(({ publication }) => (
-                  <li key={publication.id}>Отвязать «{publication.title}»</li>
-                ))}
-              </ul>
-              <p>Прежняя пара изданий может снова появиться у главы.</p>
+              {publishLinked && (
+                <p>
+                  Проверьте общие сведения. Читатели увидят заглавие, имена авторов
+                  и&nbsp;библиографию даже при закрытых публикациях.
+                </p>
+              )}
+              {removed.length > 0 && (
+                <>
+                  <ul>
+                    {added.map(({ publication }) => (
+                      <li key={publication.id}>Добавить «{publication.title}»</li>
+                    ))}
+                    {removed.map(({ publication }) => (
+                      <li key={publication.id}>Отвязать «{publication.title}»</li>
+                    ))}
+                  </ul>
+                  <p>Прежняя пара изданий может снова появиться у&nbsp;главы.</p>
+                </>
+              )}
             </>
           )}
           <div className="catalog-controls">
@@ -622,7 +871,9 @@ export function CompositionEditor({
             >
               {confirmation === 'remove'
                 ? 'Подтвердить удаление карточки'
-                : 'Подтвердить изменение состава'}
+                : publishLinked
+                  ? 'Подтвердить публикацию карточки'
+                  : 'Подтвердить изменение состава'}
             </button>
             <button
               type="button"

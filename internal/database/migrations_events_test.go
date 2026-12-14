@@ -60,6 +60,13 @@ func clearDownRefusals(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	deleteAllEvents(ctx, t, pool)
 	deleteAllMarginNotes(ctx, t, pool)
 	deleteAllReaderComments(ctx, t, pool)
+	if _, err := pool.Exec(ctx, `DO $$ BEGIN
+		IF to_regclass('public.compositions') IS NOT NULL THEN
+			DELETE FROM compositions;
+		END IF;
+	END $$`); err != nil {
+		t.Fatalf("clear compositions: %v", err)
+	}
 }
 
 // TestEventsMigrationDownRefuses: шаг вниз 000041 при хоть одном событии

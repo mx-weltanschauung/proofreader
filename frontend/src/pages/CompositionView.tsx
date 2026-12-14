@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  CompositionBibliographyDetails,
   CompositionMetadata,
   CompositionPublications,
 } from '../components/CompositionPublications';
 import { CompositionEditor } from '../components/CompositionEditor';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { compositionsApi, type Composition } from '../services/compositions';
+import {
+  compositionPath,
+  compositionStates,
+  compositionsApi,
+  type Composition,
+} from '../services/compositions';
 import { chaptersApi } from '../services/api';
 import { parseChapterAddress } from '../utils/chapterAddress';
 import { apiErrorStatus } from '../utils/apiError';
@@ -22,6 +28,9 @@ interface CardNavigation {
 function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
   const { state } = useLocation() as { state: CardNavigation | null };
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const preview = editable && params.get('preview') === '1';
+  const previewState = params.get('preview_state') ?? undefined;
   const [editing, setEditing] = useState(!!state?.edit);
   const [initialAddress, setInitialAddress] = useState(state?.initialAddress);
   const [reloadPending, setReloadPending] = useState(false);
@@ -65,7 +74,10 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void compositionsApi.get(id, controller.signal).then(
+    const response = preview
+      ? compositionsApi.preview(id, controller.signal, previewState)
+      : compositionsApi.get(id, controller.signal);
+    void response.then(
       ({ data }) => {
         if (!controller.signal.aborted) setCard(data);
       },
@@ -78,7 +90,7 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
       },
     );
     return () => controller.abort();
-  }, [id, attempt]);
+  }, [id, attempt, preview, previewState]);
 
   if (error) {
     return (
@@ -95,7 +107,17 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
     <>
       <h1>{card.title}</h1>
       <CompositionMetadata card={card} />
+      {card.bibliography && <CompositionBibliographyDetails value={card.bibliography} />}
+      {preview && (
+        <p>
+          Предпросмотр для читателя · <Link to={compositionPath(id)}>К&nbsp;карточке</Link>
+        </p>
+      )}
+      {editable && !preview && card.bibliography && (
+        <p>{compositionStates[card.bibliography.state]}</p>
+      )}
       {editable &&
+        !preview &&
         card.revision !== undefined &&
         (editing ? (
           <CompositionEditor
@@ -138,8 +160,14 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
           </button>
         </div>
       )}
-      <h2>Публикации</h2>
-      <CompositionPublications publications={card.publications} />
+      {card.publications.length > 0 ? (
+        <>
+          <h2>Публикации</h2>
+          <CompositionPublications publications={card.publications} versions={card.versions} />
+        </>
+      ) : (
+        <p>Текста пока нет</p>
+      )}
     </>
   );
 }
@@ -147,12 +175,19 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
 export function CompositionView() {
   const { id } = useParams();
   const { user } = useAuth();
+  const [params] = useSearchParams();
   const number = /^\d+$/.test(id ?? '') ? Number(id) : 0;
   return (
     <div className="search-container">
       {Number.isSafeInteger(number) && number > 0 ? (
         <CompositionCard
-          key={JSON.stringify([number, user?.id, user?.role])}
+          key={JSON.stringify([
+            number,
+            user?.id,
+            user?.role,
+            params.get('preview'),
+            params.get('preview_state'),
+          ])}
           id={number}
           editable={canEdit(user)}
         />

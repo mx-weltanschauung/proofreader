@@ -643,6 +643,7 @@ export const eventsApi = {
 };
 
 export const personsApi = {
+  byId: (id: number, signal: AbortSignal) => api.get<Person>(`/persons/by-id/${id}`, { signal }),
   get: (slug: string) => api.get<PersonDetail>(`/persons/${encodeURIComponent(slug)}`),
   search: (q: string) => api.get<Person[]>('/persons', { params: { q } }),
   update: (id: number, data: { name: string; sort_key?: string }) =>

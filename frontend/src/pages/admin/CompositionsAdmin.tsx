@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import {
   compositionsApi,
+  compositionStates,
   type AdminCompositionOptions,
   type AdminCompositionResults,
 } from '../../services/compositions';
@@ -131,6 +132,7 @@ function CompositionResults({
               <CompositionReference card={card} />
               <div className="search-volume-meta">
                 {[
+                  card.state && compositionStates[card.state],
                   card.languages.map(translationLanguage).join(', '),
                   plural(card.publication_count, ['публикация', 'публикации', 'публикаций']),
                 ]

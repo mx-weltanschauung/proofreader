@@ -57,8 +57,10 @@ func outlineAPIFixture(t *testing.T) (func(string), func(int, models.UserRole, i
 		INSERT INTO translation_pages (translation_id,page_id,revision,content_markdown,source_markdown,reviewed,manual)
 		SELECT 74,id,1,'Unchecked','Source',false,false FROM pages WHERE work_id=11 AND page_number=8;
 		INSERT INTO compositions (id,title) VALUES (51,'River');
-		INSERT INTO composition_publications (chapter_id,composition_id,language,kind,extent,evidence,checked_work_id,checked_title,checked_start,checked_end)
-		SELECT id,51,CASE WHEN id=101 THEN 'de' ELSE 'ru' END,CASE WHEN id=101 THEN 'original_language' ELSE 'translation' END,
+		INSERT INTO composition_versions (id,composition_id,position,language,kind) VALUES
+		(101,51,1,'de','original_language'),(202,51,2,'ru','translation');
+		INSERT INTO composition_publications (chapter_id,version_id,composition_id,language,kind,extent,evidence,checked_work_id,checked_title,checked_start,checked_end)
+		SELECT id,id,51,CASE WHEN id=101 THEN 'de' ELSE 'ru' END,CASE WHEN id=101 THEN 'original_language' ELSE 'translation' END,
 		CASE WHEN id=101 THEN 'full' ELSE 'abridged' END,'Private evidence',work_id,title,start_page,end_page
 		FROM chapters WHERE id IN (101,202);
 		UPDATE chapters SET closed=true WHERE id=203;`)

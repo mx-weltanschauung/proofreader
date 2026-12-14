@@ -46,19 +46,28 @@ func lockComposition(ctx context.Context, tx pgx.Tx, id, revision int64) error {
 }
 
 func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int64, in models.CompositionInput) (int64, error) {
-	if err := in.Validate(id == 0); err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrCompositionInvalid, err)
-	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	savedID, err := r.SaveCompositionTx(ctx, tx, id, actorID, in)
+	if err != nil {
+		return 0, err
+	}
+	return savedID, tx.Commit(ctx)
+}
+
+// SaveCompositionTx применяет карточку вместе с изменениями вызывающей транзакции.
+func (r *SearchRepository) SaveCompositionTx(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionInput) (int64, error) {
+	if err := in.Validate(id == 0); err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrCompositionInvalid, err)
+	}
 	chapterIDs := make([]int64, 0, len(in.Publications))
 	for _, p := range in.Publications {
 		chapterIDs = append(chapterIDs, p.ChapterID)
 	}
-	authorErr := lockPersonsForReference(ctx, tx, in.AuthorIDs)
+	authorErr := lockPersonsForReference(ctx, tx, compositionPersonIDs(in))
 	if authorErr != nil && !errors.Is(authorErr, ErrPersonNotFound) {
 		return 0, authorErr
 	}
@@ -75,11 +84,17 @@ func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int6
 		return 0, ErrCompositionNotFound
 	}
 
+	var err error
 	if id == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO compositions(title,date_text) VALUES ($1,$2) RETURNING id`, in.Title, in.DateText).Scan(&id)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE compositions SET title=$2,date_text=$3,revision=revision+1 WHERE id=$1`, id, in.Title, in.DateText)
 	}
+	if err != nil {
+		return 0, err
+	}
+
+	versionIDs, err := prepareCompositionVersions(ctx, tx, id, in)
 	if err != nil {
 		return 0, err
 	}
@@ -93,13 +108,19 @@ func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int6
 		if !ok || source.workID != member.WorkID {
 			return 0, ErrCompositionNotFound
 		}
-		if err := saveCompositionMember(ctx, tx, id, actorID, member, source); err != nil {
+		if err := saveCompositionMember(ctx, tx, id, actorID, member, source, versionIDs[member.VersionKey]); err != nil {
 			return 0, err
 		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM composition_publications WHERE composition_id=$1 AND NOT (chapter_id=ANY($2))`, id, chapterIDs); err != nil {
 		return 0, err
 	}
+	if in.Versions != nil {
+		if err := finishCompositionVersions(ctx, tx, id, *in.Versions, versionIDs); err != nil {
+			return 0, err
+		}
+	}
+
 	if _, err := tx.Exec(ctx, `DELETE FROM composition_authors WHERE composition_id=$1`, id); err != nil {
 		return 0, err
 	}
@@ -107,7 +128,7 @@ func (r *SearchRepository) SaveComposition(ctx context.Context, id, actorID int6
 		SELECT $1, n, person_id FROM unnest($2::bigint[]) WITH ORDINALITY AS a(person_id,n)`, id, in.AuthorIDs); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit(ctx)
+	return id, nil
 }
 
 type compositionSource struct {
@@ -138,11 +159,11 @@ func readCompositionSources(ctx context.Context, tx pgx.Tx, chapterIDs []int64) 
 	return sources, rows.Err()
 }
 
-func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput, source compositionSource) error {
-	var compositionID int64
+func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput, source compositionSource, desiredVersion int64) error {
+	var compositionID, versionID int64
 	var old models.CompositionMemberInput
-	err := tx.QueryRow(ctx, `SELECT composition_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
-		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &old.Language, &old.Kind, &old.Extent,
+	err := tx.QueryRow(ctx, `SELECT composition_id,version_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
+		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &versionID, &old.Language, &old.Kind, &old.Extent,
 		&old.Translator, &old.Evidence, &old.Checked.Title, &old.Checked.StartPage, &old.Checked.EndPage)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -151,25 +172,50 @@ func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in
 		return ErrCompositionConflict
 	}
 	if !in.Confirm {
-		if compositionID == id && in.CompositionDescription == old.CompositionDescription && in.Evidence == old.Evidence && in.Checked == old.Checked {
+		sameVersion := desiredVersion == 0 || desiredVersion == versionID
+		if compositionID != id || !sameVersion || in.Extent != old.Extent || in.Translator != old.Translator ||
+			in.Evidence != old.Evidence || in.Checked != old.Checked {
+			return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		}
+		if in.Language == old.Language && in.Kind == old.Kind {
 			return nil
 		}
-		return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		if desiredVersion == 0 {
+			return fmt.Errorf("%w: подтвердите сверку каждой изменённой публикации", ErrCompositionInvalid)
+		}
+		// В полной форме вид и язык меняются на уровне версии. Снимок
+		// и отметка сверки публикации остаются прежними.
+		_, err := tx.Exec(ctx, `UPDATE composition_publications SET language=$2,kind=$3 WHERE chapter_id=$1`,
+			in.ChapterID, in.Language, in.Kind)
+		return err
 	}
+
 	if source.snapshot != in.Checked || !source.open || !source.eligible {
 		return ErrCompositionConflict
 	}
 
+	err = nil
+	if desiredVersion != 0 {
+		versionID = desiredVersion
+	} else if versionID == 0 {
+		versionID, err = insertLegacyCompositionVersion(ctx, tx, id, in)
+	} else {
+		err = updateLegacyCompositionVersion(ctx, tx, versionID, in, old)
+	}
+	if err != nil {
+		return err
+	}
+
 	tag, err := tx.Exec(ctx, `INSERT INTO composition_publications(chapter_id,composition_id,language,kind,extent,
-		translator,evidence,confirmed_by,checked_work_id,checked_title,checked_start,checked_end)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-		ON CONFLICT (chapter_id) DO UPDATE SET language=excluded.language,kind=excluded.kind,extent=excluded.extent,
+		translator,evidence,confirmed_by,checked_work_id,checked_title,checked_start,checked_end,version_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		ON CONFLICT (chapter_id) DO UPDATE SET version_id=excluded.version_id,language=excluded.language,kind=excluded.kind,extent=excluded.extent,
 		translator=excluded.translator,evidence=excluded.evidence,confirmed_by=excluded.confirmed_by,
 		confirmed_at=now(),checked_work_id=excluded.checked_work_id,checked_title=excluded.checked_title,
 		checked_start=excluded.checked_start,checked_end=excluded.checked_end
 		WHERE composition_publications.composition_id=excluded.composition_id`,
 		in.ChapterID, id, in.Language, in.Kind, in.Extent, in.Translator, in.Evidence, actorID, in.WorkID,
-		in.Checked.Title, in.Checked.StartPage, in.Checked.EndPage)
+		in.Checked.Title, in.Checked.StartPage, in.Checked.EndPage, versionID)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrCompositionConflict
 	}
@@ -197,9 +243,12 @@ func (r *SearchRepository) DeleteComposition(ctx context.Context, id, revision i
 	return tx.Commit(ctx)
 }
 
-func mergeCompositionAuthors(ctx context.Context, tx pgx.Tx, intoID, fromID int64) error {
-	rows, err := tx.Query(ctx, `SELECT c.id FROM compositions c JOIN composition_authors a ON a.composition_id=c.id
-		WHERE a.person_id=$1 ORDER BY c.id FOR UPDATE OF c`, fromID)
+func mergeCompositionPeople(ctx context.Context, tx pgx.Tx, intoID, fromID int64) error {
+	rows, err := tx.Query(ctx, `SELECT c.id FROM compositions c WHERE
+		EXISTS (SELECT 1 FROM composition_authors a WHERE a.composition_id=c.id AND a.person_id=$1)
+		OR EXISTS (SELECT 1 FROM composition_versions v JOIN composition_version_contributors cr ON cr.version_id=v.id
+			WHERE v.composition_id=c.id AND cr.person_id=$1)
+		ORDER BY c.id FOR UPDATE OF c`, fromID)
 	if err != nil {
 		return err
 	}
@@ -237,6 +286,19 @@ func mergeCompositionAuthors(ctx context.Context, tx pgx.Tx, intoID, fromID int6
 		if _, err := tx.Exec(ctx, `UPDATE composition_authors SET person_id=$3 WHERE composition_id=$1 AND person_id=$2`, id, fromID, intoID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE composition_version_contributors cr SET person_id=$3
+			FROM composition_versions v WHERE v.composition_id=$1 AND cr.version_id=v.id AND cr.person_id=$2`,
+			id, fromID, intoID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM composition_version_contributors cr USING composition_versions v
+			WHERE v.composition_id=$1 AND cr.version_id=v.id AND cr.person_id=$2 AND EXISTS (
+				SELECT 1 FROM composition_version_contributors earlier WHERE earlier.version_id=cr.version_id
+				AND earlier.position<cr.position AND (earlier.person_id,earlier.role,earlier.printed)=(cr.person_id,cr.role,cr.printed))`,
+			id, intoID); err != nil {
+			return err
+		}
+
 		if _, err := tx.Exec(ctx, `UPDATE compositions SET revision=revision+1 WHERE id=$1`, id); err != nil {
 			return err
 		}

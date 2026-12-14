@@ -56,6 +56,25 @@ func (h *PersonHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSONStatus(w, http.StatusOK, d)
 }
 
+func (h *PersonHandler) GetByID(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	id, ok := journalPathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "Автор не найден")
+		return
+	}
+	person, err := h.persons.GetByID(r.Context(), id)
+	if errors.Is(err, repository.ErrPersonNotFound) {
+		writeError(w, http.StatusNotFound, "Автор не найден")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось загрузить автора")
+		return
+	}
+	writeJSONStatus(w, http.StatusOK, person)
+}
+
 type personRequest struct {
 	ID      int64  `json:"id,omitempty"`
 	Name    string `json:"name"`

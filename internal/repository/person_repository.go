@@ -179,7 +179,7 @@ func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) erro
 	if _, err := tx.Exec(ctx, `UPDATE article_credits SET person_id = $1 WHERE person_id = $2`, intoID, fromID); err != nil {
 		return err
 	}
-	if err := mergeCompositionAuthors(ctx, tx, intoID, fromID); err != nil {
+	if err := mergeCompositionPeople(ctx, tx, intoID, fromID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM persons WHERE id = $1`, fromID); err != nil {

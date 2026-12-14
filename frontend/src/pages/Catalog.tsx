@@ -5,7 +5,7 @@ import { PublicationList } from '../components/PublicationList';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { catalogApi, type Publication } from '../services/catalog';
 import { compositionsApi, type CompositionSummary } from '../services/compositions';
-import { useAuth } from '../hooks/useAuth';
+import { canEdit, useAuth } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { isTooShortQuery } from '../utils/searchQuery';
 import { plural } from '../utils/volumeLabel';
@@ -76,7 +76,10 @@ function CatalogResults({
             <li key={card.id}>
               <CompositionReference card={card} />
               <div className="search-volume-meta">
-                {plural(card.publication_count, ['публикация', 'публикации', 'публикаций'])}
+                {card.state === 'draft' && 'Черновик · '}
+                {card.publication_count
+                  ? plural(card.publication_count, ['публикация', 'публикации', 'публикаций'])
+                  : 'Текста пока нет'}
               </div>
             </li>
           ))}
@@ -117,6 +120,11 @@ export function Catalog() {
   return (
     <div className="search-container">
       <h1>{heading}</h1>
+      {canEdit(user) && (
+        <Link className="btn btn-secondary" to="/compositions/new">
+          Добавить произведение
+        </Link>
+      )}
       <form
         className="catalog-controls"
         key={JSON.stringify([author, title])}
