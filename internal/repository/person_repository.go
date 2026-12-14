@@ -113,11 +113,16 @@ func (r *PersonRepository) Search(ctx context.Context, q string, limit int) ([]m
 // закрытых глав отброшены; был хоть один кредит и не осталось ни одного — автор «не найден»
 // (по одной только странице автора закрытый журнал иначе не скрыть).
 func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includeClosed bool) (*models.PersonDetail, error) {
-	p, err := scanPerson(r.pool.QueryRow(ctx, `SELECT `+personColumns+` FROM persons WHERE slug = $1`, personSlug))
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, `
+	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	p, err := scanPerson(tx.QueryRow(ctx, `SELECT `+personColumns+` FROM persons WHERE slug = $1`, personSlug))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
 		SELECT c.id, c.title, coalesce(c.article_kind, ''), ac.role, w.id, w.title, w.role,
 		       j.slug, j.title, ji.year, ji.label, c.start_page, c.end_page,
 		       work_closed_by(w.id) <> '' OR c.id IN (SELECT id FROM closed_chapters)
@@ -153,10 +158,16 @@ func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includ
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if hidden > 0 && len(d.Articles) == 0 {
+	if err := tx.QueryRow(ctx, `SELECT `+authorEditionsJSON+`, EXISTS (
+		SELECT 1 FROM composition_authors a JOIN compositions c ON c.id=a.composition_id
+		WHERE a.person_id=$2 AND `+authorVisibleCardSQL+`)`, includeClosed, p.ID).
+		Scan(&d.Editions, &d.HasCompositions); err != nil {
+		return nil, err
+	}
+	if hidden > 0 && len(d.Articles) == 0 && len(d.Editions) == 0 && !d.HasCompositions {
 		return nil, ErrPersonNotFound
 	}
-	return d, nil
+	return d, tx.Commit(ctx)
 }
 
 // Merge переносит подписи fromID на intoID и удаляет fromID — одной транзакцией.

@@ -8,7 +8,7 @@ import (
 	"proofreader/internal/models"
 )
 
-const compositionAuthorList = `coalesce((SELECT jsonb_agg(jsonb_build_object('id',person.id,'name',person.name) ORDER BY a.position)
+const compositionAuthorList = `coalesce((SELECT jsonb_agg(jsonb_build_object('id',person.id,'name',person.name,'slug',person.slug) ORDER BY a.position)
 	FROM composition_authors a JOIN persons person ON person.id=a.person_id WHERE a.composition_id=c.id),'[]'::jsonb)`
 
 func (r *SearchRepository) beginCompositionRead(ctx context.Context) (pgx.Tx, error) {

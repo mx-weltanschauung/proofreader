@@ -170,8 +170,10 @@ type PersonArticle struct {
 
 // PersonDetail — страница автора.
 type PersonDetail struct {
-	Person   *Person         `json:"person"`
-	Articles []PersonArticle `json:"articles"`
+	Person          *Person         `json:"person"`
+	Articles        []PersonArticle `json:"articles"`
+	Editions        []AuthorEdition `json:"editions"`
+	HasCompositions bool            `json:"has_compositions"`
 }
 
 var parenthetical = regexp.MustCompile(`\s*\([^)]*\)`)
