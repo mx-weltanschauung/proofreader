@@ -160,8 +160,8 @@ func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includ
 	}
 	if err := tx.QueryRow(ctx, `SELECT `+authorEditionsJSON+`, EXISTS (
 		SELECT 1 FROM composition_authors a JOIN compositions c ON c.id=a.composition_id
-		WHERE a.person_id=$2 AND `+authorVisibleCardSQL+`)`, includeClosed, p.ID).
-		Scan(&d.Editions, &d.HasCompositions); err != nil {
+		WHERE a.person_id=$2 AND `+authorVisibleCardSQL+`), `+hasAuthorEventsSQL, includeClosed, p.ID).
+		Scan(&d.Editions, &d.HasCompositions, &d.HasEvents); err != nil {
 		return nil, err
 	}
 	if hidden > 0 && len(d.Articles) == 0 && len(d.Editions) == 0 && !d.HasCompositions {

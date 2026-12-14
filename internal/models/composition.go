@@ -152,6 +152,7 @@ type Composition struct {
 	Publications []CompositionMember     `json:"publications"`
 	Bibliography CompositionBibliography `json:"bibliography"`
 	Versions     []CompositionVersion    `json:"versions"`
+	Events       []ChapterEventLink      `json:"events"`
 }
 
 type CompositionResults struct {

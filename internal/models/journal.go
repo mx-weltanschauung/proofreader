@@ -173,6 +173,7 @@ type PersonDetail struct {
 	Person          *Person         `json:"person"`
 	Articles        []PersonArticle `json:"articles"`
 	Editions        []AuthorEdition `json:"editions"`
+	HasEvents       bool            `json:"has_events"`
 	HasCompositions bool            `json:"has_compositions"`
 }
 

@@ -45,3 +45,43 @@ type BibliographyPage struct {
 	Editions     []AuthorEdition     `json:"editions"`
 	More         bool                `json:"more"`
 }
+
+type AuthorEventFilter struct {
+	Query  string
+	From   int
+	To     int
+	KindID int64
+}
+
+type AuthorEventTarget struct {
+	WorkID    int64  `json:"work_id"`
+	ChapterID int64  `json:"chapter_id"`
+	Title     string `json:"title"`
+	Label     string `json:"label"`
+	Closed    bool   `json:"closed"`
+}
+
+type AuthorEventComposition struct {
+	ID      int64               `json:"id"`
+	Title   string              `json:"title"`
+	Targets []AuthorEventTarget `json:"targets"`
+}
+
+type AuthorEventSection struct {
+	Position     int                      `json:"position"`
+	Title        string                   `json:"title"`
+	Compositions []AuthorEventComposition `json:"compositions"`
+}
+
+type AuthorEvent struct {
+	Event
+	Organization EventOrganization    `json:"organization"`
+	KindTitle    string               `json:"kind_title"`
+	Sections     []AuthorEventSection `json:"sections"`
+}
+
+type AuthorEventsPage struct {
+	Events []AuthorEvent `json:"events"`
+	Kinds  []EventKind   `json:"kinds"`
+	More   bool          `json:"more"`
+}

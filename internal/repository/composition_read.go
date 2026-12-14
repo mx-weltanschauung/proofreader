@@ -139,6 +139,10 @@ func readComposition(ctx context.Context, tx pgx.Tx, id int64, staff bool, previ
 		return card, ErrCompositionNotFound
 	}
 	card.Versions, err = readCompositionVersions(ctx, tx, id, staff, card.Publications)
+	if err != nil {
+		return card, err
+	}
+	card.Events, err = readCompositionEvents(ctx, tx, id, staff)
 	return card, err
 }
 
