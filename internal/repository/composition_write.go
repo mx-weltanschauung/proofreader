@@ -139,10 +139,10 @@ func readCompositionSources(ctx context.Context, tx pgx.Tx, chapterIDs []int64) 
 }
 
 func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in models.CompositionMemberInput, source compositionSource) error {
-	var compositionID int64
+	var compositionID, versionID int64
 	var old models.CompositionMemberInput
-	err := tx.QueryRow(ctx, `SELECT composition_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
-		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &old.Language, &old.Kind, &old.Extent,
+	err := tx.QueryRow(ctx, `SELECT composition_id,version_id,language,kind,extent,translator,evidence,checked_title,checked_start,checked_end
+		FROM composition_publications WHERE chapter_id=$1`, in.ChapterID).Scan(&compositionID, &versionID, &old.Language, &old.Kind, &old.Extent,
 		&old.Translator, &old.Evidence, &old.Checked.Title, &old.Checked.StartPage, &old.Checked.EndPage)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -160,16 +160,39 @@ func saveCompositionMember(ctx context.Context, tx pgx.Tx, id, actorID int64, in
 		return ErrCompositionConflict
 	}
 
+	if versionID == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO composition_versions
+			(composition_id,position,title,language,kind,inherited_metadata,inherited_chapter_id)
+			SELECT $1,coalesce(max(position),0)+1,$2,$3,$4,true,$5
+			FROM composition_versions WHERE composition_id=$1 RETURNING id`,
+			id, in.Checked.Title, in.Language, in.Kind, in.ChapterID).Scan(&versionID)
+	} else {
+		_, err = tx.Exec(ctx, `UPDATE composition_versions SET title=$2,language=$3,kind=$4 WHERE id=$1`,
+			versionID, in.Checked.Title, in.Language, in.Kind)
+		if err == nil {
+			_, err = tx.Exec(ctx, `DELETE FROM composition_version_contributors WHERE version_id=$1`, versionID)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if in.Translator != "" {
+		if _, err := tx.Exec(ctx, `INSERT INTO composition_version_contributors(version_id,position,role,printed)
+			VALUES ($1,1,'translator',$2)`, versionID, in.Translator); err != nil {
+			return err
+		}
+	}
+
 	tag, err := tx.Exec(ctx, `INSERT INTO composition_publications(chapter_id,composition_id,language,kind,extent,
-		translator,evidence,confirmed_by,checked_work_id,checked_title,checked_start,checked_end)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		translator,evidence,confirmed_by,checked_work_id,checked_title,checked_start,checked_end,version_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		ON CONFLICT (chapter_id) DO UPDATE SET language=excluded.language,kind=excluded.kind,extent=excluded.extent,
 		translator=excluded.translator,evidence=excluded.evidence,confirmed_by=excluded.confirmed_by,
 		confirmed_at=now(),checked_work_id=excluded.checked_work_id,checked_title=excluded.checked_title,
 		checked_start=excluded.checked_start,checked_end=excluded.checked_end
 		WHERE composition_publications.composition_id=excluded.composition_id`,
 		in.ChapterID, id, in.Language, in.Kind, in.Extent, in.Translator, in.Evidence, actorID, in.WorkID,
-		in.Checked.Title, in.Checked.StartPage, in.Checked.EndPage)
+		in.Checked.Title, in.Checked.StartPage, in.Checked.EndPage, versionID)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrCompositionConflict
 	}

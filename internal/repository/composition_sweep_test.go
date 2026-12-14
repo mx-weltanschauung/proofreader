@@ -139,9 +139,12 @@ func seedCompositionSweep(t *testing.T, pool *pgxpool.Pool, f *closedSweep) {
 		if err := pool.QueryRow(ctx, `INSERT INTO compositions(title) VALUES($1) RETURNING id`, group.title).Scan(group.id); err != nil {
 			t.Fatal(err)
 		}
-		tag, err := pool.Exec(ctx, `INSERT INTO composition_publications (composition_id,chapter_id,language,kind,extent,
+		tag, err := pool.Exec(ctx, `WITH versions AS (INSERT INTO composition_versions (composition_id,position,language,kind,inherited_chapter_id)
+			SELECT $1,row_number() OVER (ORDER BY id),'ru','unknown',id FROM chapters WHERE id=ANY($2) RETURNING id,inherited_chapter_id)
+			INSERT INTO composition_publications (composition_id,chapter_id,version_id,language,kind,extent,
 			evidence,checked_work_id,checked_title,checked_start,checked_end)
-			SELECT $1,id,'ru','unknown','unknown',$3,work_id,title,start_page,end_page FROM chapters WHERE id=ANY($2)`,
+			SELECT $1,c.id,v.id,'ru','unknown','unknown',$3,work_id,title,start_page,end_page
+			FROM chapters c JOIN versions v ON v.inherited_chapter_id=c.id`,
 			*group.id, group.chapters, closedMarker)
 		if err != nil || tag.RowsAffected() != 2 {
 			t.Fatalf("seed composition: %v %v", tag, err)

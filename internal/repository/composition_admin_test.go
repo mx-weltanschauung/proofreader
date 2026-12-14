@@ -75,9 +75,11 @@ func TestAdminCompositionsPage(t *testing.T) {
 		INSERT INTO chapters(id,work_id,title,type,order_number,start_page,end_page)
 		SELECT 500+n,CASE WHEN n<=2 THEN 20 ELSE 10 END,'Публикация','story',500+n,1,1
 		FROM generate_series(1,53) n;
-		INSERT INTO composition_publications(chapter_id,composition_id,language,kind,extent,
+		INSERT INTO composition_versions(id,composition_id,position,language,kind)
+		SELECT id,least(id-500,52),CASE WHEN id=553 THEN 2 ELSE 1 END,CASE WHEN id<=502 THEN 'ru' ELSE 'de' END,'unknown' FROM chapters WHERE id>500;
+		INSERT INTO composition_publications(chapter_id,version_id,composition_id,language,kind,extent,
 			evidence,checked_work_id,checked_title,checked_start,checked_end)
-		SELECT id,least(id-500,52),CASE WHEN id<=502 THEN 'ru' ELSE 'de' END,'unknown','unknown',
+		SELECT id,id,least(id-500,52),CASE WHEN id<=502 THEN 'ru' ELSE 'de' END,'unknown','unknown',
 			'Сверено',work_id,title,start_page,end_page FROM chapters WHERE id>500`)
 	r := NewSearchRepository(testPool(t))
 	list := func(filter models.AdminCompositionFilter, offset, first, count int, more bool) models.AdminCompositionResults {

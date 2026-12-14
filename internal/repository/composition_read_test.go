@@ -140,9 +140,11 @@ func TestCompositionVisibility(t *testing.T) {
 		SELECT 100+n,'Проверка '||lpad(n::text,2,'0') FROM generate_series(1,52) n`)
 	compositionExec(t, `INSERT INTO chapters(id,work_id,title,type,order_number,start_page,end_page,closed)
 		SELECT 500+n,10,'Проверка','story',500+n,1,1,n=1 FROM generate_series(1,52) n`)
-	compositionExec(t, `INSERT INTO composition_publications(chapter_id,composition_id,language,kind,extent,
+	compositionExec(t, `INSERT INTO composition_versions(id,composition_id,position,language,kind)
+		SELECT 500+n,100+n,1,'ru','unknown' FROM generate_series(1,52) n;
+		INSERT INTO composition_publications(chapter_id,version_id,composition_id,language,kind,extent,
 		evidence,checked_work_id,checked_title,checked_start,checked_end)
-		SELECT 500+n,100+n,'ru','unknown','unknown','Сверка',10,'Проверка',1,1 FROM generate_series(1,52) n`)
+		SELECT 500+n,500+n,100+n,'ru','unknown','unknown','Сверка',10,'Проверка',1,1 FROM generate_series(1,52) n`)
 	for _, offset := range []int{0, 50} {
 		res, err := r.Compositions(ctx, "", "Проверка", false, 50, offset)
 		if err != nil || len(res.Compositions) != map[int]int{0: 50, 50: 1}[offset] || res.More != (offset == 0) {
