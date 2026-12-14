@@ -291,6 +291,13 @@ type PersonStore interface {
 	Merge(ctx context.Context, intoID, fromID int64) error
 }
 
+// PersonBibliographyStore — выдача страницы автора без загрузки подписей.
+type PersonBibliographyStore interface {
+	AuthorID(ctx context.Context, slug string, staff bool) (int64, error)
+	Bibliography(ctx context.Context, personID int64, filter models.BibliographyFilter, staff bool, limit, offset int) (models.BibliographyPage, error)
+	AuthorEvents(ctx context.Context, personID int64, filter models.AuthorEventFilter, staff bool, limit, offset int) (models.AuthorEventsPage, error)
+}
+
 // CreditLister — подписи статей работы.
 type CreditLister interface {
 	ListCreditsByWork(ctx context.Context, workID int64) (map[int64][]models.ArticleCredit, error)

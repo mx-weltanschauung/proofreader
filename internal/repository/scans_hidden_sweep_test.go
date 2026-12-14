@@ -51,8 +51,12 @@ func TestScansHiddenSweep(t *testing.T) {
 	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != 200 {
 		t.Fatalf("set scans: %d %s", res.code, res.text)
 	}
+	person := models.Person{Name: "И. Лесова"}
+	if err := repository.NewPersonRepository(pool).Create(ctx, &person); err != nil {
+		t.Fatal(err)
+	}
 	cardID, err := repository.NewSearchRepository(pool).SaveComposition(ctx, 0, 1, models.CompositionInput{
-		Title: "Две публикации", Publications: []models.CompositionMemberInput{
+		Title: "Две публикации", AuthorIDs: []int64{person.ID}, Publications: []models.CompositionMemberInput{
 			compositionSource(t, pool, chapterID), compositionSource(t, pool, neighbourID),
 		},
 	})
@@ -65,6 +69,11 @@ func TestScansHiddenSweep(t *testing.T) {
 		if card.code != 200 || !strings.Contains(card.text, `"publication_count":2`) ||
 			strings.Contains(card.text, "secret.png") || strings.Contains(card.text, "secret.pdf") {
 			t.Errorf("%s composition: %d %s", role, card.code, card.text)
+		}
+		bib := sweepDo(t, router, "/api/persons/"+person.Slug+"/compositions?readable=1", token)
+		if bib.code != 200 || !strings.Contains(bib.text, "Две публикации") ||
+			strings.Contains(bib.text, "secret.png") || strings.Contains(bib.text, "secret.pdf") {
+			t.Errorf("%s bibliography: %d %s", role, bib.code, bib.text)
 		}
 
 		chapterPages := sweepDo(t, router, fmt.Sprintf("/api/works/%d/chapters/%d/pages", workID, chapterID), token)

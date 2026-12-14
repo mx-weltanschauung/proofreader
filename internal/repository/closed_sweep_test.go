@@ -1110,6 +1110,10 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 	seedSweepCrossReferences(t, pool, f)
 	seedHelpSweep(t, pool, f)
 	seedCompositionSweep(t, pool, f)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO composition_authors (composition_id,position,person_id)
+		VALUES ($1,1,$3),($2,1,$3)`, f.compositionMixed, f.compositionClosed, f.openPersonID); err != nil {
+		t.Fatal(err)
+	}
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
@@ -1460,6 +1464,8 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 		"/api/works/" + itoa(c.issue) + "/chapters/" + itoa(c.article) + "/pages": {404, nil, nil},
 		"/api/journals/" + f.openJournal:                                          {200, nil, nil},
 		"/api/persons/" + f.openPerson:                                            {200, []string{"Открытая статья"}, nil},
+		"/api/persons/" + f.openPerson + "/compositions":                          {200, []string{"Сводная карточка"}, nil},
+		"/api/persons/" + f.openPerson + "/events":                                {200, []string{`"events"`}, nil},
 	}
 	for _, who := range []struct{ name, token string }{{"аноним", ""}, {"читатель", f.readerTok}} {
 		for path, w := range outsider {

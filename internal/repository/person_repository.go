@@ -170,6 +170,28 @@ func (r *PersonRepository) Detail(ctx context.Context, personSlug string, includ
 	return d, tx.Commit(ctx)
 }
 
+// AuthorID применяет ту же проверку доступа, что и Detail, без выгрузки
+// журнальных подписей, собраний и карточек при каждом листании.
+func (r *PersonRepository) AuthorID(ctx context.Context, personSlug string, staff bool) (int64, error) {
+	var id int64
+	err := r.pool.QueryRow(ctx, `
+		WITH person AS (SELECT id FROM persons WHERE slug=$2),
+		credits AS (
+			SELECT p.work_id,p.id FROM person JOIN article_credits a ON a.person_id=person.id
+			JOIN chapters p ON p.id=a.chapter_id JOIN journal_issues ji ON ji.work_id=p.work_id
+		)
+		SELECT id FROM person WHERE $1 OR NOT EXISTS (SELECT 1 FROM credits)
+			OR EXISTS (SELECT 1 FROM credits p WHERE `+publicationOpenSQL+`)
+			OR EXISTS (SELECT 1 FROM edition_authors ea JOIN editions e ON e.id=ea.edition_id
+				WHERE ea.person_id=person.id AND NOT e.closed)
+			OR EXISTS (SELECT 1 FROM composition_authors a JOIN compositions c ON c.id=a.composition_id
+				WHERE a.person_id=person.id AND `+authorVisibleCardSQL+`)`, staff, personSlug).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrPersonNotFound
+	}
+	return id, err
+}
+
 // Merge переносит подписи fromID на intoID и удаляет fromID — одной транзакцией.
 func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) error {
 	if intoID == fromID {
