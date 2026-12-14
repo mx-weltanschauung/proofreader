@@ -478,6 +478,7 @@ func (rt *Router) Setup() *mux.Router {
 	staff.HandleFunc("/compositions/{id}/electronic-drafts", rt.electronicHandler.ListDrafts).Methods("GET")
 	staff.HandleFunc("/electronic-drafts/{draftId}", rt.electronicHandler.GetDraft).Methods("GET")
 	staff.HandleFunc("/electronic-drafts/{draftId}", rt.electronicHandler.UpdateDraft).Methods("PUT")
+	staff.HandleFunc("/electronic-drafts/{draftId}/publish", rt.electronicHandler.Publish).Methods("POST")
 	staff.HandleFunc("/compositions", rt.catalogHandler.SaveComposition).Methods("POST")
 	staff.HandleFunc("/compositions/{id}", rt.catalogHandler.SaveComposition).Methods("PUT")
 	staff.HandleFunc("/compositions/{id}", rt.catalogHandler.DeleteComposition).Methods("DELETE")

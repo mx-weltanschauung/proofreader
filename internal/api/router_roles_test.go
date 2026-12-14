@@ -206,6 +206,7 @@ var routeAccess = map[string]access{
 	"POST /api/compositions/{id}/electronic-drafts":              accessStaff,
 	"GET /api/electronic-drafts/{draftId}":                       accessStaff,
 	"PUT /api/electronic-drafts/{draftId}":                       accessStaff,
+	"POST /api/electronic-drafts/{draftId}/publish":              accessStaff,
 	"GET /api/compositions":                                      accessPublic,
 	"GET /api/compositions/{id}":                                 accessPublic,
 	"GET /api/works/{workId}/chapters/{id}/composition":          accessPublic,

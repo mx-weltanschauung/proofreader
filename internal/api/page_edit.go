@@ -47,10 +47,14 @@ func applyPageEdit(
 	return applyPageEditWithSave(ctx, save, versions, fragments, cuts, page, newMarkdown, newStatus, userID, comment)
 }
 
+type latestPageVersion interface {
+	GetLatestVersionNumber(context.Context, int64) (int, error)
+}
+
 func applyPageEditWithSave(
 	ctx context.Context,
 	save func(context.Context, *models.Page, *models.PageVersion) error,
-	versions PageVersionStore,
+	versions latestPageVersion,
 	fragments FragmentStore,
 	cuts DocumentCutStore,
 	page *models.Page,
@@ -83,16 +87,20 @@ func applyPageEditWithSave(
 
 	// Сбой переякоривания не откатывает правку — страница уже сохранена, и
 	// потерять её хуже, чем оставить вырезки на пересчёт.
-	if err := reanchorPage(ctx, fragments, page.ID, newMarkdown); err != nil {
-		log.Printf("reanchor page %d: %v", page.ID, err)
+	if fragments != nil {
+		if err := reanchorPage(ctx, fragments, page.ID, newMarkdown); err != nil {
+			log.Printf("reanchor page %d: %v", page.ID, err)
+		}
 	}
 
 	// Вторая машина, держащаяся за ту же полосу. Забытая — не падает:
 	// вклейка осталась бы на прежних смещениях, и читатель увидел бы на её
 	// месте чужой кусок. Ровно так однажды был забыт первый вызов — в
 	// RestoreVersion, у которого стояла своя копия всех шагов.
-	if err := reanchorDocumentCuts(ctx, cuts, page.ID, newMarkdown); err != nil {
-		log.Printf("reanchor cuts of page %d: %v", page.ID, err)
+	if cuts != nil {
+		if err := reanchorDocumentCuts(ctx, cuts, page.ID, newMarkdown); err != nil {
+			log.Printf("reanchor cuts of page %d: %v", page.ID, err)
+		}
 	}
 	return nil
 }
