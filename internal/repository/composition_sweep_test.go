@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -150,4 +151,96 @@ func seedCompositionSweep(t *testing.T, pool *pgxpool.Pool, f *closedSweep) {
 			t.Fatalf("seed composition: %v %v", tag, err)
 		}
 	}
+}
+
+func TestCompositionVersionsVisibility(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	f := seedClosedSweep(t, pool, service)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path, token string, want int) string {
+		t.Helper()
+		got := sweepDo(t, router, path, token)
+		if got.code != want {
+			t.Fatalf("%s: %d %s, want %d", path, got.code, got.text, want)
+		}
+		return got.text
+	}
+	first, second, third := f.chapters[f.open], f.ch.openArticle, f.ch.neighbour
+	exec("UPDATE chapters SET type='story' WHERE id=$1", first)
+	versions := []models.CompositionVersionInput{
+		{Key: "first", Title: "Брошюра", Language: "ru", Kind: "unknown",
+			Sources: []models.CompositionVersionSourceInput{{VersionKey: "second", ChapterID: &second, Citation: "Скрытая справка"}}},
+		{Key: "second", Title: "Секретное издание", Language: "ru", Kind: "unknown"},
+		{Key: "third", Title: "Устаревшее издание", Language: "ru", Kind: "unknown"},
+	}
+	in := models.CompositionInput{Title: "Карточка брошюры", Bibliography: &models.CompositionBibliography{
+		Titles: []models.CompositionTitle{{Language: "ru", Title: "Брошюра"}}}, Versions: &versions}
+	for i, chapter := range []int64{first, second, third} {
+		member := compositionSource(t, pool, chapter)
+		member.VersionKey = versions[i].Key
+		in.Publications = append(in.Publications, member)
+	}
+	repo := repository.NewSearchRepository(pool)
+	id, err := repo.SaveComposition(ctx, 0, 1, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/compositions/%d", id)
+	reverse := fmt.Sprintf("/api/works/%d/chapters/%d/composition", f.open, first)
+	search := func(query, token string, want int) {
+		t.Helper()
+		got := read("/api/compositions?title="+url.QueryEscape(query), token, 200)
+		var out models.CompositionResults
+		if err := json.Unmarshal([]byte(got), &out); err != nil || len(out.Compositions) != want {
+			t.Fatalf("search %q: %s (%v)", query, got, err)
+		}
+	}
+	for _, token := range []string{"", f.readerTok} {
+		read(path, token, 404)
+		read(path+"?preview=1", token, 404)
+		if got := strings.TrimSpace(read(reverse, token, 200)); got != "null" {
+			t.Fatalf("draft reverse: %s", got)
+		}
+		search("Брошюра", token, 0)
+	}
+	search("Брошюра", f.editorTok, 1)
+	exec("UPDATE chapters SET closed=true WHERE id=$1", second)
+	exec("UPDATE chapters SET title='Изменённый текст' WHERE id=$1", third)
+	preview := read(path+"?preview=1", f.editorTok, 200)
+	for _, secret := range []string{"Секретное издание", "Устаревшее издание", "Скрытая справка", `"checked"`, `"evidence"`, `"revision"`} {
+		if strings.Contains(preview, secret) {
+			t.Fatalf("preview leaked %s: %s", secret, preview)
+		}
+	}
+	if !strings.Contains(preview, `"publication_count":1`) || !strings.Contains(preview, `"versions":[{`) {
+		t.Fatal(preview)
+	}
+	exec("UPDATE compositions SET state='published' WHERE id=$1", id)
+	search("Брошюра", "", 1)
+	search("Секретное издание", "", 0)
+	search("Изменённый текст", "", 0)
+	published := read(path, "", 200)
+	if !strings.Contains(published, `"publication_count":1`) {
+		t.Fatal(published)
+	}
+	exec("DELETE FROM composition_publications WHERE composition_id=$1", id)
+	published = read(path, "", 200)
+	if !strings.Contains(published, `"publications":[]`) || !strings.Contains(published, `"versions":[]`) {
+		t.Fatal(published)
+	}
+	admin := read("/api/admin/compositions?title="+url.QueryEscape("Карточка брошюры"), f.adminTok, 200)
+	if !strings.Contains(admin, `"languages":[]`) || !strings.Contains(admin, `"needs_review":false`) {
+		t.Fatal(admin)
+	}
+	read("/api/admin/compositions", f.readerTok, 403)
+	exec("UPDATE compositions SET state='linked' WHERE id=$1", id)
+	read(path, "", 404)
+	read(path, f.editorTok, 200)
 }

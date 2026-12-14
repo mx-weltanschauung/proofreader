@@ -139,3 +139,20 @@ func (v *CompositionVersionInput) validate() error {
 	}
 	return nil
 }
+
+type CompositionVersion struct {
+	ID           int64                           `json:"id"`
+	Title        string                          `json:"title"`
+	Language     string                          `json:"language"`
+	Kind         string                          `json:"kind"`
+	EditionLabel string                          `json:"edition_label"`
+	Contributors []CompositionVersionContributor `json:"contributors"`
+	Sources      []CompositionVersionSource      `json:"sources"`
+	InHouse      bool                            `json:"in_house"`
+}
+
+type CompositionVersionSource struct {
+	VersionID *int64 `json:"version_id,omitempty"`
+	ChapterID *int64 `json:"chapter_id,omitempty"`
+	Citation  string `json:"citation,omitempty"`
+}

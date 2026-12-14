@@ -42,7 +42,23 @@ func writeComposition(w http.ResponseWriter, card *models.Composition, err error
 
 func (h *CatalogHandler) Composition(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	card, err := h.store.Composition(r.Context(), publicationID(r, "id"), isStaffRequest(r))
+	id := publicationID(r, "id")
+	staff := isStaffRequest(r)
+	if staff && r.URL.Query().Get("preview") == "1" {
+		state := r.URL.Query().Get("preview_state")
+		switch state {
+		case "":
+			state = "saved"
+		case models.CompositionPublished, models.CompositionLinked:
+		default:
+			writeError(w, http.StatusBadRequest, "Выберите состояние для предварительного просмотра")
+			return
+		}
+		card, err := h.store.CompositionPreview(r.Context(), id, state)
+		writeComposition(w, &card, err)
+		return
+	}
+	card, err := h.store.Composition(r.Context(), id, staff)
 	writeComposition(w, &card, err)
 }
 

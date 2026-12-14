@@ -6,35 +6,37 @@ import (
 	"proofreader/internal/models"
 )
 
-const adminCompositionsSQL = `
-	WITH matches AS MATERIALIZED (
-		SELECT c.id,c.title,c.date_text
+var adminCompositionsSQL = `
+	WITH candidate_members AS NOT MATERIALIZED (
+		SELECT m.composition_id,m.version_id,m.chapter_id,p.title FROM composition_publications m JOIN chapters p ON p.id=m.chapter_id
+	), matches AS MATERIALIZED (
+		SELECT c.id,c.title,c.date_text,c.state
 		FROM compositions c
 		WHERE ($1 = '' OR EXISTS (
 			SELECT 1 FROM composition_authors a JOIN persons person ON person.id=a.person_id
 			WHERE a.composition_id=c.id AND strpos(lower(unaccent(person.name)),lower(unaccent($1))) > 0
 		))
 		AND ($3 = '' OR left(c.date_text,4)=$3)
-		AND EXISTS (
+		AND ((($4='' AND $5='' AND $6::bigint=0 AND $7::bigint=0 AND NOT $8::boolean)
+			AND ` + compositionTitleMatch("$2", "true") + `) OR EXISTS (
 			SELECT 1 FROM composition_publications m JOIN chapters p ON p.id=m.chapter_id
-			JOIN works w ON w.id=p.work_id
+			JOIN works w ON w.id=p.work_id JOIN composition_versions v ON v.id=m.version_id
 			WHERE m.composition_id=c.id
-			AND ($2 = '' OR strpos(lower(unaccent(c.title)),lower(unaccent($2))) > 0
-				OR strpos(lower(unaccent(p.title)),lower(unaccent($2))) > 0)
+			AND (` + compositionCardTitleMatch("$2") + ` OR ` + compositionTitleContains("p.title", "$2") + ` OR ` + compositionTitleContains("v.title", "$2") + `)
 			AND ($4 = '' OR m.language=$4)
 			AND ($5 = '' OR m.kind=$5)
 			AND ($6::bigint = 0 OR w.edition_id=$6)
 			AND ($7::bigint = 0 OR w.id=$7)
 			AND (NOT $8::boolean OR NOT (` + compositionCurrentSQL + `))
-		)
+		))
 		ORDER BY lower(c.title),c.id LIMIT $9 OFFSET $10
 	)
-	SELECT c.id,c.title,c.date_text,` + compositionAuthorList + `,summary.publication_count,summary.languages,summary.needs_review
+	SELECT c.id,c.title,c.date_text,` + compositionAuthorList + `,summary.publication_count,summary.languages,summary.needs_review,c.state
 	FROM matches c
 	CROSS JOIN LATERAL (
 		SELECT count(*) AS publication_count,
-			array_agg(DISTINCT m.language ORDER BY m.language) AS languages,
-			bool_or(NOT (` + compositionCurrentSQL + `)) AS needs_review
+			coalesce(array_agg(DISTINCT m.language ORDER BY m.language),'{}') AS languages,
+			coalesce(bool_or(NOT (` + compositionCurrentSQL + `)),false) AS needs_review
 		FROM composition_publications m JOIN chapters p ON p.id=m.chapter_id
 		WHERE m.composition_id=c.id
 	) summary
@@ -70,7 +72,7 @@ func (r *SearchRepository) AdminCompositions(ctx context.Context, filter models.
 	defer rows.Close()
 	for rows.Next() {
 		var row models.AdminCompositionRow
-		if err := rows.Scan(&row.ID, &row.Title, &row.DateText, &row.Authors, &row.PublicationCount, &row.Languages, &row.NeedsReview); err != nil {
+		if err := rows.Scan(&row.ID, &row.Title, &row.DateText, &row.Authors, &row.PublicationCount, &row.Languages, &row.NeedsReview, &row.State); err != nil {
 			return result, wrapSearchErr("read composition list", err)
 		}
 		result.Compositions = append(result.Compositions, row)

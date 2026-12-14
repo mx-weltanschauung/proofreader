@@ -126,6 +126,7 @@ type CompositionSummary struct {
 	DateText         string              `json:"date_text"`
 	Authors          []CompositionAuthor `json:"authors"`
 	PublicationCount int                 `json:"publication_count"`
+	State            string              `json:"state,omitempty"`
 }
 
 type CompositionReview struct {
@@ -143,14 +144,17 @@ type CompositionReview struct {
 
 type CompositionMember struct {
 	Publication Publication `json:"publication"`
+	VersionID   int64       `json:"version_id"`
 	CompositionDescription
 	*CompositionReview
 }
 
 type Composition struct {
 	CompositionSummary
-	Revision     *int64              `json:"revision,omitempty"`
-	Publications []CompositionMember `json:"publications"`
+	Revision     *int64                  `json:"revision,omitempty"`
+	Publications []CompositionMember     `json:"publications"`
+	Bibliography CompositionBibliography `json:"bibliography"`
+	Versions     []CompositionVersion    `json:"versions"`
 }
 
 type CompositionResults struct {
