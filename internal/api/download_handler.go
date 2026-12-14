@@ -220,6 +220,11 @@ func (h *DownloadHandler) serve(
 		return
 	}
 
+	if format == "md-printed-pages" && b.Meta.Electronic {
+		writeError(w, http.StatusBadRequest, "Скачайте электронное издание в обычном формате Markdown")
+		return
+	}
+
 	if proofreading {
 		h.writeProofreadingArchive(w, r, asciiBase, b)
 		return

@@ -66,6 +66,7 @@ type closedSweep struct {
 
 	translationOpen, translationClosed  int64
 	compositionMixed, compositionClosed int64
+	electronicDraft                     int64
 
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
@@ -711,6 +712,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"pages/{pageNumber}":             {"1", "3"},
 		"translations/{translationId}":   ids(f.translationOpen, f.translationClosed),
 		"compositions/{id}":              ids(f.compositionMixed, f.compositionClosed),
+		"electronic-drafts/{draftId}":    ids(f.electronicDraft),
 		"by-number/{pageNumber}":         {"1", "3"},
 		"range/{range}":                  {"1-4", "2-3"},
 		"versions/{versionId}":           {"1"},
@@ -818,6 +820,8 @@ func closedSweepSilent() map[string]string {
 		"/api/users":                                              admin,
 		"/api/audio/queue":                                        staff,
 		"/api/documents/review":                                   staff,
+		"/api/compositions/{id}/electronic-drafts":                staff,
+		"/api/electronic-drafts/{draftId}":                        staff,
 		"/api/collection-programs/review":                         "очередь читательских программ видит только сотрудник",
 		"/api/suggestions":                                        staff,
 		"/api/suggestions/{id}":                                   staff,
@@ -1112,6 +1116,14 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 	seedCompositionSweep(t, pool, f)
 	if _, err := pool.Exec(context.Background(), `INSERT INTO composition_authors (composition_id,position,person_id)
 		VALUES ($1,1,$3),($2,1,$3)`, f.compositionMixed, f.compositionClosed, f.openPersonID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `INSERT INTO electronic_drafts
+		(actor_id, composition_id, composition_revision, version_id, title, language, source, sections)
+		SELECT 1,v.composition_id,c.revision,v.id,'ЗАКРЫТО Электронный черновик',v.language,'Архив',
+			'[{"markdown":"ЗАКРЫТО Черновой текст"}]'::jsonb
+		FROM composition_versions v JOIN compositions c ON c.id=v.composition_id WHERE c.id=$1
+		ORDER BY v.id LIMIT 1 RETURNING id`, f.compositionClosed).Scan(&f.electronicDraft); err != nil {
 		t.Fatal(err)
 	}
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.

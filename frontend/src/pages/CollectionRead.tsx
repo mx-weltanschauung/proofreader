@@ -105,9 +105,10 @@ export const CollectionRead: React.FC = () => {
   // раннему возврату ниже.
   const sourceWorkId = entry?.source?.work_id;
   const sourceWorkSlug = entry?.source?.work_slug;
+  const electronic = entry?.source?.electronic;
   const readingWork = useMemo(
-    () => ({ id: sourceWorkId ?? 0, slug: sourceWorkSlug, page_offset: 0 }),
-    [sourceWorkId, sourceWorkSlug],
+    () => ({ id: sourceWorkId ?? 0, slug: sourceWorkSlug, page_offset: 0, electronic }),
+    [sourceWorkId, sourceWorkSlug, electronic],
   );
   // Маркер полосы — якорь на её начало в читаемой сейчас записи подборки:
   // голый фрагмент, который и <Link>, и браузер разворачивают в полный адрес.

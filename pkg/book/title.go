@@ -71,6 +71,9 @@ func CountProofread(statuses []models.PageStatus) Proofread {
 // уже есть том с изданием без номера тома) — склеиваем только непустые
 // части, чтобы не напечатать огрызок вида ". Том 23, с. 10—20".
 func SourceLine(m Meta) string {
+	if m.Electronic {
+		return oneLine(m.TextSource)
+	}
 	var parts []string
 	if m.Edition != "" {
 		parts = append(parts, m.Edition)

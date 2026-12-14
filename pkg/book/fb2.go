@@ -149,7 +149,9 @@ func writeFB2Section(out *strings.Builder, s Section) {
 			out.WriteString("<section>\n")
 		}
 		for _, p := range block.Pages {
-			fmt.Fprintf(out, "<subtitle>[%d]</subtitle>\n", p.Printed)
+			if !p.Electronic {
+				fmt.Fprintf(out, "<subtitle>[%d]</subtitle>\n", p.Printed)
+			}
 			out.WriteString(fb2Blocks(p.HTML))
 		}
 		if mixed {

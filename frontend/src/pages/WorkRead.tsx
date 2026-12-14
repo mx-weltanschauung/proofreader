@@ -81,7 +81,13 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // Печатный номер — как на бумаге и как считает internal/seo/render_text.go
   // (ReadPage): page_number + page_offset. Голый номер маршрута совпадает с
   // ним только у тома с нулевым сдвигом; у передних листов разошёлся бы.
-  useDocumentTitle(work ? `${work.title}, с. ${startPage + work.page_offset}` : null);
+  useDocumentTitle(
+    work
+      ? work.electronic
+        ? work.title
+        : `${work.title}, с. ${startPage + work.page_offset}`
+      : null,
+  );
 
   const stream = useReadingStream(numericWorkId, startPage);
   const [searchParams] = useSearchParams();
@@ -133,12 +139,13 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       work && {
         href: (n) => readPath(work, n),
         label: (n) => {
+          if (work.electronic) return 'Раздел';
           const folio = printedFolio(n, work);
           return folio && folio !== String(n)
             ? `Страница ${n}, печатная ${folio}`
             : `Страница ${n}`;
         },
-        text: (n) => printedFolio(n, work) ?? String(n),
+        text: (n) => (work.electronic ? '' : (printedFolio(n, work) ?? String(n))),
       },
     [work],
   );
@@ -159,7 +166,9 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // Скан видимой полосы: маркер, который уводил туда прежде, стал якорем
   // самого потока.
   const scanHref =
-    visiblePage !== null ? pagePath({ id: numericWorkId, slug: work?.slug }, visiblePage) : null;
+    !work?.electronic && visiblePage !== null
+      ? pagePath({ id: numericWorkId, slug: work?.slug }, visiblePage)
+      : null;
 
   // Самая глубокая глава, накрывающая видимую страницу. Дерево уже загружено,
   // функция чистая — на границе главы в сеть не ходим.
@@ -292,6 +301,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         ? {
             work,
             workTitleFor: (n: number) => citationPlace(work, chapters, n).workTitle,
+            sectionTitleFor: (n: number) => citationPlace(work, chapters, n).sectionTitle,
             authorFor: (n: number) => citationPlace(work, chapters, n).author,
             // Поток сам не подсвечивает цитаты. Для двух полос нужен
             // диапазон, в котором доступны оба якоря.
@@ -365,19 +375,27 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         progressPercent={progressPercent}
         backHref={backHref}
         showPageNumbers={showPageNumbers}
-        onTogglePageNumbers={() => setPref('pageNumbers', !showPageNumbers)}
+        onTogglePageNumbers={
+          work.electronic ? undefined : () => setPref('pageNumbers', !showPageNumbers)
+        }
         suggestHref={suggestHref}
         scanHref={scanHref}
         citation={citation}
         contentRef={contentRef}
         visiblePage={visiblePage}
         note={{ workId: numericWorkId, onCreated: notes.add }}
-        pageJump={{
-          currentLabel:
-            visiblePage !== null ? (printedFolio(visiblePage, work) ?? String(visiblePage)) : null,
-          onJump: jumpToPage,
-          roman: work.numbering_style === 'roman',
-        }}
+        pageJump={
+          work.electronic
+            ? undefined
+            : {
+                currentLabel:
+                  visiblePage !== null
+                    ? (printedFolio(visiblePage, work) ?? String(visiblePage))
+                    : null,
+                onJump: jumpToPage,
+                roman: work.numbering_style === 'roman',
+              }
+        }
       />
       <MarginNotes
         contentRef={contentRef}
@@ -394,7 +412,8 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
             data={loaded}
             work={work}
             marker={marker}
-            showPageInfo={showPageNumbers}
+            showPageInfo={!work.electronic && showPageNumbers}
+            sectionTitleFor={work.electronic ? citation?.sectionTitleFor : undefined}
             highlightTerms={highlightTerms}
             scrollToFirstHit={loaded.from === startPage}
           />

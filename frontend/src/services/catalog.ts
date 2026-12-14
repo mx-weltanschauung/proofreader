@@ -3,6 +3,7 @@ import { chapterPath } from '../utils/paths';
 import type { SearchPage } from '../types';
 
 export interface Publication {
+  electronic?: boolean;
   id: number;
   work_id: number;
   title: string;

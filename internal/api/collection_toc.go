@@ -195,6 +195,7 @@ func buildSource(
 	}
 
 	src := &models.CollectionSource{
+		Electronic:   row.Electronic,
 		WorkID:       *row.Item.WorkID,
 		WorkSlug:     row.WorkSlug,
 		VolumeNumber: row.VolumeNumber,
@@ -207,6 +208,9 @@ func buildSource(
 		src.EditionTitle = *row.EditionTitle
 	}
 
+	if row.Electronic {
+		return src
+	}
 	if chapter := chapterOf(byID, row.Item.ChapterID); chapter != nil {
 		src.PageStart = chapter.StartPage + offset
 		src.PageEnd = chapter.EndPage + offset

@@ -91,6 +91,7 @@ const SinglePageView: React.FC = () => {
   const current = page && content?.pageId === page.id ? content : null;
   const isLoading = isPageLoading || (page !== null && current === null);
   const work = current?.status === 'ok' ? current.work : null;
+  const sectionTitle = chapterLevels[chapterLevels.length - 1]?.[0]?.title;
   const htmlContent = current?.status === 'ok' ? current.html : '';
   const error = current?.status === 'error' ? current.message : '';
 
@@ -98,7 +99,9 @@ const SinglePageView: React.FC = () => {
   // (ReadPage): page_number + page_offset, а не голый номер из адреса.
   useDocumentTitle(
     content?.status === 'ok'
-      ? `${content.work.title}, с. ${Number(pageNumber) + content.work.page_offset}`
+      ? content.work.electronic
+        ? (sectionTitle ?? content.work.title)
+        : `${content.work.title}, с. ${Number(pageNumber) + content.work.page_offset}`
       : null,
   );
 
@@ -229,8 +232,13 @@ const SinglePageView: React.FC = () => {
     work.printed_link_slug && work.volume_number && folio
       ? printedPagePath(work.printed_link_slug, work.volume_number, folio)
       : null;
-  const folioLabel: string | null =
-    folio === null ? 'б/н' : folio !== String(page.page_number) ? `стр. ${folio}` : null;
+  const folioLabel: string | null = work.electronic
+    ? null
+    : folio === null
+      ? 'б/н'
+      : folio !== String(page.page_number)
+        ? `стр. ${folio}`
+        : null;
 
   return (
     <div className="page-view-container">
@@ -247,6 +255,7 @@ const SinglePageView: React.FC = () => {
             contentRef={contentRef}
             work={work}
             workTitleFor={() => citationPlaceFromLevels(work, chapterLevels).workTitle}
+            sectionTitleFor={() => sectionTitle}
             authorFor={() => citationPlaceFromLevels(work, chapterLevels).author}
             // Со страницы со сканом цитата ведёт на полосу: сюда цитирующий
             // и приходит сверить текст со снимком печатной страницы, а скан
@@ -294,10 +303,12 @@ const SinglePageView: React.FC = () => {
 
       <div className="page-info-card">
         <h1>
-          Страница {page.page_number}
+          {work.electronic ? (sectionTitle ?? work.title) : `Страница ${page.page_number}`}
           {folioLabel !== null && <span className="page-folio"> · {folioLabel}</span>}
         </h1>
-        {editable && <ManualStarterToggle key={page.id} target="page" id={page.id} />}
+        {editable && !work.electronic && (
+          <ManualStarterToggle key={page.id} target="page" id={page.id} />
+        )}
         <div className="page-meta">
           <div className="meta-item">
             <span className="meta-label">Работа:</span>
@@ -311,7 +322,7 @@ const SinglePageView: React.FC = () => {
               <span className="meta-value">{work.author}</span>
             </div>
           )}
-          {work.volume_number !== undefined && work.volume_number !== null && (
+          {!work.electronic && work.volume_number !== undefined && work.volume_number !== null && (
             <div className="meta-item">
               <span className="meta-label">В томе:</span>
               <span className="meta-value">

@@ -57,6 +57,7 @@ const PageText = memo(function PageText({
 });
 
 export interface ReadingChunkProps {
+  sectionTitleFor?: (pageNumber: number) => string | undefined;
   data: ReadingChunkData;
   /**
    * Работа-источник: id нужен указателю примечаний, остальное — колонцифре.
@@ -94,6 +95,7 @@ export const ReadingChunk = memo(function ReadingChunk({
   data: { pages, stitched, updatedParagraphs },
   work,
   marker,
+  sectionTitleFor,
   showPageInfo,
   highlightTerms = [],
   scrollToFirstHit = false,
@@ -148,7 +150,10 @@ export const ReadingChunk = memo(function ReadingChunk({
               нулевую высоту: маркер сел бы ровно на номер следующей
               страницы. Поэтому пустые остаются без номера, а не двигают
               текст. */}
-            {!page.blank && !seamed && (
+            {work.electronic && sectionTitleFor?.(page.page_number) && (
+              <h2>{sectionTitleFor(page.page_number)}</h2>
+            )}
+            {!work.electronic && !page.blank && !seamed && (
               // Не <Link>: переход остался бы переходом. Настоящая ссылка с
               // адресом нужна ради контекстного меню («копировать адрес
               // ссылки») и модификаторов — их обычный клик и пропускает.

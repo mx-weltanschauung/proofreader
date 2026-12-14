@@ -255,7 +255,8 @@ func NewPageEditTx(tx pgx.Tx) PageEditTx {
 }
 
 func (e PageEditTx) Save(ctx context.Context, page *models.Page, version *models.PageVersion) error {
-	return savePageEdit(ctx, e.tx, page, version, false, nil)
+	start := models.ParagraphStartNew
+	return savePageEdit(ctx, e.tx, page, version, false, &start)
 }
 
 func (e PageEditTx) GetLatestVersionNumber(ctx context.Context, pageID int64) (int, error) {

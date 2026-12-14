@@ -106,7 +106,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
             >
               Читать потоком
             </Link>
-            {pages.length > 0 && (
+            {!work.electronic && pages.length > 0 && (
               <button
                 type="button"
                 className="vol-toc-cells-btn"

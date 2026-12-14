@@ -29,6 +29,8 @@ import { issueDesignation } from './issueDesignation';
  * стать живой ссылкой <a href>, а не текстом подписи.
  */
 export interface SignatureInput {
+  electronic?: boolean;
+  sectionTitle?: string;
   author: string;
   workTitle: string;
   editionTitle: string;
@@ -97,6 +99,14 @@ export function citationSignature(i: SignatureInput): string {
   // Подпись бывает уже с точкой на конце — инициал после фамилии у
   // «Большевика» («Троицкий, А.»): вторая точка была бы опечаткой.
   if (author) head.push(author.endsWith('.') ? author : `${author}.`);
+  if (i.electronic) {
+    const title = work || i.volumeTitle.trim();
+    const section = i.sectionTitle?.trim();
+    return [
+      ...head,
+      [title, section !== title ? section : ''].filter(Boolean).join('. ') + '.',
+    ].join(' ');
+  }
   if (work) head.push(`${work} //`);
 
   if (i.issue) {
@@ -124,7 +134,8 @@ export function citationSignature(i: SignatureInput): string {
  * Маркер стыка полос в самом тексте цитаты — на каждом стыке, кроме
  * первого (первая полоса уже названа в подписи).
  */
-export function seamMarker(folio: string | null, pageNumber: number): string {
+export function seamMarker(folio: string | null, pageNumber: number, electronic = false): string {
+  if (electronic) return '';
   return folio ? `[с. ${folio}]` : `[полоса ${pageNumber}]`;
 }
 

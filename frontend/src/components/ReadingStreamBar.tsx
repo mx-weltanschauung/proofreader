@@ -31,7 +31,7 @@ export interface ReadingStreamBarProps {
   backHref: string;
   /** Показаны ли печатные номера страниц в тексте. */
   showPageNumbers: boolean;
-  onTogglePageNumbers: () => void;
+  onTogglePageNumbers?: () => void;
   /**
    * Куда ведёт «Предложить исправление» для видимой сейчас страницы;
    * null, пока она не определена (самый верх/низ потока — тот же случай,
@@ -204,17 +204,21 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
             своя копия тех же двадцати строк разъехалась бы при первой же
             правке. Надпись — знак номера, поэтому имя кнопке даёт
             aria-label. */}
-        <button
-          ref={numbersRef}
-          type="button"
-          className="reading-settings-toggle"
-          aria-label="Номера страниц"
-          aria-pressed={showPageNumbers}
-          onClick={onTogglePageNumbers}
-        >
-          <span aria-hidden="true">№</span>
-        </button>
-        <FeatureHint id="page-numbers" anchorRef={numbersRef} />
+        {onTogglePageNumbers && (
+          <>
+            <button
+              ref={numbersRef}
+              type="button"
+              className="reading-settings-toggle"
+              aria-label="Номера страниц"
+              aria-pressed={showPageNumbers}
+              onClick={onTogglePageNumbers}
+            >
+              <span aria-hidden="true">№</span>
+            </button>
+            <FeatureHint id="page-numbers" anchorRef={numbersRef} />
+          </>
+        )}
         {/* withHint: эта копия ReadingSettings — единственная с видимым
             якорем на экране чтения (шапка сайта здесь скрыта CSS, но не
             размонтирована). См. комментарий у ReadingSettingsProps. */}

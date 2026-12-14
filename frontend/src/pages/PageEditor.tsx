@@ -130,7 +130,11 @@ export const PageEditor: React.FC = () => {
               <ChapterBreadcrumb work={work} levels={chapterLevels} />
             </div>
           )}
-          <h1>Страница {page.page_number}</h1>
+          <h1>
+            {work?.electronic
+              ? (chapterLevels[chapterLevels.length - 1]?.[0]?.title ?? work.title)
+              : `Страница ${page.page_number}`}
+          </h1>
         </div>
         <div className="page-controls">
           <label>

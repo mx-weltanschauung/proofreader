@@ -115,7 +115,7 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 	meta.CacheVariant += fingerprint
 
 	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle))
+	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
 	return b, nil
 }
 
@@ -213,7 +213,7 @@ func (s *DownloadSource) Chapter(ctx context.Context, workID, chapterID int64) (
 	meta.CacheVariant += fingerprint
 
 	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections([]book.Node{node}, pages, work.PageOffset, work.NumberingStyle))
+	b.Sections = disambiguateFootnotes(s.buildSections([]book.Node{node}, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
 	return b, nil
 }
 
@@ -245,7 +245,7 @@ func (s *DownloadSource) PageRange(ctx context.Context, workID int64, from, to i
 		nodes = topLevelNodes(chaptersToNodes(chapters, s.chapterAnchors), first, last)
 	}
 	b := &book.Book{Meta: s.workMeta(ctx, work, pages, first, last)}
-	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle))
+	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
 	return b, nil
 }
 
@@ -419,7 +419,7 @@ func (s *DownloadSource) collectionItemSection(
 	if row.NumberingStyle != nil {
 		numbering = *row.NumberingStyle
 	}
-	rendered := s.renderRange(pages, start, end, offset, numbering)
+	rendered := s.renderRange(pages, start, end, offset, numbering, row.Electronic)
 	section := book.BuildSection(node, rendered.pages)
 	section.NotesHTML = rendered.notesHTML
 	section.Author = itemAuthor(row)
@@ -509,10 +509,10 @@ func buildTree(chapters []*models.Chapter) []*models.Chapter {
 // кусок. Вызови его на весь том — и получишь (1)…(1500) одной простынёй в
 // конце. По верхнеуровневой секции нумерация начинается заново в каждой
 // работе тома, а книжные номера эндноутов не трогаются в любом случае.
-func (s *DownloadSource) buildSections(nodes []book.Node, pages []*models.Page, offset int, numbering string) []book.Section {
+func (s *DownloadSource) buildSections(nodes []book.Node, pages []*models.Page, offset int, numbering string, electronic bool) []book.Section {
 	sections := make([]book.Section, 0, len(nodes))
 	for _, node := range nodes {
-		rendered := s.renderRange(pages, node.Start, node.End, offset, numbering)
+		rendered := s.renderRange(pages, node.Start, node.End, offset, numbering, electronic)
 		section := book.BuildSection(node, rendered.pages)
 		section.NotesHTML = rendered.notesHTML
 		sections = append(sections, section)
@@ -525,7 +525,7 @@ type renderedRange struct {
 	notesHTML string
 }
 
-func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int, numbering string) renderedRange {
+func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int, numbering string, electronic bool) renderedRange {
 	var window []*models.Page
 	for _, p := range pages {
 		if p.PageNumber >= from && p.PageNumber <= to {
@@ -546,6 +546,7 @@ func (s *DownloadSource) renderRange(pages []*models.Page, from, to, offset int,
 	for i, p := range window {
 		out[i] = book.Page{
 			SourceID:       p.ID,
+			Electronic:     electronic,
 			Internal:       p.PageNumber,
 			Printed:        p.PageNumber + offset,
 			ParagraphStart: p.ParagraphStart,
@@ -594,6 +595,14 @@ func (s *DownloadSource) workMeta(
 		Modified:  modified,
 		Lang:      langOrRussian(work.Language),
 		Proofread: book.CountProofread(statuses),
+	}
+	meta.InternalFrom, meta.InternalTo = first, last
+	meta.Electronic = work.Electronic
+	if work.Electronic {
+		meta.PageFrom, meta.PageTo = 0, 0
+		if work.Sources != nil {
+			meta.TextSource = work.Sources.Text
+		}
 	}
 	if author := strings.TrimSpace(work.Author); author != "" {
 		meta.Authors = []string{author}

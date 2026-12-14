@@ -25,7 +25,7 @@ var publicationFields = ` p.id, p.work_id, p.title, w.title, w.role, coalesce(e.
 	       CASE WHEN e.volume_numbering = 'order' THEN NULL ELSE w.volume_part END,
 	       coalesce(j.title, ''), coalesce(i.year, w.publication_year, extract(year FROM w.publication_date)::int),
 	       coalesce(i.label, ''), w.publication_place, w.publisher,
-	       w.numbering_style,
+	       w.numbering_style, w.electronic,
 	       CASE WHEN $1 OR NOT (cs.spans @> (p.work_id * ` + closedSpanBand + ` + p.start_page))
 	            THEN coalesce(first.page_number + w.page_offset, 0) ELSE 0 END,
 	       CASE WHEN $1 OR NOT (cs.spans @> (p.work_id * ` + closedSpanBand + ` + p.end_page))
@@ -57,14 +57,16 @@ func scanPublication(row rowScanner, extra ...any) (models.Publication, error) {
 	var slugVolume *int
 	var slugPart *string
 	err := row.Scan(append([]any{&p.ID, &p.WorkID, &p.Title, &p.WorkTitle, &role, &p.EditionTitle, &p.Volume, &p.VolumePart,
-		&p.JournalTitle, &p.Year, &p.Issue, &p.Place, &p.Publisher, &numbering, &first, &last,
+		&p.JournalTitle, &p.Year, &p.Issue, &p.Place, &p.Publisher, &numbering, &p.Electronic, &first, &last,
 		&slugEdition, &slugVolume, &slugPart, &p.Authors}, extra...)...)
 	if err != nil {
 		return p, err
 	}
 	p.WorkSlug = workSlugFrom(role, slugEdition, slugVolume, slugPart, nil, p.WorkTitle)
 	p.Slug = slug.Chapter(p.Title)
-	p.StartPage, p.EndPage = models.PrintedFolio(first, numbering), models.PrintedFolio(last, numbering)
+	if !p.Electronic {
+		p.StartPage, p.EndPage = models.PrintedFolio(first, numbering), models.PrintedFolio(last, numbering)
+	}
 	return p, nil
 }
 

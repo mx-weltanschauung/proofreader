@@ -192,7 +192,10 @@ func (s *service) pageHit(workID int64, workSlug, volume string, p models.Search
 	id := seo.PagePath(workID, workSlug, p.PageNumber)
 	h := Hit{ID: id, URL: s.base + id, Kind: "page", Volume: volume, PrintedPage: p.PrintedNumber,
 		Apparatus: p.IsApparatus, Snippet: snippet(p.Snippet),
-		Title: fmt.Sprintf("%s, с. %d", volume, p.PrintedNumber)}
+		Title: volume}
+	if !p.Electronic {
+		h.Title += fmt.Sprintf(", с. %d", p.PrintedNumber)
+	}
 	if p.ChapterTitle != nil {
 		h.Chapter = *p.ChapterTitle
 		h.Title += " — " + h.Chapter

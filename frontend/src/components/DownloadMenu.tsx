@@ -23,6 +23,7 @@ const PROOFREADING_FORMAT = 'proofreading';
 const REMEMBERED_FORMAT = 'download-format';
 
 interface DownloadMenuProps {
+  electronic?: boolean;
   /** Путь маршрута скачивания без параметра format. */
   href: string;
   label?: string;
@@ -60,6 +61,7 @@ function filenameFrom(header: string | null, fallback: string): string {
 export function DownloadMenu({
   href,
   label = 'Скачать',
+  electronic = false,
   risHref,
   audio = false,
   withToken = false,
@@ -195,36 +197,38 @@ export function DownloadMenu({
 
       {open && (
         <ul className="download-menu__list" role="menu" ref={list}>
-          {FORMATS.map((format) => {
-            const isLast = format.id === lastFormat;
-            return (
-              <li key={format.id}>
-                <a
-                  role="menuitem"
-                  className={
-                    isLast
-                      ? 'download-menu__item download-menu__item--last-used'
-                      : 'download-menu__item'
-                  }
-                  aria-current={isLast ? 'true' : undefined}
-                  href={`${API_BASE_URL}${href}?format=${format.id}`}
-                  download
-                  onClick={(e) => {
-                    onItemClick(
-                      e,
-                      `${API_BASE_URL}${href}?format=${format.id}`,
-                      `book.${format.id === 'md-printed-pages' ? 'md' : format.id}`,
-                      format.id,
-                    );
-                    remember(format.id);
-                  }}
-                >
-                  <span className="download-menu__name">{format.name}</span>
-                  <span className="download-menu__hint">{format.hint}</span>
-                </a>
-              </li>
-            );
-          })}
+          {FORMATS.filter((format) => !electronic || format.id !== 'md-printed-pages').map(
+            (format) => {
+              const isLast = format.id === lastFormat;
+              return (
+                <li key={format.id}>
+                  <a
+                    role="menuitem"
+                    className={
+                      isLast
+                        ? 'download-menu__item download-menu__item--last-used'
+                        : 'download-menu__item'
+                    }
+                    aria-current={isLast ? 'true' : undefined}
+                    href={`${API_BASE_URL}${href}?format=${format.id}`}
+                    download
+                    onClick={(e) => {
+                      onItemClick(
+                        e,
+                        `${API_BASE_URL}${href}?format=${format.id}`,
+                        `book.${format.id === 'md-printed-pages' ? 'md' : format.id}`,
+                        format.id,
+                      );
+                      remember(format.id);
+                    }}
+                  >
+                    <span className="download-menu__name">{format.name}</span>
+                    <span className="download-menu__hint">{format.hint}</span>
+                  </a>
+                </li>
+              );
+            },
+          )}
           {staff && (
             <li>
               <button

@@ -188,6 +188,8 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       // журнала подписывается статьёй и номером, а не «томом».
       author: place.author,
       workTitle: place.workTitle,
+      electronic: work.electronic,
+      sectionTitle: place.sectionTitle,
       editionTitle: work.edition_title ?? '',
       volumeTitle: work.title,
       ...signatureVolume(work),

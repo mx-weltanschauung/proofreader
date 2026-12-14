@@ -75,6 +75,7 @@ export const VolumeMasthead: React.FC<Props> = ({
         {!!work.closed_by && <ClosedBadge />}
       </h1>
 
+      {work.electronic && <p className="vol-masthead-figures">Электронное издание</p>}
       {editionDetails && <p className="vol-masthead-figures">{editionDetails}</p>}
 
       {work.description?.trim() && (
@@ -93,10 +94,12 @@ export const VolumeMasthead: React.FC<Props> = ({
               <dt>Текст</dt>
               <dd>{work.sources.text || 'Источник не указан'}</dd>
             </div>
-            <div>
-              <dt>Изображения</dt>
-              <dd>{workImageCaption(work.sources.image_kind)}</dd>
-            </div>
+            {!work.electronic && (
+              <div>
+                <dt>Изображения</dt>
+                <dd>{workImageCaption(work.sources.image_kind)}</dd>
+              </div>
+            )}
             <div>
               <dt>Вычитка</dt>
               <dd>{work.sources.proofreading || 'Сведения о сверке не указаны'}</dd>
@@ -109,7 +112,14 @@ export const VolumeMasthead: React.FC<Props> = ({
 
       {pages.length > 0 && (
         <p className="vol-masthead-figures">
-          {worksPlural(works.length)} · {plural(pages.length, ['страница', 'страницы', 'страниц'])}
+          {work.electronic ? (
+            plural(pages.length, ['раздел', 'раздела', 'разделов'])
+          ) : (
+            <>
+              {worksPlural(works.length)} ·{' '}
+              {plural(pages.length, ['страница', 'страницы', 'страниц'])}
+            </>
+          )}
         </p>
       )}
 
@@ -128,11 +138,12 @@ export const VolumeMasthead: React.FC<Props> = ({
                 className="vol-masthead-resume"
               >
                 Продолжить: {resume.chapterTitle}
-                {resume.pageNumber !== null && `, стр. ${resume.pageNumber}`}
+                {!work.electronic && resume.pageNumber !== null && `, стр. ${resume.pageNumber}`}
               </Link>
             )}
             <DownloadMenu
               href={`/api/works/${work.id}/download`}
+              electronic={work.electronic}
               audio={hasAudio}
               risHref={
                 !work.journal_issue &&

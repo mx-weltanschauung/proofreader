@@ -91,8 +91,9 @@ type SearchConcept struct {
 // У служебной работы (role = front_matter) подпись тома, собрание и номер
 // берутся у родителя: своих у неё нет, а в списке она стоит под ним.
 type SearchVolume struct {
-	WorkID int64  `json:"work_id"`
-	Title  string `json:"title"`
+	Electronic bool   `json:"electronic,omitempty"`
+	WorkID     int64  `json:"work_id"`
+	Title      string `json:"title"`
 	// WorkSlug — хвост адреса тома; см. SearchChapter.WorkSlug.
 	WorkSlug      string `json:"work_slug"`
 	Author        string `json:"author"`
@@ -145,6 +146,7 @@ func (r *SearchResult) FoundCount() int {
 // SearchPage — совпавшая полоса одного тома с отрывком. Границы совпадения в
 // отрывке — U+0001/U+0002, HTML в нём нет: клиент экранирует сам.
 type SearchPage struct {
+	Electronic    bool    `json:"electronic,omitempty"`
 	PageNumber    int     `json:"page_number"`
 	PrintedNumber int     `json:"printed_number"`
 	ChapterTitle  *string `json:"chapter_title"`

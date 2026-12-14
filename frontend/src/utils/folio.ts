@@ -37,6 +37,7 @@ export function toRoman(n: number): string {
 
 /** Минимум полей работы, нужный для расчёта колонцифры. */
 export interface FolioSource {
+  electronic?: boolean;
   page_offset: number;
   numbering_style?: string;
 }
@@ -46,6 +47,7 @@ export interface FolioSource {
  * форзацы стоят вне счёта и дают ноль или отрицательное.
  */
 export function printedFolio(pageNumber: number, work: FolioSource): string | null {
+  if (work.electronic) return null;
   const n = pageNumber + work.page_offset;
   if (n < 1) {
     return null;
@@ -55,6 +57,7 @@ export function printedFolio(pageNumber: number, work: FolioSource): string | nu
 
 /** В оглавлении диапазон относится к той же нумерации, что и ссылки на страницы. */
 export function pageRangeLabel(start: number, end: number, work: FolioSource): string {
+  if (work.electronic) return '';
   const first = printedFolio(start, work);
   const last = printedFolio(end, work);
   if (first && last) return start === end ? first : `${first}—${last}`;

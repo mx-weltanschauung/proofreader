@@ -37,6 +37,7 @@ const EMPTY_QUOTE: QuoteSpan = { start: '' };
 
 /** Минимум полей работы-источника, нужный читалке: только колонцифры и сноски. */
 export interface ReadingWork {
+  electronic?: boolean;
   id: number;
   page_offset: number;
   numbering_style?: string;
@@ -80,6 +81,7 @@ export interface ReadingSurfaceProps {
   pageHref: (pageNumber: number) => string;
   /** Печатные номера в маркерах. Адреса якорей по-прежнему используют номера полос. */
   printedPageNumbers?: boolean;
+  headingTitle?: string;
   /** Полоса для панели, пока наблюдатель ещё не определил видимую. */
   initialVisiblePage?: number;
   /** Видимая страница — потребитель пишет по ней прогресс чтения. */
@@ -161,6 +163,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   nav,
   pageHref,
   printedPageNumbers = false,
+  headingTitle,
   initialVisiblePage,
   onVisiblePageChange,
   toolbarRef,
@@ -177,7 +180,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // забывалось при каждом переходе на соседнюю главу, и выключивший номера
   // читатель получал их обратно.
   const { prefs, setPref } = useReadingPrefs();
-  const showPageInfo = prefs.pageNumbers;
+  const showPageInfo = !work.electronic && prefs.pageNumbers;
   const [immersive, setImmersive] = useState(false);
   const [condensed, setCondensed] = useState(false);
   const ownContentRef = useRef<HTMLDivElement>(null);
@@ -309,6 +312,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // где счёт расходится с адресным.
   const pageLabel = useCallback(
     (pageNumber: number): string => {
+      if (work.electronic) return 'Раздел';
       const folio = printedFolio(pageNumber, work);
       return folio && folio !== String(pageNumber)
         ? `Страница ${pageNumber}, печатная ${folio}`
@@ -334,11 +338,11 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           pageNumber: page_number,
           html,
           closed: Boolean(closed_chapter),
-          paragraphStart: paragraph_start,
+          paragraphStart: work.electronic ? 'new_paragraph' : paragraph_start,
         })),
         { href: pageHref, label: pageLabel, text: pageNumberText },
       ),
-    [pages, pageHref, pageLabel, pageNumberText],
+    [pages, pageHref, pageLabel, pageNumberText, work.electronic],
   );
 
   return (
@@ -357,7 +361,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           {/* Первой в правой группе: номер видимой полосы (он же переход к
               другой), а без перехода — доля прочитанного цифрой. У главы
               процент также стоит рядом с оставшимся временем выше. */}
-          {pageJump ? (
+          {pageJump && !work.electronic ? (
             <PageJump {...pageJump} />
           ) : (
             progressPercent !== undefined && (
@@ -379,7 +383,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               сверка с оригиналом, и уход в том же окне стоил читателю места
               в главе. Стрелка предупреждает об этом до нажатия; у соседней
               ссылки на правку её нет — там работа продолжается на месте. */}
-          {visiblePage !== null && (
+          {!work.electronic && visiblePage !== null && (
             <Link
               to={pagePath(work, visiblePage)}
               target="_blank"
@@ -432,17 +436,21 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               скрытый display: none текст в имя кнопки не входит, поэтому
               полное имя задаётся aria-label (см. .toolbar-label-* в
               ReadingSurface.css). */}
-          <button
-            ref={pageInfoRef}
-            onClick={() => setPref('pageNumbers', !showPageInfo)}
-            className="btn btn-secondary"
-            aria-pressed={showPageInfo}
-            aria-label="Номера страниц"
-          >
-            <span className="toolbar-label-full">Номера страниц</span>
-            <span className="toolbar-label-short">Номера</span>
-          </button>
-          <FeatureHint id="page-numbers" anchorRef={pageInfoRef} />
+          {!work.electronic && (
+            <>
+              <button
+                ref={pageInfoRef}
+                onClick={() => setPref('pageNumbers', !showPageInfo)}
+                className="btn btn-secondary"
+                aria-pressed={showPageInfo}
+                aria-label="Номера страниц"
+              >
+                <span className="toolbar-label-full">Номера страниц</span>
+                <span className="toolbar-label-short">Номера</span>
+              </button>
+              <FeatureHint id="page-numbers" anchorRef={pageInfoRef} />
+            </>
+          )}
           <button
             onClick={() => setImmersive((v) => !v)}
             className="btn btn-secondary"
@@ -490,6 +498,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           ) : (
             pages.map((page, i) => {
               const { html, seamed } = stitched[i];
+              const sectionTitle = work.electronic
+                ? citation?.sectionTitleFor?.(page.page_number)
+                : undefined;
               // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
               // маркер уже стоят на шве.
               if (seamed && html === '') return null;
@@ -513,7 +524,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
                     top edge coinciding with the next section's. Its marker
                     would land exactly on top of the next page's number, so
                     blank pages go unnumbered rather than move the text. */}
-                  {!seamed && !page.blank && (
+                  {sectionTitle && sectionTitle !== headingTitle && <h2>{sectionTitle}</h2>}
+                  {!work.electronic && !seamed && !page.blank && (
                     // Не <Link>: маркер — метка места, а не переход. Настоящая
                     // ссылка с адресом нужна ради контекстного меню
                     // («копировать адрес ссылки») и модификаторов — их

@@ -2,6 +2,7 @@ package models
 
 // Publication describes one occurrence of a text in a volume or journal.
 type Publication struct {
+	Electronic   bool     `json:"electronic,omitempty"`
 	WorkSlug     string   `json:"-"`
 	Slug         string   `json:"-"`
 	ID           int64    `json:"id"`
