@@ -42,7 +42,23 @@ func (h *PersonHandler) WithBibliography(store PersonBibliographyStore, search *
 
 // Search — подсказка формы подписи: люди по началу ключа. Публично.
 func (h *PersonHandler) Search(w http.ResponseWriter, r *http.Request) {
-	list, err := h.persons.Search(r.Context(), r.URL.Query().Get("q"), personSearchLimit)
+	q := r.URL.Query().Get("q")
+	if r.URL.Query().Get("browse") == "1" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		var list []models.Person
+		err := h.search.underSlot(r, func() error {
+			var err error
+			list, err = h.bibliography.SearchAuthors(r.Context(), q, isStaffRequest(r), personSearchLimit)
+			return err
+		})
+		if err != nil {
+			writeSearchError(w, err)
+			return
+		}
+		writeJSONStatus(w, http.StatusOK, list)
+		return
+	}
+	list, err := h.persons.Search(r.Context(), q, personSearchLimit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось найти авторов")
 		return

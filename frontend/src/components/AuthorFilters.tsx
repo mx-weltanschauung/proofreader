@@ -61,7 +61,10 @@ export function AuthorFilters({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => apply(new FormData())}
+          onClick={(event) => {
+            event.currentTarget.form?.reset();
+            apply(new FormData());
+          }}
         >
           Сбросить
         </button>

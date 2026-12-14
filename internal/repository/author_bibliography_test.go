@@ -2,8 +2,10 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"proofreader/internal/models"
 )
@@ -105,5 +107,48 @@ func TestPersonDetailWithHiddenArticlesAndEdition(t *testing.T) {
 	d, err := f.persons.Detail(ctx, p.Slug, false)
 	if err != nil || len(d.Articles) != 0 || len(d.Editions) != 1 {
 		t.Fatalf("detail=%+v: %v", d, err)
+	}
+}
+
+func TestAuthorSearchStatementTimeout(t *testing.T) {
+	pool := testPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
+	defer cancel()
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(context.Background()) }()
+	if _, err := lock.Exec(ctx, "LOCK TABLE composition_authors IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewPersonRepository(pool)
+	checks := map[string]func() error{
+		"author": func() error {
+			_, err := repo.AuthorID(ctx, "timeout", false)
+			return err
+		},
+		"bibliography": func() error {
+			_, err := repo.Bibliography(ctx, 7, models.BibliographyFilter{}, false, 50, 0)
+			return err
+		},
+		"events": func() error {
+			_, err := repo.AuthorEvents(ctx, 7, models.AuthorEventFilter{}, false, 50, 0)
+			return err
+		},
+	}
+	type result struct {
+		name string
+		err  error
+	}
+	done := make(chan result, len(checks))
+	for name, query := range checks {
+		go func() { done <- result{name, query()} }()
+	}
+	for range checks {
+		got := <-done
+		if !errors.Is(got.err, ErrSearchTimeout) {
+			t.Errorf("%s: expected database search timeout, got %v", got.name, got.err)
+		}
 	}
 }

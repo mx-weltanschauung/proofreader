@@ -90,7 +90,12 @@ coalesce((SELECT jsonb_agg(to_jsonb(k) ORDER BY o.position,o.title,o.id,k.positi
 func (r *PersonRepository) AuthorEvents(ctx context.Context, personID int64, f models.AuthorEventFilter,
 	staff bool, limit, offset int) (models.AuthorEventsPage, error) {
 	var result models.AuthorEventsPage
-	err := r.pool.QueryRow(ctx, authorEventsQuery, staff, personID, f.Query, f.From, f.To, f.KindID, limit+1, offset).
+	tx, err := beginSearch(ctx, r.pool)
+	if err != nil {
+		return result, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	err = tx.QueryRow(ctx, authorEventsQuery, staff, personID, f.Query, f.From, f.To, f.KindID, limit+1, offset).
 		Scan(&result.Events, &result.Kinds)
 	if err != nil {
 		return result, wrapSearchErr("read author events", err)
@@ -99,7 +104,7 @@ func (r *PersonRepository) AuthorEvents(ctx context.Context, personID int64, f m
 		result.More = true
 		result.Events = result.Events[:limit]
 	}
-	return result, nil
+	return result, tx.Commit(ctx)
 }
 
 func readCompositionEvents(ctx context.Context, tx pgx.Tx, id int64, staff bool) ([]models.ChapterEventLink, error) {

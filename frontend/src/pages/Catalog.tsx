@@ -103,7 +103,7 @@ function CatalogAuthors({ query }: { query: string }) {
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    void personsApi.search(query, controller.signal).then(
+    void personsApi.searchAuthors(query, controller.signal).then(
       ({ data }) => {
         if (!controller.signal.aborted) setPeople(data);
       },

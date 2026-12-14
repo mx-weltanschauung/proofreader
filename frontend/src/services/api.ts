@@ -649,6 +649,8 @@ export const personsApi = {
     api.get<PersonDetail>(`/persons/${encodeURIComponent(slug)}`, { signal }),
   search: (q: string, signal?: AbortSignal) =>
     api.get<Person[]>('/persons', { params: { q }, signal }),
+  searchAuthors: (q: string, signal?: AbortSignal) =>
+    api.get<Person[]>('/persons', { params: { q, browse: 1 }, signal }),
   update: (id: number, data: { name: string; sort_key?: string }) =>
     api.put<Person>(`/persons/${id}`, data),
   merge: (id: number, from: number) => api.post<Person>(`/persons/${id}/merge`, { from }),

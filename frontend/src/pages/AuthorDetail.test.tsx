@@ -229,7 +229,15 @@ it.each(['lesova', 'belov'])('возвращает выборку обоих а�
       </Routes>
     </MemoryRouter>,
   );
+  const clearDraft = () => {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Незавершённый запрос' } });
+    fireEvent.change(screen.getByLabelText('С года'), { target: { value: '1920' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByLabelText('С года')).toHaveValue(null);
+  };
   await screen.findByRole('option', { name: 'немецкий' });
+  clearDraft();
   fireEvent.change(screen.getByLabelText('Язык'), { target: { value: 'de' } });
   await waitFor(() =>
     expect(api).toHaveBeenLastCalledWith(
@@ -252,6 +260,7 @@ it.each(['lesova', 'belov'])('возвращает выборку обоих а�
   expect(screen.getByRole('searchbox')).toHaveValue('прежний');
   fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
   expect(screen.getByRole('searchbox')).toHaveValue('');
+  clearDraft();
   fireEvent.click(screen.getByRole('link', { name: 'Произведения' }));
   await screen.findByRole('link', { name: 'Очерк для проверки' });
   expect(screen.getByLabelText('Язык')).toHaveValue('de');

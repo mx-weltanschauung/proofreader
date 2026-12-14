@@ -14,7 +14,7 @@ const authorEditionsSQL = `SELECT e.id,e.title,e.slug,e.url_slug
 const authorEditionsJSON = `coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY lower(e.title),e.id)
 	FROM (` + authorEditionsSQL + `) e),'[]'::jsonb)`
 
-const authorVisibleCardSQL = `($1 OR c.state='published' OR (c.state='linked'
+const authorVisibleCardSQL = `(c.state='published' OR (c.state='linked'
 	AND EXISTS (SELECT 1 FROM composition_publications m JOIN chapters p ON p.id=m.chapter_id
 		JOIN works w ON w.id=p.work_id WHERE m.composition_id=c.id AND (` + compositionVisibleSQL + `))))`
 
@@ -104,7 +104,12 @@ SELECT coalesce((SELECT jsonb_agg(to_jsonb(m)-'sort_date' ORDER BY m.sort_date N
 func (r *PersonRepository) Bibliography(ctx context.Context, personID int64, f models.BibliographyFilter,
 	staff bool, limit, offset int) (models.BibliographyPage, error) {
 	var result models.BibliographyPage
-	err := r.pool.QueryRow(ctx, authorBibliographyQuery, staff, personID, f.Query, f.From, f.To,
+	tx, err := beginSearch(ctx, r.pool)
+	if err != nil {
+		return result, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	err = tx.QueryRow(ctx, authorBibliographyQuery, staff, personID, f.Query, f.From, f.To,
 		f.Language, f.Membership, f.EditionID, f.Readable, f.Original, f.Translation, limit+1, offset).
 		Scan(&result.Compositions, &result.Languages, &result.Editions)
 	if err != nil {
@@ -114,5 +119,5 @@ func (r *PersonRepository) Bibliography(ctx context.Context, personID int64, f m
 		result.More = true
 		result.Compositions = result.Compositions[:limit]
 	}
-	return result, nil
+	return result, tx.Commit(ctx)
 }

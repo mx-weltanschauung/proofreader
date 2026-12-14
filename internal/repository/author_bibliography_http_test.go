@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -87,6 +88,20 @@ func TestAuthorBibliographyHTTP(t *testing.T) {
 			t.Fatalf("closed target: %s", body)
 		}
 	}
+	var hiddenName string
+	if err := pool.QueryRow(ctx, "SELECT sort_key FROM persons WHERE slug=$1", who.person).Scan(&hiddenName); err != nil {
+		t.Fatal(err)
+	}
+	searchPeople := "/api/persons?q=" + url.QueryEscape(hiddenName)
+	picker := sweepDo(t, router, searchPeople, "")
+	browse := sweepDo(t, router, searchPeople+"&browse=1", "")
+	staffBrowse := sweepDo(t, router, searchPeople+"&browse=1", who.editorTok)
+	if picker.code != 200 || !strings.Contains(picker.text, who.person) ||
+		browse.code != 200 || strings.Contains(browse.text, who.person) ||
+		staffBrowse.code != 200 || !strings.Contains(staffBrowse.text, who.person) {
+		t.Fatalf("picker=%s, catalog=%s, staff catalog=%s", picker.text, browse.text, staffBrowse.text)
+	}
+
 	exec(`UPDATE chapters SET closed=false,scans_hidden=true WHERE id=91`)
 	if body := get("belov/events?kind_id=91", "", 200); !strings.Contains(body, "Закрытая речь") || strings.Contains(body, "secret.") {
 		t.Fatalf("reopened target: %s", body)
