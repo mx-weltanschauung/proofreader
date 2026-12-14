@@ -22,6 +22,38 @@ func NewEditionRepository(pool *pgxpool.Pool) *EditionRepository {
 	return &EditionRepository{pool: pool}
 }
 
+var ErrDuplicateEditionAuthor = errors.New("повтор автора собрания")
+
+const editionAuthorsSQL = `coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'slug',p.slug)
+	ORDER BY ea.position) FROM edition_authors ea JOIN persons p ON p.id=ea.person_id WHERE ea.edition_id=editions.id), '[]'::jsonb)`
+
+func lockEditionAuthors(ctx context.Context, tx pgx.Tx, authorIDs *[]int64) error {
+	if authorIDs == nil {
+		return nil
+	}
+	seen := make(map[int64]bool, len(*authorIDs))
+	for _, id := range *authorIDs {
+		if seen[id] {
+			return ErrDuplicateEditionAuthor
+		}
+		seen[id] = true
+	}
+	return lockPersonsForReference(ctx, tx, *authorIDs)
+}
+
+func saveEditionAuthors(ctx context.Context, tx pgx.Tx, edition *models.Edition) error {
+	if edition.AuthorIDs != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM edition_authors WHERE edition_id=$1", edition.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO edition_authors (edition_id,person_id,position)
+			SELECT $1,id,pos FROM unnest($2::bigint[]) WITH ORDINALITY AS a(id,pos)`, edition.ID, *edition.AuthorIDs); err != nil {
+			return err
+		}
+	}
+	return tx.QueryRow(ctx, "SELECT "+editionAuthorsSQL+" FROM editions WHERE id=$1", edition.ID).Scan(&edition.Authors)
+}
+
 // Create creates a new edition
 func (r *EditionRepository) Create(ctx context.Context, edition *models.Edition, actor models.ClosureActor, reason string) error {
 	if edition.VolumeNumbering == "" {
@@ -30,17 +62,28 @@ func (r *EditionRepository) Create(ctx context.Context, edition *models.Edition,
 	cols := []string{"title", "slug", "url_slug", "description", "volumes_planned", "volume_numbering", "shelf_group", "closed", "scans_hidden"}
 	args := []any{edition.Title, edition.Slug, edition.URLSlug, edition.Description, edition.VolumesPlanned,
 		edition.VolumeNumbering, edition.ShelfGroup, edition.Closed, edition.ScansHidden}
-	if err := insertRowClosure(ctx, r.pool, "editions", ClosureEdition, edition.Title, edition.Closed, edition.ScansHidden, actor, reason, edition.ScanClosureReason, false,
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	if err := lockEditionAuthors(ctx, tx, edition.AuthorIDs); err != nil {
+		return err
+	}
+	if err := insertRowClosureTx(ctx, tx, "editions", ClosureEdition, edition.Title, edition.Closed, edition.ScansHidden, actor, reason, edition.ScanClosureReason, false,
 		edition.ID, cols, args, &edition.ID, &edition.CreatedAt, &edition.UpdatedAt); err != nil {
 		return fmt.Errorf("failed to create edition: %w", err)
 	}
-	return nil
+	if err := saveEditionAuthors(ctx, tx, edition); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // GetByID retrieves an edition by ID
 func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edition, error) {
 	query := `
-		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at
+		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at, ` + editionAuthorsSQL + `
 		FROM editions
 		WHERE id = $1
 	`
@@ -48,7 +91,7 @@ func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edit
 	var edition models.Edition
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&edition.ID, &edition.Title, &edition.Slug, &edition.URLSlug, &edition.Description,
-		&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt,
+		&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
 	)
 
 	if err != nil {
@@ -64,7 +107,7 @@ func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edit
 // List retrieves all editions
 func (r *EditionRepository) List(ctx context.Context) ([]*models.Edition, error) {
 	query := `
-		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at
+		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at, ` + editionAuthorsSQL + `
 		FROM editions
 		ORDER BY title
 	`
@@ -80,7 +123,7 @@ func (r *EditionRepository) List(ctx context.Context) ([]*models.Edition, error)
 		var edition models.Edition
 		err := rows.Scan(
 			&edition.ID, &edition.Title, &edition.Slug, &edition.URLSlug, &edition.Description,
-			&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt,
+			&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan edition: %w", err)
@@ -104,7 +147,15 @@ func (r *EditionRepository) Update(ctx context.Context, edition *models.Edition)
 	if edition.VolumeNumbering == "" {
 		edition.VolumeNumbering = models.VolumeNumberingPrinted
 	}
-	err := r.pool.QueryRow(
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // после Commit это no-op
+	if err := lockEditionAuthors(ctx, tx, edition.AuthorIDs); err != nil {
+		return err
+	}
+	err = tx.QueryRow(
 		ctx, query, edition.ID, edition.Title, edition.Slug, edition.URLSlug, edition.Description,
 		edition.VolumesPlanned, edition.VolumeNumbering, edition.ShelfGroup,
 	).Scan(&edition.UpdatedAt)
@@ -116,7 +167,10 @@ func (r *EditionRepository) Update(ctx context.Context, edition *models.Edition)
 		return fmt.Errorf("failed to update edition: %w", err)
 	}
 
-	return nil
+	if err := saveEditionAuthors(ctx, tx, edition); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Deleting a restricted edition would clear works.edition_id (ON DELETE SET

@@ -182,6 +182,15 @@ func (r *PersonRepository) Merge(ctx context.Context, intoID, fromID int64) erro
 	if err := mergeCompositionPeople(ctx, tx, intoID, fromID); err != nil {
 		return err
 	}
+	// Из двух ссылок в одном собрании оставляем ту, что стояла первой.
+	if _, err := tx.Exec(ctx, `DELETE FROM edition_authors later USING edition_authors earlier
+		WHERE later.edition_id=earlier.edition_id AND later.position>earlier.position
+		  AND (later.person_id, earlier.person_id) IN (($1,$2),($2,$1))`, intoID, fromID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE edition_authors SET person_id=$1 WHERE person_id=$2`, intoID, fromID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM persons WHERE id = $1`, fromID); err != nil {
 		return err
 	}
