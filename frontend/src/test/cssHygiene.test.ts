@@ -140,7 +140,8 @@ describe('CSS hygiene', () => {
       expect(selector, `правило под несуществующую разметку: ${name}`).not.toMatch(/\bol\b/);
       const extra = [...body.matchAll(/([a-z][a-z-]*)\s*:/g)]
         .map((m) => m[1])
-        .filter((prop) => !POSITIONAL.test(prop));
+        // Прокрутка не должна следовать за блоком сносок, когда абзац растёт.
+        .filter((prop) => prop !== 'overflow-anchor' && !POSITIONAL.test(prop));
       expect(extra, `${name} переопределяет не положение: ${extra.join(', ')}`).toEqual([]);
     }
   });

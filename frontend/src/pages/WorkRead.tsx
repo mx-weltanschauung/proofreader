@@ -8,6 +8,8 @@ import { MarginNotes } from '../components/MarginNotes';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { ReadingStreamBar } from '../components/ReadingStreamBar';
 import { useReadingStream } from '../hooks/useReadingStream';
+import { useReadingLayout } from '../hooks/useReadingLayout';
+import type { SeamMarker } from '../utils/stitchPages';
 import { useVisiblePage } from '../hooks/useVisiblePage';
 import { useVisiblePageHit } from '../hooks/useVisiblePageHit';
 import { useInfiniteSentinel } from '../hooks/useInfiniteSentinel';
@@ -49,13 +51,22 @@ const PREFETCH_MARGIN_PX = 1500;
  */
 export const WorkRead: React.FC = () => {
   const { workId, pageNumber } = useParams<{ workId: string; pageNumber: string }>();
-  const parsedWorkId = numericId(workId);
+  const numericWorkId = numericId(workId);
   const startPage = Number(pageNumber);
-  const valid = parsedWorkId !== null && Number.isInteger(startPage) && startPage > 0;
-  // Гарантированно число: используется только под `valid`, где parsedWorkId
-  // уже не null — запасное значение ниже никогда фактически не читается.
-  const numericWorkId = parsedWorkId ?? 0;
+  if (numericWorkId === null || !Number.isInteger(startPage) || startPage <= 0) {
+    return (
+      <div className="error-state">
+        <div>Неверный адрес чтения</div>
+        <Link to="/" className="back-link">
+          ← На главную
+        </Link>
+      </div>
+    );
+  }
+  return <WorkReadBody key={numericWorkId} workId={numericWorkId} startPage={startPage} />;
+};
 
+function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; startPage: number }) {
   const [work, setWork] = useState<Work | null>(null);
   const [contextError, setContextError] = useState('');
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -72,14 +83,13 @@ export const WorkRead: React.FC = () => {
   // ним только у тома с нулевым сдвигом; у передних листов разошёлся бы.
   useDocumentTitle(work ? `${work.title}, с. ${startPage + work.page_offset}` : null);
 
-  const stream = useReadingStream(valid ? numericWorkId : undefined, valid ? startPage : undefined);
+  const stream = useReadingStream(numericWorkId, startPage);
   const [searchParams] = useSearchParams();
   const highlightTerms = useSearchTerms(searchParams.get('q') ?? '');
 
   // Работа нужна ради колонцифры (page_offset, numbering_style) и заголовка.
   // Запрос уходит один раз, параллельно с первым окном.
   useEffect(() => {
-    if (!valid) return;
     let cancelled = false;
 
     worksApi
@@ -96,12 +106,11 @@ export const WorkRead: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [valid, numericWorkId]);
+  }, [numericWorkId]);
 
   // Дерево глав нужно бегущему заголовку. Один запрос на весь сеанс чтения:
   // на томе 47 это 42 КБ, и на границе главы в сеть ходить уже не надо.
   useEffect(() => {
-    if (!valid) return;
     let cancelled = false;
 
     chaptersApi
@@ -117,15 +126,27 @@ export const WorkRead: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [valid, numericWorkId]);
+  }, [numericWorkId]);
 
-  // Секции порождают окна, поэтому признак их смены для наблюдателя — сам
-  // массив окон. Смена здесь всегда 'append': окна только дописываются в
-  // конец, вверх поток не растёт. Отсюда два следствия — приезд окна не
-  // обнуляет видимую страницу (иначе полоса прогресса, бегущий заголовок и
-  // ссылка выхода на кадр теряли бы своё значение) и не заставляет
-  // наблюдателя переподписываться на все накопленные секции.
-  const visiblePage = useVisiblePage(true, stream.windows, 'append');
+  const marker = useMemo<SeamMarker | null>(
+    () =>
+      work && {
+        href: (n) => readPath(work, n),
+        label: (n) => {
+          const folio = printedFolio(n, work);
+          return folio && folio !== String(n)
+            ? `Страница ${n}, печатная ${folio}`
+            : `Страница ${n}`;
+        },
+        text: (n) => printedFolio(n, work) ?? String(n),
+      },
+    [work],
+  );
+  const windows = useReadingLayout(stream.windows, marker);
+  // Наблюдатели запускаются только после монтирования текста, независимо
+  // от того, какой из параллельных запросов завершился первым.
+  const textMounted = work !== null && windows.length > 0;
+  const visiblePage = useVisiblePage(textMounted, windows, 'append');
 
   // Опечатку замечают в потоке тома — он и есть основной способ читать, —
   // а не на отдельной полосе. Ссылка ведёт на правку той страницы, что
@@ -182,11 +203,11 @@ export const WorkRead: React.FC = () => {
   // запроса этого выбора не меняет: путь по-прежнему пишется мимо
   // react-router, тем же вызовом.
   useEffect(() => {
-    if (visiblePage === null || !valid) return;
+    if (visiblePage === null) return;
     const query = searchParams.toString();
     const path = readPath({ id: numericWorkId, slug: work?.slug }, visiblePage);
     window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
-  }, [visiblePage, valid, numericWorkId, work?.slug, searchParams]);
+  }, [visiblePage, numericWorkId, work?.slug, searchParams]);
 
   // Строка списка недавно читанного адресует главу — её читают главная и
   // шапка тома, строя ссылку /works/{workId}/chapters/{chapterId}. Поэтому
@@ -241,8 +262,7 @@ export const WorkRead: React.FC = () => {
 
   // Свои заметки тома; слой полей стоит перед потоком и красит цитаты в
   // загруженных окнах.
-  const notesWorkId = valid ? numericWorkId : null;
-  const notes = useMarginNotes(notesWorkId);
+  const notes = useMarginNotes(numericWorkId);
   // Нарисованные сейчас полосы: окна только дописываются, поэтому и список, и
   // признак новой вёрстки (deps) меняются ровно с приездом окна.
   const loadedPages = useMemo(
@@ -250,23 +270,16 @@ export const WorkRead: React.FC = () => {
     [stream.windows],
   );
   useVisiblePageHit(
-    valid ? numericWorkId : null,
+    numericWorkId,
     visiblePage,
-    valid &&
-      work?.id === numericWorkId &&
-      visiblePage !== null &&
-      loadedPages.includes(visiblePage),
+    visiblePage !== null && loadedPages.includes(visiblePage),
   );
 
-  useInfiniteSentinel(sentinelRef, hasMore, loadMore, `0px 0px ${PREFETCH_MARGIN_PX}px 0px`);
-
-  // Якорь полосы в потоке — сам адрес потока: хэш для пересылки не годится,
-  // окна догружаются от полосы из маршрута, и у получателя ссылки нужной
-  // секции в документе нет. Стабильная ссылка через useCallback — ReadingChunk
-  // мемоизирует разбор своих полос по ней же.
-  const pageHref = useCallback(
-    (n: number) => readPath({ id: numericWorkId, slug: work?.slug }, n),
-    [numericWorkId, work?.slug],
+  useInfiniteSentinel(
+    sentinelRef,
+    textMounted && hasMore && !stream.isLoadingMore && !stream.error,
+    loadMore,
+    `0px 0px ${PREFETCH_MARGIN_PX}px 0px`,
   );
 
   // Данные для «Цитировать»/«Ссылка»: дерево глав уже загружено (chapters, для
@@ -317,17 +330,6 @@ export const WorkRead: React.FC = () => {
     [work, stream.totalPages, stream.windows, navigate, numericWorkId],
   );
 
-  if (!valid) {
-    return (
-      <div className="error-state">
-        <div>Неверный адрес чтения</div>
-        <Link to="/" className="back-link">
-          ← На главную
-        </Link>
-      </div>
-    );
-  }
-
   if (contextError) {
     return (
       <div className="error-state">
@@ -341,7 +343,7 @@ export const WorkRead: React.FC = () => {
 
   // Первое окно ещё летит: показывать нечего. Ошибка на первом окне — это
   // отказ экрана, а не полоска внизу: текста, который она бы дополняла, нет.
-  if (stream.isLoading || !work) {
+  if (stream.isLoading || !work || !marker) {
     return <div className="loading-state">Загрузка…</div>;
   }
 
@@ -369,7 +371,7 @@ export const WorkRead: React.FC = () => {
         citation={citation}
         contentRef={contentRef}
         visiblePage={visiblePage}
-        note={notesWorkId !== null ? { workId: notesWorkId, onCreated: notes.add } : undefined}
+        note={{ workId: numericWorkId, onCreated: notes.add }}
         pageJump={{
           currentLabel:
             visiblePage !== null ? (printedFolio(visiblePage, work) ?? String(visiblePage)) : null,
@@ -381,17 +383,17 @@ export const WorkRead: React.FC = () => {
         contentRef={contentRef}
         notes={notes.notes}
         pageNumbers={loadedPages}
-        deps={[stream.windows]}
+        deps={[windows]}
         onChange={notes.replace}
         onDelete={notes.drop}
       />
       <article className="work-read-content" ref={contentRef}>
-        {stream.windows.map((loaded) => (
+        {windows.map((loaded) => (
           <ReadingChunk
             key={loaded.from}
-            pages={loaded.pages}
+            data={loaded}
             work={work}
-            pageHref={pageHref}
+            marker={marker}
             showPageInfo={showPageNumbers}
             highlightTerms={highlightTerms}
             scrollToFirstHit={loaded.from === startPage}
@@ -428,4 +430,4 @@ export const WorkRead: React.FC = () => {
       )}
     </div>
   );
-};
+}

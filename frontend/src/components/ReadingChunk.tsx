@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import 'katex/dist/katex.min.css';
 // Маршруты грузятся лениво, и Vite режет CSS по тем же чанкам: стили,
 // объявленные в файле, который этот маршрут не импортирует, до него не
@@ -9,7 +9,7 @@ import 'katex/dist/katex.min.css';
 import './ReadingSurface.css';
 import './ReadingChunk.css';
 
-import type { ReadingPage } from '../types';
+import type { ReadingChunkData } from '../utils/readingLayout';
 import { ClosedPageNote } from './ClosedPageNote';
 import { NoteScans } from './NoteScans';
 import { useKatex } from '../hooks/useKatex';
@@ -17,13 +17,47 @@ import { useNoteXrefs } from '../hooks/useNoteXrefs';
 import { useFootnotePreview } from '../hooks/useFootnotePreview';
 import { usePageSeams } from '../hooks/usePageSeams';
 import { isPlainClick } from '../utils/plainClick';
+import { jumpToAnchor } from '../utils/anchorNav';
 import { useSearchHighlight } from '../hooks/useSearchHighlight';
-import { stitchPages } from '../utils/stitchPages';
+import type { SeamMarker } from '../utils/stitchPages';
 import { pageAnchorId } from '../utils/pageAnchor';
-import { printedFolio, type FolioSource } from '../utils/folio';
+import type { FolioSource } from '../utils/folio';
+
+const PageHtml = memo(function PageHtml({ html, className }: { html: string; className: string }) {
+  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+const PageText = memo(function PageText({
+  html,
+  updatedParagraph,
+}: {
+  html: string;
+  updatedParagraph?: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const [initialHtml] = useState(html);
+  const applied = useRef(updatedParagraph);
+
+  useLayoutEffect(() => {
+    if (updatedParagraph === undefined || updatedParagraph === applied.current) return;
+    // Только конечный абзац может принять текст следующей полосы. Остальные
+    // блоки сохраняют DOM с формулами, подсветкой и выделением читателя.
+    const paragraph = root.current?.querySelector(':scope > p:last-of-type');
+    if (paragraph) paragraph.outerHTML = updatedParagraph;
+    applied.current = updatedParagraph;
+  }, [updatedParagraph]);
+
+  return (
+    <div
+      ref={root}
+      className="page-html-content"
+      dangerouslySetInnerHTML={{ __html: initialHtml }}
+    />
+  );
+});
 
 export interface ReadingChunkProps {
-  pages: ReadingPage[];
+  data: ReadingChunkData;
   /**
    * Работа-источник: id нужен указателю примечаний, остальное — колонцифре.
    * slug — тот же хвост адреса, что и у ссылок читальни; без него
@@ -31,8 +65,7 @@ export interface ReadingChunkProps {
    * хуже, если слаг под рукой).
    */
   work: FolioSource & { id: number; slug?: string };
-  /** Куда ведёт маркер номера страницы. */
-  pageHref: (pageNumber: number) => string;
+  marker: SeamMarker;
   /** Показывать ли маркеры печатных номеров: тумблер живёт в панели потока. */
   showPageInfo: boolean;
   /** Леммы запроса для подсветки; первое совпадение прокручивается только у стартового окна. */
@@ -40,31 +73,36 @@ export interface ReadingChunkProps {
   scrollToFirstHit?: boolean;
 }
 
-/**
- * Одно загруженное окно потока.
- *
- * Собственный компонент на окно — не стилистика, а необходимость. Хуки
- * читалки (KaTeX, перекрёстные ссылки, подсказки сносок) вешаются на
- * контейнер целиком; будь контейнер один на весь поток, каждое новое окно
- * перевешивало бы обработчики на всём накопленном тексте, и к семисотой
- * странице это стоило бы больше, чем сэкономила кусочная загрузка.
- *
- * При явном продолжении из следующего окна его полосы добавляются сюда.
- * Эффекты обновляются вместе с содержимым затронутого окна.
- */
-export const ReadingChunk: React.FC<ReadingChunkProps> = ({
-  pages,
+function followFootnote(event: React.MouseEvent): void {
+  if (!isPlainClick(event) || !(event.target instanceof Element)) return;
+  const href = event.target
+    .closest('sup.footnote-ref a, a.fn-back, a.footnote-return')
+    ?.getAttribute('href');
+  if (!href?.startsWith('#')) return;
+
+  // Переход на #fn вызвал бы popstate с текущей полосой из адресной строки,
+  // и роутер открыл бы поток заново. Обе цели уже есть в загруженном тексте.
+  event.preventDefault();
+  const target = document.getElementById(href.slice(1));
+  if (!target) return;
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+  jumpToAnchor(target.id);
+}
+
+/** Эффекты окна обновляются, когда меняется HTML его незавершённого абзаца. */
+export const ReadingChunk = memo(function ReadingChunk({
+  data: { pages, stitched, updatedParagraphs },
   work,
-  pageHref,
+  marker,
   showPageInfo,
   highlightTerms = [],
   scrollToFirstHit = false,
-}) => {
+}: ReadingChunkProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useKatex(rootRef, [pages.length]);
-  useNoteXrefs(rootRef, work.id, work.slug, [pages.length]);
-  useFootnotePreview(rootRef, [pages.length]);
+  useKatex(rootRef, [stitched]);
+  useNoteXrefs(rootRef, work.id, work.slug, [stitched]);
+  useFootnotePreview(rootRef, [stitched]);
   // Адрес маркера — адрес самого потока (/works/{id}/read/{N}), поэтому
   // переход по нему пересобрал бы поток с этой полосы и выбросил всё
   // загруженное. Читателю нужна ссылка, которую можно скопировать и
@@ -73,34 +111,8 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
     window.history.replaceState(null, '', href);
   }, []);
 
-  usePageSeams(rootRef, [pages.length], markPlace);
-  useSearchHighlight(rootRef, highlightTerms, scrollToFirstHit, [pages.length]);
-
-  // Печатный номер добавляется в подпись для скринридера только там, где счёт
-  // расходится с адресным: у тома offset нулевой и дублировать нечего.
-  const pageLabel = (pageNumber: number): string => {
-    const folio = printedFolio(pageNumber, work);
-    return folio && folio !== String(pageNumber)
-      ? `Страница ${pageNumber}, печатная ${folio}`
-      : `Страница ${pageNumber}`;
-  };
-
-  const pageNumberText = (n: number) => printedFolio(n, work) ?? String(n);
-
-  const stitched = useMemo(
-    () =>
-      stitchPages(
-        pages.map(({ page_number, html, closed_chapter, paragraph_start }) => ({
-          pageNumber: page_number,
-          html,
-          closed: Boolean(closed_chapter),
-          paragraphStart: paragraph_start,
-        })),
-        { href: pageHref, label: pageLabel, text: pageNumberText },
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pages],
-  );
+  usePageSeams(rootRef, [stitched], markPlace);
+  useSearchHighlight(rootRef, highlightTerms, scrollToFirstHit, [stitched]);
 
   return (
     // .chapter-pages-content переиспользует типографику читалки
@@ -109,6 +121,7 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
     // означало бы держать сорок строк CSS в двух местах.
     <div
       ref={rootRef}
+      onClick={followFootnote}
       className={`reading-chunk chapter-pages-content ${showPageInfo ? 'show-page-info' : ''}`}
       lang="ru"
     >
@@ -140,35 +153,32 @@ export const ReadingChunk: React.FC<ReadingChunkProps> = ({
               // адресом нужна ради контекстного меню («копировать адрес
               // ссылки») и модификаторов — их обычный клик и пропускает.
               <a
-                href={pageHref(page.page_number)}
+                href={marker.href(page.page_number)}
                 className="page-marker"
-                aria-label={pageLabel(page.page_number)}
+                aria-label={marker.label(page.page_number)}
                 onClick={(event) => {
                   if (!isPlainClick(event)) return;
                   event.preventDefault();
-                  markPlace(pageHref(page.page_number));
+                  markPlace(marker.href(page.page_number));
                 }}
               >
-                {pageNumberText(page.page_number)}
+                {marker.text?.(page.page_number) ?? page.page_number}
               </a>
             )}
             <ClosedPageNote chapter={page.closed_chapter} />
-            <div className="page-html-content" dangerouslySetInnerHTML={{ __html: html }} />
+            <PageText html={html} updatedParagraph={updatedParagraphs?.[page.page_number]} />
             {page.notes_html && (
               // chapter-footnotes — тот же класс, что у блока сносок внизу
               // главы: всё их оформление (кегль заголовка, список без
               // буллетов, отбивка обратной ссылки, scroll-margin-top под
               // липкой панелью) написано в ReadingSurface.css от него.
               // Своё имя остаётся только ради положения блока.
-              <div
-                className="reading-chunk-notes chapter-footnotes"
-                dangerouslySetInnerHTML={{ __html: page.notes_html }}
-              />
+              <PageHtml className="reading-chunk-notes chapter-footnotes" html={page.notes_html} />
             )}
           </div>
         );
       })}
-      <NoteScans containerRef={rootRef} work={work} revision={pages} />
+      <NoteScans containerRef={rootRef} work={work} revision={stitched} />
     </div>
   );
-};
+});

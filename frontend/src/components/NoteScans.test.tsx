@@ -6,6 +6,7 @@ import { ReadingChunk } from './ReadingChunk';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import type { Page, ReadingPage } from '../types';
+import { appendReadingWindow, EMPTY_READING_LAYOUT } from '../utils/readingLayout';
 
 const pages: ReadingPage[] = [
   {
@@ -31,12 +32,18 @@ const pages: ReadingPage[] = [
 const noteScan = { name: 'Скан примечания' };
 
 function renderChunk(fixture = pages) {
+  const marker = { href: (n: number) => `/works/903/pages/${n}`, label: String };
+  const data = appendReadingWindow(
+    EMPTY_READING_LAYOUT,
+    { from: fixture[0].page_number, pages: fixture },
+    marker,
+  ).windows[0];
   render(
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ReadingChunk
-        pages={fixture}
+        data={data}
         work={{ id: 903, page_offset: 0 }}
-        pageHref={(n) => `/works/903/pages/${n}`}
+        marker={marker}
         showPageInfo={false}
       />
     </MemoryRouter>,

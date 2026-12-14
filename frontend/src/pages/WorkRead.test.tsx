@@ -175,6 +175,74 @@ describe('WorkRead', () => {
     expect(screen.getByText('Текст страницы 43')).toBeInTheDocument();
   });
 
+  it.each(['work', 'reading'])('продолжает абзац, если первым ответил %s', async (first) => {
+    const initial = windowOf(43, 1, 44);
+    const next = windowOf(44, 1, null);
+    initial.pages[0].html = '<p>Готовый абзац.</p><p>В первом окне осталась часть</p>';
+    initial.pages[0].notes_html = '<ol><li id="fn:43">Сноска первой полосы</li></ol>';
+    next.pages[0].html =
+      '<p>одного абзаца.<sup id="fnref:44" class="footnote-ref"><a href="#fn:44">1</a></sup></p><p>Дальше новый.</p>';
+    next.pages[0].notes_html =
+      '<ol><li id="fn:44"><a class="fn-back" href="#fnref:44">↩</a>Сноска второй полосы</li></ol>';
+
+    let finishWork!: () => void;
+    let finishText!: () => void;
+    vi.mocked(worksApi.get).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishWork = () =>
+          resolve({
+            data: { id: 47, title: 'Том', page_offset: 0, numbering_style: 'arabic' },
+          } as never);
+      }),
+    );
+    vi.mocked(readingApi.window)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishText = () => resolve({ data: initial } as never);
+        }),
+      )
+      .mockResolvedValueOnce({ data: next } as never);
+
+    const { container } = renderAt('/works/47/read/43');
+    await act(first === 'work' ? finishWork : finishText);
+    expect(screen.queryByText('В первом окне осталась часть')).toBeNull();
+    await act(first === 'work' ? finishText : finishWork);
+
+    const owner = container.querySelector('#chapter-page-43');
+    expect(owner).not.toBeNull();
+    const finished = screen.getByText('Готовый абзац.');
+    await act(() => moveVisibleTo('chapter-page-43', []));
+    expect(window.location.pathname).toBe('/works/47/read/43');
+    await act(() => {
+      reachSentinel();
+      reachSentinel();
+    });
+    const fragment = owner?.querySelector('p #chapter-page-44');
+    expect(fragment).toHaveTextContent('одного абзаца.');
+    expect(screen.getByText('Готовый абзац.')).toBe(finished);
+    expect(container.querySelectorAll('#chapter-page-44')).toHaveLength(1);
+    expect(screen.getByText('Дальше новый.').closest('[data-page]')).toHaveAttribute(
+      'data-page',
+      '44',
+    );
+    expect(screen.getByText('Сноска первой полосы').closest('p')).toBeNull();
+    expect(screen.getByText('Сноска второй полосы').closest('p')).toBeNull();
+    expect(vi.mocked(readingApi.window).mock.calls).toEqual([
+      [47, 43],
+      [47, 44],
+    ]);
+    await act(() => moveVisibleTo('chapter-page-44', []));
+    expect(window.location.pathname).toBe('/works/47/read/44');
+
+    fireEvent.click(screen.getByRole('link', { name: '1' }));
+    expect(document.getElementById('fn:44')).toHaveFocus();
+    fireEvent.click(screen.getByRole('link', { name: '↩' }));
+    expect(document.getElementById('fnref:44')).toHaveFocus();
+    expect(window.location.hash).toBe('');
+    expect(owner).toBeInTheDocument();
+    expect(readingApi.window).toHaveBeenCalledTimes(2);
+  });
+
   it('действует явное продолжение на границе загруженных окон', async () => {
     const first = windowOf(43, 1, 44);
     const next = windowOf(44, 1, null);

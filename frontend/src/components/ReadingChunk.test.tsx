@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { ReadingChunk } from './ReadingChunk';
 import type { ReadingPage } from '../types';
+import { appendReadingWindow, EMPTY_READING_LAYOUT } from '../utils/readingLayout';
 
 // @ts-expect-error - auto-render doesn't have type definitions
 import renderMathInElement from 'katex/dist/contrib/auto-render';
@@ -48,6 +49,15 @@ vi.mock('../hooks/useFootnotePreview', () => ({
 }));
 
 const work = { id: 47, page_offset: 0 };
+const marker = {
+  href: (n: number) => `/works/47/pages/${n}`,
+  label: (n: number) => `Страница ${n}`,
+};
+
+function chunk(pages: ReadingPage[]) {
+  return appendReadingWindow(EMPTY_READING_LAYOUT, { from: pages[0].page_number, pages }, marker)
+    .windows[0];
+}
 
 function page(number: number, overrides: Partial<ReadingPage> = {}): ReadingPage {
   return {
@@ -62,12 +72,7 @@ function page(number: number, overrides: Partial<ReadingPage> = {}): ReadingPage
 function renderChunk(pages: ReadingPage[], showPageInfo = false) {
   return render(
     <MemoryRouter>
-      <ReadingChunk
-        pages={pages}
-        work={work}
-        pageHref={(n) => `/works/47/pages/${n}`}
-        showPageInfo={showPageInfo}
-      />
+      <ReadingChunk data={chunk(pages)} work={work} marker={marker} showPageInfo={showPageInfo} />
     </MemoryRouter>,
   );
 }
@@ -176,14 +181,10 @@ describe('ReadingChunk: эффекты не растекаются на сосе
     noteXrefsEffectSpy.mockClear();
     footnotePreviewEffectSpy.mockClear();
 
+    const first = chunk([page(43)]);
     const { rerender } = render(
       <MemoryRouter>
-        <ReadingChunk
-          pages={[page(43)]}
-          work={work}
-          pageHref={(n) => `/p/${n}`}
-          showPageInfo={false}
-        />
+        <ReadingChunk data={first} work={work} marker={marker} showPageInfo={false} />
       </MemoryRouter>,
     );
     expect(renderMath).toHaveBeenCalledTimes(1);
@@ -194,18 +195,8 @@ describe('ReadingChunk: эффекты не растекаются на сосе
     // переобрабатываться: именно на этом старая читалка давала O(n²).
     rerender(
       <MemoryRouter>
-        <ReadingChunk
-          pages={[page(43)]}
-          work={work}
-          pageHref={(n) => `/p/${n}`}
-          showPageInfo={false}
-        />
-        <ReadingChunk
-          pages={[page(53)]}
-          work={work}
-          pageHref={(n) => `/p/${n}`}
-          showPageInfo={false}
-        />
+        <ReadingChunk data={first} work={work} marker={marker} showPageInfo={false} />
+        <ReadingChunk data={chunk([page(53)])} work={work} marker={marker} showPageInfo={false} />
       </MemoryRouter>,
     );
 

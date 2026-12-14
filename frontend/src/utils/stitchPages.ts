@@ -6,6 +6,7 @@ export interface StitchablePage {
   pageNumber: number;
   html: string;
   closed?: boolean;
+  blank?: boolean;
   paragraphStart?: ParagraphStart;
 }
 
@@ -216,59 +217,200 @@ function makeSeam(pageNumber: number, marker: SeamMarker): HTMLElement {
  */
 const STICKS_TO_WORD = /^[-,.;:!?…»”›)\]]/;
 
-export function stitchPages(pages: StitchablePage[], marker: SeamMarker): StitchedPage[] {
-  const hosts = pages.map((p) => parse(p.html));
-  // Склейка допустима только между соседними открытыми полосами.
-  // Закрытой полосе нужна своя секция с предупреждением до текста.
-  const adjoining = pages.map(
-    (page, i) =>
-      i > 0 &&
-      page.pageNumber === pages[i - 1].pageNumber + 1 &&
-      !pages[i - 1].closed &&
-      !page.closed,
+function adjoining(left: StitchablePage, right: StitchablePage): boolean {
+  return (
+    right.pageNumber === left.pageNumber + 1 &&
+    !left.closed &&
+    !right.closed &&
+    !left.blank &&
+    !right.blank
   );
-  const words = vocabulary(
-    hosts.map((h) => h.textContent ?? ''),
-    adjoining,
-  );
-  const seamed = pages.map(() => false);
+}
 
-  // Абзац, в который уехала предыдущая полоса целиком. Текст в нём не
-  // прерывается, поэтому следующая полоса продолжает его же — иначе каждая
-  // страница из одного абзаца-продолжения (48 в томе 62) обрывала бы цепочку.
-  // Пустая полоса — другое дело: там между текстом лежит непечатный лист, и
-  // склейка через него запрещена, поэтому носитель хвоста заводится только
-  // после состоявшейся склейки.
-  let carried: Element | null = null;
+interface ParagraphShell {
+  pageNumber: number;
+  before: string;
+  after: string;
+}
 
-  for (let i = 1; i < hosts.length; i++) {
-    if (!adjoining[i]) {
-      carried = null;
-      continue;
-    }
-    const tail: Element | null = carried ?? contentEdges(hosts[i - 1]).last;
-    const head = contentEdges(hosts[i]).first;
+interface Paragraph {
+  node: Element;
+  owner: { pageNumber: number; host: HTMLElement } | ParagraphShell;
+}
+
+interface PreparedPage {
+  source: StitchablePage;
+  host: HTMLElement;
+  text: string;
+  first: Element | null;
+  last: Element | null;
+  lastText: string;
+}
+
+function prepare(source: StitchablePage): PreparedPage {
+  const host = parse(source.html);
+  const { first, last } = contentEdges(host);
+  return {
+    source,
+    host,
+    text: host.textContent ?? '',
+    first,
+    last,
+    lastText: last?.textContent ?? '',
+  };
+}
+
+function lastParagraph(page: PreparedPage | undefined): Paragraph | null {
+  if (page?.last?.tagName !== 'P' || page.source.blank || page.source.closed) return null;
+  return { node: page.last, owner: { host: page.host, pageNumber: page.source.pageNumber } };
+}
+
+/** Состояние правой границы. HTML вокруг абзаца сериализуется только один раз. */
+export interface StitchTail {
+  source: StitchablePage;
+  text: string;
+  lastText: string;
+  paragraph: Element;
+  owner: ParagraphShell;
+}
+
+function around(host: HTMLElement, paragraph: Element): { before: string; after: string } {
+  const range = document.createRange();
+  range.selectNodeContents(host);
+  range.setEndBefore(paragraph);
+  const buffer = document.createElement('div');
+  buffer.append(range.cloneContents());
+  const before = buffer.innerHTML;
+  range.selectNodeContents(host);
+  range.setStartAfter(paragraph);
+  buffer.replaceChildren(range.cloneContents());
+  return { before, after: buffer.innerHTML };
+}
+
+interface StitchBatch {
+  pages: StitchedPage[];
+  tail: StitchTail | null;
+  changed: { pageNumber: number; html: string; paragraphHtml: string } | null;
+}
+
+function stitchBatch(
+  sources: StitchablePage[],
+  marker: SeamMarker,
+  previous: StitchTail | null,
+  streaming: boolean,
+): StitchBatch {
+  if (!sources.length) return { pages: [], tail: previous, changed: null };
+  const batch = sources.map(prepare);
+  const words = streaming
+    ? null
+    : vocabulary(
+        batch.map((page) => page.text),
+        sources.map((page, i) => i > 0 && adjoining(sources[i - 1], page)),
+      );
+  const seamed = sources.map(() => false);
+  let carried: Paragraph | null = null;
+  let updated: Element | null = null;
+
+  for (const [i, page] of batch.entries()) {
+    const boundary = i === 0 ? previous : null;
+    const left = batch[i - 1] ?? boundary;
+    const tail: Paragraph | null = carried ?? lastParagraph(batch[i - 1]);
     carried = null;
-    if (!tail || !head || tail.tagName !== 'P' || head.tagName !== 'P') continue;
+    const head = page.first;
+    const start = page.source.paragraphStart;
+    if (
+      !left ||
+      !adjoining(left.source, page.source) ||
+      head?.tagName !== 'P' ||
+      start === 'new_paragraph'
+    )
+      continue;
+    if (!tail && !boundary) continue;
 
-    const tailText = (tail.textContent ?? '').trimEnd();
+    const tailText = left.lastText.trimEnd();
     const headText = (head.textContent ?? '').trimStart();
-    const start = pages[i].paragraphStart;
-    if (!tailText.trim() || !headText.trim() || start === 'new_paragraph') continue;
+    if (!tailText.trim() || !headText.trim()) continue;
     const hyphenated = tailText.endsWith('-');
     if (start !== 'continue' && !hyphenated && !continuesParagraph(tailText, headText)) continue;
 
-    const glued = hyphenated && !isPrintedHyphen(tailText, headText, words);
-    if (glued) dropTrailingHyphen(tail);
+    // На стыке двух ответов меняется только копия незавершённого абзаца.
+    // Исходный край остаётся пригоден для повторного вызова (в том числе React).
+    const paragraph: Paragraph = tail ?? {
+      node: boundary!.paragraph.cloneNode(true) as Element,
+      owner: boundary!.owner,
+    };
+    if (!('host' in paragraph.owner)) updated = paragraph.node;
+    if (
+      hyphenated &&
+      !isPrintedHyphen(
+        tailText,
+        headText,
+        words ?? vocabulary([left.text, page.text], [false, true]),
+      )
+    ) {
+      dropTrailingHyphen(paragraph.node);
+    }
 
-    const seam = makeSeam(pages[i].pageNumber, marker);
+    const seam = makeSeam(page.source.pageNumber, marker);
     seam.append(...Array.from(head.childNodes));
-    if (!hyphenated && !STICKS_TO_WORD.test(headText)) tail.append(' ');
-    tail.append(seam);
+    if (!hyphenated && !STICKS_TO_WORD.test(headText)) paragraph.node.append(' ');
+    paragraph.node.append(seam);
     head.remove();
     seamed[i] = true;
-    if (contentEdges(hosts[i]).first === null) carried = tail;
+    if (page.first === page.last) carried = paragraph;
   }
 
-  return pages.map((page, i) => ({ ...page, html: hosts[i].innerHTML, seamed: seamed[i] }));
+  const last = batch[batch.length - 1];
+  const finalParagraph = streaming ? (carried ?? lastParagraph(last)) : null;
+  const tail = finalParagraph && {
+    source: last.source,
+    text: last.text,
+    lastText: last.lastText,
+    paragraph: finalParagraph.node,
+    owner:
+      'host' in finalParagraph.owner
+        ? {
+            pageNumber: finalParagraph.owner.pageNumber,
+            ...around(finalParagraph.owner.host, finalParagraph.node),
+          }
+        : finalParagraph.owner,
+  };
+  const pages = batch.map(({ source, host }, i) => ({
+    ...source,
+    html: host.innerHTML,
+    seamed: seamed[i],
+  }));
+  // Хвост переживает порцию, остальные узлы разобранного HTML уже не нужны.
+  tail?.paragraph.remove();
+
+  const paragraphHtml = updated?.outerHTML;
+  return {
+    pages,
+    tail,
+    changed:
+      paragraphHtml && previous
+        ? {
+            pageNumber: previous.owner.pageNumber,
+            html: previous.owner.before + paragraphHtml + previous.owner.after,
+            paragraphHtml,
+          }
+        : null,
+  };
+}
+
+export function stitchPages(pages: StitchablePage[], marker: SeamMarker): StitchedPage[] {
+  return stitchBatch(pages, marker, null, false).pages;
+}
+
+/**
+ * Дописывает порцию к потоку. На дефис влияют слова с двух соседних полос:
+ * размер порции не меняет решение, и новый ответ не пересматривает старые швы.
+ * В конечном диапазоне stitchPages по-прежнему учитывает весь доступный текст.
+ */
+export function appendStitchedPages(
+  previous: StitchTail | null,
+  pages: StitchablePage[],
+  marker: SeamMarker,
+): StitchBatch {
+  return stitchBatch(pages, marker, previous, true);
 }
