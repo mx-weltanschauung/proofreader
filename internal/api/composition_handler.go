@@ -86,7 +86,9 @@ func (h *CatalogHandler) SaveComposition(w http.ResponseWriter, r *http.Request)
 	}
 	var in models.CompositionInput
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err := dec.Decode(&in); err != nil || dec.Decode(new(json.RawMessage)) != io.EOF {
+	var body json.RawMessage
+	if err := dec.Decode(&body); err != nil || dec.Decode(new(json.RawMessage)) != io.EOF ||
+		json.Unmarshal(body, &in) != nil || compositionNullReplacement(body) {
 		writeError(w, http.StatusBadRequest, "Проверьте формат и размер карточки")
 		return
 	}
@@ -105,6 +107,14 @@ func (h *CatalogHandler) SaveComposition(w http.ResponseWriter, r *http.Request)
 		status = http.StatusCreated
 	}
 	writeJSONStatus(w, status, map[string]int64{"id": id})
+}
+
+func compositionNullReplacement(body json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return true
+	}
+	return string(fields["bibliography"]) == "null" || string(fields["versions"]) == "null"
 }
 
 func (h *CatalogHandler) DeleteComposition(w http.ResponseWriter, r *http.Request) {

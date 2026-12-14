@@ -33,3 +33,28 @@ func TestCompositionInput(t *testing.T) {
 		})
 	}
 }
+
+func TestCompositionBibliographyValidation(t *testing.T) {
+	empty := []CompositionVersionInput{}
+	for _, tc := range []struct {
+		name         string
+		b            CompositionBibliography
+		publications []CompositionMemberInput
+		wantError    bool
+	}{
+		{name: "default draft", publications: []CompositionMemberInput{}},
+		{name: "null publications", wantError: true},
+		{name: "invalid date", b: CompositionBibliography{WrittenDate: "1923-02-29"}, publications: []CompositionMemberInput{}, wantError: true},
+		{name: "invalid language", b: CompositionBibliography{OriginalLanguage: "?"}, publications: []CompositionMemberInput{}, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := CompositionInput{Title: "Очерк", Bibliography: &tc.b, Versions: &empty, Publications: tc.publications}
+			if err := in.Validate(true); (err != nil) != tc.wantError {
+				t.Fatalf("validation: %v", err)
+			}
+			if !tc.wantError && in.Bibliography.State != "draft" {
+				t.Fatalf("state=%q", in.Bibliography.State)
+			}
+		})
+	}
+}

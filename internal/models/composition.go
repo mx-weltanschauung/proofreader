@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"golang.org/x/text/language"
 )
 
 type CompositionSnapshot struct {
@@ -28,15 +26,18 @@ type CompositionMemberInput struct {
 	Checked   CompositionSnapshot `json:"checked"`
 	Confirm   bool                `json:"confirm"`
 	CompositionDescription
-	Evidence string `json:"evidence"`
+	Evidence   string `json:"evidence"`
+	VersionKey string `json:"version_key,omitempty"`
 }
 
 type CompositionInput struct {
-	Title        string                   `json:"title"`
-	DateText     string                   `json:"date_text"`
-	AuthorIDs    []int64                  `json:"author_ids"`
-	Revision     int64                    `json:"revision"`
-	Publications []CompositionMemberInput `json:"publications"`
+	Title        string                     `json:"title"`
+	DateText     string                     `json:"date_text"`
+	AuthorIDs    []int64                    `json:"author_ids"`
+	Revision     int64                      `json:"revision"`
+	Publications []CompositionMemberInput   `json:"publications"`
+	Bibliography *CompositionBibliography   `json:"bibliography,omitempty"`
+	Versions     *[]CompositionVersionInput `json:"versions,omitempty"`
 }
 
 func (in *CompositionInput) Validate(create bool) error {
@@ -45,18 +46,34 @@ func (in *CompositionInput) Validate(create bool) error {
 	if in.Title == "" || utf8.RuneCountInString(in.Title) > 500 {
 		return fmt.Errorf("Укажите общее заглавие до 500 знаков")
 	}
-	if in.DateText != "" {
-		layouts := map[int]string{4: "2006", 7: "2006-01", 10: "2006-01-02"}
-		layout := layouts[len(in.DateText)]
-		date, err := time.Parse(layout, in.DateText)
-		if layout == "" || err != nil || date.Year() < 1 || date.Format(layout) != in.DateText {
-			return fmt.Errorf("Укажите дату в формате ГГГГ, ГГГГ-ММ или ГГГГ-ММ-ДД")
-		}
+	if !validCompositionDate(&in.DateText) {
+		return fmt.Errorf("Укажите дату в формате ГГГГ, ГГГГ-ММ или ГГГГ-ММ-ДД")
 	}
 	if (create && in.Revision != 0) || (!create && in.Revision < 1) {
 		return fmt.Errorf("Неверная ревизия карточки")
 	}
-	if len(in.Publications) == 0 || (create && len(in.Publications) < 2) {
+	versions := make(map[string]*CompositionVersionInput)
+	if in.Bibliography != nil || in.Versions != nil {
+		if in.Bibliography == nil || in.Versions == nil || *in.Versions == nil || in.Publications == nil {
+			return fmt.Errorf("Передайте библиографию, список версий и список публикаций")
+		}
+		if err := in.Bibliography.validate(create); err != nil {
+			return err
+		}
+		ids := make(map[int64]bool)
+		for i := range *in.Versions {
+			v := &(*in.Versions)[i]
+			if !normalizeCompositionText(&v.Key, 100) || v.Key == "" || versions[v.Key] != nil ||
+				v.ID < 0 || (v.ID != 0 && (create || ids[v.ID])) {
+				return fmt.Errorf("Укажите разные ключи и идентификаторы версий")
+			}
+			versions[v.Key] = v
+			ids[v.ID] = true
+			if err := v.validate(); err != nil {
+				return err
+			}
+		}
+	} else if len(in.Publications) == 0 || (create && len(in.Publications) < 2) {
 		return fmt.Errorf("Для новой карточки нужны две публикации, для существующей — хотя бы одна")
 	}
 	authors := make(map[int64]bool, len(in.AuthorIDs))
@@ -78,14 +95,18 @@ func (in *CompositionInput) Validate(create bool) error {
 		if p.Evidence == "" || utf8.RuneCountInString(p.Evidence) > 1000 || utf8.RuneCountInString(p.Translator) > 300 {
 			return fmt.Errorf("Укажите основание сверки до 1000 знаков и подпись переводчика до 300 знаков")
 		}
-		lang := strings.TrimSpace(p.Language)
-		tag, err := language.Parse(lang)
-		if err != nil || lang == "" || tag == language.Und {
+		if in.Versions != nil {
+			v := versions[p.VersionKey]
+			if v == nil || p.Language != "" && (!normalizeCompositionLanguage(&p.Language) || p.Language != v.Language) ||
+				p.Kind != "" && p.Kind != CompositionPublicationKind(v.Kind) {
+				return fmt.Errorf("Согласуйте язык и вид публикации с её версией")
+			}
+			p.Language, p.Kind = v.Language, CompositionPublicationKind(v.Kind)
+		} else if p.VersionKey != "" || !normalizeCompositionLanguage(&p.Language) {
 			return fmt.Errorf("Укажите язык каждой публикации")
 		}
-		p.Language = tag.String()
 		if p.Kind != "original_language" && p.Kind != "translation" && p.Kind != "unknown" {
-			return fmt.Errorf("Выберите вид публикации")
+			return fmt.Errorf("Выберите вид текста")
 		}
 		if p.Extent != "full" && p.Extent != "abridged" && p.Extent != "unknown" {
 			return fmt.Errorf("Выберите полноту публикации")
