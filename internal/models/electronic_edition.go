@@ -24,8 +24,10 @@ type PublishEditionInput struct {
 }
 
 type ElectronicDraft struct {
-	ID       int64 `json:"id"`
-	Revision int64 `json:"revision"`
+	ID          int64                  `json:"id"`
+	Revision    int64                  `json:"revision"`
+	Published   bool                   `json:"published,omitempty"`
+	Publication *ElectronicPublication `json:"publication,omitempty"`
 	PublishEditionInput
 }
 
@@ -44,9 +46,6 @@ type ElectronicDraftSummary struct {
 }
 
 func (in *PublishEditionInput) Normalize() error {
-	if in.VersionID < 1 || in.CompositionRevision < 1 {
-		return errors.New("Выберите сохранённую версию произведения")
-	}
 	if !normalizeCompositionLanguage(&in.Language) {
 		return errors.New("Укажите язык издания")
 	}

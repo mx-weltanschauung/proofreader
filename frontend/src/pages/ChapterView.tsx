@@ -719,10 +719,19 @@ export const ChapterView: React.FC = () => {
             )}
             <TranslationLinks work={work} chapter={chapter.id} />
             <div className="chapter-meta">
+              {!work.electronic && (
+                <span>
+                  Страницы {chapter.start_page}—{chapter.end_page}
+                </span>
+              )}
               <span>
-                Страницы {chapter.start_page}—{chapter.end_page}
+                {plural(
+                  pagesWithHtml.length,
+                  work.electronic
+                    ? ['раздел', 'раздела', 'разделов']
+                    : ['страница', 'страницы', 'страниц'],
+                )}
               </span>
-              <span>{plural(pagesWithHtml.length, ['страница', 'страницы', 'страниц'])}</span>
               {totalReadingTime && <span>{totalReadingTime} чтения</span>}
             </div>
             {!chapterClosedInEffect && (

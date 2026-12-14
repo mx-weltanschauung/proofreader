@@ -5,17 +5,19 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"proofreader/internal/models"
 )
 
 var ErrElectronicDraftNotFound = errors.New("electronic draft not found")
 
-const electronicDraftColumns = `id, revision, composition_id, composition_revision, version_id,
-	title, language, source, extent, sections`
+const electronicDraftColumns = `d.id, d.revision, d.composition_id, d.composition_revision, coalesce(d.version_id,0),
+	d.title, d.language, d.source, d.extent, d.sections`
 
-func scanElectronicDraft(row rowScanner) (d models.ElectronicDraft, err error) {
-	err = row.Scan(&d.ID, &d.Revision, &d.CompositionID, &d.CompositionRevision, &d.VersionID,
-		&d.Title, &d.Language, &d.Source, &d.Extent, &d.Sections)
+func scanElectronicDraft(row rowScanner, extra ...any) (d models.ElectronicDraft, err error) {
+	fields := []any{&d.ID, &d.Revision, &d.CompositionID, &d.CompositionRevision, &d.VersionID,
+		&d.Title, &d.Language, &d.Source, &d.Extent, &d.Sections}
+	err = row.Scan(append(fields, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrElectronicDraftNotFound
 	}
@@ -23,7 +25,7 @@ func scanElectronicDraft(row rowScanner) (d models.ElectronicDraft, err error) {
 }
 
 func (r *SearchRepository) ListElectronicDrafts(ctx context.Context, compositionID, actorID int64) ([]models.ElectronicDraftSummary, error) {
-	rows, err := r.pool.Query(ctx, `SELECT d.id,d.title,d.version_id FROM electronic_drafts d
+	rows, err := r.pool.Query(ctx, `SELECT d.id,d.title,coalesce(d.version_id,0) FROM electronic_drafts d
 		WHERE d.composition_id=$1 AND d.actor_id=$2
 		  AND NOT EXISTS (SELECT 1 FROM electronic_draft_publications p WHERE p.draft_id=d.id)
 		ORDER BY d.id DESC`, compositionID, actorID)
@@ -34,21 +36,41 @@ func (r *SearchRepository) ListElectronicDrafts(ctx context.Context, composition
 }
 
 func (r *SearchRepository) GetElectronicDraft(ctx context.Context, id, actorID int64) (models.ElectronicDraft, error) {
-	return scanElectronicDraft(r.pool.QueryRow(ctx, `SELECT `+electronicDraftColumns+`
-		FROM electronic_drafts WHERE id=$1 AND actor_id=$2`, id, actorID))
+	var versionID, workID, chapterID *int64
+	d, err := scanElectronicDraft(r.pool.QueryRow(ctx, `SELECT `+electronicDraftColumns+`,p.version_id,p.work_id,c.id
+		FROM electronic_drafts d LEFT JOIN electronic_draft_publications p ON p.draft_id=d.id
+		LEFT JOIN chapters c ON c.id=p.chapter_id AND c.work_id=p.work_id
+		WHERE d.id=$1 AND d.actor_id=$2`, id, actorID), &versionID, &workID, &chapterID)
+	if err == nil && versionID != nil {
+		d.Published = true
+		if workID != nil && chapterID != nil {
+			d.Publication = &models.ElectronicPublication{
+				WorkID: *workID, ChapterID: *chapterID, CompositionID: d.CompositionID, VersionID: *versionID,
+			}
+		}
+	}
+	return d, err
 }
 
 func lockElectronicDraft(ctx context.Context, tx pgx.Tx, id, actorID int64) (models.ElectronicDraft, error) {
 	return scanElectronicDraft(tx.QueryRow(ctx, `SELECT `+electronicDraftColumns+`
-		FROM electronic_drafts WHERE id=$1 AND actor_id=$2 FOR UPDATE`, id, actorID))
+		FROM electronic_drafts d WHERE d.id=$1 AND d.actor_id=$2 FOR UPDATE`, id, actorID))
 }
 
 func lockElectronicVersion(ctx context.Context, tx pgx.Tx, in models.PublishEditionInput) error {
-	if err := lockComposition(ctx, tx, in.CompositionID, in.CompositionRevision); err != nil {
+	// A version deletion locks the card before clearing the draft's FK.
+	// An update or publish already holds the draft lock, so it must not wait.
+	err := checkCompositionRevision(tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE NOWAIT`,
+		in.CompositionID), in.CompositionRevision)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+			return ErrCompositionConflict
+		}
 		return err
 	}
 	var language string
-	err := tx.QueryRow(ctx, `SELECT language FROM composition_versions
+	err = tx.QueryRow(ctx, `SELECT language FROM composition_versions
 		WHERE composition_id=$1 AND id=$2`, in.CompositionID, in.VersionID).Scan(&language)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && language != in.Language {
 		return ErrCompositionInvalid

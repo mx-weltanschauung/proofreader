@@ -752,9 +752,7 @@ func (h *WorkHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	work.FilePath = key
-	work.UpdatedAt = time.Now()
-	if err := h.workRepo.Update(ctx, work); err != nil {
+	if err := h.workRepo.SetFilePath(ctx, workID, key); err != nil {
 		http.Error(w, "Failed to update work", http.StatusInternalServerError)
 		return
 	}

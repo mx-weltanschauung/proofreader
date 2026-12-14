@@ -34,11 +34,18 @@ func readElectronicInput(w http.ResponseWriter, r *http.Request, dest any, limit
 }
 
 func validateElectronicDraft(d *models.ElectronicDraft) error {
+	if d.VersionID < 1 || d.CompositionRevision < 1 {
+		return errors.New("Выберите сохранённую версию произведения")
+	}
 	if err := d.Normalize(); err != nil {
 		return err
 	}
+	return validateElectronicSections(d.Sections)
+}
+
+func validateElectronicSections(sections []models.ElectronicSection) error {
 	renderer := markdown.NewRenderer()
-	for i, section := range d.Sections {
+	for i, section := range sections {
 		if !utf8.ValidString(section.Markdown) || strings.ContainsRune(section.Markdown, 0) {
 			return fmt.Errorf("Проверьте кодировку текста в разделе %d", i+1)
 		}
@@ -129,6 +136,7 @@ func (h *ElectronicHandler) saveDraft(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	draft.ID, draft.CompositionID = id, compositionID
+	draft.Published, draft.Publication = false, nil
 	if id != 0 && draft.Revision < 1 {
 		writeError(w, http.StatusBadRequest, "Укажите ревизию черновика")
 		return
@@ -151,18 +159,27 @@ type electronicPreviewSection struct {
 }
 
 func (h *ElectronicHandler) writeDraft(w http.ResponseWriter, status int, draft models.ElectronicDraft) {
-	safe := h.renderer.ForUntrustedAuthor()
 	preview := make([]electronicPreviewSection, 0, len(draft.Sections))
-	for i, section := range draft.Sections {
-		htmlText := safe.RenderWithNotes("e", i+1, section.Markdown)
-		if section.Title != "" {
-			htmlText = "<h2>" + html.EscapeString(section.Title) + "</h2>" + htmlText
+	warnings := []string{}
+	// A version can be deleted after preparation. Keep the saved input and
+	// validate its markup independently of the missing bibliography link.
+	if draft.VersionID == 0 && !draft.Published {
+		warnings = append(warnings, "Выберите другую версию для этого черновика")
+	}
+	if err := validateElectronicSections(draft.Sections); err != nil {
+		warnings = append(warnings, err.Error())
+	} else {
+		for i, section := range draft.Sections {
+			htmlText := h.renderer.RenderWithNotes("", i+1, section.Markdown)
+			if section.Title != "" {
+				htmlText = "<h2>" + html.EscapeString(section.Title) + "</h2>" + htmlText
+			}
+			preview = append(preview, electronicPreviewSection{section.Title, htmlText})
 		}
-		preview = append(preview, electronicPreviewSection{section.Title, htmlText})
 	}
 	writeJSONStatus(w, status, struct {
 		models.ElectronicDraft
 		Preview  []electronicPreviewSection `json:"preview"`
 		Warnings []string                   `json:"warnings"`
-	}{draft, preview, []string{}})
+	}{draft, preview, warnings})
 }

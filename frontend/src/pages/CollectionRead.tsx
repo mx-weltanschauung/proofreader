@@ -1,3 +1,4 @@
+import type { CollectionTocNode } from '../types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { collectionsApi } from '../services/api';
@@ -113,6 +114,17 @@ export const CollectionRead: React.FC = () => {
   // Маркер полосы — якорь на её начало в читаемой сейчас записи подборки:
   // голый фрагмент, который и <Link>, и браузер разворачивают в полный адрес.
   // Отдельный экран полосы переехал в панель чтения (ReadingSurface).
+  const sectionTitles = useMemo(() => {
+    const titles = new Map<number, string>();
+    const visit = (nodes: CollectionTocNode[]) => {
+      for (const node of nodes) {
+        if (node.section_page) titles.set(node.section_page, node.title);
+        if (node.children) visit(node.children);
+      }
+    };
+    if (entry?.children && electronic) visit(entry.children);
+    return titles;
+  }, [entry?.children, electronic]);
   const pageHref = useCallback((pageNumber: number) => `#${pageAnchorId(pageNumber)}`, []);
 
   // Место чтения хранится по source.work_id и entry.id — отдельно от позиции
@@ -220,6 +232,8 @@ export const CollectionRead: React.FC = () => {
         // сервером и лежат в source — второе применение смещения сдвинуло бы
         // колонцифры вдвое.
         work={readingWork}
+        headingTitle={entry.title}
+        sectionTitleFor={(pageNumber) => sectionTitles.get(pageNumber)}
         noteScanWork={loadedItemId === entry.id ? { id: readingWork.id } : null}
         progressPercent={progress}
         toolbarRef={toolbarRef}
@@ -233,7 +247,14 @@ export const CollectionRead: React.FC = () => {
             <div className="collection-read-meta">
               {entry.author && <span>{entry.author}</span>}
               <span>{sourceLabel(entry)}</span>
-              <span>{plural(pagesWithHtml.length, ['страница', 'страницы', 'страниц'])}</span>
+              <span>
+                {plural(
+                  pagesWithHtml.length,
+                  electronic
+                    ? ['раздел', 'раздела', 'разделов']
+                    : ['страница', 'страницы', 'страниц'],
+                )}
+              </span>
             </div>
           </header>
         }

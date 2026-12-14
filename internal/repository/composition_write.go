@@ -31,8 +31,12 @@ func lockCompositionChapters(ctx context.Context, tx pgx.Tx, id int64, extra []i
 }
 
 func lockComposition(ctx context.Context, tx pgx.Tx, id, revision int64) error {
+	return checkCompositionRevision(tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE`, id), revision)
+}
+
+func checkCompositionRevision(row pgx.Row, revision int64) error {
 	var current int64
-	err := tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE`, id).Scan(&current)
+	err := row.Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCompositionNotFound
 	}

@@ -11,12 +11,25 @@ import (
 	"github.com/gomarkdown/markdown/parser"
 )
 
-var unresolvedElectronicNote = regexp.MustCompile(`\[\^[^]\n]+\]`)
+var electronicCodeLanguage = regexp.MustCompile(`^[A-Za-z0-9_.+#-]+$`)
+
+var unresolvedElectronicNote = regexp.MustCompile(`^\[\^[^\[\]\n]+\]`)
 
 // ValidateElectronicText checks the syntax used by the corpus renderer,
 // including nodes that a restricted preview renderer would silently omit.
 func (r *Renderer) ValidateElectronicText(source string) error {
-	doc := newParser(r.extensions).Parse([]byte(source))
+	p := newParser(r.extensions)
+	missingNote := false
+	var inline parser.InlineParser
+	inline = p.RegisterInline('[', func(p *parser.Parser, data []byte, offset int) (int, ast.Node) {
+		consumed, node := inline(p, data, offset)
+		if unresolvedElectronicNote.Match(data[offset:]) {
+			link, ok := node.(*ast.Link)
+			missingNote = missingNote || !ok || link.NoteID == 0
+		}
+		return consumed, node
+	})
+	doc := p.Parse([]byte(source))
 	var err error
 	ast.WalkFunc(doc, func(node ast.Node, entering bool) ast.WalkStatus {
 		if !entering {
@@ -34,6 +47,15 @@ func (r *Renderer) ValidateElectronicText(source string) error {
 			if strings.ContainsAny(n.HeadingID, "\"'<>") {
 				err = errors.New("проверьте адрес заголовка")
 			}
+		case *ast.CodeBlock:
+			// The HTML renderer inserts the decoded first token as a class.
+			info := string(n.Info)
+			if end := strings.IndexAny(info, " \t"); end >= 0 {
+				info = info[:end]
+			}
+			if info != "" && !electronicCodeLanguage.MatchString(info) {
+				err = errors.New("проверьте обозначение языка блока кода")
+			}
 		case *ast.Link:
 			if n.NoteID == 0 && !safeElectronicURL(n.Destination, false) {
 				err = errors.New("проверьте адрес ссылки")
@@ -48,18 +70,9 @@ func (r *Renderer) ValidateElectronicText(source string) error {
 		}
 		return ast.GoToNext
 	})
-	if err != nil {
-		return err
+	if err == nil && missingNote {
+		err = errors.New("добавьте определение сноски в тот же раздел")
 	}
-	// A dangling reference can otherwise be parsed as superscript.
-	doc = newParser(r.extensions &^ parser.SuperSubscript).Parse([]byte(source))
-	ast.WalkFunc(doc, func(node ast.Node, entering bool) ast.WalkStatus {
-		if text, ok := node.(*ast.Text); entering && ok && unresolvedElectronicNote.Match(text.Literal) {
-			err = errors.New("добавьте определение сноски в тот же раздел")
-			return ast.Terminate
-		}
-		return ast.GoToNext
-	})
 	return err
 }
 

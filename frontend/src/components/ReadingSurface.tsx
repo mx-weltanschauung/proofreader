@@ -82,6 +82,7 @@ export interface ReadingSurfaceProps {
   /** Печатные номера в маркерах. Адреса якорей по-прежнему используют номера полос. */
   printedPageNumbers?: boolean;
   headingTitle?: string;
+  sectionTitleFor?: (pageNumber: number) => string | undefined;
   /** Полоса для панели, пока наблюдатель ещё не определил видимую. */
   initialVisiblePage?: number;
   /** Видимая страница — потребитель пишет по ней прогресс чтения. */
@@ -164,6 +165,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   pageHref,
   printedPageNumbers = false,
   headingTitle,
+  sectionTitleFor,
   initialVisiblePage,
   onVisiblePageChange,
   toolbarRef,
@@ -364,9 +366,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           {pageJump && !work.electronic ? (
             <PageJump {...pageJump} />
           ) : (
-            progressPercent !== undefined && (
-              <span className="reading-percent">{progressPercent} %</span>
-            )
+            progressPercent !== undefined &&
+            !remainingReadingTime && <span className="reading-percent">{progressPercent} %</span>
           )}
           {toolbarExtra}
           {/* Опечатку замечают в потоке чтения, а не на отдельной полосе:
@@ -499,7 +500,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             pages.map((page, i) => {
               const { html, seamed } = stitched[i];
               const sectionTitle = work.electronic
-                ? citation?.sectionTitleFor?.(page.page_number)
+                ? (sectionTitleFor ?? citation?.sectionTitleFor)?.(page.page_number)
                 : undefined;
               // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
               // маркер уже стоят на шве.

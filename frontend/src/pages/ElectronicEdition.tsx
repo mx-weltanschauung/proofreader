@@ -30,7 +30,7 @@ function positiveId(raw: string | null | undefined): number {
 
 type EditionData = {
   card: Composition;
-  version: CompositionVersion;
+  version?: CompositionVersion;
   draft?: ElectronicDraft;
 };
 
@@ -56,14 +56,13 @@ function versionSourceLabel(card: Composition, source: CompositionVersion['sourc
 function EditionForm({ card: initialCard, version: initialVersion, draft }: EditionData) {
   const navigate = useNavigate();
   const [card, setCard] = useState(initialCard);
-  const [version, setVersion] = useState(initialVersion);
   const [saved, setSaved] = useState(draft);
   const [input, setInput] = useState<ElectronicDraftInput>(
     draft ?? {
       composition_revision: initialCard.revision ?? 0,
-      version_id: initialVersion.id,
-      title: initialVersion.title || initialCard.title,
-      language: initialVersion.language,
+      version_id: initialVersion?.id ?? 0,
+      title: initialVersion?.inherited_metadata ? '' : initialVersion?.title || initialCard.title,
+      language: initialVersion?.language ?? '',
       source: '',
       extent: 'full',
       sections: [emptySection],
@@ -77,6 +76,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(input.composition_revision !== card.revision);
   const section = input.sections[active];
+  const version = savedVersion(card, input.version_id);
 
   function change(patch: Partial<ElectronicDraftInput>) {
     setInput((value) => ({ ...value, ...patch }));
@@ -124,13 +124,13 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
     try {
       const { data } = await compositionsApi.get(card.id, new AbortController().signal);
       const currentVersion = savedVersion(data, input.version_id);
-      if (!currentVersion || !data.revision) {
-        setError('Версия удалена. Скопируйте текст и выберите другую версию в карточке.');
-        return;
-      }
+      if (!data.revision) return;
       setCard(data);
-      setVersion(currentVersion);
-      change({ composition_revision: data.revision, language: currentVersion.language });
+      change({
+        composition_revision: data.revision,
+        version_id: currentVersion?.id ?? 0,
+        language: currentVersion?.language ?? input.language,
+      });
       setConflict(false);
     } catch (err) {
       setError(apiErrorMessage(err, 'Не удалось сверить карточку'));
@@ -178,11 +178,13 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
     <>
       <Link to={compositionPath(card.id)}>← {card.title}</Link>
       <h1>Электронное издание</h1>
-      <p>
-        {version.title || versionKinds[version.kind]} · {version.language}
-      </p>
+      {version && (
+        <p>
+          {version.title || versionKinds[version.kind]} · {version.language}
+        </p>
+      )}
       {card.authors.length > 0 && <p>{card.authors.map((author) => author.name).join(', ')}</p>}
-      {version.contributors.length > 0 && (
+      {!!version?.contributors.length && (
         <ul>
           {version.contributors.map((person, i) => (
             <li key={i}>
@@ -191,7 +193,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
           ))}
         </ul>
       )}
-      {version.sources.length > 0 && (
+      {!!version?.sources.length && (
         <section>
           <h2>Источники версии</h2>
           <ul>
@@ -205,10 +207,36 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy && !conflict && !fileError) void save();
+          if (version && !busy && !conflict && !fileError) void save();
         }}
       >
         <fieldset className="electronic-form-fields" disabled={busy}>
+          {(!version || draft?.version_id === 0) && (
+            <label>
+              Версия произведения
+              <select
+                required
+                value={input.version_id || ''}
+                onChange={(event) => {
+                  const selected = savedVersion(card, positiveId(event.target.value));
+                  change({
+                    version_id: selected?.id ?? 0,
+                    language: selected?.language ?? input.language,
+                    composition_revision: card.revision ?? input.composition_revision,
+                  });
+                  setConflict(false);
+                  setError('');
+                }}
+              >
+                <option value="">Выберите версию</option>
+                {card.versions?.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.title || versionKinds[item.kind]} · {item.language}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="catalog-controls">
             <label>
               Заглавие издания
@@ -322,7 +350,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
         <button
           type="submit"
           className="btn btn-secondary"
-          disabled={busy || conflict || !!fileError}
+          disabled={!version || busy || conflict || !!fileError}
         >
           Сохранить черновик
         </button>
@@ -403,6 +431,7 @@ function EditionLoader({
   versionId: number;
 }) {
   const [loaded, setLoaded] = useState<EditionData>();
+  const [recovered, setRecovered] = useState<ElectronicDraft>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -411,13 +440,23 @@ function EditionLoader({
       const draft = draftId
         ? (await electronicEditionsApi.get(draftId, controller.signal)).data
         : undefined;
-      const { data: card } = await compositionsApi.get(
-        draft?.composition_id ?? compositionId,
-        controller.signal,
-      );
-      const version = savedVersion(card, draft?.version_id ?? versionId);
-      if (!version || !card.revision) throw new Error('Сохранённая версия не найдена');
-      if (!controller.signal.aborted) setLoaded({ card, version, draft });
+      if (draft?.published) {
+        if (!controller.signal.aborted) setRecovered(draft);
+        return;
+      }
+      try {
+        const { data: card } = await compositionsApi.get(
+          draft?.composition_id ?? compositionId,
+          controller.signal,
+        );
+        const version = savedVersion(card, draft?.version_id ?? versionId);
+        if (!card.revision || (!draft && !version))
+          throw new Error('Сохранённая версия не найдена');
+        if (!controller.signal.aborted) setLoaded({ card, version, draft });
+      } catch (err) {
+        if (!draft || apiErrorStatus(err) !== 404) throw err;
+        if (!controller.signal.aborted) setRecovered(draft);
+      }
     };
     void load().catch((err: unknown) => {
       if (!controller.signal.aborted)
@@ -426,6 +465,40 @@ function EditionLoader({
     return () => controller.abort();
   }, [attempt, compositionId, draftId, versionId]);
 
+  if (recovered) {
+    return (
+      <>
+        <h1>{recovered.title}</h1>
+        {recovered.published ? (
+          recovered.publication ? (
+            <Link
+              to={chapterPath(
+                { id: recovered.publication.work_id },
+                { id: recovered.publication.chapter_id },
+              )}
+            >
+              Открыть издание
+            </Link>
+          ) : (
+            <p role="status">Выпущенная глава удалена.</p>
+          )
+        ) : (
+          <>
+            <p role="status">
+              Карточка недоступна. Скопируйте текст, чтобы подготовить издание в другой карточке.
+            </p>
+            <p>{recovered.source}</p>
+            {recovered.sections.map((section, index) => (
+              <label key={index}>
+                {section.title || `Раздел ${index + 1}`}
+                <textarea rows={8} readOnly value={section.markdown} />
+              </label>
+            ))}
+          </>
+        )}
+      </>
+    );
+  }
   if (error)
     return (
       <>

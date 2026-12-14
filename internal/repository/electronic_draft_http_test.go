@@ -109,12 +109,14 @@ func TestElectronicEditionDraft(t *testing.T) {
 func TestElectronicEditionMarkup(t *testing.T) {
 	f := seedElectronic(t)
 	d := f.input
-	for _, body := range []string{" ", "Текст[^1].", "<script>не исполнять</script>", "[ссылка](javascript:alert)", "[ссылка](javascript&#58;alert)", "{onmouseover=\"sample\"}\nТекст"} {
+	for _, body := range []string{" ", "Текст[^1].", "Текст[^а&amp;б].", "<script>не исполнять</script>", "[ссылка](javascript:alert)", "[ссылка](javascript&#58;alert)", "{onmouseover=\"sample\"}\nТекст"} {
 		t.Run(body, func(t *testing.T) {
 			d.Sections = []models.ElectronicSection{{Markdown: body}}
 			f.send(t, "POST", f.draftsPath(), f.roles.editorTok, d, 400)
 		})
 	}
+	d.Sections = []models.ElectronicSection{{Markdown: "```go&quot;\nprintln(1)\n```"}}
+	f.send(t, "POST", f.draftsPath(), f.roles.editorTok, d, 400)
 	invalid := sweepSend(t, f.router, "POST", f.draftsPath(), f.roles.editorTok, "{\"title\":\"\xff\"}")
 	if invalid.code != 400 {
 		t.Fatalf("encoding: %d %s", invalid.code, invalid.text)
@@ -132,5 +134,30 @@ func TestElectronicEditionMarkup(t *testing.T) {
 		if !strings.Contains(preview.Preview[0].HTML, want) {
 			t.Fatalf("missing %q: %s", want, got.text)
 		}
+	}
+}
+
+func TestElectronicEditionDraftSurvivesRemovedVersion(t *testing.T) {
+	f := seedElectronic(t)
+	d := f.createDraft(t)
+	f.exec(t, "DELETE FROM composition_versions WHERE id=$1", d.VersionID)
+	f.exec(t, "UPDATE compositions SET revision=revision+1 WHERE id=$1", d.CompositionID)
+	got := f.send(t, "GET", electronicDraftPath(d), f.roles.editorTok, nil, 200)
+	if !strings.Contains(got.text, `"version_id":0`) || !strings.Contains(got.text, "Хризопразовый") {
+		t.Fatal(got.text)
+	}
+	f.send(t, "POST", electronicDraftPath(d)+"/publish", f.roles.editorTok, electronicConfirmation(d), 409)
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO composition_versions(composition_id,position,kind,language)
+		VALUES($1,1,'translation','ru') RETURNING id`, d.CompositionID).Scan(&d.VersionID); err != nil {
+		t.Fatal(err)
+	}
+	d.CompositionRevision++
+	f.send(t, "PUT", electronicDraftPath(d), f.roles.editorTok, d, 200)
+	d.Revision++
+	p := f.publish(t, d, f.roles.editorTok)
+	f.exec(t, "DELETE FROM compositions WHERE id=$1", d.CompositionID)
+	replay := f.publish(t, d, f.roles.editorTok)
+	if replay.WorkID != p.WorkID || replay.ChapterID != p.ChapterID {
+		t.Fatalf("replay after bibliography removal: %+v != %+v", replay, p)
 	}
 }

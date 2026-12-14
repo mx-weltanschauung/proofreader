@@ -250,3 +250,19 @@ func TestBuildCollectionTOCNodesCarryChapterID(t *testing.T) {
 		t.Errorf("chapter_id внука %d, ожидался 103", child.Children[0].ChapterID)
 	}
 }
+
+func TestBuildCollectionTOCElectronicSections(t *testing.T) {
+	rows := []repository.ItemRow{chapterRow(1, 1, 100, 41), chapterRow(2, 2, 200, 42)}
+	rows[1].Electronic = true
+	chapters := []*models.Chapter{
+		{ID: 100, WorkID: 41, StartPage: 8, EndPage: 9},
+		{ID: 101, WorkID: 41, ParentID: ptrInt64(100), StartPage: 8, EndPage: 8},
+		{ID: 200, WorkID: 42, StartPage: 1, EndPage: 2},
+		{ID: 201, WorkID: 42, ParentID: ptrInt64(200), StartPage: 1, EndPage: 1},
+	}
+	got := buildCollectionTOC(rows, chapters, nil, false)
+	if got[0].Children[0].PageStart != 12 || got[1].Children[0].PageStart != 0 ||
+		got[1].Children[0].ChapterID != 201 || got[1].Children[0].SectionPage != 1 {
+		t.Fatalf("printed and electronic TOC: %+v %+v", got[0].Children, got[1].Children)
+	}
+}

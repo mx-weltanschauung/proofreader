@@ -9,14 +9,14 @@ CREATE TABLE electronic_drafts (
     actor_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     composition_id bigint NOT NULL,
     composition_revision bigint NOT NULL CHECK (composition_revision > 0),
-    version_id bigint NOT NULL,
+    version_id bigint,
     title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 1 AND 500),
     language text NOT NULL,
     source text NOT NULL,
     extent text NOT NULL DEFAULT 'full' CHECK (extent IN ('full','abridged','unknown')),
     sections jsonb NOT NULL CHECK (jsonb_typeof(sections) = 'array' AND jsonb_array_length(sections) > 0),
     FOREIGN KEY (composition_id, version_id)
-        REFERENCES composition_versions(composition_id, id) ON DELETE CASCADE
+        REFERENCES composition_versions(composition_id, id) ON DELETE SET NULL (version_id)
 );
 
 CREATE INDEX electronic_drafts_owner_idx ON electronic_drafts (composition_id, actor_id, id);
@@ -29,6 +29,7 @@ CREATE TABLE electronic_draft_publications (
     draft_id bigint PRIMARY KEY REFERENCES electronic_drafts(id) ON DELETE CASCADE,
     revision bigint NOT NULL CHECK (revision > 0),
     composition_revision bigint NOT NULL CHECK (composition_revision > 0),
+    version_id bigint NOT NULL,
     work_id bigint REFERENCES works(id) ON DELETE SET NULL,
     chapter_id bigint REFERENCES chapters(id) ON DELETE SET NULL
 );

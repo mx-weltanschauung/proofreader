@@ -92,12 +92,21 @@ func TestElectronicEditionReplay(t *testing.T) {
 	if err := f.pool.QueryRow(context.Background(), "SELECT count(*) FROM works WHERE electronic").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("works=%d: %v", count, err)
 	}
+	released := f.send(t, "GET", path, f.roles.editorTok, nil, 200)
+	if !strings.Contains(released.text, `"published":true`) || !strings.Contains(released.text, `"publication":{"work_id":`) {
+		t.Fatal(released.text)
+	}
 	f.send(t, "PUT", path, f.roles.editorTok, d, 409)
 	different := electronicConfirmation(d)
 	different["revision"]++
 	f.send(t, "POST", path+"/publish", f.roles.editorTok, different, 409)
 	f.exec(t, "DELETE FROM works WHERE electronic")
 	f.send(t, "POST", path+"/publish", f.roles.editorTok, electronicConfirmation(d), 409)
+	removed := f.send(t, "GET", path, f.roles.editorTok, nil, 200)
+	if !strings.Contains(removed.text, `"published":true`) || strings.Contains(removed.text, `"publication":`) {
+		t.Fatal(removed.text)
+	}
+
 }
 
 func TestElectronicEdition(t *testing.T) {

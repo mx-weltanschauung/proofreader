@@ -879,6 +879,7 @@ type CollectionTocNode struct {
 	// нумератора, как и у самой главы.
 	ChapterSlug string              `json:"chapter_slug,omitempty"`
 	PageStart   int                 `json:"page_start"`
+	SectionPage int                 `json:"section_page,omitempty"`
 	Children    []CollectionTocNode `json:"children,omitempty"`
 }
 

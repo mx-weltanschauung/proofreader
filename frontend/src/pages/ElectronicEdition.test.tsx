@@ -62,11 +62,11 @@ function Chapter() {
   return <h1>Глава {chapterId}</h1>;
 }
 
-function open(path: string) {
+function open(path: string, initialDraft = saved) {
   vi.spyOn(compositionsApi, 'get').mockResolvedValue({ data: card } as never);
   const api = {
     create: vi.spyOn(electronicEditionsApi, 'create').mockResolvedValue({ data: saved } as never),
-    get: vi.spyOn(electronicEditionsApi, 'get').mockResolvedValue({ data: saved } as never),
+    get: vi.spyOn(electronicEditionsApi, 'get').mockResolvedValue({ data: initialDraft } as never),
     update: vi.spyOn(electronicEditionsApi, 'update').mockResolvedValue({ data: saved } as never),
     publish: vi.spyOn(electronicEditionsApi, 'publish').mockResolvedValue({
       data: { work_id: 12, chapter_id: 34, composition_id: 8, version_id: 4 },
@@ -144,6 +144,34 @@ describe('Электронное издание', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить черновик' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('изменил');
     expect(text).toHaveValue('Продолжение авторской правки');
+  });
+
+  it('после потери ответа открывает уже выпущенную главу из черновика', async () => {
+    const api = open('/electronic-drafts/6', {
+      ...saved,
+      published: true,
+      publication: { work_id: 12, chapter_id: 34, composition_id: 8, version_id: 4 },
+    });
+    expect(await screen.findByRole('link', { name: 'Открыть издание' })).toHaveAttribute(
+      'href',
+      '/works/12/chapters/34',
+    );
+    expect(screen.queryByRole('button', { name: 'Сохранить черновик' })).not.toBeInTheDocument();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('сохраняет текст и позволяет выбрать другую версию', async () => {
+    const user = userEvent.setup();
+    const api = open('/electronic-drafts/6', { ...saved, version_id: 0 });
+    const text = await screen.findByLabelText('Markdown раздела');
+    expect(text).toHaveValue('Первый абзац.');
+    expect(screen.getByRole('button', { name: 'Сохранить черновик' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Версия произведения'), '4');
+    await user.click(screen.getByRole('button', { name: 'Сохранить черновик' }));
+    expect(api.update).toHaveBeenCalledWith(
+      6,
+      expect.objectContaining({ version_id: 4, sections: saved.sections }),
+    );
   });
 
   it('открывает главу после подтверждения выпуска', async () => {

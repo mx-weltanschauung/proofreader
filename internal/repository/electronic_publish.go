@@ -18,32 +18,32 @@ func (r *SearchRepository) PublishElectronicDraft(ctx context.Context, id, actor
 		if err != nil {
 			return err
 		}
-		var publishedRevision, publishedCompositionRevision int64
+		var publishedRevision, publishedCompositionRevision, versionID int64
 		var workID, chapterID *int64
-		err = tx.QueryRow(ctx, `SELECT p.revision,p.composition_revision,p.work_id,c.id
+		err = tx.QueryRow(ctx, `SELECT p.revision,p.composition_revision,p.version_id,p.work_id,c.id
 			FROM electronic_draft_publications p LEFT JOIN chapters c ON c.id=p.chapter_id AND c.work_id=p.work_id
-			WHERE p.draft_id=$1`, id).Scan(&publishedRevision, &publishedCompositionRevision, &workID, &chapterID)
+			WHERE p.draft_id=$1`, id).Scan(&publishedRevision, &publishedCompositionRevision, &versionID, &workID, &chapterID)
 		if err == nil {
 			if publishedRevision != revision || publishedCompositionRevision != compositionRevision || workID == nil || chapterID == nil {
 				return ErrCompositionConflict
 			}
 			result = models.ElectronicPublication{
-				WorkID: *workID, ChapterID: *chapterID, CompositionID: draft.CompositionID, VersionID: draft.VersionID,
+				WorkID: *workID, ChapterID: *chapterID, CompositionID: draft.CompositionID, VersionID: versionID,
 			}
 			return nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if draft.Revision != revision || draft.CompositionRevision != compositionRevision {
+		if draft.VersionID == 0 || draft.Revision != revision || draft.CompositionRevision != compositionRevision {
 			return ErrCompositionConflict
 		}
 		result, err = publish(ctx, tx, actorID, draft.PublishEditionInput)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO electronic_draft_publications (draft_id,revision,composition_revision,work_id,chapter_id)
-			VALUES ($1,$2,$3,$4,$5)`, id, revision, compositionRevision, result.WorkID, result.ChapterID)
+		_, err = tx.Exec(ctx, `INSERT INTO electronic_draft_publications (draft_id,revision,composition_revision,version_id,work_id,chapter_id)
+			VALUES ($1,$2,$3,$4,$5,$6)`, id, revision, compositionRevision, result.VersionID, result.WorkID, result.ChapterID)
 		return err
 	})
 	return result, err

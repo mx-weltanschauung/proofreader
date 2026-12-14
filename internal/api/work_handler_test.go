@@ -348,7 +348,8 @@ func (f *fakeWorkRepo) Create(_ context.Context, w *models.Work, _ models.Closur
 	f.created, f.createdReason = w, reason
 	return f.createErr
 }
-func (f *fakeWorkRepo) Update(context.Context, *models.Work) error { f.updates++; return nil }
+func (f *fakeWorkRepo) Update(context.Context, *models.Work) error       { f.updates++; return nil }
+func (f *fakeWorkRepo) SetFilePath(context.Context, int64, string) error { return nil }
 
 func (f *fakeWorkRepo) Delete(_ context.Context, id int64) error {
 	f.deleted = append(f.deleted, id)
@@ -841,5 +842,20 @@ func TestWorkGetCarriesJournalIssue(t *testing.T) {
 	body = getWork(t, models.WorkRoleVolume, vol)
 	if vol.calls != 0 || strings.Contains(body, "journal_issue") {
 		t.Fatalf("у тома: вызовов %d, тело %s", vol.calls, body)
+	}
+}
+
+func TestWorkHandlerUploadDoesNotReplaceWorkMetadata(t *testing.T) {
+	h := createTestWorkHandler()
+	repo := &fakeWorkRepo{}
+	h.workRepo = repo
+	body, contentType := largeMultipartUpload(t, "scan.pdf", 16)
+	req := httptest.NewRequest(http.MethodPost, "/api/works/1/upload", body)
+	req.Header.Set("Content-Type", contentType)
+	req = mux.SetURLVars(req, map[string]string{"id": "1"})
+	rec := httptest.NewRecorder()
+	h.UploadFile(rec, req)
+	if rec.Code != http.StatusOK || repo.updates != 0 {
+		t.Fatalf("upload status=%d, whole-work updates=%d", rec.Code, repo.updates)
 	}
 }

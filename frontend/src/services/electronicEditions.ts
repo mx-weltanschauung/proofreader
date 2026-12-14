@@ -19,6 +19,8 @@ export interface ElectronicDraft extends ElectronicDraftInput {
   id: number;
   revision: number;
   composition_id: number;
+  published?: boolean;
+  publication?: ElectronicPublication;
   preview: { title: string; html: string }[];
   warnings: string[];
 }

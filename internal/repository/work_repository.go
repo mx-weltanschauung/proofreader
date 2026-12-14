@@ -351,6 +351,16 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 	return nil
 }
 
+// SetFilePath records an upload without overwriting metadata edited while
+// the file was being copied to object storage.
+func (r *WorkRepository) SetFilePath(ctx context.Context, id int64, path string) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE works SET file_path=$2 WHERE id=$1 AND NOT electronic`, id, path)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
 // Delete deletes a work
 func (r *WorkRepository) Delete(ctx context.Context, id int64) error {
 	query := `DELETE FROM works WHERE id = $1`

@@ -278,6 +278,7 @@ export type VolumeNumbering = 'printed' | 'order';
 
 /** Узел поддерева глав в оглавлении подборки. */
 export interface CollectionTocNode {
+  section_page?: number;
   /** Адрес главы в томе-источнике: оглавление подборки ведёт по нему в главу. */
   chapter_id: number;
   /** Хвост адреса главы; пуст у главы-нумератора, как и у самой главы. */

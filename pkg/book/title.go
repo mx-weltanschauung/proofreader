@@ -117,7 +117,15 @@ func TitleLines(m Meta) []string {
 	}
 	lines = append(lines, "")
 
-	lines = append(lines, proofreadLines(m.Proofread)...)
+	if m.Electronic {
+		if p := m.Proofread; p.Total > 0 {
+			word := pluralForm(p.Total, "раздела", "разделов", "разделов")
+			lines = append(lines, fmt.Sprintf("Из %d %s вычитано человеком — %d, машиной — %d, не вычитано — %d.",
+				p.Total, word, p.Human, p.Machine, p.Raw))
+		}
+	} else {
+		lines = append(lines, proofreadLines(m.Proofread)...)
+	}
 
 	if len(m.Missing) > 0 {
 		lines = append(lines, "")

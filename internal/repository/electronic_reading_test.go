@@ -67,9 +67,10 @@ func TestElectronicEditionReading(t *testing.T) {
 		}
 	}
 	f.exec(t, "UPDATE works SET page_offset=11,scans_hidden=true WHERE id=$1", f.roles.open)
-	var printed string
-	if err := f.pool.QueryRow(t.Context(), "SELECT (page_number+w.page_offset)::text FROM pages p JOIN works w ON w.id=p.work_id WHERE w.id=$1 AND page_number=1", f.roles.open).Scan(&printed); err != nil || printed != "12" {
-		t.Fatalf("ordinary printed page=%q: %v", printed, err)
+	f.exec(t, "UPDATE pages SET content_markdown='Образцовый наборщик' WHERE work_id=$1 AND page_number=1", f.roles.open)
+	ordinary := f.send(t, "GET", fmt.Sprintf("/api/search/pages?q=%s&work_id=%d", url.QueryEscape("образцовый"), f.roles.open), "", nil, 200)
+	if !strings.Contains(ordinary.text, `"printed_number":12`) || strings.Contains(ordinary.text, `"electronic":true`) {
+		t.Fatal(ordinary.text)
 	}
 	details = f.send(t, "GET", fmt.Sprintf("/api/works/%d", f.roles.open), "", nil, 200)
 	if strings.Contains(details.text, `"electronic":true`) || !strings.Contains(details.text, `"page_offset":11`) {
