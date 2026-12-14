@@ -1,5 +1,11 @@
 package models
 
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
 // ElectronicSection corresponds to one internal page of the electronic work.
 type ElectronicSection struct {
 	Title    string `json:"title"`
@@ -29,4 +35,48 @@ type ElectronicPublication struct {
 	CompositionID int64   `json:"composition_id"`
 	VersionID     int64   `json:"version_id"`
 	PageIDs       []int64 `json:"-"`
+}
+
+type ElectronicDraftSummary struct {
+	ID        int64  `json:"id"`
+	Title     string `json:"title"`
+	VersionID int64  `json:"version_id"`
+}
+
+func (in *PublishEditionInput) Normalize() error {
+	if in.VersionID < 1 || in.CompositionRevision < 1 {
+		return errors.New("Выберите сохранённую версию произведения")
+	}
+	if !normalizeCompositionLanguage(&in.Language) {
+		return errors.New("Укажите язык издания")
+	}
+	if !normalizeElectronicText(&in.Title, 500) || in.Title == "" {
+		return errors.New("Укажите заглавие издания длиной до 500 знаков")
+	}
+	if !normalizeElectronicText(&in.Source, 1000) || in.Source == "" {
+		return errors.New("Укажите источник текста длиной до 1 000 знаков")
+	}
+	if in.Extent == "" {
+		in.Extent = "full"
+	}
+	if in.Extent != "full" && in.Extent != "abridged" && in.Extent != "unknown" {
+		return errors.New("Укажите полноту текста")
+	}
+	if len(in.Sections) == 0 || len(in.Sections) > 200 {
+		return errors.New("Добавьте от 1 до 200 разделов")
+	}
+	for i := range in.Sections {
+		section := &in.Sections[i]
+		if !normalizeElectronicText(&section.Title, 500) || len(in.Sections) > 1 && section.Title == "" {
+			return fmt.Errorf("Укажите заглавие раздела %d длиной до 500 знаков", i+1)
+		}
+		if strings.TrimSpace(section.Markdown) == "" {
+			return fmt.Errorf("Добавьте текст в раздел %d", i+1)
+		}
+	}
+	return nil
+}
+
+func normalizeElectronicText(s *string, max int) bool {
+	return normalizeCompositionText(s, max) && !strings.ContainsRune(*s, 0)
 }

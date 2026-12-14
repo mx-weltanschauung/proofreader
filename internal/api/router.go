@@ -65,6 +65,7 @@ type Router struct {
 	helpHandler           *HelpHandler
 	searchHandler         *SearchHandler
 	catalogHandler        *CatalogHandler
+	electronicHandler     *ElectronicHandler
 	seoHandler            *seo.Handler
 	cacheHandler          *CacheHandler
 	readerAdminHandler    *ReaderAdminHandler
@@ -473,6 +474,10 @@ func (rt *Router) Setup() *mux.Router {
 	public.HandleFunc("/compositions", rt.catalogHandler.SearchCompositions).Methods("GET")
 	public.HandleFunc("/compositions/{id}", rt.catalogHandler.Composition).Methods("GET")
 	public.HandleFunc("/works/{workId}/chapters/{id}/composition", rt.catalogHandler.ChapterComposition).Methods("GET")
+	staff.HandleFunc("/compositions/{id}/electronic-drafts", rt.electronicHandler.CreateDraft).Methods("POST")
+	staff.HandleFunc("/compositions/{id}/electronic-drafts", rt.electronicHandler.ListDrafts).Methods("GET")
+	staff.HandleFunc("/electronic-drafts/{draftId}", rt.electronicHandler.GetDraft).Methods("GET")
+	staff.HandleFunc("/electronic-drafts/{draftId}", rt.electronicHandler.UpdateDraft).Methods("PUT")
 	staff.HandleFunc("/compositions", rt.catalogHandler.SaveComposition).Methods("POST")
 	staff.HandleFunc("/compositions/{id}", rt.catalogHandler.SaveComposition).Methods("PUT")
 	staff.HandleFunc("/compositions/{id}", rt.catalogHandler.DeleteComposition).Methods("DELETE")

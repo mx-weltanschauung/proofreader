@@ -311,6 +311,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithStats(NewStatsHandler(statsRecorder, statsRepo, appMetrics, cfg.Server.TrustProxyHeaders)).
 		WithMetrics(appMetrics)
 
+	router.electronicHandler = &ElectronicHandler{store: searchRepo, renderer: markdownRenderer}
 	router.catalogHandler = &CatalogHandler{
 		store: searchRepo, works: workRepo, search: searchHandler,
 		baseURL: strings.TrimRight(cfg.Server.PublicBaseURL, "/"),
