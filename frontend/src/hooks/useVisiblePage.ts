@@ -59,16 +59,21 @@ export function useVisiblePage(
   }
 
   const observerRef = useRef<IntersectionObserver | null>(null);
-  // Кого наблюдатель уже видел. Слабое множество: выбывшие из DOM секции
-  // держать незачем, и сборщик их заберёт сам.
-  const observedRef = useRef<WeakSet<Element>>(new WeakSet());
+  const observedRef = useRef(new Set<Element>());
 
   const observeNewSections = useCallback(() => {
     const observer = observerRef.current;
     if (!observer) return;
+    const observed = observedRef.current;
+    // Продолжение может заменить HTML абзаца вместе с его прежними швами.
+    for (const section of observed) {
+      if (section.isConnected) continue;
+      observer.unobserve(section);
+      observed.delete(section);
+    }
     document.querySelectorAll(SECTION_SELECTOR).forEach((section) => {
-      if (observedRef.current.has(section)) return;
-      observedRef.current.add(section);
+      if (observed.has(section)) return;
+      observed.add(section);
       observer.observe(section);
     });
   }, []);
@@ -87,12 +92,15 @@ export function useVisiblePage(
       (entries) => {
         for (const entry of entries) {
           const number = pageNumberOf(entry.target);
-          if (number === null) continue;
+          if (number === null || !entry.target.isConnected) continue;
           if (entry.isIntersecting) visible.set(entry.target, number);
           else visible.delete(entry.target);
         }
         // Пусто на самом верху и в самом низу прокрутки. Держим последнее
         // известное значение: подсветка не должна мигать на краях.
+        for (const section of visible.keys()) {
+          if (!section.isConnected) visible.delete(section);
+        }
         if (visible.size === 0) return;
         // Секции соседних страниц лежат рядом, и «верхняя» из пересекающих
         // полосу — наименьший номер. Но склейка полос вкладывает шов новой
@@ -108,7 +116,7 @@ export function useVisiblePage(
       { rootMargin: READING_BAND },
     );
     observerRef.current = observer;
-    observedRef.current = new WeakSet();
+    observedRef.current = new Set();
     observeNewSections();
 
     return () => {

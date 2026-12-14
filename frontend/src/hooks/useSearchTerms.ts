@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { searchApi } from '../services/api';
 import { isTooShortQuery } from '../utils/searchQuery';
 
+const NO_TERMS: string[] = [];
+
 /**
  * Леммы для подсветки по ?q= в адресе режима чтения. Один лёгкий запрос
  * (terms_only=1) — каталог и тома читалке не нужны. Отказ молчаливый:
@@ -28,5 +30,5 @@ export function useSearchTerms(q: string): string[] {
     };
   }, [q]);
 
-  return q.trim() ? terms : [];
+  return q.trim() ? terms : NO_TERMS;
 }

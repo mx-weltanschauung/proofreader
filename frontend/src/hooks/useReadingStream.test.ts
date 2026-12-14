@@ -105,6 +105,29 @@ describe('useReadingStream', () => {
     expect(mockedWindow).toHaveBeenLastCalledWith(47, 53);
   });
 
+  it('отбрасывает запоздалое окно после смены тома', async () => {
+    let finish!: () => void;
+    const late = new Promise<Awaited<ReturnType<typeof readingApi.window>>>((resolve) => {
+      finish = () => resolve({ data: windowOf(53, 10, 63) } as never);
+    });
+    mockedWindow
+      .mockReturnValueOnce(resolveWith(windowOf(43, 10, 53)))
+      .mockReturnValueOnce(late)
+      .mockReturnValueOnce(resolveWith(windowOf(1, 1, null)));
+    const { result, rerender } = renderHook(({ id, start }) => useReadingStream(id, start), {
+      initialProps: { id: 47, start: 43 },
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.loadMore());
+    expect(mockedWindow).toHaveBeenLastCalledWith(47, 53);
+
+    rerender({ id: 48, start: 1 });
+    await waitFor(() => expect(result.current.windows[0].from).toBe(1));
+    await act(finish);
+    expect(result.current.windows.map((w) => w.from)).toEqual([1]);
+    expect(result.current.hasMore).toBe(false);
+  });
+
   it('смена работы или стартовой страницы обнуляет поток', async () => {
     mockedWindow.mockReturnValue(resolveWith(windowOf(43, 10, 53)));
     const { result, rerender } = renderHook(
