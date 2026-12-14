@@ -61,6 +61,10 @@ func clearDownRefusals(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	deleteAllMarginNotes(ctx, t, pool)
 	deleteAllReaderComments(ctx, t, pool)
 	if _, err := pool.Exec(ctx, `DO $$ BEGIN
+		IF to_regclass('public.electronic_drafts') IS NOT NULL THEN
+			DELETE FROM electronic_drafts;
+			DELETE FROM works WHERE electronic;
+		END IF;
 		IF to_regclass('public.edition_authors') IS NOT NULL THEN
 			DELETE FROM edition_authors;
 		END IF;

@@ -132,6 +132,7 @@ type Work struct {
 	Publisher        string     `json:"publisher,omitempty" db:"publisher"`
 	Language         string     `json:"language" db:"language"`
 	Country          string     `json:"country" db:"country"`
+	Electronic       bool       `json:"electronic" db:"electronic"`
 	FilePath         string     `json:"file_path" db:"file_path"`
 	Status           WorkStatus `json:"status" db:"status"`
 	EditionID        *int64     `json:"edition_id,omitempty" db:"edition_id"`
