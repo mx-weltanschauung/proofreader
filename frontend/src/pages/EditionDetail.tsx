@@ -19,7 +19,7 @@ import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
 import { ShareButton } from '../components/ShareButton';
 import { VolumeShelf } from '../components/VolumeShelf';
 import { VolumeTable } from '../components/VolumeTable';
-import { editionPath, numericId } from '../utils/paths';
+import { authorPath, editionPath, numericId } from '../utils/paths';
 import './EditionDetail.css';
 
 export const EditionDetail: React.FC = () => {
@@ -150,6 +150,18 @@ export const EditionDetail: React.FC = () => {
       </Link>
 
       <EditionSummary edition={edition} volumes={shelf} />
+      {edition.authors && edition.authors.length > 0 && (
+        <p>
+          {edition.authors.map((author, index) => (
+            <span key={author.id}>
+              {index > 0 && ', '}
+              <Link to={`${authorPath(author)}?tab=works&edition_id=${edition.id}`}>
+                {author.name}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
 
       {/* Не в EditionSummary: та же сводка стоит на главной, по одной на
           собрание, и пять «Поделиться» подряд там ни к чему. */}

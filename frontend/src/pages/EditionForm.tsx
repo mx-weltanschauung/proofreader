@@ -6,7 +6,9 @@ import { useShelfGroupOptions } from '../hooks/useShelfGroupOptions';
 import { ShelfGroupField } from '../components/ShelfGroupField';
 import { apiErrorMessage } from '../utils/apiError';
 import { slugify } from '../utils/slugify';
-import { numericId, editionPath } from '../utils/paths';
+import { PersonPicker } from '../components/PersonPicker';
+import type { PersonLink } from '../types';
+import { authorPath, numericId, editionPath } from '../utils/paths';
 import './EditionForm.css';
 
 export const EditionForm: React.FC = () => {
@@ -39,6 +41,8 @@ export const EditionForm: React.FC = () => {
   // загрузить его и отослать обратно: PUT /editions пишет поле как пришло, и
   // форма, не знавшая о нём, стирала план при любом сохранении.
   const [volumesPlanned, setVolumesPlanned] = useState('');
+  const [authors, setAuthors] = useState<PersonLink[]>([]);
+  const [authorsEdited, setAuthorsEdited] = useState(false);
   const [shelfGroup, setShelfGroup] = useState('');
   const shelfGroupOptions = useShelfGroupOptions();
   // Подсказка слага живёт только до первой ручной правки: иначе набор
@@ -61,6 +65,8 @@ export const EditionForm: React.FC = () => {
         setOrderOnly(response.data.volume_numbering === 'order');
         setVolumesPlanned(response.data.volumes_planned?.toString() ?? '');
         setShelfGroup(response.data.shelf_group ?? '');
+        setAuthors(response.data.authors ?? []);
+        setAuthorsEdited(false);
         // Существующий слаг менять подсказкой нельзя ни при каких правках.
         setSlugTouched(true);
       } catch (err: unknown) {
@@ -78,6 +84,17 @@ export const EditionForm: React.FC = () => {
   const handleTitleChange = (value: string) => {
     setTitle(value);
     if (!slugTouched) setSlug(slugify(value));
+  };
+
+  const editAuthors = (next: PersonLink[]) => {
+    setAuthors(next);
+    setAuthorsEdited(true);
+  };
+
+  const moveAuthor = (index: number, step: number) => {
+    const next = authors.slice();
+    [next[index], next[index + step]] = [next[index + step], next[index]];
+    editAuthors(next);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -103,6 +120,7 @@ export const EditionForm: React.FC = () => {
       volume_numbering: orderOnly ? ('order' as const) : ('printed' as const),
       volumes_planned: planned,
       shelf_group: shelfGroup.trim(),
+      ...(authorsEdited ? { author_ids: authors.map(({ id }) => id) } : {}),
     };
 
     try {
@@ -204,6 +222,58 @@ export const EditionForm: React.FC = () => {
               полем.
             </p>
           </div>
+
+          <fieldset className="form-group edition-authors">
+            <legend>Авторы собрания</legend>
+            {authors.length > 0 && (
+              <ol>
+                {authors.map((author, index) => (
+                  <li key={author.id}>
+                    <Link to={authorPath(author)}>{author.name}</Link>
+                    <div className="edition-author-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={index === 0}
+                        aria-label={`Выше: ${author.name}`}
+                        onClick={() => moveAuthor(index, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={index === authors.length - 1}
+                        aria-label={`Ниже: ${author.name}`}
+                        onClick={() => moveAuthor(index, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        aria-label={`Убрать: ${author.name}`}
+                        onClick={() => editAuthors(authors.filter(({ id }) => id !== author.id))}
+                      >
+                        Убрать
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <PersonPicker
+              key={authors.length}
+              index={authors.length + 1}
+              personId={null}
+              personName=""
+              personSlug=""
+              onChange={(person) => {
+                if (person && !authors.some(({ id }) => id === person.id))
+                  editAuthors([...authors, person]);
+              }}
+            />
+          </fieldset>
 
           <div className="form-group">
             <label htmlFor="edition-description">Описание</label>

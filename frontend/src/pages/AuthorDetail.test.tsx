@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { personsApi } from '../services/api';
+import { authorBibliographyApi } from '../services/authorBibliography';
 import { useAuth } from '../hooks/useAuth';
 import { AuthorDetail } from './AuthorDetail';
 import type { PersonDetail } from '../types';
@@ -54,9 +55,9 @@ function renderAt(client = new QueryClient({ defaultOptions: { queries: { retry:
   );
 }
 
-describe('AuthorDetail', () => {
-  afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
+describe('AuthorDetail', () => {
   it('статьи по журналам и годам со ссылкой на главу', async () => {
     useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
     vi.spyOn(personsApi, 'get').mockImplementation(() => ok(DETAIL));
@@ -146,4 +147,165 @@ describe('AuthorDetail', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith(4, { name: 'Г. Баммель' }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
+});
+
+it.each(['lesova', 'belov'])('возвращает выборку обоих авторов (%s)', async (slug) => {
+  useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+  vi.spyOn(personsApi, 'get').mockImplementation(() =>
+    ok({ ...DETAIL, person: { ...DETAIL.person, slug }, has_compositions: true, has_events: true }),
+  );
+  const api = vi.spyOn(authorBibliographyApi, 'compositions').mockImplementation(() =>
+    ok({
+      compositions: [
+        {
+          id: 8,
+          title: 'Очерк для проверки',
+          original_title: '',
+          dates: { written_date: '', date_text: '1918', first_published_date: '', display: '1918' },
+          languages: ['de'],
+          readable: true,
+          original: false,
+          translation: true,
+          membership: 'out',
+          in_house: false,
+        },
+      ],
+      languages: ['de'],
+      editions: [],
+      more: false,
+    }),
+  );
+  vi.spyOn(authorBibliographyApi, 'events').mockImplementation(() =>
+    ok({
+      events: [
+        {
+          id: 3,
+          slug: 'meeting',
+          title: 'Собрание читателей',
+          dates: '1918',
+          position: 0,
+          place: '',
+          description: '',
+          kind_id: 1,
+          kind_title: 'Заседания',
+          organization: { id: 2, slug: 'readers', title: 'Кружок', description: '', position: 0 },
+          sections: [
+            {
+              title: 'Повестка кружка',
+              position: 3,
+              compositions: [
+                {
+                  id: 8,
+                  title: 'Доклад о печати',
+                  targets: [
+                    { work_id: 2, chapter_id: 7, title: 'Доклад', label: '', closed: false },
+                  ],
+                },
+                {
+                  id: 9,
+                  title: 'Заключительное слово',
+                  targets: [
+                    { work_id: 2, chapter_id: 8, title: 'Слово', label: '', closed: false },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      kinds: [{ id: 1, organization_id: 2, title: 'Заседания', position: 0 }],
+      more: false,
+    }),
+  );
+  function Card() {
+    const back = useNavigate();
+    return <button onClick={() => void back(-1)}>Вернуться</button>;
+  }
+  render(
+    <MemoryRouter initialEntries={[`/authors/${slug}?event_q=прежний`]}>
+      <Routes>
+        <Route path="/authors/:slug" element={<AuthorDetail />} />
+        <Route path="/compositions/:id" element={<Card />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await screen.findByRole('option', { name: 'немецкий' });
+  fireEvent.change(screen.getByLabelText('Язык'), { target: { value: 'de' } });
+  await waitFor(() =>
+    expect(api).toHaveBeenLastCalledWith(
+      slug,
+      expect.stringContaining('language=de'),
+      expect.any(AbortSignal),
+    ),
+  );
+  fireEvent.click(await screen.findByRole('link', { name: 'Очерк для проверки' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Вернуться' }));
+  expect(await screen.findByRole('link', { name: 'Очерк для проверки' })).toBeVisible();
+  expect(screen.getByLabelText('Язык')).toHaveValue('de');
+  fireEvent.click(screen.getByRole('link', { name: 'События' }));
+  expect(await screen.findByRole('link', { name: 'Повестка кружка' })).toHaveAttribute(
+    'href',
+    '/organizations/readers/meeting#section-4',
+  );
+  expect(screen.getByRole('link', { name: 'Доклад о печати' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Заключительное слово' })).toBeVisible();
+  expect(screen.getByRole('searchbox')).toHaveValue('прежний');
+  fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  fireEvent.click(screen.getByRole('link', { name: 'Произведения' }));
+  await screen.findByRole('link', { name: 'Очерк для проверки' });
+  expect(screen.getByLabelText('Язык')).toHaveValue('de');
+});
+
+it('смена автора отменяет поздний ответ', async () => {
+  useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+  vi.spyOn(personsApi, 'get').mockImplementation((slug) =>
+    ok({ ...DETAIL, person: { ...DETAIL.person, name: slug, slug }, has_compositions: true }),
+  );
+  let reply:
+    | ((response: Awaited<ReturnType<typeof authorBibliographyApi.compositions>>) => void)
+    | undefined;
+  const search = vi.spyOn(authorBibliographyApi, 'compositions').mockImplementation((slug) => {
+    if (slug !== 'belov') return ok({ compositions: [], languages: [], editions: [], more: false });
+    return new Promise((resolve) => {
+      reply = resolve;
+    });
+  });
+  render(
+    <MemoryRouter initialEntries={['/authors/belov']}>
+      <Link to="/authors/lesova">Другой автор</Link>
+      <Routes>
+        <Route path="/authors/:slug" element={<AuthorDetail />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+  const signal = search.mock.calls[0][2];
+  fireEvent.click(screen.getByRole('link', { name: 'Другой автор' }));
+  await screen.findByText('Произведения не найдены');
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    reply?.(
+      await ok({
+        compositions: [
+          {
+            id: 8,
+            title: 'Строка предыдущего автора',
+            original_title: '',
+            dates: { written_date: '', date_text: '', first_published_date: '', display: '' },
+            languages: [],
+            readable: false,
+            original: false,
+            translation: false,
+            membership: '',
+            in_house: false,
+          },
+        ],
+        languages: [],
+        editions: [],
+        more: false,
+      }),
+    );
+  });
+  expect(screen.queryByText('Строка предыдущего автора')).toBeNull();
 });

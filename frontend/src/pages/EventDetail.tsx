@@ -8,7 +8,31 @@ import { chapterPath, eventEditPath, organizationPath, workPath } from '../utils
 import { jumpToAnchor } from '../utils/anchorNav';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge } from '../components/ClosedBadge';
+import { compositionPath } from '../services/compositions';
 import './EventDetail.css';
+
+function AgendaComposition({ target }: { target: EventTarget }) {
+  if (target.composition_id) {
+    return (
+      <>
+        {' '}
+        · <Link to={compositionPath(target.composition_id)}>Карточка произведения</Link>
+      </>
+    );
+  }
+  if (!target.can_create_composition || target.work_id === null || target.chapter_id === null)
+    return null;
+  const params = new URLSearchParams({
+    work_id: String(target.work_id),
+    chapter_id: String(target.chapter_id),
+  });
+  return (
+    <>
+      {' '}
+      · <Link to={`/compositions/new?${params}`}>Добавить произведение</Link>
+    </>
+  );
+}
 
 function targetPath(t: EventTarget): string {
   const work = { id: t.work_id as number };
@@ -54,7 +78,7 @@ function anchorFromHash(hash: string): string {
   }
 }
 
-function SingleTarget({ label, t }: { label: string; t: EventTarget }) {
+function SingleTarget({ label, t, staff }: { label: string; t: EventTarget; staff: boolean }) {
   if (t.broken) {
     return (
       <>
@@ -74,6 +98,7 @@ function SingleTarget({ label, t }: { label: string; t: EventTarget }) {
       <Link to={targetPath(t)}>{label}</Link>
       {t.closed && <ClosedBadge />}
       {t.label && <small className="event-target-label"> {t.label}</small>}
+      {staff && <AgendaComposition target={t} />}
     </>
   );
 }
@@ -187,7 +212,7 @@ export function EventDetail() {
             {section.entries.map((entry, i) => (
               <li key={i} className="event-entry">
                 {entry.targets.length === 1 ? (
-                  <SingleTarget label={entry.label} t={entry.targets[0]} />
+                  <SingleTarget label={entry.label} t={entry.targets[0]} staff={staff} />
                 ) : (
                   <>
                     {entry.label}
@@ -203,6 +228,7 @@ export function EventDetail() {
                             <>
                               <Link to={targetPath(t)}>{t.label || t.title}</Link>
                               {t.closed && <ClosedBadge />}
+                              {staff && <AgendaComposition target={t} />}
                             </>
                           )}
                         </span>

@@ -111,3 +111,148 @@
   align-self: flex-start;
   margin-block-start: 0.25rem;
 }
+
+.author-tabs,
+.author-filter-row,
+.author-filter-flags,
+.author-pagination {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.author-tabs {
+  margin: 1.25rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.author-tabs a {
+  padding: 0.65rem 0.25rem;
+  border-bottom: 2px solid transparent;
+}
+
+.author-tabs a[aria-current='page'] {
+  border-color: var(--color-link);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.author-filters {
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.author-filter-row {
+  align-items: end;
+}
+
+.author-filter-row + .author-filter-row {
+  margin-top: 0.75rem;
+}
+
+.author-filter-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.author-filter-search {
+  flex: 1 1 17rem;
+}
+
+.author-filter-row input,
+.author-filter-row select {
+  max-width: 100%;
+  min-height: 2.5rem;
+}
+
+.author-filter-row input[type='number'] {
+  width: 6rem;
+}
+
+.author-filter-flags {
+  flex-basis: 100%;
+}
+
+.author-filter-flags label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.author-filter-flags input {
+  min-height: auto;
+}
+
+.author-works,
+.author-editions,
+.author-event-sources {
+  list-style: none;
+  padding: 0;
+}
+
+.author-work,
+.author-editions li {
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.75rem 0;
+}
+
+.author-work {
+  display: grid;
+  grid-template-columns: minmax(3.75rem, 8rem) minmax(0, 1fr) max-content;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.author-work-date,
+.author-work-membership {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.author-editions li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.author-event {
+  border-bottom: 1px solid var(--color-border);
+  padding-block: 0.5rem;
+}
+
+.author-event h2,
+.author-event h3,
+.author-event p {
+  margin: 0.5rem 0;
+}
+
+.author-event-section {
+  margin-block: 0.75rem;
+}
+
+.author-event-section > ul {
+  padding-inline-start: 1.25rem;
+}
+
+.author-event-sources {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.author-pagination {
+  margin: 1rem 0;
+}
+
+@media (max-width: 560px) {
+  .author-work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}

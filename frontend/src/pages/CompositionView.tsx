@@ -17,12 +17,15 @@ import {
 import { chaptersApi } from '../services/api';
 import { parseChapterAddress } from '../utils/chapterAddress';
 import { apiErrorStatus } from '../utils/apiError';
+import { eventPath } from '../utils/paths';
 import './Search.css';
 
 interface CardNavigation {
   edit?: boolean;
   initialAddress?: string;
   returnTo?: string;
+  authorReturnTo?: string;
+  authorName?: string;
 }
 
 function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
@@ -105,6 +108,9 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
   if (!card) return <p role="status">Загружаем карточку…</p>;
   return (
     <>
+      {state?.authorReturnTo?.startsWith('/authors/') && (
+        <Link to={state.authorReturnTo}>← {state.authorName || 'К автору'}</Link>
+      )}
       <h1>{card.title}</h1>
       <CompositionMetadata card={card} />
       {card.bibliography && <CompositionBibliographyDetails value={card.bibliography} />}
@@ -159,6 +165,23 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
             Отмена
           </button>
         </div>
+      )}
+      {card.events && card.events.length > 0 && (
+        <section>
+          <h2>В&nbsp;повестках</h2>
+          <ul>
+            {card.events.map((event) => {
+              const href = `${eventPath(event.organization_slug, event.event_slug)}#section-${event.section_position + 1}`;
+              return (
+                <li key={href}>
+                  <Link to={href}>
+                    {event.event_title} · {event.section_title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {card.publications.length > 0 ? (
         <>

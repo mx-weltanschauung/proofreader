@@ -520,6 +520,7 @@ export const documentsApi = {
 // Тело POST/PUT /editions. volume_numbering необязателен: без него сервер
 // заводит печатную нумерацию, а при правке оставляет прежнюю.
 export interface EditionPayload {
+  author_ids?: number[];
   title: string;
   slug: string;
   url_slug: string;
@@ -644,8 +645,10 @@ export const eventsApi = {
 
 export const personsApi = {
   byId: (id: number, signal: AbortSignal) => api.get<Person>(`/persons/by-id/${id}`, { signal }),
-  get: (slug: string) => api.get<PersonDetail>(`/persons/${encodeURIComponent(slug)}`),
-  search: (q: string) => api.get<Person[]>('/persons', { params: { q } }),
+  get: (slug: string, signal?: AbortSignal) =>
+    api.get<PersonDetail>(`/persons/${encodeURIComponent(slug)}`, { signal }),
+  search: (q: string, signal?: AbortSignal) =>
+    api.get<Person[]>('/persons', { params: { q }, signal }),
   update: (id: number, data: { name: string; sort_key?: string }) =>
     api.put<Person>(`/persons/${id}`, data),
   merge: (id: number, from: number) => api.post<Person>(`/persons/${id}/merge`, { from }),

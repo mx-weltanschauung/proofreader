@@ -186,3 +186,26 @@
   width: auto;
   margin: 0;
 }
+
+.edition-authors {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.edition-authors ol {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.edition-authors li + li {
+  margin-top: 0.5rem;
+}
+
+.edition-author-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-inline-start: 0.5rem;
+}

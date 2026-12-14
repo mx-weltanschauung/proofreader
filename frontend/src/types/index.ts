@@ -144,9 +144,20 @@ export interface PersonArticle {
   end_page: number;
 }
 
+export interface PersonLink {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export type AuthorEdition = Pick<Edition, 'id' | 'title' | 'slug' | 'url_slug'>;
+
 export interface PersonDetail {
   person: Person;
   articles: PersonArticle[];
+  editions?: AuthorEdition[];
+  has_compositions?: boolean;
+  has_events?: boolean;
 }
 
 export interface WorkSources {
@@ -228,6 +239,7 @@ export interface Work {
 }
 
 export interface Edition {
+  authors?: PersonLink[];
   id: number;
   title: string;
   slug: string;
@@ -1383,6 +1395,8 @@ export interface EventOrganizationDetail extends EventOrganization {
 }
 
 export interface EventTarget {
+  can_create_composition?: boolean;
+  composition_id?: number;
   kind: 'chapter' | 'work';
   work_id: number | null;
   chapter_id: number | null;

@@ -7,28 +7,34 @@ import {
   type CompositionMember,
   type CompositionSummary,
 } from '../services/compositions';
+import { authorPath } from '../utils/paths';
+import { compositionDate, languageName } from '../utils/compositionDisplay';
 import { publicationCoordinates } from '../utils/publicationCoordinates';
 import './PublicationCatalog.css';
 
-const languages = new Intl.DisplayNames('ru', { type: 'language' });
-
-function compositionDate(value: string) {
-  if (value.length < 7) return value;
-  const [year, month, day] = value.split('-');
-  const date = new Date(`${year}-${month}-${day ?? '01'}T00:00:00Z`);
-  if (Number.isNaN(date.valueOf())) return value;
-  const text = date.toLocaleDateString('ru', {
-    timeZone: 'UTC',
-    month: 'long',
-    ...(day ? { day: 'numeric' } : {}),
-  });
-  return `${text} ${year} года`;
-}
-
 export function CompositionMetadata({ card }: { card: CompositionSummary }) {
-  const values = [card.authors.map((a) => a.name).join(', '), compositionDate(card.date_text)];
-  const text = values.filter(Boolean).join(' · ');
-  return text && <div className="search-volume-meta">{text}</div>;
+  const date = compositionDate(card.date_text);
+  if (card.authors.every((author) => !author.slug)) {
+    const text = [card.authors.map((author) => author.name).join(', '), date]
+      .filter(Boolean)
+      .join(' · ');
+    return text && <div className="search-volume-meta">{text}</div>;
+  }
+  return (
+    <div className="search-volume-meta">
+      {card.authors.map((author, index) => (
+        <span key={author.id}>
+          {index > 0 && ', '}
+          {author.slug ? (
+            <Link to={authorPath({ slug: author.slug })}>{author.name}</Link>
+          ) : (
+            author.name
+          )}
+        </span>
+      ))}
+      {date && (card.authors.length > 0 ? ` · ${date}` : date)}
+    </div>
+  );
 }
 
 export function CompositionReference({
@@ -46,14 +52,6 @@ export function CompositionReference({
       <CompositionMetadata card={card} />
     </>
   );
-}
-
-function languageName(code: string) {
-  try {
-    return languages.of(code) ?? code;
-  } catch {
-    return code;
-  }
 }
 
 export function CompositionBibliographyDetails({ value }: { value: Bibliography }) {
