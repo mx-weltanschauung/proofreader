@@ -333,3 +333,30 @@ func TestReadingWindowSkipsGapInsideWindow(t *testing.T) {
 		t.Errorf("next_from = %d, ожидался null: дыра съела разведчика", *body.NextFrom)
 	}
 }
+
+func TestReadingWindowBeforeUsesOnlyPrecedingNumbers(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		first int
+		last  int
+	}{
+		{"?before=305&count=4", 301, 304},
+		{"?before=3&count=4", 1, 2},
+		{"?before=100&count=999", 50, 99},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			store := readingStore(500)
+			store.getPageRangeFn = func(_ context.Context, _ int64, start, end int) ([]*models.Page, error) {
+				if start != tc.first || end != tc.last {
+					t.Fatalf("диапазон %d–%d, ожидали %d–%d", start, end, tc.first, tc.last)
+				}
+				// Последней полосы нет, и обработчик не добирает окно дальше.
+				return pagesFrom(start, end-start), nil
+			}
+			rec, got := doWindow(t, store, tc.query)
+			if rec.Code != http.StatusOK || len(got.Pages) != tc.last-tc.first || got.NextFrom != nil {
+				t.Fatalf("ответ для контекста: %d, страниц %d, next_from %v", rec.Code, len(got.Pages), got.NextFrom)
+			}
+		})
+	}
+}

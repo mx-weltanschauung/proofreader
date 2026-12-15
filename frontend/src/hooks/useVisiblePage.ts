@@ -34,6 +34,7 @@ export function useVisiblePage(
   enabled: boolean,
   sectionsKey: unknown,
   change: SectionsChange = 'replace',
+  acceptObservation?: () => boolean,
 ): number | null {
   const [page, setPage] = useState<number | null>(null);
   // sectionsKey — на практике массив объектов, склейка в строку различала бы
@@ -101,7 +102,7 @@ export function useVisiblePage(
         for (const section of visible.keys()) {
           if (!section.isConnected) visible.delete(section);
         }
-        if (visible.size === 0) return;
+        if (visible.size === 0 || acceptObservation?.() === false) return;
         // Секции соседних страниц лежат рядом, и «верхняя» из пересекающих
         // полосу — наименьший номер. Но склейка полос вкладывает шов новой
         // страницы ВНУТРЬ секции предыдущей: там наименьший номер означал бы
@@ -123,7 +124,7 @@ export function useVisiblePage(
       observer.disconnect();
       observerRef.current = null;
     };
-  }, [enabled, observerKey, observeNewSections]);
+  }, [enabled, observerKey, observeNewSections, acceptObservation]);
 
   // Догрузка окна: подписываем только то, чего наблюдатель ещё не видел.
   // В режиме replace эффект выше уже подписал весь набор, и здесь ничего не
