@@ -179,7 +179,9 @@ func (g *Generator) register(w *models.Work, file string, s book.Section, top bo
 			target = file + "#" + book.ChapterAnchor(s.ChapterID)
 		}
 		g.chapters[s.ChapterID] = target
-		g.addTitle("chapter", s.Title, w.Title, target)
+		// Переход из поиска обозначает начало главы явно.
+		searchTarget := file + "#" + book.ChapterAnchor(s.ChapterID)
+		g.addTitle("chapter", s.Title, w.Title, searchTarget)
 	}
 	for _, b := range s.Blocks {
 		if b.Child != nil {
@@ -255,6 +257,7 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	b.WriteString(`<div class="text" data-pagefind-body`)
 	if g.ReaderAssets != "" {
 		g.writeQuoteAttrs(&b, res, f.section, prod)
+		fmt.Fprintf(&b, ` data-offline-progress="%d"`, f.section.ChapterID)
 	}
 	b.WriteString(">\n")
 	top := topOf(res)
@@ -411,7 +414,7 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 	}
 	return g.write(res.index, g.page(shell{
 		path: res.index, title: w.Title, crumbs: workCrumbs(res, false), lookupWork: res.lookupWorkID(),
-		body: b.String(), prod: seo.WorkPath(w.ID, w.Slug),
+		body: b.String(), prod: seo.WorkPath(w.ID, w.Slug), resumeWork: w.ID,
 	}))
 }
 

@@ -16,6 +16,7 @@ type locationRow struct {
 	Label    string `json:"label"`
 	Path     string `json:"path"`
 	Chapter  int64  `json:"chapter"`
+	Section  int64  `json:"section"`
 }
 
 type locationCandidate struct {
@@ -26,6 +27,10 @@ type locationCandidate struct {
 
 func (g *Generator) writeLocations(res *workResult, spans map[int64]models.PageSpan) error {
 	var candidates []locationCandidate
+	sections := make(map[string]int64, len(res.files))
+	for _, file := range res.files {
+		sections[file.path] = file.section.ChapterID
+	}
 	var collect func(string, book.Section, int)
 	collect = func(file string, section book.Section, depth int) {
 		first, last, ok := sectionBounds(section)
@@ -41,7 +46,7 @@ func (g *Generator) writeLocations(res *workResult, spans map[int64]models.PageS
 			candidates = append(candidates, locationCandidate{
 				locationRow: locationRow{
 					Internal: internal, Printed: printed, Label: label,
-					Path: file + "#" + book.PageAnchor(printed), Chapter: chapter,
+					Path: file + "#" + book.PageAnchor(printed), Chapter: chapter, Section: sections[file],
 				},
 				span: span, depth: depth,
 			})

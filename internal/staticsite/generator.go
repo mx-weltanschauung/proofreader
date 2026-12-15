@@ -2,6 +2,7 @@ package staticsite
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -56,6 +57,7 @@ type Generator struct {
 	documents   []Document
 	catalog     []int64
 	lookupHome  bool
+	buildID     string
 }
 
 type pageKey struct {
@@ -114,6 +116,9 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.titles = nil
 	g.catalog = nil
 	g.lookupHome = false
+	if g.ReaderAssets != "" {
+		g.buildID = rand.Text()
+	}
 
 	shelf, err := g.Src.Shelf(ctx)
 	if err != nil {

@@ -12,6 +12,7 @@ export interface PageRow {
   label: string;
   path: string;
   chapter: number;
+  section?: number;
 }
 
 interface LookupWork {
@@ -102,7 +103,7 @@ export function createLookupLoader(root: URL, owner: Document) {
   };
 }
 
-type LookupLoader = ReturnType<typeof createLookupLoader>;
+export type LookupLoader = ReturnType<typeof createLookupLoader>;
 type Candidate = { work: LookupWork; internal: number; part?: string };
 type PageMatch = { title: string; url: URL };
 
@@ -130,7 +131,7 @@ function sameFile(a: URL, b: URL) {
   return a.protocol === b.protocol && a.host === b.host && a.pathname === b.pathname;
 }
 
-function pageURL(row: PageRow, work: LookupWork, root: URL) {
+export function pageURL(row: PageRow, work: LookupWork, root: URL) {
   const directory = new URL('.', new URL(work.path, root));
   const target = new URL(row.path, root);
   if (

@@ -32,6 +32,7 @@ type shell struct {
 	scripts    []string
 	catalog    bool  // широкая страница полок
 	lookupWork int64 // работа для перехода по печатному номеру
+	resumeWork int64 // область недавнего чтения на карточке работы
 }
 
 func (g *Generator) page(s shell) string {
@@ -44,7 +45,7 @@ func (g *Generator) page(s shell) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html lang=\"ru\"")
 	if g.ReaderAssets != "" {
-		b.WriteString(` class="offline-reader"`)
+		fmt.Fprintf(&b, ` class="offline-reader" data-offline-build="%s"`, g.buildID)
 	}
 	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n")
 	b.WriteString(`<meta name="viewport" content="width=device-width, initial-scale=1">` + "\n")
@@ -92,6 +93,9 @@ func (g *Generator) page(s shell) string {
 	}
 
 	b.WriteString("<main>\n")
+	if g.ReaderAssets != "" && (s.path == HomeFile || s.resumeWork != 0) {
+		fmt.Fprintf(&b, `<section class="offline-resume" data-offline-resume="%d" hidden></section>`+"\n", s.resumeWork)
+	}
 	if g.ReaderAssets != "" && (s.lookupWork != 0 || s.path == HomeFile && g.lookupHome) {
 		writeLookupForm(&b, s.lookupWork)
 	}
