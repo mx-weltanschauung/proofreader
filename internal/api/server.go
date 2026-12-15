@@ -293,6 +293,9 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithOPDS(opdsHandler).
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
+		WithMeetingSessions(&MeetingSessionHandler{
+			store: repository.NewMeetingSessionRepository(collectionRepo), collections: collectionRepo, closed: closedRepo,
+		}).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
 		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters)).
 		WithHelp(&HelpHandler{
