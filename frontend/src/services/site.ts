@@ -42,19 +42,33 @@ interface InstancePageState {
   html?: string;
 }
 
+export interface AuthorPortrait {
+  src: string;
+  caption: string;
+  source: string;
+  rights: string;
+  x: number;
+  y: number;
+  scale: number;
+}
+
 interface SiteStore {
   site: SiteInfo;
   pages: Partial<Record<InstancePage, InstancePageState>>;
+  portraits: ReadonlyMap<string, AuthorPortrait>;
 }
 
 const LOADING_PAGE: InstancePageState = { status: 'loading' };
+const PORTRAIT_PATH = '/author-portraits/';
 
 const useSiteStore = create<SiteStore>(() => ({
   site: DEFAULT_SITE,
   pages: {},
+  portraits: new Map(),
 }));
 
 let siteRequested = false;
+let portraitsRequested = false;
 const requestedPages = new Set<InstancePage>();
 
 function loadSite(): void {
@@ -104,6 +118,64 @@ function loadInstancePage(page: InstancePage): void {
     .catch(() => setPage({ status: 'missing' }));
 }
 
+function portraitNumber(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && value >= min && value <= max ? value : fallback;
+}
+
+function isPortraitSource(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function readPortraits(data: unknown): Map<string, AuthorPortrait> {
+  const portraits = new Map<string, AuthorPortrait>();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return portraits;
+  for (const [slug, entry] of Object.entries(data)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { image, caption, source, rights, x, y, scale } = entry as Record<string, unknown>;
+    if (
+      typeof image !== 'string' ||
+      !/^[a-z0-9][a-z0-9._-]*\.(?:png|webp|avif|jpe?g)$/i.test(image) ||
+      typeof caption !== 'string' ||
+      !caption.trim() ||
+      typeof rights !== 'string' ||
+      !rights.trim() ||
+      !isPortraitSource(source)
+    ) {
+      continue;
+    }
+    portraits.set(slug, {
+      src: PORTRAIT_PATH + image,
+      caption,
+      source,
+      rights,
+      x: portraitNumber(x, 0, 100, 50),
+      y: portraitNumber(y, 0, 100, 35),
+      scale: portraitNumber(scale, 1, 3, 1),
+    });
+  }
+  return portraits;
+}
+
+function loadAuthorPortraits(): void {
+  if (portraitsRequested) return;
+  portraitsRequested = true;
+  void fetch(PORTRAIT_PATH + 'index.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data: unknown) => {
+      const portraits = readPortraits(data);
+      if (portraits.size > 0) useSiteStore.setState({ portraits });
+    })
+    .catch(() => {
+      // Без файла экземпляра карточки остаются текстовыми.
+    });
+}
+
 export function useSite(): SiteInfo {
   useEffect(loadSite, []);
   return useSiteStore((s) => s.site);
@@ -118,6 +190,11 @@ export function useLegal(): InstancePageState {
   return useInstancePage('legal');
 }
 
+export function useAuthorPortraits(): ReadonlyMap<string, AuthorPortrait> {
+  useEffect(loadAuthorPortraits, []);
+  return useSiteStore((s) => s.portraits);
+}
+
 /** Имя читальни вне React (метаданные проигрывателя): то, что уже известно. */
 export function currentSiteName(): string {
   return useSiteStore.getState().site.siteName;
@@ -126,6 +203,7 @@ export function currentSiteName(): string {
 /** Только для тестов: вернуть стор к началу сессии. */
 export function resetSiteForTests(): void {
   siteRequested = false;
+  portraitsRequested = false;
   requestedPages.clear();
-  useSiteStore.setState({ site: DEFAULT_SITE, pages: {} });
+  useSiteStore.setState({ site: DEFAULT_SITE, pages: {}, portraits: new Map() });
 }

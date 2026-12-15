@@ -28,6 +28,34 @@
   color: var(--color-text-primary);
 }
 
+.home-author h3 a:has(.home-author-portrait) {
+  align-items: center;
+}
+
+.home-author-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-author-portrait {
+  flex: none;
+  width: 48px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: var(--color-bg-tertiary);
+}
+
+.home-author-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--portrait-x) var(--portrait-y);
+  transform: scale(var(--portrait-scale));
+  transform-origin: var(--portrait-x) var(--portrait-y);
+}
+
 .home-author h3 a::after {
   content: '';
   position: absolute;
@@ -39,7 +67,7 @@
   border-color: var(--color-accent);
 }
 
-.home-author h3 span,
+.home-author-arrow,
 .home-author h3 a:hover,
 .home-author h3 a:focus-visible {
   color: var(--color-accent);

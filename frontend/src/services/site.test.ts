@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { DEFAULT_SITE, resetSiteForTests, useLegal, useSite } from './site';
+import { DEFAULT_SITE, resetSiteForTests, useAuthorPortraits, useLegal, useSite } from './site';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -73,4 +73,50 @@ describe('страница правовой информации', () => {
     const { result } = renderHook(() => useLegal());
     await waitFor(() => expect(result.current.status).toBe('missing'));
   });
+});
+
+describe('портреты авторов', () => {
+  const portrait = {
+    image: 'portrait.jpg',
+    caption: 'Портрет 1910 года.',
+    source: 'https://example.org/portrait',
+    rights: 'Общественное достояние.',
+  };
+
+  it('читает описание один раз и использует только допустимые записи', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          author: { ...portrait, y: 27 },
+          other: { ...portrait, image: '../icon.png' },
+          third: { ...portrait, source: 'javascript:void(0)' },
+        }),
+      ),
+    );
+    const { result } = renderHook(() => useAuthorPortraits());
+    const other = renderHook(() => useAuthorPortraits());
+    await waitFor(() => expect(result.current.has('author')).toBe(true));
+    expect([...result.current.keys()]).toEqual(['author']);
+    expect(result.current.get('author')).toEqual({
+      src: '/author-portraits/portrait.jpg',
+      caption: portrait.caption,
+      source: portrait.source,
+      rights: portrait.rights,
+      x: 50,
+      y: 27,
+      scale: 1,
+    });
+    expect(other.result.current).toBe(result.current);
+    expect(fetchSpy.mock.calls).toEqual([['/author-portraits/index.json']]);
+  });
+
+  it.each([new Response('', { status: 404 }), new Response('<!doctype html>')])(
+    'оставляет карточки без портретов при отсутствии описания',
+    async (response) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+      const { result } = renderHook(() => useAuthorPortraits());
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+      expect(result.current.size).toBe(0);
+    },
+  );
 });

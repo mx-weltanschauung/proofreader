@@ -21,7 +21,7 @@ import { buildHomeLayout, DEFAULT_SECTION } from '../utils/homeLayout';
 import { plural } from '../utils/volumeLabel';
 import { chapterPath, editionPath, workPath } from '../utils/paths';
 
-import { useSite } from '../services/site';
+import { useAuthorPortraits, useSite } from '../services/site';
 import './Dashboard.css';
 
 export const Dashboard: React.FC = () => {
@@ -36,12 +36,13 @@ export const Dashboard: React.FC = () => {
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
 
   const { siteName } = useSite();
+  const portraits = useAuthorPortraits();
   useDocumentTitle(siteName);
 
   useEffect(() => {
     const load = async () => {
       try {
-        // Один запрос на всю страницу. Прежде их было шесть в две волны:
+        // Один запрос на весь каталог. Прежде их было шесть в две волны:
         // список собраний и каталог работ, а затем — только дождавшись
         // списка — по запросу на каждое собрание за томами. Вторая волна
         // стоила по 350 мс на собрание, потому что тяжёлая часть запроса
@@ -192,7 +193,9 @@ export const Dashboard: React.FC = () => {
             )}
           </div>
 
-          {section.authors.length > 0 && <HomeAuthors authors={section.authors} />}
+          {section.authors.length > 0 && (
+            <HomeAuthors authors={section.authors} portraits={portraits} />
+          )}
           {section.authors.length > 0 && section.shelves.length > 0 && (
             <h3 id={`${section.anchor}-more`} className="home-section-head">
               Другие собрания
