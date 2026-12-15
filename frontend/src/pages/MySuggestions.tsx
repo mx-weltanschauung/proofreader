@@ -237,12 +237,6 @@ export const MySuggestions: React.FC = () => {
         </section>
       )}
 
-      {user && (
-        <section>
-          <h2 className="my-suggestions-section-title">Мои встречи</h2>
-          <Link to="/mine/meetings">Открыть список встреч</Link>
-        </section>
-      )}
       {user && <ManualHistory key={user.id} />}
       <h2 className="my-suggestions-section-title">Предложенные правки</h2>
       {isLoading && <div className="loading-state">Загрузка…</div>}

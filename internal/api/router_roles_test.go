@@ -234,11 +234,6 @@ var routeAccess = map[string]access{
 	"POST /api/works/{workId}/pages/{pageId}/suggestions":        accessReader,
 	"GET /api/suggestions/mine":                                  accessReader,
 	"GET /api/read-later":                                        accessReader,
-	"GET /api/meeting-sessions":                                  accessReader,
-	"POST /api/meeting-sessions":                                 accessReader,
-	"GET /api/meeting-sessions/{id}":                             accessReader,
-	"PATCH /api/meeting-sessions/{id}":                           accessReader,
-	"DELETE /api/meeting-sessions/{id}":                          accessReader,
 	"PUT /api/read-later/{kind}/{id}":                            accessReader,
 	"DELETE /api/read-later/{kind}/{id}":                         accessReader,
 	"POST /api/works/{workId}/margin-notes":                      accessReader,
@@ -478,6 +473,38 @@ func TestRouterClassifiesEveryRoute(t *testing.T) {
 	if len(unknown) > 0 {
 		t.Fatalf("маршруты без объявленного уровня доступа:\n%s",
 			strings.Join(unknown, "\n"))
+	}
+}
+
+func TestRemovedMeetingSessionRoutesReturnNotFound(t *testing.T) {
+	r := newTestRouter(t).Setup()
+	for _, route := range []struct {
+		method, path string
+	}{
+		{http.MethodGet, "/api/meeting-sessions"},
+		{http.MethodPost, "/api/meeting-sessions"},
+		{http.MethodGet, "/api/meeting-sessions/1"},
+		{http.MethodPatch, "/api/meeting-sessions/1"},
+		{http.MethodDelete, "/api/meeting-sessions/1"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			for _, user := range []struct{ name, token string }{
+				{"гость", ""},
+				{"читатель", readerToken(t)},
+				{"редактор", editorToken(t)},
+				{"администратор", adminToken(t)},
+			} {
+				t.Run(user.name, func(t *testing.T) {
+					req := httptest.NewRequest(route.method, route.path, nil)
+					if user.token != "" {
+						req.Header.Set("Authorization", "Bearer "+user.token)
+					}
+					if code := serveWithRecover(t, r, req); code != http.StatusNotFound {
+						t.Errorf("статус %d, ждали 404", code)
+					}
+				})
+			}
+		})
 	}
 }
 

@@ -82,7 +82,6 @@ type closedSweep struct {
 	readingRefs                         [3]int64 // открытая цель, закрытый том, закрытая глава
 	staffItems, readerItems             []int64
 	meetings                            []int64
-	sessions                            []int64
 	cuts                                []int64
 	track, openTrack, recording         int64
 	openRecording                       int64
@@ -350,18 +349,6 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		f.meetings = append(f.meetings, one(`INSERT INTO collection_meetings(collection_id, position, title)
 			VALUES ($1,1,'Занятие') RETURNING id`, cid))
 		exec(`UPDATE collection_items SET meeting_position=1 WHERE collection_id=$1`, cid)
-	}
-
-	for i, owner := range []int64{editor, reader} {
-		cid := []int64{staff, readerColl}[i]
-		session := one(`INSERT INTO meeting_sessions(owner_id,collection_id,meeting_id,meeting_date,program_revision,request_key,title)
-			VALUES ($1,$2,$3,CURRENT_DATE,0,'sweep','Занятие') RETURNING id`, owner, cid, f.meetings[i])
-		f.sessions = append(f.sessions, session)
-		marker := "Открытый вопрос"
-		if i == 0 {
-			marker = closedMarker
-		}
-		exec(`INSERT INTO meeting_session_questions(session_id,position,body) VALUES($1,1,$2)`, session, marker)
 	}
 
 	// Одобренные разборы, сотруднический и читательский, под одним слагом;
@@ -744,7 +731,6 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"rec/{id}":                       ids(f.recording, f.openRecording, f.ch.recording, f.ch.parentRecording),
 		"help-meetings/{meetingId}":      {"0"},
 		"meetings/{meetingId}":           ids(f.meetings...),
-		"meeting-sessions/{id}":          ids(f.sessions...),
 		"help-requests/{id}":             ids(f.helpRequests...),
 		"parts/{part}":                   ids(f.helpParts...),
 		"offers/{offer}":                 ids(f.helpOffers...),

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { collectionsApi } from '../services/api';
-import { meetingSessions } from '../services/meetingSessions';
 import { downloadAttachment } from '../utils/downloadAttachment';
 import { useAuth } from '../hooks/useAuth';
 import type { Collection } from '../types';
@@ -16,7 +15,6 @@ vi.mock('../services/api', () => ({
   default: { get: vi.fn().mockResolvedValue({ data: [] }) },
 }));
 
-vi.mock('../services/meetingSessions', () => ({ meetingSessions: { list: vi.fn() } }));
 vi.mock('../utils/downloadAttachment', () => ({ downloadAttachment: vi.fn() }));
 
 function ok<T>(data: T): Promise<AxiosResponse<T>> {
@@ -297,6 +295,7 @@ describe('CollectionView: Поделиться', () => {
   });
 
   it('предупреждает о недоступном источнике и скачивает только выбранное занятие', async () => {
+    useAuth.setState({ user: { id: 9, email: '', role: 'reader' }, isAuthenticated: true });
     const [chapter] = COLLECTION.items!;
     vi.mocked(collectionsApi.get).mockReturnValue(
       ok({
@@ -310,47 +309,13 @@ describe('CollectionView: Поделиться', () => {
     renderView();
     await userEvent.click(await screen.findByText('Встреча', { selector: 'summary' }));
     expect(screen.getByText('В архиве будут только доступные источники.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Провести занятие' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Скачать занятие · ZIP' }));
     expect(downloadAttachment).toHaveBeenCalledWith(
       '/api/collections/materializm/meetings/8/download',
       'zanyatie.zip',
       true,
     );
-  });
-
-  it('предлагает продолжить свою встречу обычному читателю', async () => {
-    useAuth.setState({ user: { id: 9, email: '', role: 'reader' }, isAuthenticated: true });
-    vi.mocked(collectionsApi.get).mockReturnValue(
-      ok({
-        ...COLLECTION,
-        published_at: '2026-01-01',
-        meetings: [{ id: 8, position: 1, title: 'Встреча', question: 'Что прочитать?' }],
-      }),
-    );
-    vi.mocked(meetingSessions.list).mockResolvedValue([
-      {
-        id: 16,
-        meeting_id: 8,
-        collection_id: 1,
-        date: '2026-01-01',
-        group_name: 'Группа',
-        revision: 1,
-        program_revision: 1,
-        title: 'Встреча',
-        program_title: 'Программа',
-        next_notes: '',
-        questions: [],
-      },
-    ]);
-    renderView();
-    await userEvent.click(await screen.findByText('Встреча', { selector: 'summary' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Провести занятие' }));
-    expect(meetingSessions.list).toHaveBeenCalledWith(8);
-    expect(await screen.findByRole('link', { name: /Продолжить/ })).toHaveAttribute(
-      'href',
-      '/mine/meetings/16',
-    );
-    expect(screen.getByRole('button', { name: 'Новая встреча' })).toBeVisible();
   });
 
   it('недоступную строку показывает без ссылки и с примечанием', async () => {
