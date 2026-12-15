@@ -32,6 +32,7 @@ func TestOfflineFixture(t *testing.T) {
 	volume := src.volumes[100]
 	volume.Sections = append(volume.Sections, offlineLongChapter())
 	src.shelf.Editions[0].Volumes[0].PagesTotal = offlineLastPage
+	catalogFixture(src)
 	g := &Generator{Src: src, Out: out, BaseURL: baseURL, BuildDate: "2026-10-06",
 		ReaderAssets: os.Getenv("OFFLINE_ASSETS")}
 	if err := g.Run(context.Background()); err != nil {
@@ -52,7 +53,7 @@ func TestOfflineFixture(t *testing.T) {
 	}
 	problems, err := sitecheck.Run(sitecheck.Options{
 		Dir: out, AllowedExternal: baseURL + "/",
-		Expected: map[int64][]int{100: expected, 103: {1}},
+		Expected: map[int64][]int{100: expected, 103: {1}, 104: {1}, 105: {1}, 111: {1}, 112: {1}, 113: {1, 2}},
 	})
 	if err != nil {
 		t.Fatal(err)

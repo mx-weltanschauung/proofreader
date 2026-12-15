@@ -18,6 +18,7 @@ type workResult struct {
 	parent  *workResult // у передних листов — их том
 	summary *models.VolumeSummary
 	index   string
+	pages   int
 	files   []textFile
 	front   []*workResult
 }
@@ -107,7 +108,7 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 		g.addTitle("work", w.Title, editionTitle(ed), res.index)
 	}
 	for _, f := range res.files {
-		g.register(w, f.path, f.section, true)
+		res.pages += g.register(w, f.path, f.section, true)
 	}
 	for i := range res.files {
 		if err := g.writeTextFile(res, i); err != nil {
@@ -168,7 +169,7 @@ func sectionBounds(s book.Section) (first, last book.Page, ok bool) {
 
 // register заносит в карты сборки полосы и главы секции: по ним ссылаются
 // указатель, подборки, избранное и поиск.
-func (g *Generator) register(w *models.Work, file string, s book.Section, top bool) {
+func (g *Generator) register(w *models.Work, file string, s book.Section, top bool) (pages int) {
 	if s.ChapterID != 0 {
 		target := file
 		if !top {
@@ -179,16 +180,18 @@ func (g *Generator) register(w *models.Work, file string, s book.Section, top bo
 	}
 	for _, b := range s.Blocks {
 		if b.Child != nil {
-			g.register(w, file, *b.Child, false)
+			pages += g.register(w, file, *b.Child, false)
 			continue
 		}
 		for _, p := range b.Pages {
 			key := pageKey{w.ID, p.Internal}
 			if _, seen := g.pages[key]; !seen {
 				g.pages[key] = pageLoc{file: file, printed: p.Printed}
+				pages++
 			}
 		}
 	}
+	return pages
 }
 
 // topOf — том, к которому относится работа (сама работа или её родитель).
@@ -276,22 +279,38 @@ func firstInternal(s book.Section) int {
 // writeTocItems печатает подглавы секции ссылками. prefix — путь файла
 // секции относительно текущей страницы; пусто — секция на этой же странице.
 func writeTocItems(b *strings.Builder, s book.Section, prefix string) {
-	var kids []book.Section
-	for _, blk := range s.Blocks {
-		if blk.Child != nil && blk.Child.ChapterID != 0 {
-			kids = append(kids, *blk.Child)
+	var started bool
+	for _, block := range s.Blocks {
+		if block.Child == nil || block.Child.ChapterID == 0 {
+			continue
 		}
+		if !started {
+			b.WriteString("<ul>\n")
+			started = true
+		}
+		child := *block.Child
+		writeTocRow(b, prefix+"#"+book.ChapterAnchor(child.ChapterID), "", child, prefix)
 	}
-	if len(kids) == 0 {
-		return
+	if started {
+		b.WriteString("</ul>\n")
 	}
-	b.WriteString("<ul>\n")
-	for _, k := range kids {
-		fmt.Fprintf(b, `<li><a href="%s">%s</a>`, Esc(prefix+"#"+book.ChapterAnchor(k.ChapterID)), Esc(OneLine(k.Title)))
-		writeTocItems(b, k, prefix)
-		b.WriteString("</li>\n")
+}
+
+func writeTocRow(b *strings.Builder, target, pages string, s book.Section, prefix string) {
+	var children strings.Builder
+	writeTocItems(&children, s, prefix)
+	b.WriteString("<li>")
+	if children.Len() > 0 {
+		b.WriteString("<details open><summary>")
 	}
-	b.WriteString("</ul>\n")
+	fmt.Fprintf(b, `<a href="%s">%s</a>`, Esc(target), Esc(OneLine(s.Title)))
+	if pages != "" {
+		fmt.Fprintf(b, ` <span class="pages">с. %s</span>`, pages)
+	}
+	if children.Len() > 0 {
+		b.WriteString("</summary>\n" + children.String() + "</details>")
+	}
+	b.WriteString("</li>\n")
 }
 
 func (g *Generator) writeWorkIndex(res *workResult) error {
@@ -301,28 +320,41 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 	if a := OneLine(w.Author); a != "" {
 		fmt.Fprintf(&b, `<p class="author">%s</p>`+"\n", Esc(a))
 	}
-	if s := res.summary; s != nil {
+	if s := res.summary; s != nil && s.PagesTotal == res.pages {
 		fmt.Fprintf(&b, `<p class="proofread">Полос: %d. Вычитано людьми: %d, машиной: %d.</p>`+"\n",
-			s.PagesTotal, s.PagesByStatus[string(models.PageStatusProofread)],
+			res.pages, s.PagesByStatus[string(models.PageStatusProofread)],
 			s.PagesByStatus[string(models.PageStatusMachineProofread)])
+	} else if s != nil {
+		fmt.Fprintf(&b, `<p class="proofread">Полос: %d.</p>`+"\n", res.pages)
 	}
-	b.WriteString(`<nav class="toc"><h2>Содержание</h2>` + "\n<ul>\n")
-	for _, f := range res.files {
-		target := rel(res.index, f.path)
-		fmt.Fprintf(&b, `<li><a href="%s">%s</a>`, Esc(target), Esc(OneLine(f.section.Title)))
-		if !w.Electronic {
-			fmt.Fprintf(&b, ` <span class="pages">с. %s</span>`, printedSpan(f.from, f.to))
-		}
-		writeTocItems(&b, f.section, target)
-		b.WriteString("</li>\n")
-	}
-	b.WriteString("</ul>\n</nav>\n")
 	if len(res.front) > 0 {
 		b.WriteString("<h2>Предваряющие материалы</h2>\n<ul>\n")
 		for _, fr := range res.front {
-			fmt.Fprintf(&b, `<li><a href="%s">%s</a></li>`+"\n", Esc(rel(res.index, fr.index)), Esc(OneLine(fr.work.Title)))
+			writeCatalogLink(&b, rel(res.index, fr.index), fr.work.Title)
 		}
 		b.WriteString("</ul>\n")
+	}
+
+	var chapters, gaps strings.Builder
+	for _, f := range res.files {
+		target := rel(res.index, f.path)
+		pages := ""
+		if !w.Electronic {
+			pages = printedSpan(f.from, f.to)
+		}
+		list := &chapters
+		if f.section.ChapterID == 0 {
+			list = &gaps
+		}
+		writeTocRow(list, target, pages, f.section, target)
+	}
+	if chapters.Len() > 0 {
+		b.WriteString(`<nav class="toc" aria-labelledby="contents"><h2 id="contents">Содержание</h2><ul>` +
+			"\n" + chapters.String() + "</ul></nav>\n")
+	}
+	if gaps.Len() > 0 {
+		b.WriteString(`<section class="toc"><h2>Полосы вне глав</h2><ul>` +
+			"\n" + gaps.String() + "</ul></section>\n")
 	}
 	return g.write(res.index, g.page(shell{
 		path: res.index, title: w.Title, crumbs: workCrumbs(res, false),

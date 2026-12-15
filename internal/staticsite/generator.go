@@ -47,13 +47,14 @@ type Generator struct {
 	Apparatus map[int64]map[int]bool
 	Logf      func(format string, args ...any)
 
-	pages    map[pageKey]pageLoc
-	chapters map[int64]string // id главы → путь (у подглавы — с #ch-<id>)
-	works    map[int64]string // id работы → её index.html
-	concepts map[string]bool
-	titles   []titleEntry
-	extras   []link // подборки и разборы для главной
-	catalog  []int64
+	pages       map[pageKey]pageLoc
+	chapters    map[int64]string // id главы → путь (у подглавы — с #ch-<id>)
+	works       map[int64]string // id работы → её index.html
+	concepts    map[string]bool
+	titles      []titleEntry
+	collections []Collection
+	documents   []Document
+	catalog     []int64
 }
 
 type pageKey struct {
@@ -67,11 +68,10 @@ type pageLoc struct {
 	printed int
 }
 
-type link struct{ kind, title, path string }
-
 type editionShelf struct {
-	edition *models.Edition
-	volumes []*workResult
+	edition  *models.Edition
+	volumes  []*workResult
+	prefaces []*workResult
 }
 
 // Built — что попало в сборку: работы каталога (тома и работы вне изданий) и
@@ -109,6 +109,8 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.chapters = map[int64]string{}
 	g.works = map[int64]string{}
 	g.concepts = map[string]bool{}
+	g.titles = nil
+	g.catalog = nil
 
 	shelf, err := g.Src.Shelf(ctx)
 	if err != nil {
@@ -117,6 +119,20 @@ func (g *Generator) Run(ctx context.Context) error {
 	highlights, err := g.Src.Highlights(ctx)
 	if err != nil {
 		return fmt.Errorf("избранное: %w", err)
+	}
+
+	// Шапка должна знать состав архива до записи первой главы.
+	g.collections, err = g.Src.Collections(ctx)
+	if err != nil {
+		return fmt.Errorf("подборки: %w", err)
+	}
+	g.documents, err = g.Src.Documents(ctx)
+	if err != nil {
+		return fmt.Errorf("разборы: %w", err)
+	}
+	conceptList, concepts, err := g.loadConcepts(ctx)
+	if err != nil {
+		return err
 	}
 
 	var shelves []editionShelf
@@ -134,11 +150,16 @@ func (g *Generator) Run(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if res != nil {
+			if res == nil {
+				continue
+			}
+			if w.Role == models.WorkRoleEditionFrontMatter {
+				es.prefaces = append(es.prefaces, res)
+			} else {
 				es.volumes = append(es.volumes, res)
 			}
 		}
-		if len(es.volumes) > 0 {
+		if len(es.volumes)+len(es.prefaces) > 0 {
 			shelves = append(shelves, es)
 		}
 	}
@@ -165,13 +186,13 @@ func (g *Generator) Run(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := g.writeConcepts(ctx); err != nil {
+	if err := g.writeConcepts(conceptList, concepts); err != nil {
 		return err
 	}
-	if err := g.writeCollections(ctx); err != nil {
+	if err := g.writeCollections(); err != nil {
 		return err
 	}
-	if err := g.writeDocuments(ctx); err != nil {
+	if err := g.writeDocuments(); err != nil {
 		return err
 	}
 	if err := g.writeHome(shelves, loose); err != nil {
@@ -250,58 +271,21 @@ func (g *Generator) writeEdition(es editionShelf, highlights []models.EditionHig
 	if len(picks) > 0 {
 		b.WriteString(`<p class="highlights">Избранное: ` + strings.Join(picks, " · ") + "</p>\n")
 	}
-	b.WriteString(`<div class="shelf"><ul>` + "\n")
-	for _, v := range es.volumes {
-		fmt.Fprintf(&b, `<li><a href="%s">%s</a></li>`+"\n", Esc(rel(p, v.index)), Esc(volumeLabel(v.work)))
+	if len(es.prefaces) > 0 {
+		b.WriteString("<h2>Предваряющие материалы</h2>\n<ul>\n")
+		for _, preface := range es.prefaces {
+			writeCatalogLink(&b, rel(p, preface.index), preface.work.Title)
+		}
+		b.WriteString("</ul>\n")
 	}
-	b.WriteString("</ul></div>\n")
+	if len(es.volumes) > 0 {
+		b.WriteString("<h2>Тома и книги</h2>\n")
+		writeShelf(&b, p, es)
+	}
 	return g.write(p, g.page(shell{
-		path: p, title: es.edition.Title, body: b.String(),
+		path: p, title: es.edition.Title, body: b.String(), catalog: true,
 		prod: fmt.Sprintf("/editions/%d-%s", es.edition.ID, editionSlug(es.edition)),
 	}))
-}
-
-func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult) error {
-	var b strings.Builder
-	b.WriteString("<h1>" + Esc(site.Name()) + "</h1>\n")
-	fmt.Fprintf(&b, "<p>Статическая копия читальни от %s: весь текст, без сканов страниц. "+
-		"Открывается с диска и с любого хостинга; как включить поиск по тексту — в PROCHTI.txt.</p>\n", Esc(g.BuildDate))
-	fmt.Fprintf(&b, `<p><a href="%s">Предметный указатель</a> · <a href="%s">Поиск</a></p>`+"\n",
-		Esc(rel(HomeFile, ConceptsIndex)), Esc(rel(HomeFile, SearchFile)))
-	b.WriteString(`<div class="shelf">` + "\n")
-	for _, es := range shelves {
-		fmt.Fprintf(&b, `<h2><a href="%s">%s</a></h2>`+"\n<ul>\n",
-			Esc(rel(HomeFile, EditionIndex(editionSlug(es.edition)))), Esc(OneLine(es.edition.Title)))
-		for _, v := range es.volumes {
-			fmt.Fprintf(&b, `<li><a href="%s">%s</a></li>`+"\n", Esc(rel(HomeFile, v.index)), Esc(volumeLabel(v.work)))
-		}
-		b.WriteString("</ul>\n")
-	}
-	if len(loose) > 0 {
-		b.WriteString("<h2>Вне собраний</h2>\n<ul>\n")
-		for _, v := range loose {
-			fmt.Fprintf(&b, `<li><a href="%s">%s</a></li>`+"\n", Esc(rel(HomeFile, v.index)), Esc(OneLine(v.work.Title)))
-		}
-		b.WriteString("</ul>\n")
-	}
-	for _, kind := range []struct{ key, heading string }{{"collection", "Подборки"}, {"document", "Разборы"}} {
-		var items []link
-		for _, l := range g.extras {
-			if l.kind == kind.key {
-				items = append(items, l)
-			}
-		}
-		if len(items) == 0 {
-			continue
-		}
-		fmt.Fprintf(&b, "<h2>%s</h2>\n<ul>\n", kind.heading)
-		for _, l := range items {
-			fmt.Fprintf(&b, `<li><a href="%s">%s</a></li>`+"\n", Esc(rel(HomeFile, l.path)), Esc(OneLine(l.title)))
-		}
-		b.WriteString("</ul>\n")
-	}
-	b.WriteString("</div>\n")
-	return g.write(HomeFile, g.page(shell{path: HomeFile, body: b.String(), prod: "/"}))
 }
 
 func (g *Generator) writeAssets(readerAssets []readerAsset) error {

@@ -30,6 +30,7 @@ type shell struct {
 	body    string // готовый HTML, ссылки уже относительные
 	prod    string // путь на боевом («/works/49-…»); пусто — без ссылки
 	scripts []string
+	catalog bool // широкая страница полок
 }
 
 func (g *Generator) page(s shell) string {
@@ -52,10 +53,24 @@ func (g *Generator) page(s shell) string {
 		b.WriteString(`<link rel="stylesheet" href="` + href(readerAssetDir+readerStyle) + `">` + "\n")
 		b.WriteString(`<script defer src="` + href(readerAssetDir+readerScript) + `"></script>` + "\n")
 	}
-	b.WriteString("</head>\n<body>\n")
+	b.WriteString("</head>\n<body")
+	if s.catalog {
+		b.WriteString(` class="catalog"`)
+	}
+	b.WriteString(">\n")
 
 	b.WriteString(`<header class="site"><a class="brand" href="` + href(HomeFile) + `">` + Esc(site.Name()) + `</a>`)
-	b.WriteString(`<nav><a href="` + href(ConceptsIndex) + `">Указатель</a><a href="` + href(SearchFile) + `">Поиск</a></nav>`)
+	b.WriteString(`<nav aria-label="Разделы читальни">`)
+	if len(g.concepts) > 0 {
+		b.WriteString(`<a href="` + href(ConceptsIndex) + `">Указатель</a>`)
+	}
+	if len(g.collections) > 0 {
+		b.WriteString(`<a href="` + href(HomeFile+"#collections") + `">Подборки</a>`)
+	}
+	if len(g.documents) > 0 {
+		b.WriteString(`<a href="` + href(HomeFile+"#documents") + `">Разборы</a>`)
+	}
+	b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a><a href="` + href("PROCHTI.txt") + `">Как читать</a></nav>`)
 	b.WriteString(`<form class="site-search" action="` + href(SearchFile) + `" method="get">`)
 	b.WriteString(`<input type="search" name="q" placeholder="Поиск по заглавиям" aria-label="Поиск по заглавиям"></form>`)
 	b.WriteString("</header>\n")

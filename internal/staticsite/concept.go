@@ -12,10 +12,10 @@ import (
 	"proofreader/pkg/book"
 )
 
-func (g *Generator) writeConcepts(ctx context.Context) error {
+func (g *Generator) loadConcepts(ctx context.Context) ([]ConceptEntry, map[string]*Concept, error) {
 	list, err := g.Src.ConceptList(ctx)
 	if err != nil {
-		return fmt.Errorf("список понятий: %w", err)
+		return nil, nil, fmt.Errorf("список понятий: %w", err)
 	}
 	// Сначала все понятия читаются и сводятся к статьям сборки: понятие, у
 	// которого не осталось ни одной, не пишется, и ссылки «см.» соседей должны
@@ -29,10 +29,10 @@ func (g *Generator) writeConcepts(ctx context.Context) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("понятие %q: %w", c.Slug, err)
+			return nil, nil, fmt.Errorf("понятие %q: %w", c.Slug, err)
 		}
 		if concept == nil {
-			return fmt.Errorf("понятие %q есть в списке, но не читается", c.Slug)
+			return nil, nil, fmt.Errorf("понятие %q есть в списке, но не читается", c.Slug)
 		}
 		var arts []ConceptArticle
 		for _, a := range concept.Articles {
@@ -51,6 +51,10 @@ func (g *Generator) writeConcepts(ctx context.Context) error {
 	for _, c := range kept {
 		g.concepts[c.Slug] = true
 	}
+	return kept, loaded, nil
+}
+
+func (g *Generator) writeConcepts(kept []ConceptEntry, loaded map[string]*Concept) error {
 	for _, c := range kept {
 		concept := loaded[c.Slug]
 		p := ConceptFile(c.Slug)
