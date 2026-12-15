@@ -2,14 +2,17 @@ import { AuthorPublications } from '../components/AuthorPublications';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { personsApi } from '../services/api';
-import type { Person, PersonDetail } from '../types';
+import { editionsApi, personsApi } from '../services/api';
+import type { AuthorEdition, Person, PersonDetail, VolumeSummary } from '../types';
 import { useAuth, canEdit as canEditUser } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { apiErrorMessage } from '../utils/apiError';
 import { articleKindLabel } from '../utils/credits';
-import { chapterPath, editionPath, journalPath } from '../utils/paths';
+import { chapterPath, editionPath, journalPath, workPath } from '../utils/paths';
 import { issueDesignation } from '../utils/issueDesignation';
+import { splitEditionVolumes } from '../utils/editionStats';
+import { shownVolumeNumber } from '../utils/shownVolume';
+import { spineNumberParts, volumeLabel, volumeName } from '../utils/volumeLabel';
 import { ReadLaterButton } from '../components/ReadLaterButton';
 import { AuthorBibliography } from '../components/AuthorBibliography';
 import { AuthorEvents } from '../components/AuthorEvents';
@@ -21,6 +24,106 @@ const tabs = [
   ['events', 'События'],
   ['journals', 'В журналах'],
 ] as const;
+
+const shelfLimit = 16;
+
+function AuthorVolumeShelf({ volumes }: { volumes: VolumeSummary[] }) {
+  const [peek, setPeek] = useState('');
+  useEffect(() => {
+    if (!peek) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPeek('');
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [peek]);
+
+  return (
+    <div className="author-volume-shelf">
+      {peek && (
+        <span className="author-volume-peek" aria-hidden="true">
+          {peek}
+        </span>
+      )}
+      {volumes.map((volume) => {
+        const { number, part } = spineNumberParts(volume);
+        const label = volumeLabel(volume);
+        const name = label ? `${volumeName(volume)}. ${label}` : volumeName(volume);
+        return (
+          <Link
+            key={volume.id}
+            className="author-volume"
+            to={workPath(volume)}
+            aria-label={name}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== 'touch') setPeek(name);
+            }}
+            onPointerLeave={() => setPeek('')}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) setPeek(name);
+            }}
+            onBlur={() => setPeek('')}
+          >
+            <span aria-hidden="true">{number}</span>
+            {part && (
+              <span className="author-volume-part" aria-hidden="true">
+                {part}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function AuthorEditionRow({
+  edition,
+  showVolumes,
+  worksLink,
+}: {
+  edition: AuthorEdition;
+  showVolumes: boolean;
+  worksLink?: string;
+}) {
+  const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
+  useEffect(() => {
+    if (!showVolumes) return;
+    let active = true;
+    void editionsApi.volumes(edition.id).then(
+      ({ data }) => {
+        if (!active) return;
+        const { shelf } = splitEditionVolumes(data ?? []);
+        if (shelf.every((volume) => shownVolumeNumber(volume) !== undefined)) setVolumes(shelf);
+      },
+      () => {
+        // Ссылка на собрание и список публикаций доступны без ряда корешков.
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [edition.id, showVolumes]);
+
+  return (
+    <li>
+      <Link to={editionPath(edition)} className="author-edition-link">
+        <span className="author-edition-title">{edition.title}</span>
+        {showVolumes && (
+          <span className="author-edition-action">
+            {volumes.length > shelfLimit ? 'Все тома' : 'Открыть собрание'}&nbsp;→
+          </span>
+        )}
+      </Link>
+      {volumes.length > 0 && <AuthorVolumeShelf volumes={volumes.slice(0, shelfLimit)} />}
+      {worksLink && (
+        <Link className="author-edition-works" to={worksLink}>
+          Произведения в&nbsp;собрании
+        </Link>
+      )}
+    </li>
+  );
+}
 
 export function AuthorDetail() {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -125,6 +228,7 @@ function AuthorProfile({ slug }: { slug: string }) {
   }
 
   const editions = detail.editions ?? [];
+  const singleEdition = editions.length === 1;
   const available = {
     works:
       detail.has_compositions || editions.some(({ id }) => String(id) === params.get('edition_id')),
@@ -147,23 +251,34 @@ function AuthorProfile({ slug }: { slug: string }) {
 
   return (
     <div className="author-page">
-      <Link to="/" className="back-link">
-        ← В читальню
-      </Link>
-      <h1 className="author-name">{detail.person.name}</h1>
-      <p>
-        <Link to={`/catalog?${new URLSearchParams({ author: detail.person.name })}`}>
-          Найти публикации в&nbsp;каталоге
-        </Link>
-      </p>
-      {canEdit && (
-        <Link
-          className="btn btn-secondary btn-sm"
-          to={`/compositions/new?person_id=${detail.person.id}`}
-        >
-          Добавить произведение
-        </Link>
-      )}
+      <header className="author-header">
+        <h1 className="author-name">{detail.person.name}</h1>
+        <div className="author-header-actions">
+          <Link
+            className="author-catalog-link"
+            to={`/catalog?${new URLSearchParams({ author: detail.person.name })}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path
+                d="m10.5 10.5 3.5 3.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            Публикации в&nbsp;каталоге
+          </Link>
+          {canEdit && (
+            <Link
+              className="btn btn-secondary btn-sm"
+              to={`/compositions/new?person_id=${detail.person.id}`}
+            >
+              Добавить произведение
+            </Link>
+          )}
+        </div>
+      </header>
       {visibleTabs.length > 0 && (
         <nav className="author-tabs" aria-label="Материалы автора">
           {visibleTabs.map(([id, label]) => (
@@ -185,19 +300,19 @@ function AuthorProfile({ slug }: { slug: string }) {
         <AuthorEvents key={reloadKey} slug={slug} name={detail.person.name} />
       )}
       {active === 'editions' && (
-        <ul className="author-editions">
-          {editions.map((edition) => (
-            <li key={edition.id}>
-              <Link to={editionPath(edition)}>{edition.title}</Link>
-              {detail.has_compositions && (
-                <Link to={tabLink('works', edition.id)}>Произведения в&nbsp;собрании</Link>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {active === 'editions' && (
-        <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
+        <>
+          <ul className="author-editions">
+            {editions.map((edition) => (
+              <AuthorEditionRow
+                key={`${edition.id}:${singleEdition}`}
+                edition={edition}
+                showVolumes={singleEdition}
+                worksLink={detail.has_compositions ? tabLink('works', edition.id) : undefined}
+              />
+            ))}
+          </ul>
+          <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
+        </>
       )}
       {!active && <p>У&nbsp;автора пока нет материалов</p>}
       {active === 'journals' &&

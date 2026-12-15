@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { personsApi } from '../services/api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { editionsApi, personsApi } from '../services/api';
 import { authorBibliographyApi } from '../services/authorBibliography';
 import { useAuth } from '../hooks/useAuth';
 import { AuthorDetail } from './AuthorDetail';
-import type { PersonDetail } from '../types';
+import type { PersonDetail, VolumeSummary } from '../types';
 
 function ok<T>(data: T) {
   return Promise.resolve({ data } as unknown as AxiosResponse<T>);
@@ -34,6 +34,33 @@ const DETAIL: PersonDetail = {
   ],
 };
 
+const EDITION = {
+  id: 15,
+  title: 'Гр. Баммель. Сочинения. Издание второе',
+  slug: 'books',
+  url_slug: 'collected-works',
+};
+
+function volume(id: number, fields: Partial<VolumeSummary> = {}): VolumeSummary {
+  return {
+    id,
+    title: 'Том',
+    author: '',
+    language: 'ru',
+    country: '',
+    file_path: '',
+    status: 'completed',
+    page_offset: 0,
+    owner_id: 1,
+    created_at: '',
+    updated_at: '',
+    pages_total: 0,
+    pages_by_status: {},
+    chapters_total: 0,
+    ...fields,
+  };
+}
+
 function asEditor() {
   useAuth.setState({
     user: { id: 1, role: 'editor' } as never,
@@ -43,10 +70,13 @@ function asEditor() {
   });
 }
 
-function renderAt(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+function renderAt(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  url = '/authors/gr-bammel',
+) {
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/authors/gr-bammel']}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/authors/:slug" element={<AuthorDetail />} />
         </Routes>
@@ -55,7 +85,189 @@ function renderAt(client = new QueryClient({ defaultOptions: { queries: { retry:
   );
 }
 
+beforeEach(() => {
+  useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+  vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok([]));
+});
 afterEach(() => vi.restoreAllMocks());
+
+describe('Собрания сочинений на странице автора', () => {
+  beforeEach(() => {
+    vi.spyOn(personsApi, 'get').mockImplementation(() => ok({ ...DETAIL, editions: [EDITION] }));
+    vi.spyOn(authorBibliographyApi, 'publications').mockImplementation(() =>
+      ok({ publications: [], more: false }),
+    );
+  });
+
+  it('сохраняет каталог и адрес редакторской ссылки', async () => {
+    renderAt();
+    const catalog = await screen.findByRole('link', { name: /Публикации в\sкаталоге/ });
+    expect(catalog).toHaveAttribute(
+      'href',
+      `/catalog?${new URLSearchParams({ author: DETAIL.person.name })}`,
+    );
+    expect(screen.queryByRole('link', { name: /В читальню/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Добавить произведение' })).not.toBeInTheDocument();
+    act(asEditor);
+    expect(await screen.findByRole('link', { name: 'Добавить произведение' })).toHaveAttribute(
+      'href',
+      '/compositions/new?person_id=4',
+    );
+  });
+
+  it('оставляет ссылку в читальню при ошибке автора', async () => {
+    vi.mocked(personsApi.get).mockRejectedValueOnce(new Error('Ошибка запроса'));
+    renderAt();
+    expect(await screen.findByRole('link', { name: /В читальню/ })).toHaveAttribute('href', '/');
+  });
+
+  it('загружает одно собрание и сохраняет порядок книг, пропуски и части', async () => {
+    vi.mocked(personsApi.get).mockImplementation(() =>
+      ok({ ...DETAIL, editions: [EDITION], has_compositions: true }),
+    );
+    vi.mocked(editionsApi.volumes).mockImplementation(() =>
+      ok([
+        volume(20, { role: 'edition_front_matter', title: 'Предисловие' }),
+        volume(22, { volume_number: 4, volume_part: 'II', shelf_label: 'Письма', slug: 'letters' }),
+        volume(21, { volume_number: 1, shelf_label: 'Статьи' }),
+      ]),
+    );
+    renderAt(undefined, '/authors/gr-bammel?tab=editions&membership=in&offset=2&pub_q=очерк');
+    const part = await screen.findByRole('link', { name: 'Том 4·II. Письма' });
+    expect(part).toHaveTextContent('4II');
+    expect(part).toHaveAttribute('href', '/works/22-letters');
+    const edition = part.closest('li')!;
+    const links = within(edition).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/editions/15-collected-works',
+      '/works/22-letters',
+      '/works/21',
+      `/authors/gr-bammel?tab=works&pub_q=${encodeURIComponent('очерк')}&edition_id=15`,
+    ]);
+    expect(links[0]).toHaveTextContent(EDITION.title);
+    expect(links[0]).toHaveTextContent('Открыть собрание →');
+    expect(links[3]).toHaveAccessibleName(/Произведения в\sсобрании/);
+    expect(links[0]).not.toContainElement(links[3]);
+    expect(vi.mocked(editionsApi.volumes).mock.calls).toEqual([[15]]);
+  });
+
+  it('показывает первые 16 книг и ссылку на все тома', async () => {
+    vi.mocked(editionsApi.volumes).mockImplementation(() =>
+      ok(Array.from({ length: 17 }, (_, i) => volume(i + 1, { volume_number: i + 1 }))),
+    );
+    renderAt();
+    expect(await screen.findByRole('link', { name: /Все тома/ })).toHaveAttribute(
+      'href',
+      '/editions/15-collected-works',
+    );
+    expect(screen.getAllByRole('link', { name: /^Том \d+$/ })).toHaveLength(16);
+    expect(screen.queryByRole('link', { name: 'Том 17' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['условным номером', volume(2, { volume_number: 2, volume_order_only: true })],
+    ['томом без номера', volume(2)],
+    ['пустым ответом', null],
+    ['ошибкой', undefined],
+  ])('сохраняет ссылку и доступ к публикациям при ответе с %s', async (_case, book) => {
+    vi.mocked(editionsApi.volumes).mockImplementation(() => {
+      if (book === undefined) return Promise.reject(new Error('Ошибка запроса'));
+      return ok(book ? [volume(1, { volume_number: 1 }), book] : null);
+    });
+    vi.mocked(authorBibliographyApi.publications).mockImplementation(() =>
+      ok({
+        publications: [
+          {
+            id: 7,
+            work_id: 1,
+            work_title: 'Книга',
+            title: 'Очерк',
+            path: '/works/1/chapters/7',
+            authors: ['Гр. Баммель'],
+          },
+        ],
+        more: false,
+      }),
+    );
+    renderAt();
+    expect(await screen.findByRole('link', { name: 'Очерк' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /Открыть собрание/ })).toHaveAttribute(
+      'href',
+      '/editions/15-collected-works',
+    );
+    expect(screen.queryByRole('link', { name: /^Том / })).not.toBeInTheDocument();
+    expect(vi.mocked(editionsApi.volumes).mock.calls).toEqual([[15]]);
+  });
+
+  it('при нескольких собраниях сохраняет список и фильтр без запросов томов', async () => {
+    const other = { id: 9, title: 'Избранное', slug: 'selected' };
+    vi.mocked(personsApi.get).mockImplementation(() =>
+      ok({ ...DETAIL, editions: [EDITION, other] }),
+    );
+    renderAt(undefined, '/authors/gr-bammel?pub_edition_id=9');
+    const first = await screen.findByRole('link', { name: EDITION.title });
+    const list = first.closest('ul')!;
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/editions/15-collected-works', '/editions/9-selected']);
+    expect(screen.getByLabelText('Собрание')).toHaveValue('9');
+    expect(editionsApi.volumes).not.toHaveBeenCalled();
+  });
+
+  it.each(['вкладки', 'автора', 'роли'])(
+    'отбрасывает поздний ответ при смене %s',
+    async (change) => {
+      type Response = Awaited<ReturnType<typeof editionsApi.volumes>>;
+      let reply: (response: Response) => void;
+      vi.mocked(editionsApi.volumes)
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              reply = resolve;
+            }),
+        )
+        .mockImplementationOnce(() => ok([volume(2, { volume_number: 2 })]));
+      const startsOnJournals = change === 'вкладки';
+      if (change === 'роли') asEditor();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter
+            initialEntries={[
+              `/authors/gr-bammel?tab=${startsOnJournals ? 'journals' : 'editions'}`,
+            ]}
+          >
+            <Link to="/authors/orlov?tab=editions">Другой автор</Link>
+            <Routes>
+              <Route path="/authors/:slug" element={<AuthorDetail />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      if (startsOnJournals) {
+        const tab = await screen.findByRole('link', { name: 'Собрания сочинений' });
+        expect(editionsApi.volumes).not.toHaveBeenCalled();
+        fireEvent.click(tab);
+      }
+      expect(await screen.findByRole('link', { name: /Открыть собрание/ })).toBeVisible();
+      expect(editionsApi.volumes).toHaveBeenCalledTimes(1);
+      if (change === 'вкладки') {
+        fireEvent.click(screen.getByRole('link', { name: /В\sжурналах/ }));
+        fireEvent.click(screen.getByRole('link', { name: 'Собрания сочинений' }));
+      } else if (change === 'автора') {
+        fireEvent.click(screen.getByRole('link', { name: 'Другой автор' }));
+      } else {
+        act(() => useAuth.setState({ user: { id: 1, role: 'reader' } as never }));
+      }
+      expect(await screen.findByRole('link', { name: 'Том 2' })).toBeVisible();
+      await act(async () => reply(await ok([volume(1, { volume_number: 1 })])));
+      expect(editionsApi.volumes).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('link', { name: 'Том 1' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Том 2' })).toBeVisible();
+    },
+  );
+});
 
 describe('AuthorDetail', () => {
   it('статьи по журналам и годам со ссылкой на главу', async () => {
