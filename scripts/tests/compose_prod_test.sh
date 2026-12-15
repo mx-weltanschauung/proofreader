@@ -65,7 +65,8 @@ prod() {
 
 test_local_storage_keeps_seaweedfs() {
   prod_project local
-  prod config --services | grep -qx seaweedfs ||
+  # Дочитываем вывод Compose, чтобы он успел завершиться без SIGPIPE.
+  prod config --services | grep -x seaweedfs >/dev/null ||
     fail "при COMPOSE_PROFILES=local-storage seaweedfs обязан быть в стеке: $(prod config --services | tr '\n' ' ')"
 }
 
