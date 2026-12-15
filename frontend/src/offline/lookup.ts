@@ -184,9 +184,10 @@ export function initLookup(
         location.hash = target.hash;
       }
     } else {
-      location.assign(target.href);
+      location.assign(withPrefs(target).href);
     }
   },
+  withPrefs: (target: URL) => URL = (target) => target,
 ) {
   const owner = panel.ownerDocument;
   const form = panel.querySelector('form');

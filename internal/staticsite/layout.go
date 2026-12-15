@@ -71,7 +71,11 @@ func (g *Generator) page(s shell) string {
 	if len(g.documents) > 0 {
 		b.WriteString(`<a href="` + href(HomeFile+"#documents") + `">Разборы</a>`)
 	}
-	b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a><a href="` + href("PROCHTI.txt") + `">Как читать</a></nav>`)
+	b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a><a data-offline-help href="` + href("PROCHTI.txt") + `">Как читать</a>`)
+	if g.ReaderAssets != "" {
+		b.WriteString(`<button type="button" data-open-preferences aria-haspopup="dialog" hidden>Как читать</button>`)
+	}
+	b.WriteString("</nav>")
 	b.WriteString(`<form class="site-search" action="` + href(SearchFile) + `" method="get">`)
 	b.WriteString(`<input type="search" name="q" placeholder="Поиск по заглавиям" aria-label="Поиск по заглавиям"></form>`)
 	b.WriteString("</header>\n")
@@ -104,6 +108,19 @@ func (g *Generator) page(s shell) string {
 		b.WriteString(` <a href="` + Esc(strings.TrimSuffix(g.BaseURL, "/")+"/legal#copyright") + `">Права на тексты и снятие по жалобе</a>.`)
 	}
 	b.WriteString("</p></footer>\n")
+
+	if g.ReaderAssets != "" {
+		b.WriteString(`<dialog class="offline-dialog preferences" data-offline-preferences aria-labelledby="preferences-title">
+<form method="dialog" class="offline-dialog-header">
+<h2 id="preferences-title">Как читать</h2><button autofocus>Закрыть</button>
+</form>
+<div class="preferences-fields"></div>
+<div class="preferences-size"><label for="offline-font-size">Кегль</label> <output></output><input id="offline-font-size" type="range" name="fontSize"></div>
+<label class="preferences-numbers"><input type="checkbox" name="pageNumbers"> Номера страниц</label>
+<div class="preferences-actions"><button type="button" data-reset-preferences>Сбросить настройки</button>
+<a href="` + href("PROCHTI.txt") + `">Справка о читальне</a></div>
+</dialog>` + "\n")
+	}
 
 	for _, src := range s.scripts {
 		b.WriteString(`<script src="` + href(src) + `"></script>` + "\n")
