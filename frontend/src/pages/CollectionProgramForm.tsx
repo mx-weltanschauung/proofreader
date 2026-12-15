@@ -110,6 +110,7 @@ export function CollectionProgramForm({
     try {
       await onSave({
         revision,
+        questions_version: 1,
         meetings: meetings.map(({ id, title, questions, entries }) => ({
           ...(id === undefined ? {} : { id }),
           title,

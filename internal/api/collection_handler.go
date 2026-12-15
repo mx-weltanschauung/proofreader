@@ -417,9 +417,10 @@ func (h *CollectionHandler) SaveProgram(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var req struct {
-		Revision   *int64                          `json:"revision"`
-		Meetings   []models.CollectionMeetingInput `json:"meetings"`
-		Unassigned []int64                         `json:"unassigned_item_ids"`
+		QuestionsVersion int                             `json:"questions_version"`
+		Revision         *int64                          `json:"revision"`
+		Meetings         []models.CollectionMeetingInput `json:"meetings"`
+		Unassigned       []int64                         `json:"unassigned_item_ids"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		var tooLarge *http.MaxBytesError
@@ -434,6 +435,22 @@ func (h *CollectionHandler) SaveProgram(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "Укажите версию программы, занятия и тексты вне занятий")
 		return
 	}
+	// Если занятий больше нет, по их полям нельзя отличить старую форму
+	// от новой. Новая форма обозначает формат даже при пустом списке.
+	if len(req.Meetings) == 0 && req.QuestionsVersion != 1 {
+		composition, err := h.collectionStore.Composition(ctx, collection.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось получить программу")
+			return
+		}
+		for _, meeting := range composition.Meetings {
+			if len(meeting.Questions) > 1 || len(meeting.Questions) == 1 && len(meeting.Questions[0].ItemIDs) > 0 {
+				writeError(w, http.StatusConflict, "В программе есть несколько вопросов или связи с текстами. Откройте программу заново.")
+				return
+			}
+		}
+	}
+
 	for i := range req.Meetings {
 		meeting := &req.Meetings[i]
 		meeting.Title = strings.TrimSpace(meeting.Title)
