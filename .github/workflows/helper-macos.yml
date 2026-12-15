@@ -1,0 +1,22 @@
+name: helper macOS
+
+# Отдельный запуск позволяет обязательной проверке go идти независимо
+# от очереди раннеров Apple Silicon.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'volunteer/proofread-assist/**'
+      - '.github/workflows/helper-build.yml'
+      - '.github/workflows/helper-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helper:
+    uses: ./.github/workflows/helper-build.yml
+    with:
+      os: macos-15

@@ -4,7 +4,7 @@
 
 ## Установка
 
-1. Откройте [успешные сборки основной ветки](https://github.com/mx-weltanschauung/proofreader/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), выберите последнюю сборку с артефактами `proofread-assist`. Для скачивания артефактов GitHub нужен вход в аккаунт.
+1. Откройте последнюю успешную сборку основной ветки для своей системы. Для Linux и Windows архивы публикуются в [ci](https://github.com/mx-weltanschauung/proofreader/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), для macOS на Apple Silicon — в [helper macOS](https://github.com/mx-weltanschauung/proofreader/actions/workflows/helper-macos.yml?query=branch%3Amain+is%3Asuccess). Для скачивания артефактов войдите в аккаунт GitHub.
 2. Внизу страницы в **Artifacts** скачайте архив для своей системы и архитектуры. Доступны Windows x64, Linux x64 и macOS на Apple Silicon. Распакуйте ZIP от GitHub, затем вложенный архив с номером версии. На Linux и macOS команда `tar -xzf имя-архива.tar.gz` сохраняет право запуска.
 3. Откройте терминал в папке с программой. Проверьте версию командой `.\proofread-assist.exe --version` в Windows PowerShell или `./proofread-assist --version` в Linux и macOS. Python и Tesseract для обычного анализа не требуются.
 

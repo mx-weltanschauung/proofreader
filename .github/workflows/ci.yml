@@ -13,32 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: volunteer/proofread-assist
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install pytest certifi pyinstaller==6.16.0
-      - run: python -m pytest -q
-      - run: python packaging/build.py
-      - name: Проверка связки и возобновления в собранной программе
-        shell: bash
-        run: |
-          binary="$PWD/dist/proofread-assist"
-          if [[ "$RUNNER_OS" == Windows ]]; then binary="$(cygpath -w "$binary.exe")"; fi
-          PROOFREAD_ASSIST_BINARY="$binary" python -m pytest -q tests/test_resume.py -k retries_one_failed_page
-      - uses: actions/upload-artifact@v4
-        with:
-          name: proofread-assist-${{ matrix.os }}-${{ runner.arch }}
-          path: |
-            volunteer/proofread-assist/dist/*.tar.gz
-            volunteer/proofread-assist/dist/*.zip
-          if-no-files-found: error
+        os: [ubuntu-24.04, windows-2022]
+    uses: ./.github/workflows/helper-build.yml
+    with:
+      os: ${{ matrix.os }}
 
   go:
     needs: helper
