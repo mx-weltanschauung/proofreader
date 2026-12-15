@@ -303,7 +303,7 @@ func TestAgendaUnknownEventIs404(t *testing.T) {
 func TestEventWriteRoutesNotShadowedByPublicRead(t *testing.T) {
 	f := newWriteFake()
 	rt := createTestRouter()
-	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithEvents(writeHandler(f)).Setup()
 	tok := editorToken(t)
 

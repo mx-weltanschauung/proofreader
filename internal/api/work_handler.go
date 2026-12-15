@@ -610,56 +610,6 @@ func (h *WorkHandler) ListNotes(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(index)
 }
 
-// AddCategory adds a category to a work
-func (h *WorkHandler) AddCategory(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	workID, err := strconv.ParseInt(vars["id"], 10, 64)
-	if err != nil {
-		http.Error(w, "Invalid work ID", http.StatusBadRequest)
-		return
-	}
-
-	var req struct {
-		CategoryID int64 `json:"category_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
-	}
-
-	ctx := context.Background()
-	if err := h.workRepo.AddCategory(ctx, workID, req.CategoryID); err != nil {
-		http.Error(w, "Failed to add category", http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// RemoveCategory removes a category from a work
-func (h *WorkHandler) RemoveCategory(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	workID, err := strconv.ParseInt(vars["id"], 10, 64)
-	if err != nil {
-		http.Error(w, "Invalid work ID", http.StatusBadRequest)
-		return
-	}
-
-	categoryID, err := strconv.ParseInt(vars["categoryId"], 10, 64)
-	if err != nil {
-		http.Error(w, "Invalid category ID", http.StatusBadRequest)
-		return
-	}
-
-	ctx := context.Background()
-	if err := h.workRepo.RemoveCategory(ctx, workID, categoryID); err != nil {
-		http.Error(w, "Failed to remove category", http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // workFileDeadline stays below nginx's ten-minute /api/ response timeout.
 // Large originals and preview batches outlive the server's 15-second default.
 const workFileDeadline = 9 * time.Minute

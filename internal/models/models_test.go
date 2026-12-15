@@ -162,25 +162,6 @@ func TestPageVersion(t *testing.T) {
 	}
 }
 
-func TestCategory(t *testing.T) {
-	now := time.Now()
-	category := Category{
-		ID:          1,
-		Name:        "Fiction",
-		Slug:        "fiction",
-		Description: "Fiction works",
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-
-	if category.Name != "Fiction" {
-		t.Errorf("Name = %s, want Fiction", category.Name)
-	}
-	if category.Slug != "fiction" {
-		t.Errorf("Slug = %s, want fiction", category.Slug)
-	}
-}
-
 func TestChapter(t *testing.T) {
 	now := time.Now()
 	chapter := Chapter{
@@ -223,25 +204,6 @@ func TestDocument(t *testing.T) {
 	}
 	if doc.MarkdownContent != "# Hello\n\nWorld" {
 		t.Errorf("MarkdownContent mismatch")
-	}
-}
-
-func TestStatusHistory(t *testing.T) {
-	now := time.Now()
-	sh := StatusHistory{
-		ID:         1,
-		EntityType: "page",
-		EntityID:   1,
-		Status:     "proofread",
-		UserID:     1,
-		CreatedAt:  now,
-	}
-
-	if sh.EntityType != "page" {
-		t.Errorf("EntityType = %s, want page", sh.EntityType)
-	}
-	if sh.Status != "proofread" {
-		t.Errorf("Status = %s, want proofread", sh.Status)
 	}
 }
 

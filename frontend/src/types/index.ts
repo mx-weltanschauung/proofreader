@@ -503,15 +503,6 @@ export interface StaticArchive {
   works: number;
 }
 
-export interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  description: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export type ParagraphStart = 'auto' | 'continue' | 'new_paragraph';
 
 export interface Page {

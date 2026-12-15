@@ -185,7 +185,7 @@ func TestClosedUnknownTargetAndBadBody(t *testing.T) {
 func TestClosedRoutesAdminOnly(t *testing.T) {
 	rt := createTestRouter()
 	w := &fakeClosedWriter{works: map[int64][]int64{7: {7}}, editions: map[int64][]int64{7: {7}}, journals: map[int64][]int64{7: {7}}, chapters: map[int64][]int64{7: {7}}}
-	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithClosedWriter(NewClosedHandler(w, nil).WithChapters(fakeChapterSource{{ID: 7, WorkID: 7}})).Setup()
 	for _, path := range []string{"/api/works/7/closed", "/api/editions/7/closed", "/api/journals/7/closed", "/api/works/7/chapters/7/closed"} {
 		for tok, want := range map[string]int{"": 401, readerToken(t): 403, editorToken(t): 403, adminToken(t): 200} {
@@ -207,7 +207,7 @@ func TestScansHiddenRoutesAdminOnlyAndReason(t *testing.T) {
 	w := &fakeClosedWriter{works: map[int64][]int64{7: {7}}, editions: map[int64][]int64{7: {7}}, journals: map[int64][]int64{7: {7}}, chapters: map[int64][]int64{7: {7}}}
 	h := NewClosedHandler(w, NewServingCache(pagecache.New(t.TempDir()), &fakeCrawlerCaches{})).
 		WithChapters(fakeChapterSource{{ID: 7, WorkID: 7}})
-	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithClosedWriter(h).Setup()
 	paths := []string{
 		"/api/works/7/scans-hidden", "/api/editions/7/scans-hidden",

@@ -245,16 +245,6 @@ type EventOrganizationSummary struct {
 	ShelfGroup  string `json:"shelf_group"`
 }
 
-// Category represents a work category
-type Category struct {
-	ID          int64     `json:"id" db:"id"`
-	Name        string    `json:"name" db:"name"`
-	Slug        string    `json:"slug" db:"slug"`
-	Description string    `json:"description" db:"description"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at" db:"updated_at"`
-}
-
 // Page represents a page of a work
 type Page struct {
 	ID              int64          `json:"id" db:"id"`
@@ -386,16 +376,6 @@ type ActiveClosure struct {
 	Reason    string     `json:"reason"`
 	ActorName string     `json:"actor_name"`
 	Inherited bool       `json:"inherited"`
-}
-
-// StatusHistory represents a history of status changes
-type StatusHistory struct {
-	ID         int64     `json:"id" db:"id"`
-	EntityType string    `json:"entity_type" db:"entity_type"` // "work" or "page"
-	EntityID   int64     `json:"entity_id" db:"entity_id"`
-	Status     string    `json:"status" db:"status"`
-	UserID     int64     `json:"user_id" db:"user_id"`
-	CreatedAt  time.Time `json:"created_at" db:"created_at"`
 }
 
 // Document represents a markdown document with embedded page content

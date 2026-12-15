@@ -36,7 +36,6 @@ type Router struct {
 	workHandler           *WorkHandler
 	pageHandler           *PageHandler
 	chapterHandler        *ChapterHandler
-	categoryHandler       *CategoryHandler
 	documentHandler       *DocumentHandler
 	documentCutHandler    *DocumentCutHandler
 	documentReviewHandler *DocumentReviewHandler
@@ -140,7 +139,6 @@ func NewRouter(
 	workHandler *WorkHandler,
 	pageHandler *PageHandler,
 	chapterHandler *ChapterHandler,
-	categoryHandler *CategoryHandler,
 	documentHandler *DocumentHandler,
 	documentCutHandler *DocumentCutHandler,
 	documentReviewHandler *DocumentReviewHandler,
@@ -166,7 +164,6 @@ func NewRouter(
 		workHandler:           workHandler,
 		pageHandler:           pageHandler,
 		chapterHandler:        chapterHandler,
-		categoryHandler:       categoryHandler,
 		documentHandler:       documentHandler,
 		documentCutHandler:    documentCutHandler,
 		documentReviewHandler: documentReviewHandler,
@@ -399,15 +396,6 @@ func (rt *Router) Setup() *mux.Router {
 	// DeleteMe, а не молчаливый допуск.
 	reader.HandleFunc("/auth/me", rt.authHandler.DeleteMe).Methods("DELETE")
 
-	// Category routes (public reads)
-	public.HandleFunc("/categories", rt.categoryHandler.List).Methods("GET")
-	public.HandleFunc("/categories/{id}", rt.categoryHandler.Get).Methods("GET")
-
-	// Category management (Editor and Admin only)
-	staff.HandleFunc("/categories", rt.categoryHandler.Create).Methods("POST")
-	staff.HandleFunc("/categories/{id}", rt.categoryHandler.Update).Methods("PUT")
-	staff.HandleFunc("/categories/{id}", rt.categoryHandler.Delete).Methods("DELETE")
-
 	// Edition routes (public reads)
 	public.HandleFunc("/editions", rt.editionHandler.List).Methods("GET")
 	public.HandleFunc("/editions/{id}", rt.editionHandler.Get).Methods("GET")
@@ -519,8 +507,6 @@ func (rt *Router) Setup() *mux.Router {
 	staff.HandleFunc("/works/{id}/apparatus", rt.workHandler.DeleteApparatus).Methods("DELETE")
 
 	staff.HandleFunc("/works/{id}/create-pages", rt.workHandler.CreatePages).Methods("POST")
-	staff.HandleFunc("/works/{id}/categories", rt.workHandler.AddCategory).Methods("POST")
-	staff.HandleFunc("/works/{id}/categories/{categoryId}", rt.workHandler.RemoveCategory).Methods("DELETE")
 
 	// Page routes (public reads)
 	public.HandleFunc("/works/{workId}/pages", rt.pageHandler.List).Methods("GET")

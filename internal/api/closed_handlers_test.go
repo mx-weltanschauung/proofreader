@@ -55,7 +55,7 @@ func newClosedFixture(t *testing.T) *closedFixture {
 	ah := NewAudioHandler(af, af, af, fakeAudioChapters{}, storage.NewMemoryStorage(), closed)
 
 	rt := createTestRouter()
-	r := NewRouter(nil, wh, nil, ch, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, wh, nil, ch, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithAudio(ah).WithClosed(closed)
 	return &closedFixture{handler: r.Setup(), cache: store, audio: af, works: works}
 }

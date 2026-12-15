@@ -362,8 +362,6 @@ func (f *fakeWorkRepo) ListChildren(_ context.Context, parentID int64) ([]*model
 	}
 	return f.children[parentID], nil
 }
-func (f *fakeWorkRepo) AddCategory(context.Context, int64, int64) error    { return nil }
-func (f *fakeWorkRepo) RemoveCategory(context.Context, int64, int64) error { return nil }
 
 func putObject(t *testing.T, store storage.Storage, key string) {
 	t.Helper()
@@ -480,62 +478,6 @@ func TestWorkHandler_Delete_InvalidID(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	handler.Delete(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("Status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-}
-
-func TestWorkHandler_AddCategory_InvalidWorkID(t *testing.T) {
-	handler := createTestWorkHandler()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/works/invalid/categories", nil)
-	req = mux.SetURLVars(req, map[string]string{"id": "invalid"})
-	rec := httptest.NewRecorder()
-
-	handler.AddCategory(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("Status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-}
-
-func TestWorkHandler_AddCategory_InvalidJSON(t *testing.T) {
-	handler := createTestWorkHandler()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/works/1/categories", bytes.NewBufferString("invalid json"))
-	req = mux.SetURLVars(req, map[string]string{"id": "1"})
-	rec := httptest.NewRecorder()
-
-	handler.AddCategory(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("Status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-}
-
-func TestWorkHandler_RemoveCategory_InvalidWorkID(t *testing.T) {
-	handler := createTestWorkHandler()
-
-	req := httptest.NewRequest(http.MethodDelete, "/api/works/invalid/categories/1", nil)
-	req = mux.SetURLVars(req, map[string]string{"id": "invalid", "categoryId": "1"})
-	rec := httptest.NewRecorder()
-
-	handler.RemoveCategory(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("Status = %d, want %d", rec.Code, http.StatusBadRequest)
-	}
-}
-
-func TestWorkHandler_RemoveCategory_InvalidCategoryID(t *testing.T) {
-	handler := createTestWorkHandler()
-
-	req := httptest.NewRequest(http.MethodDelete, "/api/works/1/categories/invalid", nil)
-	req = mux.SetURLVars(req, map[string]string{"id": "1", "categoryId": "invalid"})
-	rec := httptest.NewRecorder()
-
-	handler.RemoveCategory(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("Status = %d, want %d", rec.Code, http.StatusBadRequest)

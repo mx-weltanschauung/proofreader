@@ -148,7 +148,7 @@ func newClosedChaptersFixture(t *testing.T) *closedChaptersFixture {
 		WithClosedChapterWorks(closedChapterWorks{1: true})
 
 	rt := createTestRouter()
-	r := NewRouter(nil, wh, ph, ch, nil, nil, nil, nil, nil, nil, nil, nil, ih, nil, nil, rh, nil, nil, sh, nil, nil,
+	r := NewRouter(nil, wh, ph, ch, nil, nil, nil, nil, nil, nil, nil, ih, nil, nil, rh, nil, nil, sh, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithClosed(&fakeClosedStore{})
 	return &closedChaptersFixture{handler: r.Setup(), cache: store, deletes: &deletes}
 }
