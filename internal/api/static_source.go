@@ -26,7 +26,7 @@ type StaticEditions interface {
 }
 
 type StaticWorks interface {
-	ShelfWorks
+	ListWithoutEdition(ctx context.Context) ([]models.ShelfWork, error)
 	GetByID(ctx context.Context, id int64) (*models.Work, error)
 	ListChildren(ctx context.Context, parentID int64) ([]*models.Work, error)
 }

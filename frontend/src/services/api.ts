@@ -51,6 +51,7 @@ import type {
   Edition,
   VolumeNumbering,
   Shelf,
+  StandaloneWorksPage,
   StaticArchive,
   EditionHighlight,
   CrossReferenceDecision,
@@ -642,7 +643,9 @@ export const personsApi = {
 };
 
 export const shelfApi = {
-  get: () => api.get<Shelf>('/shelf'),
+  get: (view?: 'home') => api.get<Shelf>('/shelf', { params: { view } }),
+  standalone: (page: string, signal?: AbortSignal) =>
+    api.get<StandaloneWorksPage>('/shelf/standalone', { params: { page }, signal }),
 };
 
 // Вся читальня одним архивом: сведения о текущей сборке. 404 — архива сейчас

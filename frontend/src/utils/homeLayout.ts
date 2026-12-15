@@ -4,6 +4,7 @@ import type {
   JournalSummary,
   PersonLink,
   ShelfWork,
+  StandaloneAuthor,
   VolumeSummary,
 } from '../types';
 
@@ -22,6 +23,7 @@ export interface HomeShelf {
 export interface HomeAuthor {
   person: PersonLink;
   editions: HomeShelf[];
+  standaloneCount: number;
 }
 
 export interface HomeSection {
@@ -106,6 +108,7 @@ export function buildHomeLayout(
   organizations: EventOrganizationSummary[],
   journals: JournalSummary[],
   looseWorks: ShelfWork[],
+  standaloneAuthors: StandaloneAuthor[] = [],
 ): HomeLayout {
   const byName = new Map<string, HomeSection>();
   const sectionFor = (name: string): HomeSection => {
@@ -132,6 +135,7 @@ export function buildHomeLayout(
       sectionFor(groupOf(org.shelf_group)).organizations.push(org);
     else looseOrganizations.push(org);
   }
+  if (standaloneAuthors.length) sectionFor(DEFAULT_SECTION);
 
   const sections = [...byName.values()];
   for (const section of sections) section.shelves.sort(byHoldings);
@@ -146,6 +150,14 @@ export function buildHomeLayout(
   const allShelves = sections.flatMap((section) => section.shelves);
   for (const section of sections) {
     const cards = new Map<number, HomeAuthor>();
+    const cardFor = (person: PersonLink) => {
+      let card = cards.get(person.id);
+      if (!card) {
+        card = { person, editions: [], standaloneCount: 0 };
+        cards.set(person.id, card);
+      }
+      return card;
+    };
     const unassigned: HomeShelf[] = [];
     for (const shelf of section.shelves) {
       const authors = shelf.edition.authors;
@@ -153,13 +165,11 @@ export function buildHomeLayout(
         unassigned.push(shelf);
         continue;
       }
-      for (const person of authors) {
-        let card = cards.get(person.id);
-        if (!card) {
-          card = { person, editions: [] };
-          cards.set(person.id, card);
-        }
-        card.editions.push(shelf);
+      for (const person of authors) cardFor(person).editions.push(shelf);
+    }
+    if (section.name === DEFAULT_SECTION) {
+      for (const { person, work_count } of standaloneAuthors) {
+        cardFor(person).standaloneCount = work_count;
       }
     }
     section.shelves = unassigned;

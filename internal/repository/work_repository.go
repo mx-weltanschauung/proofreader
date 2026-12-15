@@ -236,19 +236,46 @@ func (r *WorkRepository) List(ctx context.Context, limit, offset int, status *mo
 	return works, nil
 }
 
-// ListWithoutEdition возвращает работы, не приписанные ни к одному собранию —
-// отдельный список на главной. Отбор повторяет List (только тома верхнего
-// уровня, тот же порядок), но берёт лишь id и заголовок: список показывает
-// имя со ссылкой, и полная строка works в нём была бы возимым впустую весом.
+const standaloneWorkSQL = `w.parent_work_id IS NULL AND w.role = 'volume' AND w.edition_id IS NULL`
+const standaloneWorkVisibleSQL = `($1 OR w.id NOT IN (SELECT id FROM closed_works))`
+
+// Связи с авторами берутся только из открытых подтверждённых публикаций.
+const standaloneAuthorsJoinSQL = `
+	JOIN composition_publications m ON m.chapter_id=p.id
+	JOIN compositions c ON c.id=m.composition_id
+	JOIN composition_authors a ON a.composition_id=c.id
+	JOIN persons person ON person.id=a.person_id`
+const standaloneAuthorVisibleSQL = `(` + compositionPublicStateSQL + `) AND (` + compositionVisibleSQL + `)`
+
+// ListWithoutEdition возвращает все работы вне собраний. Видимость определяет
+// вызывающий код (подбор источников, OPDS, статическая читальня).
 func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.ShelfWork, error) {
+	return r.listStandaloneWorks(ctx, true, nil, 0)
+}
+
+// ListStandaloneWorks применяет видимость до разбивки на страницы.
+func (r *WorkRepository) ListStandaloneWorks(ctx context.Context, includeClosed bool, limit, offset int) ([]models.ShelfWork, error) {
+	return r.listStandaloneWorks(ctx, includeClosed, &limit, offset)
+}
+
+func (r *WorkRepository) listStandaloneWorks(ctx context.Context, includeClosed bool, limit *int, offset int) ([]models.ShelfWork, error) {
 	query := `
-		SELECT id, title
-		FROM works
-		WHERE parent_work_id IS NULL AND role = 'volume' AND edition_id IS NULL
-		ORDER BY created_at DESC, id DESC
+		SELECT w.id, w.title, coalesce((
+			SELECT jsonb_agg(jsonb_build_object('id', author.id, 'name', author.name,
+				'slug', author.slug, 'sort_key', author.sort_key) ORDER BY author.id)
+			FROM (
+				SELECT DISTINCT person.id, person.name, person.slug, person.sort_key
+				FROM chapters p` + standaloneAuthorsJoinSQL + `
+				WHERE p.work_id=w.id AND ` + standaloneAuthorVisibleSQL + `
+			) author
+		), '[]'::jsonb)
+		FROM works w
+		WHERE ` + standaloneWorkSQL + ` AND ` + standaloneWorkVisibleSQL + `
+		ORDER BY w.created_at DESC, w.id DESC
+		LIMIT $2 OFFSET $3
 	`
 
-	rows, err := r.pool.Query(ctx, query)
+	rows, err := r.pool.Query(ctx, query, includeClosed, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list works without edition: %w", err)
 	}
@@ -257,7 +284,7 @@ func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.Shelf
 	works := make([]models.ShelfWork, 0)
 	for rows.Next() {
 		var w models.ShelfWork
-		if err := rows.Scan(&w.ID, &w.Title); err != nil {
+		if err := rows.Scan(&w.ID, &w.Title, &w.Authors); err != nil {
 			return nil, fmt.Errorf("failed to scan work without edition: %w", err)
 		}
 		// Работа вне собрания слага собрания не имеет — только транслитерация
@@ -267,6 +294,33 @@ func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.Shelf
 	}
 
 	return works, rows.Err()
+}
+
+// ListStandaloneAuthors считает для каждого автора все его отдельные издания.
+func (r *WorkRepository) ListStandaloneAuthors(ctx context.Context) ([]models.StandaloneAuthor, error) {
+	query := `
+		SELECT person.id, person.name, person.slug, person.sort_key, count(DISTINCT w.id)
+		FROM works w JOIN chapters p ON p.work_id=w.id` + standaloneAuthorsJoinSQL + `
+		WHERE ` + standaloneWorkSQL + ` AND ` + standaloneAuthorVisibleSQL + `
+		GROUP BY person.id
+		ORDER BY person.id
+	`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list standalone authors: %w", err)
+	}
+	defer rows.Close()
+
+	authors := make([]models.StandaloneAuthor, 0)
+	for rows.Next() {
+		var author models.StandaloneAuthor
+		p := &author.Person
+		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.SortKey, &author.WorkCount); err != nil {
+			return nil, fmt.Errorf("failed to scan standalone author: %w", err)
+		}
+		authors = append(authors, author)
+	}
+	return authors, rows.Err()
 }
 
 // ListChildren возвращает служебные работы тома (передние листы) в

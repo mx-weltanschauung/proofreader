@@ -130,6 +130,7 @@ const OrganizationEdit = lazy(() =>
 const EventDetail = lazy(() =>
   import('./pages/EventDetail').then((m) => ({ default: m.EventDetail })),
 );
+const StandaloneEditions = lazy(() => import('./pages/StandaloneEditions'));
 const Catalog = lazy(() => import('./pages/Catalog').then((m) => ({ default: m.Catalog })));
 const Search = lazy(() => import('./pages/Search').then((m) => ({ default: m.Search })));
 const ConceptList = lazy(() =>
@@ -282,6 +283,7 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/join" element={<Join />} />
                 <Route path="/" element={<Dashboard />} />
+                <Route path="/vne-sobraniy" element={<StandaloneEditions />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/legal" element={<Legal />} />
                 <Route path="/releases" element={<Releases />} />

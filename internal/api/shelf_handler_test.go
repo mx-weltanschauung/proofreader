@@ -48,6 +48,14 @@ func (f *fakeShelfWorks) ListWithoutEdition(ctx context.Context) ([]models.Shelf
 	return f.works, nil
 }
 
+func (f *fakeShelfWorks) ListStandaloneWorks(_ context.Context, _ bool, _, _ int) ([]models.ShelfWork, error) {
+	return f.works, f.err
+}
+
+func (f *fakeShelfWorks) ListStandaloneAuthors(context.Context) ([]models.StandaloneAuthor, error) {
+	return nil, f.err
+}
+
 func volumeIn(editionID int64, id int64, title string) *models.VolumeSummary {
 	s := &models.VolumeSummary{}
 	s.ID = id

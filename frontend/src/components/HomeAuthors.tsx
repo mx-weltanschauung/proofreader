@@ -5,7 +5,7 @@ import type { AuthorPortrait } from '../services/site';
 import { cardCaption } from '../utils/editionCaption';
 import type { HomeAuthor, HomeShelf } from '../utils/homeLayout';
 import { authorPath, editionPath } from '../utils/paths';
-import { stripAuthorPrefix } from '../utils/volumeLabel';
+import { plural, stripAuthorPrefix } from '../utils/volumeLabel';
 import './HomeAuthors.css';
 
 function editionLabel({ shortTitle, edition }: HomeShelf, name: string) {
@@ -51,7 +51,7 @@ export function HomeAuthors({
 }) {
   return (
     <div className="home-authors">
-      {authors.map(({ person, editions }) => {
+      {authors.map(({ person, editions, standaloneCount }) => {
         const portrait = portraits.get(person.slug);
         return (
           <article className="home-author" key={person.id}>
@@ -81,6 +81,17 @@ export function HomeAuthors({
                   </li>
                 );
               })}
+              {standaloneCount > 0 && (
+                <li>
+                  <Link to={`${authorPath(person)}?tab=works`}>
+                    {plural(standaloneCount, [
+                      'отдельное издание',
+                      'отдельных издания',
+                      'отдельных изданий',
+                    ])}
+                  </Link>
+                </li>
+              )}
             </ul>
           </article>
         );
