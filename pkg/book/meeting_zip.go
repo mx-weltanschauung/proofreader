@@ -72,7 +72,7 @@ var meetingZIPTemplate = template.Must(template.New("meeting").Parse(`<!doctype 
 <p>{{.Program}}</p>
 {{if .Index}}<h1>{{.Title}}</h1>{{else}}
 <nav><a href="index.html">← {{.Lesson}}</a></nav>{{end}}
-{{if .Reading}}<section aria-label="Что прочитать"><h2>Что прочитать</h2><ol>
+{{if and .Index .Reading}}<section aria-label="Что прочитать"><h2>Что прочитать</h2><ol>
 {{range .Reading}}<li>{{if .File}}<a href="{{.File}}">{{.Title}}</a>{{else}}Источник недоступен{{end}}</li>{{end}}
 </ol></section>{{end}}
 {{if .Questions}}<section {{if .Index}}class="worksheet"{{end}}>
@@ -82,7 +82,12 @@ var meetingZIPTemplate = template.Must(template.New("meeting").Parse(`<!doctype 
 {{range .Sources}}<span class="question-sources">{{if .File}}<a href="{{.File}}">{{.Title}}</a>{{else}}Источник недоступен{{end}}</span>{{end}}
 </li>{{end}}</ol></section>{{end}}
 {{.Body}}
-{{if not .Index}}<nav><a href="index.html">← К оглавлению занятия</a></nav>{{end}}
+{{if not .Index}}<nav aria-label="Переход по занятию">
+<a href="index.html">← К оглавлению занятия</a>
+{{if .Reading}}<h2>Другие тексты занятия</h2><ul>
+{{range .Reading}}<li><a href="{{.File}}">{{.Title}}</a></li>{{end}}
+</ul>{{end}}
+</nav>{{end}}
 </body></html>
 `))
 
@@ -138,8 +143,14 @@ func WriteMeetingZIP(w io.Writer, m MeetingBundle) error {
 		if err != nil {
 			return err
 		}
+		var other []meetingZIPLink
+		for j, link := range ordered {
+			if j != i && link.File != "" {
+				other = append(other, link)
+			}
+		}
 		if err := write(ordered[i].File, meetingZIPPage{Program: m.Program, Title: item.Title, Lesson: m.Title,
-			Questions: questionsFor(item.ID), Body: body}); err != nil {
+			Reading: other, Questions: questionsFor(item.ID), Body: body}); err != nil {
 			return err
 		}
 	}
@@ -162,7 +173,7 @@ func offlineBookBody(b *Book) (template.HTML, error) {
 			next := n.NextSibling
 			if n.Type == html.ElementNode {
 				switch n.Data {
-				case "script", "style", "iframe", "frame", "object", "embed", "svg", "img", "picture", "source", "audio", "video", "link", "meta", "form", "base", "input", "button", "textarea", "select", "template":
+				case "script", "style", "iframe", "frame", "object", "embed", "svg", "img", "picture", "source", "audio", "video", "link", "meta", "form", "base", "input", "button", "textarea", "select", "template", "noscript":
 					parent.RemoveChild(n)
 					n = next
 					continue

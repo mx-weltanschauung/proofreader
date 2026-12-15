@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,6 +83,13 @@ func TestMeetingZIP(t *testing.T) {
 		}
 		walk(node)
 	}
+	for i, file := range z.File[1:] {
+		other := z.File[2-i].Name
+		if !slices.Contains(links[file.Name], other) {
+			t.Fatalf("%s: нет перехода к %s", file.Name, other)
+		}
+	}
+
 	for file, hrefs := range links {
 		for _, href := range hrefs {
 			u, err := url.Parse(href)
