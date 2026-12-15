@@ -412,6 +412,7 @@ func (rt *Router) Setup() *mux.Router {
 	// работы вне собраний. Полки эти же данные собирали шестью запросами в
 	// две волны — см. ShelfHandler.
 	public.HandleFunc("/shelf", rt.shelfHandler.Get).Methods("GET")
+	public.HandleFunc("/shelf/standalone", rt.shelfHandler.ListStandalone).Methods("GET")
 	// События: у организации под слагом только событие, буквальных сегментов
 	// под ней нет, поэтому второй шаблон ничего не перехватывает.
 	public.HandleFunc("/organizations/{slug}", rt.eventHandler.GetOrganization).Methods("GET")

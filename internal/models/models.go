@@ -217,6 +217,12 @@ type ShelfWork struct {
 	Authors []PersonLink `json:"authors,omitempty"`
 }
 
+// StandaloneAuthor — автор и число его открытых изданий вне собраний.
+type StandaloneAuthor struct {
+	Person    PersonLink `json:"person"`
+	WorkCount int        `json:"work_count"`
+}
+
 // ShelfEdition — одна полка: собрание со своими томами в порядке издания.
 type ShelfEdition struct {
 	Edition *Edition         `json:"edition"`
@@ -228,8 +234,10 @@ type ShelfEdition struct {
 // на собрание за томами, и вторая волна не могла начаться, пока не ответила
 // первая.
 type Shelf struct {
-	Editions   []ShelfEdition `json:"editions"`
-	LooseWorks []ShelfWork    `json:"loose_works"`
+	Editions []ShelfEdition `json:"editions"`
+	// LooseWorks — последние пять работ для главной, все работы для выбора источника.
+	LooseWorks        []ShelfWork        `json:"loose_works"`
+	StandaloneAuthors []StandaloneAuthor `json:"standalone_authors,omitempty"`
 	// Journals — журналы, у которых есть хоть один номер; всегда массив.
 	Journals []JournalSummary `json:"journals"`
 	// Organizations — организации, у которых виден хоть один съезд или

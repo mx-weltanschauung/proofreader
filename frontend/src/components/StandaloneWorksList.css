@@ -1,0 +1,19 @@
+.loose-works {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.loose-works li + li {
+  margin-top: 0.4rem;
+}
+
+.loose-works a {
+  font-family: var(--reading-font-literata);
+  font-size: 0.95rem;
+}
+
+.loose-works .read-later-icon {
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+}

@@ -469,6 +469,17 @@ export interface ShelfWork {
   authors?: PersonLink[];
 }
 
+export interface StandaloneAuthor {
+  person: PersonLink;
+  work_count: number;
+}
+
+export interface StandaloneWorksPage {
+  works: ShelfWork[];
+  previous_page?: number;
+  next_page?: number;
+}
+
 /** Одна полка: собрание со своими томами в порядке издания. */
 export interface ShelfEdition {
   edition: Edition;
@@ -483,6 +494,7 @@ export interface ShelfEdition {
 export interface Shelf {
   editions: ShelfEdition[];
   loose_works: ShelfWork[];
+  standalone_authors?: StandaloneAuthor[];
   /** Необязательно: бэкенд старше журналов поля не шлёт. */
   journals?: JournalSummary[];
   /** Необязательно: бэкенд старше событий поля не шлёт. */

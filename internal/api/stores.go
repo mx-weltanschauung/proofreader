@@ -158,6 +158,8 @@ type JournalIssueLookup interface {
 // ShelfWorks — работы, не приписанные ни к одному собранию.
 type ShelfWorks interface {
 	ListWithoutEdition(ctx context.Context) ([]models.ShelfWork, error)
+	ListStandaloneWorks(ctx context.Context, includeClosed bool, limit, offset int) ([]models.ShelfWork, error)
+	ListStandaloneAuthors(ctx context.Context) ([]models.StandaloneAuthor, error)
 }
 
 // HighlightStore — избранное собрания для экрана правки и PUT.

@@ -6,32 +6,29 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
 import { forgetRead, readRecent, type LastRead } from '../hooks/useReadingProgress';
 import { EditionSummary } from '../components/EditionSummary';
-import { ReadLaterButton } from '../components/ReadLaterButton';
+import { StandaloneWorksList } from '../components/StandaloneWorksList';
 import { VolumeShelf } from '../components/VolumeShelf';
 import { JournalShelf } from '../components/JournalShelf';
 import { OrganizationShelf } from '../components/OrganizationShelf';
 import { HomeAuthors } from '../components/HomeAuthors';
 import { HomeToc } from '../components/HomeToc';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
-import type { EventOrganizationSummary, JournalSummary, ShelfEdition, ShelfWork } from '../types';
+import type { Shelf } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { splitEditionVolumes } from '../utils/editionStats';
 import { corpusSentence } from '../utils/corpusSentence';
 import { buildHomeLayout, DEFAULT_SECTION } from '../utils/homeLayout';
 import { plural } from '../utils/volumeLabel';
-import { chapterPath, editionPath, workPath } from '../utils/paths';
+import { chapterPath, editionPath } from '../utils/paths';
 
 import { useAuthorPortraits, useSite } from '../services/site';
 import './Dashboard.css';
 
+const emptyShelf: Shelf = { editions: [], loose_works: [] };
+
 export const Dashboard: React.FC = () => {
-  const [shelves, setShelves] = useState<ShelfEdition[]>([]);
-  const [looseWorks, setLooseWorks] = useState<ShelfWork[]>([]);
-  const [journals, setJournals] = useState<JournalSummary[]>([]);
-  const [organizations, setOrganizations] = useState<EventOrganizationSummary[]>([]);
+  const [response, setResponse] = useState<{ staff: boolean; data?: Shelf; error?: string }>();
   const [recent, setRecent] = useState<LastRead[]>(() => readRecent());
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
   const { user } = useAuth();
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
 
@@ -40,35 +37,28 @@ export const Dashboard: React.FC = () => {
   useDocumentTitle(siteName);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        // Один запрос на весь каталог. Прежде их было шесть в две волны:
-        // список собраний и каталог работ, а затем — только дождавшись
-        // списка — по запросу на каждое собрание за томами. Вторая волна
-        // стоила по 350 мс на собрание, потому что тяжёлая часть запроса
-        // сводок считается по всему корпусу и от фильтра не зависит; теперь
-        // тот же счёт делается на сервере один раз на все собрания.
-        //
-        // Работу, созданную через интерфейс, приписать к собранию нечем: ни в
-        // форме, ни в запросе создания нет такого поля. Без loose_works она не
-        // попадала бы никуда и открывалась бы только по набранному руками
-        // адресу.
-        const { data } = await shelfApi.get();
-        setShelves(data.editions);
-        setLooseWorks(data.loose_works);
-        setJournals(data.journals ?? []);
-        setOrganizations(data.organizations ?? []);
-      } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить каталог'));
-      } finally {
-        setIsLoading(false);
-      }
+    let active = true;
+    void shelfApi.get('home').then(
+      ({ data }) => {
+        if (active) setResponse({ staff: canEdit, data });
+      },
+      (err: unknown) => {
+        if (active)
+          setResponse({
+            staff: canEdit,
+            error: apiErrorMessage(err, 'Не удалось загрузить каталог'),
+          });
+      },
+    );
+    return () => {
+      active = false;
     };
+  }, [canEdit]);
 
-    // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
-    // поэтому промис здесь честно отбрасывается, а не проглатывается.
-    void load();
-  }, []);
+  const current = response?.staff === canEdit ? response : undefined;
+  const data = current?.data ?? emptyShelf;
+  const error = current?.error;
+  const { editions: shelves, loose_works: looseWorks } = data;
 
   // Предваряющие работы (предисловие ко всему собранию или к его части) не
   // несут номера тома и не должны попасть ни в счётчик, ни в штабель —
@@ -79,23 +69,24 @@ export const Dashboard: React.FC = () => {
   const layout = useMemo(
     () =>
       buildHomeLayout(
-        shelves.map(({ edition, volumes }) => ({
+        data.editions.map(({ edition, volumes }) => ({
           edition,
           volumes: splitEditionVolumes(volumes).shelf,
         })),
-        organizations,
-        journals,
-        looseWorks,
+        data.organizations ?? [],
+        data.journals ?? [],
+        data.loose_works,
+        data.standalone_authors,
       ),
-    [shelves, organizations, journals, looseWorks],
+    [data],
   );
-  const { allShelves } = layout;
+  const { allShelves, journals } = layout;
   // Пересланная ссылка «/#ed-…»: браузер разбирает якорь при загрузке, когда
   // полок ещё нет — они приезжают ответом сервера. Прокручиваем, когда
   // раскладка готова.
   useHashAnchor(layout);
 
-  if (isLoading) {
+  if (!current) {
     return <div className="loading-state">Загружаем каталог…</div>;
   }
 
@@ -250,24 +241,13 @@ export const Dashboard: React.FC = () => {
 
       <OrganizationShelf organizations={layout.looseOrganizations} />
 
-      {/* Корешок требует агрегатов, которых /works не отдаёт: подписи,
-          состава и объёма тома. Нарисовать их нулями значило бы соврать про
-          содержимое работы. Поэтому просто список. */}
       {looseWorks.length > 0 && (
-        <section className="shelf-section" key="loose" id="vne-sobraniy">
+        <section className="shelf-section" id="vne-sobraniy">
           <h2 className="shelf-loose-heading">Вне собраний</h2>
-          <ul className="loose-works">
-            {looseWorks.map((work) => (
-              <li key={work.id}>
-                <Link to={workPath(work)}>{work.title}</Link>
-                <ReadLaterButton
-                  target={{ kind: 'work', id: work.id }}
-                  title={work.title}
-                  compact="icon"
-                />
-              </li>
-            ))}
-          </ul>
+          <StandaloneWorksList works={looseWorks} />
+          <Link className="shelf-loose-all" to="/vne-sobraniy">
+            Все издания вне собраний
+          </Link>
         </section>
       )}
 
@@ -279,7 +259,7 @@ export const Dashboard: React.FC = () => {
       {shelves.length === 0 &&
         looseWorks.length === 0 &&
         journals.length === 0 &&
-        organizations.length === 0 &&
+        !data.organizations?.length &&
         !error && (
           <div className="empty-state">
             <p>Пока ни одного собрания.</p>
