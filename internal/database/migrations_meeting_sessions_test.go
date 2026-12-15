@@ -37,7 +37,11 @@ func TestMeetingSessionMigration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO users (role, email, password_hash) VALUES ('reader','migration-meeting@example.test','-') RETURNING id`).Scan(&owner); err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, owner)
+	defer func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, owner); err != nil {
+			t.Errorf("очистка тестового пользователя: %v", err)
+		}
+	}()
 	if err := pool.QueryRow(ctx, `INSERT INTO meeting_sessions(owner_id,collection_id,meeting_id,meeting_date,program_revision,request_key)
  VALUES ($1,1,1,'2026-01-01',2,'migration') RETURNING id`, owner).Scan(&id); err != nil {
 		t.Fatal(err)

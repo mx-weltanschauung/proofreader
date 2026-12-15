@@ -92,7 +92,7 @@ func (r *MeetingSessionRepository) Create(ctx context.Context, owner int64, prog
 	if err != nil {
 		return result, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	// Блокировка подборки сериализует снимок с правкой и отзывом программы.
 	var title, programTitle string
@@ -178,7 +178,7 @@ func (r *MeetingSessionRepository) Patch(ctx context.Context, owner, id int64, i
 	if err != nil {
 		return result, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var rev int64
 	if err := tx.QueryRow(ctx, `SELECT revision FROM meeting_sessions
 		WHERE id=$1 AND owner_id=$2 FOR UPDATE`, id, owner).Scan(&rev); err != nil {
