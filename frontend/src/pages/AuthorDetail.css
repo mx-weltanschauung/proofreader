@@ -107,6 +107,21 @@
   font-weight: 600;
 }
 
+.author-portrait-credit {
+  margin-top: 0.5rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.author-portrait-credit summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.author-portrait-credit p {
+  margin-top: 0.35rem;
+}
+
 .author-journal {
   padding: 0.75rem 0;
   border-top: 1px solid var(--color-border);

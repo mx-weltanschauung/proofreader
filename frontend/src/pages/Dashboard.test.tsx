@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -190,6 +190,42 @@ describe('Dashboard', () => {
     expect(screen.getByRole('heading', { name: 'Документы' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Письма' })).toBeNull();
     expect(shelfApi.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('показывает портрет внутри ссылки на автора и убирает его при ошибке загрузки', async () => {
+    const first = { id: 8, slug: 'first', name: 'Я. Белова' };
+    const second = { id: 9, slug: 'second', name: 'А. Седов' };
+    mockShelf([shelfOf({ ...EDITION, title: 'Письма', authors: [first, second] }, [volume(1, 1)])]);
+    resetSiteForTests();
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) !== '/author-portraits/index.json')
+        return new Response('', { status: 404 });
+      return Response.json({
+        first: {
+          image: 'portrait.jpg',
+          caption: 'Портрет 1910 года.',
+          rights: 'Общественное достояние.',
+          source: 'https://example.org/portrait',
+        },
+      });
+    });
+    try {
+      renderDashboard();
+      const link = await screen.findByRole('link', { name: first.name });
+      await waitFor(() =>
+        expect(link.querySelector('img')).toHaveAttribute('src', '/author-portraits/portrait.jpg'),
+      );
+      const image = link.querySelector('img')!;
+      expect(image).toHaveAttribute('alt', '');
+      expect(link).toHaveAttribute('href', '/authors/first');
+      expect(screen.getByRole('link', { name: second.name }).querySelector('img')).toBeNull();
+      fireEvent.error(image);
+      expect(link.querySelector('img')).toBeNull();
+      expect(link).toBeVisible();
+    } finally {
+      fetch.mockRestore();
+      resetSiteForTests();
+    }
   });
 
   it('называет собрание, а не «Works Dashboard»', async () => {

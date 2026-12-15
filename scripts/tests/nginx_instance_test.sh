@@ -63,7 +63,7 @@ test_empty_instance_serves_build_and_hides_optional_pages() {
   [[ "$(get /favicon.svg)" == "200|0|favicon-сборки" ]] || fail "иконка без экземпляра: $(get /favicon.svg)"
   [[ "$(get /site.webmanifest)" == '200|0|{"name":"сборка"}' ]] || fail "manifest без экземпляра: $(get /site.webmanifest)"
   local page response
-  for page in /legal.html /releases.html; do
+  for page in /legal.html /releases.html /author-portraits/index.json /author-portraits/author.webp; do
     response="$(get "$page")"
     [[ "$response" == 404* ]] || fail "$page без файла обязан быть 404: $response"
   done
@@ -75,12 +75,19 @@ test_instance_files_override_build() {
   echo '<h1>право</h1>' >"$WORK/instance/legal.html"
   echo '<article>Выпуск</article>' >"$WORK/instance/releases.html"
   echo 'ключ' >"$WORK/instance/abc123.txt"
+  mkdir -p "$WORK/instance/author-portraits"
+  echo '{"author":{"image":"author.webp"}}' >"$WORK/instance/author-portraits/index.json"
+  echo 'портрет' >"$WORK/instance/author-portraits/author.webp"
   start_nginx
   [[ "$(get /favicon.svg)" == "200|0|favicon-экземпляра" ]] || fail "иконка экземпляра не взяла верх: $(get /favicon.svg)"
   [[ "$(get /site.webmanifest)" == '200|0|{"name":"экземпляр"}' ]] || fail "manifest экземпляра: $(get /site.webmanifest)"
   [[ "$(get /legal.html)" == "200|1|<h1>право</h1>" ]] || fail "legal.html экземпляра: $(get /legal.html)"
   [[ "$(get /releases.html)" == "200|1|<article>Выпуск</article>" ]] || fail "releases.html экземпляра: $(get /releases.html)"
   [[ "$(get /abc123.txt)" == "200|0|ключ" ]] || fail "файл подтверждения поисковика: $(get /abc123.txt)"
+  [[ "$(get /author-portraits/index.json)" == '200|0|{"author":{"image":"author.webp"}}' ]] ||
+    fail "описание портретов: $(get /author-portraits/index.json)"
+  [[ "$(get /author-portraits/author.webp)" == "200|0|портрет" ]] ||
+    fail "файл портрета: $(get /author-portraits/author.webp)"
 }
 
 run_tests

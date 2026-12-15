@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { editionsApi, personsApi } from '../services/api';
+import { useAuthorPortraits } from '../services/site';
 import type { AuthorEdition, Person, PersonDetail, VolumeSummary } from '../types';
 import { useAuth, canEdit as canEditUser } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -134,6 +135,7 @@ export function AuthorDetail() {
 function AuthorProfile({ slug }: { slug: string }) {
   const { user } = useAuth();
   const [params] = useSearchParams();
+  const portraits = useAuthorPortraits();
   const canEdit = canEditUser(user);
   const [detail, setDetail] = useState<PersonDetail | null>(null);
   const [error, setError] = useState('');
@@ -228,6 +230,7 @@ function AuthorProfile({ slug }: { slug: string }) {
   }
 
   const editions = detail.editions ?? [];
+  const portrait = portraits.get(detail.person.slug);
   const singleEdition = editions.length === 1;
   const available = {
     works:
@@ -279,6 +282,15 @@ function AuthorProfile({ slug }: { slug: string }) {
           )}
         </div>
       </header>
+      {portrait && (
+        <details className="author-portrait-credit">
+          <summary>Источник портрета</summary>
+          <p>
+            {portrait.caption} {portrait.rights}{' '}
+            <a href={portrait.source}>Смотреть в&nbsp;источнике</a>
+          </p>
+        </details>
+      )}
       {visibleTabs.length > 0 && (
         <nav className="author-tabs" aria-label="Материалы автора">
           {visibleTabs.map(([id, label]) => (
