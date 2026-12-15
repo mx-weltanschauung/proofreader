@@ -121,6 +121,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	shelfHandler := NewShelfHandler(editionRepo, workRepo).WithJournals(journalRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo).WithEvents(eventRepo)
 	highlightHandler := NewHighlightHandler(editionRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo)
 	searchRepo := repository.NewSearchRepository(pool)
+	chapterHandler.compositions = searchRepo
 	searchHandler := NewSearchHandler(searchRepo)
 
 	// Посещаемость (internal/stats): поиск пишет текст запроса и число

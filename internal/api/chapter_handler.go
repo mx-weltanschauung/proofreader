@@ -25,12 +25,15 @@ type ChapterHandler struct {
 	// chapterRepo — голое хранилище: запись и охрана закрытого (409) обязаны
 	// видеть закрытые главы на любом контексте. Чтение для ответа — через
 	// reads().
-	chapterRepo ChapterStore
-	pageRepo    PageStore
-	renderer    *markdown.Renderer
-	cache       *RangeCache
-	recordings  RecordingCounter
-	credits     CreditLister
+	chapterRepo  ChapterStore
+	pageRepo     PageStore
+	renderer     *markdown.Renderer
+	cache        *RangeCache
+	recordings   RecordingCounter
+	credits      CreditLister
+	compositions interface {
+		PublicChapterCompositionIDs(ctx context.Context, workID int64) (map[int64]int64, error)
+	}
 	closed      ClosedSpansStore
 	scansHidden interface {
 		ScansHiddenChapterIDs(context.Context, int64) (map[int64]bool, error)
@@ -169,6 +172,28 @@ func hasPublicationCredits(cs []*models.Chapter) bool {
 	return false
 }
 
+func (h *ChapterHandler) attachCompositionLinks(ctx context.Context, workID int64, tree []*models.Chapter) {
+	if h.compositions == nil || len(tree) == 0 {
+		return
+	}
+	ids, err := h.compositions.PublicChapterCompositionIDs(ctx, workID)
+	if err != nil {
+		log.Printf("composition links for work %d: %v", workID, err)
+		return
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var walk func([]*models.Chapter)
+	walk = func(chapters []*models.Chapter) {
+		for _, chapter := range chapters {
+			chapter.CompositionID = ids[chapter.ID]
+			walk(chapter.Children)
+		}
+	}
+	walk(tree)
+}
+
 // NewChapterHandler creates a new chapter handler
 func NewChapterHandler(
 	chapterRepo ChapterStore,
@@ -231,6 +256,7 @@ func (h *ChapterHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.attachCredits(ctx, workID, chapters)
+	h.attachCompositionLinks(ctx, workID, chapters)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(chapters)

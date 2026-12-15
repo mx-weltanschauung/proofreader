@@ -313,7 +313,10 @@ describe('VolumeOutline', () => {
 
 it('показывает перевод во вложенной строке и в поиске', async () => {
   const chapters = [
-    chapter(1, 'Раздел', 1, 4, [chapter(2, 'Река вечером', 1, 2), chapter(3, 'Река утром', 2, 4)]),
+    chapter(1, 'Раздел', 1, 4, [
+      { ...chapter(2, 'Река вечером', 1, 2), composition_id: 51 },
+      chapter(3, 'Река утром', 2, 4),
+    ]),
   ];
   const { user } = setup({
     chapters,
@@ -352,6 +355,22 @@ it('показывает перевод во вложенной строке и 
   await user.type(screen.getByRole('searchbox'), 'Река');
   expect(ownLinks('Река вечером')).not.toBeNull();
   expect(ownLinks('Река утром')).toBeNull();
+});
+
+it('показывает ссылку на произведение по прямой привязке главы', async () => {
+  const { user } = setup({
+    chapters: [
+      chapter(1, 'Раздел', 1, 4, [
+        { ...chapter(2, 'Река вечером', 1, 2), composition_id: 51 },
+        chapter(3, 'Река утром', 3, 4),
+      ]),
+    ],
+  });
+  const name = /О\sпроизведении.*Река вечером/;
+  expect(screen.getByRole('link', { name })).toHaveAttribute('href', '/compositions/51');
+  expect(screen.getAllByRole('link', { name: /О\sпроизведении/ })).toHaveLength(1);
+  await user.type(screen.getByRole('searchbox'), 'Река');
+  expect(screen.getByRole('link', { name })).toHaveAttribute('href', '/compositions/51');
 });
 
 it('открывает путь сквозь фильтры, сохраняет соседнюю ветвь и фокусирует заглавие один раз', async () => {

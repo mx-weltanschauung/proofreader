@@ -555,6 +555,7 @@ export interface PageVersion {
 export interface Chapter {
   article_kind?: ArticleKind | null;
   credits?: ArticleCredit[];
+  composition_id?: number;
   id: number;
   work_id: number;
   parent_id?: number | null;

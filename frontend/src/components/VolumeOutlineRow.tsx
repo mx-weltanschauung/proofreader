@@ -147,7 +147,13 @@ export const VolumeOutlineRow: React.FC<Props> = ({
         </span>
       </div>
 
-      {translation && <OutlineTranslationLinks row={translation} title={translation.localTitle} />}
+      {(translation || chapter.composition_id) && (
+        <OutlineTranslationLinks
+          row={translation}
+          title={translation?.localTitle ?? title}
+          compositionId={chapter.composition_id}
+        />
+      )}
 
       {pages.length > 0 && (
         <div className="vol-toc-cells" id={`${rowId}-pages`} hidden={!cellsOpen}>

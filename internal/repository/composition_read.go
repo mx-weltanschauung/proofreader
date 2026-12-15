@@ -76,6 +76,32 @@ func (r *SearchRepository) ChapterComposition(ctx context.Context, workID, chapt
 	return &card, tx.Commit(ctx)
 }
 
+// PublicChapterCompositionIDs возвращает подтверждённые ссылки для оглавления.
+func (r *SearchRepository) PublicChapterCompositionIDs(ctx context.Context, workID int64) (map[int64]int64, error) {
+	const op = "list chapter composition links"
+	rows, err := r.pool.Query(ctx, `SELECT p.id,m.composition_id
+		FROM chapters p JOIN works w ON w.id=p.work_id
+		JOIN composition_publications m ON m.chapter_id=p.id
+		JOIN compositions c ON c.id=m.composition_id
+		WHERE p.work_id=$1 AND (`+compositionPublicStateSQL+`) AND (`+compositionVisibleSQL+`)`, workID)
+	if err != nil {
+		return nil, wrapSearchErr(op, err)
+	}
+	defer rows.Close()
+	ids := make(map[int64]int64)
+	for rows.Next() {
+		var chapterID, compositionID int64
+		if err := rows.Scan(&chapterID, &compositionID); err != nil {
+			return nil, wrapSearchErr(op, err)
+		}
+		ids[chapterID] = compositionID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrapSearchErr(op, err)
+	}
+	return ids, nil
+}
+
 func readComposition(ctx context.Context, tx pgx.Tx, id int64, staff bool, previewState string) (models.Composition, error) {
 	var card models.Composition
 	var revision int64

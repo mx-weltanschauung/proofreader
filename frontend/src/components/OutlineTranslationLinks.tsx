@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { compositionPath } from '../services/compositions';
 import type { ReadLink, RowLinks } from '../utils/outlineTranslations';
 
 export function OutlineReadLinks({ links, title }: { links: ReadLink[]; title?: string }) {
@@ -26,9 +27,24 @@ export function OutlineReadLinks({ links, title }: { links: ReadLink[]; title?: 
   );
 }
 
-export function OutlineTranslationLinks({ row, title }: { row: RowLinks; title: string }) {
-  const links = row.cardPath
-    ? [...row.links, { key: row.cardPath, label: 'О произведении', to: row.cardPath }]
-    : row.links;
-  return <OutlineReadLinks links={links} title={title} />;
+export function OutlineTranslationLinks({
+  row,
+  title,
+  compositionId,
+}: {
+  row?: RowLinks;
+  title: string;
+  compositionId?: number;
+}) {
+  const cardPath = compositionId ? compositionPath(compositionId) : row?.cardPath;
+  const links = row?.links ?? [];
+  if (!cardPath && !links.length) return null;
+  return (
+    <OutlineReadLinks
+      links={
+        cardPath ? [...links, { key: cardPath, label: 'О произведении', to: cardPath }] : links
+      }
+      title={title}
+    />
+  );
 }
