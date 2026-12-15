@@ -506,6 +506,19 @@ func (r *CollectionRepository) DeleteItem(ctx context.Context, collectionID, ite
 		return err
 	}
 
+	var lastLink bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM collection_question_items l JOIN collection_items i ON i.id=l.item_id
+		WHERE i.collection_id=$1 AND i.id=$2 AND NOT EXISTS (
+			SELECT 1 FROM collection_question_items other WHERE other.question_id=l.question_id AND other.item_id<>l.item_id
+		)
+	)`, collectionID, itemID).Scan(&lastLink); err != nil {
+		return err
+	}
+	if lastLink {
+		return ErrCollectionQuestionLink
+	}
+
 	result, err := tx.Exec(ctx,
 		`DELETE FROM collection_items WHERE id = $2 AND collection_id = $1`,
 		collectionID, itemID)

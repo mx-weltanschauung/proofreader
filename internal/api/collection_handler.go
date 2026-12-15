@@ -427,6 +427,12 @@ func (h *CollectionHandler) SaveProgram(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	switch {
+	case errors.Is(err, repository.ErrCollectionLegacyQuestions):
+		writeError(w, http.StatusConflict, "В программе есть несколько вопросов или связи с текстами. Откройте программу заново.")
+	case errors.Is(err, repository.ErrCollectionQuestionLink):
+		writeError(w, http.StatusConflict, "Свяжите вопрос с текстом этого занятия или сделайте его общим.")
+	case errors.Is(err, repository.ErrInvalidCollectionQuestion):
+		writeError(w, http.StatusBadRequest, "Заполните формулировку каждого вопроса и проверьте список текстов.")
 	case errors.Is(err, repository.ErrCollectionCompositionChanged):
 		writeError(w, http.StatusConflict, "Программа или состав изменились. Откройте программу заново.")
 	case err != nil:
@@ -711,6 +717,10 @@ func (h *CollectionHandler) DeleteItem(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.collectionStore.DeleteItem(ctx, collection.ID, itemID); err != nil {
 		if writeCollectionReviewConflict(w, err) {
+			return
+		}
+		if errors.Is(err, repository.ErrCollectionQuestionLink) {
+			writeError(w, http.StatusConflict, "У вопроса останется пустой список текстов. Измените связи в программе и повторите удаление.")
 			return
 		}
 		writeError(w, http.StatusNotFound, "Элемент подборки не найден")
