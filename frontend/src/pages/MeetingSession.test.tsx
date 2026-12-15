@@ -164,8 +164,9 @@ describe('MeetingSession', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Добавить вопрос' }));
     await waitFor(() => {
       const patch = vi.mocked(meetingSessions.patch).mock.lastCall?.[1];
-      expect(patch?.questions.at(-1)?.parent_id).toBeUndefined();
-      expect(patch?.questions.at(-1)?.text).toBe('Новый общий вопрос');
+      const last = patch?.questions[patch.questions.length - 1];
+      expect(last?.parent_id).toBeUndefined();
+      expect(last?.text).toBe('Новый общий вопрос');
     });
   });
 
