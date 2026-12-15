@@ -403,6 +403,11 @@ export const readingApi = {
     api.get<ReadingWindow>(`/works/${workId}/reading`, {
       params: count === undefined ? { from } : { from, count },
     }),
+  before: (workId: number, before: number, count: number, signal: AbortSignal) =>
+    api.get<ReadingWindow>(`/works/${workId}/reading`, {
+      params: { before, count },
+      signal,
+    }),
 };
 
 // Notes API

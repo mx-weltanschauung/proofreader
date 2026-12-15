@@ -63,6 +63,7 @@ export interface ReadingStreamBarProps {
    * ведёт на неё; null, пока она не определена (самый верх/низ потока).
    */
   visiblePage: number | null;
+  isRestoringPosition?: () => boolean;
   /**
    * Переход к странице — встаёт на место доли прочитанного цифрой, как и в
    * панели главы (ReadingSurface). Без него панель печатает долю.
@@ -90,6 +91,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
   citation,
   contentRef,
   visiblePage,
+  isRestoringPosition,
   pageJump,
   note,
 }) => {
@@ -108,7 +110,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
         const y = window.scrollY;
         const goingDown = y > lastYRef.current;
         lastYRef.current = y;
-        setHidden(goingDown && y > HIDE_AFTER_PX);
+        if (!isRestoringPosition?.()) setHidden(goingDown && y > HIDE_AFTER_PX);
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -117,7 +119,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
       window.removeEventListener('scroll', onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [isRestoringPosition]);
 
   return (
     <div className={`reading-stream-bar ${hidden ? 'is-hidden' : ''}`}>

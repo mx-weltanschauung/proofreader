@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { worksApi, chaptersApi } from '../services/api';
 import type { Work, Chapter } from '../types';
+import { ReadingPosition } from '../components/ReadingPosition';
 import { ReadingChunk } from '../components/ReadingChunk';
 import { MarginNotes } from '../components/MarginNotes';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { ReadingStreamBar } from '../components/ReadingStreamBar';
 import { useReadingStream } from '../hooks/useReadingStream';
+import { useParagraphContext } from '../hooks/useParagraphContext';
 import { useReadingLayout } from '../hooks/useReadingLayout';
 import type { SeamMarker } from '../utils/stitchPages';
 import { useVisiblePage } from '../hooks/useVisiblePage';
@@ -47,10 +49,11 @@ const PREFETCH_MARGIN_PX = 1500;
  * обрывается на границе главы.
  *
  * Адресуется страница, а не глава: позиция в потоке — это страница, а глава
- * лишь точка входа. Вверх от неё поток не растёт.
+ * лишь точка входа. Выше неё может быть начало того же абзаца.
  */
 export const WorkRead: React.FC = () => {
   const { workId, pageNumber } = useParams<{ workId: string; pageNumber: string }>();
+  const { key: locationKey } = useLocation();
   const numericWorkId = numericId(workId);
   const startPage = Number(pageNumber);
   if (numericWorkId === null || !Number.isInteger(startPage) || startPage <= 0) {
@@ -63,7 +66,13 @@ export const WorkRead: React.FC = () => {
       </div>
     );
   }
-  return <WorkReadBody key={numericWorkId} workId={numericWorkId} startPage={startPage} />;
+  return (
+    <WorkReadBody
+      key={`${numericWorkId}:${startPage}:${locationKey}`}
+      workId={numericWorkId}
+      startPage={startPage}
+    />
+  );
 };
 
 function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; startPage: number }) {
@@ -92,6 +101,8 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   const stream = useReadingStream(numericWorkId, startPage);
   const [searchParams] = useSearchParams();
   const highlightTerms = useSearchTerms(searchParams.get('q') ?? '');
+  const query = searchParams.toString();
+  const search = query ? `?${query}` : '';
 
   // Работа нужна ради колонцифры (page_offset, numbering_style) и заголовка.
   // Запрос уходит один раз, параллельно с первым окном.
@@ -137,7 +148,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   const marker = useMemo<SeamMarker | null>(
     () =>
       work && {
-        href: (n) => readPath(work, n),
+        href: (n) => readPath(work, n) + search,
         label: (n) => {
           if (work.electronic) return 'Раздел';
           const folio = printedFolio(n, work);
@@ -147,13 +158,31 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         },
         text: (n) => (work.electronic ? '' : (printedFolio(n, work) ?? String(n))),
       },
-    [work],
+    [work, search],
   );
-  const windows = useReadingLayout(stream.windows, marker);
+  const firstPage = stream.windows[0]?.pages[0];
+  const paragraph = useParagraphContext(
+    numericWorkId,
+    marker && !work?.electronic && firstPage?.page_number === startPage ? firstPage : undefined,
+  );
+  const windows = useReadingLayout(stream.windows, marker, paragraph.pages);
   // Наблюдатели запускаются только после монтирования текста, независимо
   // от того, какой из параллельных запросов завершился первым.
   const textMounted = work !== null && windows.length > 0;
-  const visiblePage = useVisiblePage(textMounted, windows, 'append');
+  // Подгонка прокрутки сама вызывает наблюдателя и обработчик панели.
+  // Они снова следят за полосой после движения от восстановленной позиции.
+  const restoredY = useRef<number | null>(null);
+  const positionRestored = useCallback(() => {
+    restoredY.current = window.scrollY;
+  }, []);
+  const isRestoringPosition = useCallback(() => {
+    if (restoredY.current === window.scrollY) return true;
+    restoredY.current = null;
+    return false;
+  }, []);
+  const acceptObservation = useCallback(() => !isRestoringPosition(), [isRestoringPosition]);
+  const observedPage = useVisiblePage(textMounted, windows, 'append', acceptObservation);
+  const visiblePage = observedPage ?? (textMounted ? (firstPage?.page_number ?? null) : null);
 
   // Опечатку замечают в потоке тома — он и есть основной способ читать, —
   // а не на отдельной полосе. Ссылка ведёт на правку той страницы, что
@@ -190,33 +219,12 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // прокрученная страница в истории браузера сделала бы кнопку «назад»
   // бесполезной.
   //
-  // Строка запроса (?q= с Task 11 и всё, что к ней добавится) переписывается
-  // вместе с номером страницы, а не отбрасывается: иначе «попадали туда, где
-  // он стоит» переставало выполняться для ровно того захода, ради которого
-  // ?q= и существует, — прямой ссылки с подсветкой. Источник — searchParams
-  // из useSearchParams(), а не window.location.search: этот же эффект пишет в
-  // window.location в обход react-router, поэтому после первого его срабатывания
-  // «живой» window.location.search — это уже результат ЕГО СОБСТВЕННОЙ прошлой
-  // записи, а не независимая правда. searchParams же — снимок с исходной
-  // навигации (react-router её видел, значит, синхронизировал и window.location
-  // тогда), и этот эффект его больше не трогает, так что порча исключена.
-  //
-  // От этого же выбора (replaceState, а не navigate) зависит координатор
-  // подсказок (HintsProvider): он сбрасывает «право экрана» по смене
-  // useLocation().pathname, а history.replaceState меняет адресную строку в
-  // обход react-router — его useLocation() эту смену не видит вовсе. Поэтому
-  // пролистывание страниц тома не считается новым «экраном» для подсказок
-  // (что и нужно: одна и та же выноска не обязана перевзводиться на каждой
-  // странице), но если это когда-нибудь заменят на navigate()/useNavigate,
-  // поведение подсказок здесь изменится вместе с этим. Дописанная строка
-  // запроса этого выбора не меняет: путь по-прежнему пишется мимо
-  // react-router, тем же вызовом.
+  // Строка поиска и состояние записи роутера сохраняются при прокрутке.
   useEffect(() => {
     if (visiblePage === null) return;
-    const query = searchParams.toString();
     const path = readPath({ id: numericWorkId, slug: work?.slug }, visiblePage);
-    window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
-  }, [visiblePage, numericWorkId, work?.slug, searchParams]);
+    window.history.replaceState(window.history.state, '', path + search);
+  }, [visiblePage, numericWorkId, work?.slug, search]);
 
   // Строка списка недавно читанного адресует главу — её читают главная и
   // шапка тома, строя ссылку /works/{workId}/chapters/{chapterId}. Поэтому
@@ -272,12 +280,24 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // Свои заметки тома; слой полей стоит перед потоком и красит цитаты в
   // загруженных окнах.
   const notes = useMarginNotes(numericWorkId);
-  // Нарисованные сейчас полосы: окна только дописываются, поэтому и список, и
-  // признак новой вёрстки (deps) меняются ровно с приездом окна.
   const loadedPages = useMemo(
-    () => stream.windows.flatMap((w) => w.pages.map((p) => p.page_number)),
-    [stream.windows],
+    () => windows.flatMap((w) => w.pages.map((p) => p.page_number)),
+    [windows],
   );
+  const searchScrolled = useRef(false);
+  useEffect(() => {
+    if (!highlightTerms.length || searchScrolled.current) return;
+    // Подсветка есть и в подгруженном начале. Вход из поиска ведёт к
+    // первому совпадению в самой запрошенной полосе.
+    const hit = contentRef.current?.querySelectorAll('mark.search-hit');
+    const target = Array.from(hit ?? []).find(
+      (el) => el.closest('[data-page]')?.getAttribute('data-page') === String(startPage),
+    );
+    if (!target) return;
+    searchScrolled.current = true;
+    target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    positionRestored();
+  }, [highlightTerms, startPage, windows, positionRestored]);
   useVisiblePageHit(
     numericWorkId,
     visiblePage,
@@ -319,7 +339,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
 
   // Переход к странице из панели. Подгруженная полоса — прокрутка; адрес
   // поправит сам поток, он следует за видимой полосой. Остальная —
-  // перезапуск потока с неё: вверх поток не растёт, а дотягивать окна до
+  // перезапуск потока с неё: дотягивать окна до
   // полосы за сотни страниц значило бы грузить всё, что между. Полосы вне
   // глав здесь законны (поток идёт по тому целиком), поэтому граница одна —
   // число полос тома.
@@ -329,15 +349,13 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       if (pageNumber === null || pageNumber > stream.totalPages) {
         return missingPageMessage(input);
       }
-      const loaded = stream.windows.some((w) =>
-        w.pages.some((page) => page.page_number === pageNumber),
-      );
+      const loaded = loadedPages.includes(pageNumber);
       if (loaded && jumpToAnchor(pageAnchorId(pageNumber))) return null;
       window.scrollTo(0, 0);
       navigate(readPath({ id: numericWorkId, slug: work?.slug }, pageNumber));
       return null;
     },
-    [work, stream.totalPages, stream.windows, navigate, numericWorkId],
+    [work, stream.totalPages, loadedPages, navigate, numericWorkId],
   );
 
   if (contextError) {
@@ -383,6 +401,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         citation={citation}
         contentRef={contentRef}
         visiblePage={visiblePage}
+        isRestoringPosition={isRestoringPosition}
         note={{ workId: numericWorkId, onCreated: notes.add }}
         pageJump={
           work.electronic
@@ -405,7 +424,27 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         onChange={notes.replace}
         onDelete={notes.drop}
       />
-      <article className="work-read-content" ref={contentRef}>
+      <ReadingPosition
+        contentRef={contentRef}
+        firstPage={paragraph.pages[0]?.page_number ?? firstPage?.page_number}
+        visiblePage={visiblePage}
+        onRestore={positionRestored}
+        notice={
+          paragraph.showAction && (
+            <div className="work-read-error">
+              {paragraph.error && <span role="alert">Не удалось загрузить начало абзаца</span>}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={paragraph.loading}
+                onClick={paragraph.loadMore}
+              >
+                Показать начало абзаца
+              </button>
+            </div>
+          )
+        }
+      >
         {windows.map((loaded) => (
           <ReadingChunk
             key={loaded.from}
@@ -415,10 +454,9 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
             showPageInfo={!work.electronic && showPageNumbers}
             sectionTitleFor={work.electronic ? citation?.sectionTitleFor : undefined}
             highlightTerms={highlightTerms}
-            scrollToFirstHit={loaded.from === startPage}
           />
         ))}
-      </article>
+      </ReadingPosition>
 
       {/* Сентинель стоит под текстом; его появление в кадре с запасом в два
           экрана тянет следующее окно. */}

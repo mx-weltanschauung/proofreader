@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useMemo } from 'react';
 import 'katex/dist/katex.min.css';
 // Маршруты грузятся лениво, и Vite режет CSS по тем же чанкам: стили,
 // объявленные в файле, который этот маршрут не импортирует, до него не
@@ -18,7 +18,7 @@ import { useFootnotePreview } from '../hooks/useFootnotePreview';
 import { usePageSeams } from '../hooks/usePageSeams';
 import { isPlainClick } from '../utils/plainClick';
 import { jumpToAnchor } from '../utils/anchorNav';
-import { useSearchHighlight } from '../hooks/useSearchHighlight';
+import { highlightTerms as markSearchHits } from '../utils/searchHighlight';
 import type { SeamMarker } from '../utils/stitchPages';
 import { pageAnchorId } from '../utils/pageAnchor';
 import type { FolioSource } from '../utils/folio';
@@ -35,25 +35,17 @@ const PageText = memo(function PageText({
   updatedParagraph?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const [initialHtml] = useState(html);
-  const applied = useRef(updatedParagraph);
+  const htmlProp = useMemo(() => ({ __html: html }), [html]);
 
   useLayoutEffect(() => {
-    if (updatedParagraph === undefined || updatedParagraph === applied.current) return;
+    if (updatedParagraph === undefined) return;
     // Только конечный абзац может принять текст следующей полосы. Остальные
     // блоки сохраняют DOM с формулами, подсветкой и выделением читателя.
     const paragraph = root.current?.querySelector(':scope > p:last-of-type');
     if (paragraph) paragraph.outerHTML = updatedParagraph;
-    applied.current = updatedParagraph;
-  }, [updatedParagraph]);
+  }, [html, updatedParagraph]);
 
-  return (
-    <div
-      ref={root}
-      className="page-html-content"
-      dangerouslySetInnerHTML={{ __html: initialHtml }}
-    />
-  );
+  return <div ref={root} className="page-html-content" dangerouslySetInnerHTML={htmlProp} />;
 });
 
 export interface ReadingChunkProps {
@@ -69,9 +61,8 @@ export interface ReadingChunkProps {
   marker: SeamMarker;
   /** Показывать ли маркеры печатных номеров: тумблер живёт в панели потока. */
   showPageInfo: boolean;
-  /** Леммы запроса для подсветки; первое совпадение прокручивается только у стартового окна. */
+  /** Леммы запроса для подсветки. */
   highlightTerms?: string[];
-  scrollToFirstHit?: boolean;
 }
 
 function followFootnote(event: React.MouseEvent): void {
@@ -92,13 +83,12 @@ function followFootnote(event: React.MouseEvent): void {
 
 /** Эффекты окна обновляются, когда меняется HTML его незавершённого абзаца. */
 export const ReadingChunk = memo(function ReadingChunk({
-  data: { pages, stitched, updatedParagraphs },
+  data: { pages, stitched, initialHtml, updatedParagraphs },
   work,
   marker,
   sectionTitleFor,
   showPageInfo,
-  highlightTerms = [],
-  scrollToFirstHit = false,
+  highlightTerms,
 }: ReadingChunkProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -110,11 +100,18 @@ export const ReadingChunk = memo(function ReadingChunk({
   // загруженное. Читателю нужна ссылка, которую можно скопировать и
   // переслать, а не прыжок: адрес в строке правится на месте.
   const markPlace = useCallback((href: string) => {
-    window.history.replaceState(null, '', href);
+    window.history.replaceState(window.history.state, '', href);
   }, []);
 
   usePageSeams(rootRef, [stitched], markPlace);
-  useSearchHighlight(rootRef, highlightTerms, scrollToFirstHit, [stitched]);
+  useLayoutEffect(() => {
+    if (!highlightTerms?.length) return;
+    // Подсветка меняет текстовые узлы. Наносим её до восстановления
+    // прокрутки и выделения в ReadingPosition.
+    rootRef.current?.querySelectorAll<HTMLElement>('.page-html-content').forEach((el) => {
+      markSearchHits(el, highlightTerms);
+    });
+  }, [highlightTerms, stitched]);
 
   return (
     // .chapter-pages-content переиспользует типографику читалки
@@ -171,7 +168,10 @@ export const ReadingChunk = memo(function ReadingChunk({
               </a>
             )}
             <ClosedPageNote chapter={page.closed_chapter} />
-            <PageText html={html} updatedParagraph={updatedParagraphs?.[page.page_number]} />
+            <PageText
+              html={initialHtml[i]}
+              updatedParagraph={updatedParagraphs?.[page.page_number]}
+            />
             {page.notes_html && (
               // chapter-footnotes — тот же класс, что у блока сносок внизу
               // главы: всё их оформление (кегль заголовка, список без

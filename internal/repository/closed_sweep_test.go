@@ -774,7 +774,7 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 		"/api/collections/{slug}/download":            downloads,
 		"/api/collections/{nickname}/{slug}/download": downloads,
 		"/api/works/{id}/audio":                       {"", "format=m3u"},
-		"/api/works/{workId}/reading":                 {"", "from=1&count=50"},
+		"/api/works/{workId}/reading":                 {"", "from=1&count=50", "before=4&count=4"},
 		"/api/works/{workId}/note-scans":              {"from=1&to=4"},
 		"/api/readers":                                {"q=" + f.readerNick},
 	}
@@ -1442,14 +1442,15 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 		has, hasNo []string
 	}
 	outsider := map[string]want{
-		vol:                         {200, []string{"Том с прениями"}, nil},
-		vol + "/pages":              {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
-		vol + "/page-map":           {200, []string{`"page_number":4`}, []string{`"page_number":2`, `"page_number":3`}},
-		vol + "/reading":            {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
-		vol + "/chapters":           {200, []string{"Речь соседки", "Прения по докладу"}, nil},
-		chPages(c.neighbour):        {200, []string{"Открытая речь соседки"}, []string{sharedText}},
-		chPages(c.parent):           {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
-		vol + "/download?format=md": {200, []string{"Открытое заключение"}, []string{sharedText}},
+		vol:                               {200, []string{"Том с прениями"}, nil},
+		vol + "/pages":                    {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
+		vol + "/page-map":                 {200, []string{`"page_number":4`}, []string{`"page_number":2`, `"page_number":3`}},
+		vol + "/reading?before=4&count=4": {200, []string{"Открытая речь соседки"}, []string{sharedText, "Открытое заключение", `"page_number":2`, `"page_number":3`, `"closed_chapter"`}},
+		vol + "/reading":                  {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
+		vol + "/chapters":                 {200, []string{"Речь соседки", "Прения по докладу"}, nil},
+		chPages(c.neighbour):              {200, []string{"Открытая речь соседки"}, []string{sharedText}},
+		chPages(c.parent):                 {200, []string{"Открытая речь соседки", "Открытое заключение"}, []string{sharedText}},
+		vol + "/download?format=md":       {200, []string{"Открытое заключение"}, []string{sharedText}},
 		vol + "/chapters/" + itoa(c.parent) + "/download?format=md": {200, []string{"Открытое заключение"}, []string{sharedText}},
 		vol + "/chapters/" + itoa(c.neighbour) + "/events":          {200, []string{c.eventMixed}, nil},
 		vol + "/audio": {200, []string{"Заключение прений"}, nil},

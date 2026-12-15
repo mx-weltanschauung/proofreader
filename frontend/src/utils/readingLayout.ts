@@ -4,15 +4,18 @@ import {
   type SeamMarker,
   type StitchedPage,
   type StitchTail,
+  type StitchablePage,
 } from './stitchPages';
 
 export interface LoadedWindow {
   from: number;
   pages: ReadingPage[];
+  leadingParagraphOnly?: boolean;
 }
 
 export interface ReadingChunkData extends LoadedWindow {
   stitched: StitchedPage[];
+  initialHtml: string[];
   updatedParagraphs?: Readonly<Record<number, string>>;
 }
 
@@ -24,6 +27,16 @@ export interface ReadingLayout {
 
 export const EMPTY_READING_LAYOUT: ReadingLayout = { windows: [], tail: null, tailWindow: -1 };
 
+export function readingPageSource(page: ReadingPage): StitchablePage {
+  return {
+    pageNumber: page.page_number,
+    html: page.html,
+    closed: Boolean(page.closed_chapter),
+    blank: page.blank,
+    paragraphStart: page.paragraph_start,
+  };
+}
+
 export function appendReadingWindow(
   layout: ReadingLayout,
   next: LoadedWindow,
@@ -31,16 +44,17 @@ export function appendReadingWindow(
 ): ReadingLayout {
   const { pages, tail, changed } = appendStitchedPages(
     layout.tail,
-    next.pages.map((page) => ({
-      pageNumber: page.page_number,
-      html: page.html,
-      closed: Boolean(page.closed_chapter),
-      blank: page.blank,
-      paragraphStart: page.paragraph_start,
-    })),
+    next.pages.map((page, index) => {
+      const source = readingPageSource(page);
+      if (index === 0 && next.leadingParagraphOnly) source.onlyLastParagraph = true;
+      return source;
+    }),
     marker,
   );
-  const windows = [...layout.windows, { ...next, stitched: pages }];
+  const windows = [
+    ...layout.windows,
+    { ...next, stitched: pages, initialHtml: pages.map((page) => page.html) },
+  ];
   if (changed) {
     const owner = windows[layout.tailWindow];
     windows[layout.tailWindow] = {

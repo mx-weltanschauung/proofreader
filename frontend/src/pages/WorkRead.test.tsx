@@ -1,10 +1,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import { WorkRead } from './WorkRead';
-import { readingApi, worksApi, chaptersApi, marginNotesApi } from '../services/api';
+import { readingApi, worksApi, chaptersApi, marginNotesApi, searchApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import type { MarginNote } from '../types';
 import type { ReadingWindow } from '../types';
@@ -13,7 +13,7 @@ import { DEFAULT_PREFS, PREFS_KEY } from '../contexts/readingPrefs';
 import { RECENT_KEY, readRecent } from '../hooks/useReadingProgress';
 
 vi.mock('../services/api', () => ({
-  readingApi: { window: vi.fn() },
+  readingApi: { window: vi.fn(), before: vi.fn() },
   worksApi: { get: vi.fn() },
   chaptersApi: { list: vi.fn() },
   marginNotesApi: { ofWork: vi.fn() },
@@ -118,6 +118,9 @@ beforeEach(() => {
   } as never);
   vi.mocked(chaptersApi.list).mockResolvedValue({ data: [] } as never);
   vi.mocked(readingApi.window).mockReset();
+  vi.mocked(readingApi.before)
+    .mockReset()
+    .mockReturnValue(new Promise(() => {}));
   localStorage.clear();
 });
 
@@ -136,6 +139,7 @@ function renderAt(path: string) {
     <MemoryRouter initialEntries={[path]}>
       <ReadingPreferencesProvider>
         <LocationProbe />
+        <Link to="/works/47/read/1">К первой полосе</Link>
         <Routes>
           <Route path="/works/:workId/read/:pageNumber" element={<WorkRead />} />
         </Routes>
@@ -485,12 +489,7 @@ describe('WorkRead: положение читателя', () => {
     renderAt('/works/47/read/43');
     await waitFor(() => expect(screen.getByText('Текст страницы 43.')).toBeInTheDocument());
 
-    // Видимая страница ещё не определена (наблюдатель ничего не сообщил) —
-    // рисовать ссылку не на что.
-    expect(screen.queryByRole('link', { name: /предложить исправление/i })).not.toBeInTheDocument();
-
-    act(() => seeSections());
-
+    // Пока наблюдатель не сработал, панель адресует полосу входа.
     const link = await screen.findByRole('link', { name: /предложить исправление/i });
     expect(link).toHaveAttribute('href', '/works/47/pages/43/suggest');
   });
@@ -970,5 +969,222 @@ describe('WorkRead: заметки на полях', () => {
     renderAt('/works/47/read/43');
     await waitFor(() => expect(screen.getByText('Текст страницы 43')).toBeInTheDocument());
     expect(marginNotesApi.ofWork).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkRead: вход в абзац', () => {
+  function entry(
+    from: number,
+    html: string,
+    start?: ReadingWindow['pages'][number]['paragraph_start'],
+  ) {
+    const data = windowOf(from, 1, null);
+    data.pages[0] = { ...data.pages[0], html, paragraph_start: start };
+    return data;
+  }
+
+  it.each([
+    ['прямой вход', false],
+    ['перезагрузка', true],
+  ] as const)('%s оставляет 45-ю в адресе и панели', async (_label, reload) => {
+    const first = entry(45, '<p>. Продолжение абзаца.</p><p>Дальше новый.</p>');
+    const before = windowOf(41, 4, null);
+    before.pages[2].html = '<p>Здесь закончился другой абзац.</p><p>Начало абзаца</p>';
+    before.pages[3].html = '<p>вместе со словом</p>';
+    vi.mocked(readingApi.window).mockResolvedValue({ data: first } as never);
+    vi.mocked(readingApi.before).mockResolvedValue({ data: before } as never);
+    let result = renderAt('/works/47/read/45');
+    await waitFor(() =>
+      expect(result.container.querySelector('#chapter-page-45.page-seam')).not.toBeNull(),
+    );
+    if (reload) {
+      result.unmount();
+      result = renderAt(window.location.pathname);
+    }
+    const { container } = result;
+    await waitFor(() =>
+      expect(container.querySelector('#chapter-page-43 p #chapter-page-45')).not.toBeNull(),
+    );
+
+    expect(container.querySelector('#chapter-page-45')?.textContent).toBe(
+      '45. Продолжение абзаца.',
+    );
+    expect(screen.queryByText('Здесь закончился другой абзац.')).toBeNull();
+    expect(container.querySelector('#chapter-page-42')).toBeNull();
+    expect(window.location.pathname).toBe('/works/47/read/45');
+    expect(screen.getByRole('link', { name: 'Скан страницы' })).toHaveAttribute(
+      'href',
+      '/works/47/pages/45',
+    );
+  });
+
+  it.each([
+    [1, 'auto', '<p>Первая полоса</p>'],
+    [45, 'new_paragraph', '<p>Новый абзац</p>'],
+    [45, 'auto', '<h2>Заголовок</h2>'],
+  ] as const)('полоса %s, начало %s, не запрашивает контекст', async (n, start, html) => {
+    vi.mocked(readingApi.window).mockResolvedValue({ data: entry(n, html, start) } as never);
+    const { container } = renderAt(`/works/47/read/${n}`);
+    await waitFor(() => expect(container.querySelector(`#chapter-page-${n}`)).not.toBeNull());
+    expect(readingApi.before).not.toHaveBeenCalled();
+  });
+
+  it.each(['точка', 'пропуск', 'пустая', 'закрытая', 'скан скрыт'])(
+    'граница — %s',
+    async (boundary) => {
+      const data = windowOf(41, 4, null);
+      const predecessor = data.pages[3];
+      switch (boundary) {
+        case 'точка':
+          predecessor.html = '<p>Фраза закончилась.</p>';
+          break;
+        case 'пропуск':
+          data.pages.splice(3, 1);
+          break;
+        case 'пустая':
+          predecessor.blank = true;
+          break;
+        case 'закрытая':
+          predecessor.closed_chapter = 'Скрытый заголовок';
+          break;
+      }
+      vi.mocked(readingApi.window).mockResolvedValue({
+        data: entry(45, '<p>Текст на месте.</p>'),
+      } as never);
+      vi.mocked(readingApi.before).mockResolvedValueOnce({ data } as never);
+      const { container } = renderAt('/works/47/read/45');
+      await waitFor(() => expect(container.querySelector('#chapter-page-45')).not.toBeNull());
+      await act(async () => {});
+      expect(container.querySelector('#chapter-page-44') !== null).toBe(boundary === 'скан скрыт');
+      expect(screen.queryByText('Скрытый заголовок')).toBeNull();
+      expect(readingApi.before).toHaveBeenCalledTimes(boundary === 'скан скрыт' ? 2 : 1);
+    },
+  );
+
+  it('показывает полосу при медленном ответе и отбирает сноски к оставленному тексту', async () => {
+    vi.mocked(readingApi.window).mockResolvedValue({
+      data: entry(45, '<p>. Продолжение.</p>'),
+    } as never);
+    const before = entry(
+      44,
+      '<p>Другой абзац<sup class="footnote-ref"><a href="#fn:44-r1">1</a></sup></p><p>Начало<sup class="footnote-ref" id="fnref:44-r2"><a href="#fn:44-r2">2</a></sup> абзаца</p>',
+    );
+    before.pages[0].notes_html =
+      '<ul class="fn-list"><li class="fn-item" id="fn:44-r1">Чужая сноска</li><li class="fn-item" id="fn:44-r2"><a class="fn-back" href="#fnref:44-r2">↩</a>Своя сноска</li></ul>';
+    let finish!: () => void;
+    vi.mocked(readingApi.before).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: before } as never);
+      }),
+    );
+    renderAt('/works/47/read/45');
+    await screen.findByText('. Продолжение.');
+    expect(document.getElementById('chapter-page-44')).toBeNull();
+    await act(finish);
+    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    expect(document.getElementById('fn:44-r2')).toHaveFocus();
+    expect(screen.queryByText('Чужая сноска')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: '↩' }));
+    expect(document.getElementById('fnref:44-r2')).toHaveFocus();
+  });
+
+  it('ограничивает фоновую загрузку и продолжает по кнопке без повторов', async () => {
+    vi.mocked(readingApi.window).mockResolvedValue({
+      data: entry(13, '<p>конец абзаца.</p>'),
+    } as never);
+    vi.mocked(readingApi.before).mockImplementation(async (_work, before, count) => {
+      const data = windowOf(Math.max(1, before - count), Math.min(before - 1, count), null);
+      if (before === 5) data.pages[1].html = '<p>Чужой абзац.</p><p>Здесь начало</p>';
+      return { data } as never;
+    });
+    const { container } = renderAt('/works/47/read/13');
+    const button = await screen.findByRole('button', { name: 'Показать начало абзаца' });
+    expect(readingApi.before).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('#chapter-page-5 p #chapter-page-13')).not.toBeNull();
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(container.querySelector('#chapter-page-2 p #chapter-page-13')).not.toBeNull(),
+    );
+    expect(screen.queryByText('Чужой абзац.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать начало абзаца' })).toBeNull();
+    expect(
+      vi.mocked(readingApi.before).mock.calls.map(([, before, count]) => [before, count]),
+    ).toEqual([
+      [13, 4],
+      [9, 4],
+      [5, 4],
+    ]);
+  });
+
+  it('после ошибки оставляет текст и повторяет запрос по кнопке', async () => {
+    vi.mocked(readingApi.window).mockResolvedValue({
+      data: entry(45, '<p>окончание.</p>'),
+    } as never);
+    vi.mocked(readingApi.before)
+      .mockRejectedValueOnce(new Error('сеть'))
+      .mockResolvedValueOnce({ data: entry(44, '<p>Другой абзац.</p><p>Начало</p>') } as never);
+    renderAt('/works/47/read/45');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось загрузить начало абзаца',
+    );
+    expect(screen.getByText('окончание.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать начало абзаца' }));
+    await waitFor(() =>
+      expect(document.querySelector('#chapter-page-44 p #chapter-page-45')).not.toBeNull(),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('отбрасывает запоздавший ответ после смены полосы того же тома', async () => {
+    vi.mocked(readingApi.window)
+      .mockResolvedValueOnce({ data: entry(45, '<p>Продолжение.</p>') } as never)
+      .mockResolvedValueOnce({ data: entry(1, '<p>Первая полоса.</p>') } as never);
+    let finish!: () => void;
+    vi.mocked(readingApi.before).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: entry(44, '<p>Запоздалый текст</p>') } as never);
+      }),
+    );
+    renderAt('/works/47/read/45');
+    await screen.findByText('Продолжение.');
+    fireEvent.click(screen.getByRole('link', { name: 'К первой полосе' }));
+    await screen.findByText('Первая полоса.');
+    await act(finish);
+    expect(vi.mocked(readingApi.before).mock.calls[0][3].aborted).toBe(true);
+    expect(screen.queryByText('Запоздалый текст')).toBeNull();
+    expect(window.location.pathname).toBe('/works/47/read/1');
+  });
+
+  it('ссылка из поиска прокручивает к совпадению в полосе входа даже после догрузки', async () => {
+    vi.mocked(readingApi.window).mockResolvedValue({
+      data: entry(45, '<p>совпадение на полосе входа.</p>'),
+    } as never);
+    vi.mocked(readingApi.before).mockResolvedValueOnce({
+      data: entry(44, '<p>До абзаца.</p><p>Раннее совпадение</p>'),
+    } as never);
+    let finish!: () => void;
+    vi.mocked(searchApi.terms).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: { terms: ['совпаден'] } } as never);
+      }),
+    );
+    const previous = HTMLElement.prototype.scrollIntoView;
+    const scrolled = vi.fn(function (this: HTMLElement) {
+      return this.closest('[data-page]')?.getAttribute('data-page');
+    });
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      renderAt('/works/47/read/45?q=совпадение&origin=search');
+      await waitFor(() =>
+        expect(document.querySelector('#chapter-page-45.page-seam')).not.toBeNull(),
+      );
+      await act(finish);
+      expect(document.querySelectorAll('mark.search-hit')).toHaveLength(2);
+      expect(scrolled.mock.results.map((r) => r.value)).toEqual(['45']);
+      expect(new URLSearchParams(location.search).get('origin')).toBe('search');
+      expect(new URLSearchParams(location.search).get('q')).toBe('совпадение');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = previous;
+    }
   });
 });

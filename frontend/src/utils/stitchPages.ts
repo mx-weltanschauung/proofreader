@@ -8,6 +8,7 @@ export interface StitchablePage {
   closed?: boolean;
   blank?: boolean;
   paragraphStart?: ParagraphStart;
+  onlyLastParagraph?: boolean;
 }
 
 /** Страница после склейки. */
@@ -250,11 +251,15 @@ interface PreparedPage {
 function prepare(source: StitchablePage): PreparedPage {
   const host = parse(source.html);
   const { first, last } = contentEdges(host);
+  const text = host.textContent ?? '';
+  // Словарь для переноса берём со всей полосы, даже когда вёрстке нужен
+  // только её хвост. Иначе при входе тот же стык дал бы другое слово.
+  if (source.onlyLastParagraph && last?.tagName === 'P') host.replaceChildren(last);
   return {
     source,
     host,
-    text: host.textContent ?? '',
-    first,
+    text,
+    first: source.onlyLastParagraph ? last : first,
     last,
     lastText: last?.textContent ?? '',
   };
@@ -287,6 +292,44 @@ function around(host: HTMLElement, paragraph: Element): { before: string; after:
   return { before, after: buffer.innerHTML };
 }
 
+function joinsParagraph(
+  left: Pick<PreparedPage, 'source' | 'lastText'>,
+  right: PreparedPage,
+): boolean {
+  if (
+    !adjoining(left.source, right.source) ||
+    right.first?.tagName !== 'P' ||
+    right.source.paragraphStart === 'new_paragraph'
+  )
+    return false;
+  const tail = left.lastText.trimEnd();
+  const head = right.first.textContent?.trimStart() ?? '';
+  return Boolean(
+    tail.trim() &&
+      head &&
+      (right.source.paragraphStart === 'continue' ||
+        tail.endsWith('-') ||
+        continuesParagraph(tail, head)),
+  );
+}
+
+export function canPrependParagraph(page: StitchablePage): boolean {
+  return (
+    page.pageNumber > 1 &&
+    !page.closed &&
+    !page.blank &&
+    page.paragraphStart !== 'new_paragraph' &&
+    prepare(page).first?.tagName === 'P'
+  );
+}
+
+/** Хвост левой полосы, если он входит в тот же абзац, что и начало правой. */
+export function precedingParagraph(left: StitchablePage, right: StitchablePage) {
+  const page = prepare(left);
+  if (page.last?.tagName !== 'P' || !joinsParagraph(page, prepare(right))) return null;
+  return { html: page.last.outerHTML, wholePage: page.first === page.last };
+}
+
 interface StitchBatch {
   pages: StitchedPage[];
   tail: StitchTail | null;
@@ -316,22 +359,11 @@ function stitchBatch(
     const left = batch[i - 1] ?? boundary;
     const tail: Paragraph | null = carried ?? lastParagraph(batch[i - 1]);
     carried = null;
-    const head = page.first;
-    const start = page.source.paragraphStart;
-    if (
-      !left ||
-      !adjoining(left.source, page.source) ||
-      head?.tagName !== 'P' ||
-      start === 'new_paragraph'
-    )
-      continue;
-    if (!tail && !boundary) continue;
-
+    if (!left || (!tail && !boundary) || !joinsParagraph(left, page)) continue;
+    const head = page.first!;
     const tailText = left.lastText.trimEnd();
     const headText = (head.textContent ?? '').trimStart();
-    if (!tailText.trim() || !headText.trim()) continue;
     const hyphenated = tailText.endsWith('-');
-    if (start !== 'continue' && !hyphenated && !continuesParagraph(tailText, headText)) continue;
 
     // На стыке двух ответов меняется только копия незавершённого абзаца.
     // Исходный край остаётся пригоден для повторного вызова (в том числе React).

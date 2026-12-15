@@ -80,6 +80,10 @@ func TestScansHiddenSweep(t *testing.T) {
 		if chapterPages.code != 200 || !strings.Contains(chapterPages.text, "ТЕКСТ-ДОСТУПЕН") || strings.Contains(chapterPages.text, "secret.png") {
 			t.Errorf("%s chapter reading: %d %s", role, chapterPages.code, chapterPages.text)
 		}
+		contextPages := sweepDo(t, router, fmt.Sprintf("/api/works/%d/reading?before=3&count=2", workID), token)
+		if contextPages.code != 200 || !strings.Contains(contextPages.text, "ТЕКСТ-ДОСТУПЕН") || strings.Contains(contextPages.text, "secret.png") {
+			t.Errorf("%s reading context: %d %s", role, contextPages.code, contextPages.text)
+		}
 		for _, p := range []string{
 			fmt.Sprintf("/api/works/%d/pages/%d", workID, pageID),
 			fmt.Sprintf("/api/works/%d/pages/by-number/2", workID),

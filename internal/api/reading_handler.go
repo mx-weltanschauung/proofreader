@@ -92,7 +92,8 @@ func readingIntParam(r *http.Request, name string, fallback, min, max int) int {
 }
 
 // Window returns a run of rendered pages starting at ?from=, and where the
-// next run starts.
+// next run starts. With ?before= it returns up to count preceding page
+// numbers, keeping any gaps and leaving next_from empty.
 func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	workID, err := strconv.ParseInt(vars["workId"], 10, 64)
@@ -103,6 +104,7 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 
 	from := readingIntParam(r, "from", 1, 1, math.MaxInt32)
 	count := readingIntParam(r, "count", readingDefaultCount, 1, readingMaxCount)
+	before := readingIntParam(r, "before", 0, 1, math.MaxInt32)
 
 	ctx := r.Context()
 
@@ -115,27 +117,27 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Work not found", http.StatusNotFound)
 		return
 	}
-	if from > total {
+	if (before == 0 && from > total) || before > total+1 {
 		http.Error(w, "Page out of range", http.StatusNotFound)
 		return
 	}
 
-	// Спрашиваем на страницу больше, чем отдадим: пришла ли она — и есть
-	// ответ на вопрос, есть ли продолжение. Отдельного запроса ради этого не
-	// нужно. Приём держится на сплошной нумерации страниц; на дыре поток
-	// остановился бы перед ней.
-	//
-	// Закрытые полосы — не дыра: конец диапазона отодвигается за них, чтобы
-	// окно добрало count+1 открытых полос, и поток идёт сквозь закрытую
-	// главу дальше по тому.
-	hidden, err := hiddenSpansOf(ctx, h.pageRepo, workID)
-	if err != nil {
-		http.Error(w, "Failed to retrieve pages", http.StatusInternalServerError)
-		return
-	}
 	end := from + count
-	if len(hidden) > 0 {
-		end = visibleWindowEnd(from, count+1, total, hidden)
+	if before > 0 {
+		// Для входа в абзац нужен точный диапазон: ни разведчика, ни
+		// добора за закрытой главой. ViewPages сохраняет пропуски.
+		from, end = max(1, before-count), before-1
+	} else {
+		// Разведчик за окном сообщает, откуда грузить дальше.
+		// Закрытые полосы в прямом потоке не расходуют размер окна.
+		hidden, err := hiddenSpansOf(ctx, h.pageRepo, workID)
+		if err != nil {
+			http.Error(w, "Failed to retrieve pages", http.StatusInternalServerError)
+			return
+		}
+		if len(hidden) > 0 {
+			end = visibleWindowEnd(from, count+1, total, hidden)
+		}
 	}
 	pages, err := h.pageRepo.GetPageRange(ctx, workID, from, end)
 	if err != nil {
@@ -144,7 +146,7 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var nextFrom *int
-	if len(pages) > count {
+	if before == 0 && len(pages) > count {
 		next := pages[count].PageNumber
 		nextFrom = &next
 		pages = pages[:count]
