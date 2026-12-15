@@ -1,6 +1,6 @@
 import { DWELL_MS, RECENT_LIMIT } from '../utils/readingHistory';
 import { pageURL, type LookupLoader } from './lookup';
-import { currentPage } from './navigation';
+import { currentPage, READING_LAYOUT_CHANGE } from './navigation';
 
 type Place = {
   work: number;
@@ -162,8 +162,12 @@ function showReadingPosition(
   const hasExplicitAddress =
     address.hash !== '' ||
     ['q', 'highlight', 'quote'].some((param) => address.searchParams.has(param));
-  const mayRestore =
-    target && (!nav || nav.type === 'navigate') && (continueLink || !hasExplicitAddress);
+  const historyPlace = parsePlace(view.history.state?.offlinePlace).find((place) =>
+    sameChapter(place, section),
+  );
+  const autoResume = (!nav || nav.type === 'navigate') && (continueLink || !hasExplicitAddress);
+  const restore = nav?.type === 'back_forward' ? historyPlace : autoResume ? saved : undefined;
+  const restoreMarker = restore && markers.get(restore.internal);
 
   let ready = false;
   let changed = false;
@@ -189,13 +193,9 @@ function showReadingPosition(
   let recorded = Boolean(saved);
   let latest: Place | undefined;
   function update() {
+    if (root.querySelector('.reading-note')?.matches(':popover-open')) return;
     const marker = currentPage(root);
-    if (
-      !marker ||
-      root.querySelector('.reading-note')?.matches(':popover-open') ||
-      view.location.hash.startsWith('#fn:')
-    )
-      return;
+    if (!marker) return;
     const url = new URL(view.location.href);
     url.search = '';
     url.hash = marker.id;
@@ -213,10 +213,20 @@ function showReadingPosition(
       offset: Math.max(0, Math.round(line - top)),
       ts: Date.now(),
     };
+    return latest;
   }
-  function save() {
+  function save(rememberHistory = false) {
     if (!ready) return;
-    update();
+    const visible = update();
+    if (rememberHistory) {
+      // После повторной загрузки координата прокрутки может измениться
+      // при сборке швов и панели. Место относится к записи истории браузера.
+      try {
+        view.history.replaceState({ ...view.history.state, offlinePlace: visible ?? null }, '');
+      } catch {
+        // Браузер восстановит положение сам, если запись истории уже недоступна.
+      }
+    }
     if (!recorded || !latest) return;
     writeHistory(view, key, [
       latest,
@@ -243,12 +253,12 @@ function showReadingPosition(
   update();
   void Promise.all([loaded, root.fonts?.ready]).then(() =>
     view.requestAnimationFrame(() => {
-      if (mayRestore && !changed) {
-        const block = blocksFor(text, target)[saved.paragraph] ?? target;
+      if (restore && restoreMarker && !changed) {
+        const block = blocksFor(text, restoreMarker)[restore.paragraph] ?? restoreMarker;
         const rect = block.getBoundingClientRect();
         view.scrollBy(
           0,
-          rect.top - lineAt(view, root) + Math.min(saved.offset, Math.max(0, rect.height - 1)),
+          rect.top - lineAt(view, root) + Math.min(restore.offset, Math.max(0, rect.height - 1)),
         );
       }
       interaction.abort();
@@ -265,9 +275,10 @@ function showReadingPosition(
       save();
     }, UPDATE_MS);
   };
+  root.addEventListener(READING_LAYOUT_CHANGE, schedule);
   view.addEventListener('scroll', schedule, { passive: true });
   view.addEventListener('hashchange', schedule);
-  view.addEventListener('pagehide', save);
+  view.addEventListener('pagehide', () => save(true));
 }
 
 export function initResume(root: Document, archive: URL, loader: LookupLoader): void {

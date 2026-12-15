@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLookupLoader } from './lookup';
 import { initResume } from './resume';
+import { DWELL_MS } from '../utils/readingHistory';
 
 const archive = new URL('/archive/', location.href);
 const chapter = 'works/1-book/10-chapter.html';
@@ -75,6 +76,26 @@ describe('offline resume', () => {
     expect(window.scrollBy).not.toHaveBeenCalled();
   });
 
+  it('возвращает позицию истории до минуты чтения и при старом якоре', async () => {
+    const { start } = setup(chapter + '#p2');
+    document.documentElement.dataset.offlineBuild = 'back-test';
+    const savedState = { offlinePlace: { ...place, offset: 35 }, offlineLookup: { query: '2' } };
+    history.replaceState(savedState, '');
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { type: 'back_forward' } as unknown as PerformanceEntry,
+    ]);
+    const block = document.querySelector('[data-page="3"] p')!;
+    vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 130, 1, 200));
+    start();
+    await settle();
+    expect(window.scrollBy).toHaveBeenCalledWith(0, 165);
+    expect(location.hash).toBe('#p2');
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(history.state.offlineLookup).toEqual({ query: '2' });
+    expect(localStorage.getItem(key(archive, 'back-test'))).toBeNull();
+  });
+
   it('isolates folders and builds', async () => {
     localStorage.setItem(key(), JSON.stringify([place]));
     const moved = new URL('/moved/', archive);
@@ -106,6 +127,45 @@ describe('offline resume', () => {
     document.querySelector<HTMLButtonElement>('[data-offline-resume] button')!.click();
     expect(document.querySelector('[data-offline-resume] a')).toBeNull();
     expect(JSON.parse(localStorage.getItem(key())!)).toEqual([{ ...place, work: 2 }]);
+  });
+
+  it('возобновляет запись основного текста с якорем сноски в адресе', async () => {
+    const { start } = setup(chapter + '#p2');
+    document
+      .querySelector('.text')!
+      .insertAdjacentHTML('beforeend', '<div class="footnotes"><p id="fn:2">Примечание</p></div>');
+    let top = 100;
+    vi.spyOn(document.getElementById('p2')!, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, -20, 1, 1),
+    );
+    vi.spyOn(document.getElementById('p3')!, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, top, 1, 1),
+    );
+    const notes = vi.spyOn(document.querySelector('.footnotes')!, 'getBoundingClientRect');
+    notes.mockReturnValue(new DOMRect(0, 200, 1, 100));
+    start();
+    await settle();
+    const bookmark = document.querySelector<HTMLAnchorElement>('[data-offline-bookmark]')!;
+    expect(bookmark.hash).toBe('#p2');
+
+    history.replaceState(null, '', '#fn:2');
+    notes.mockReturnValue(new DOMRect(0, 0, 1, 100));
+    top = -20;
+    window.dispatchEvent(new Event('hashchange'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(bookmark.hash).toBe('#p2');
+
+    notes.mockReturnValue(new DOMRect(0, 200, 1, 100));
+    window.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(DWELL_MS);
+    expect(location.hash).toBe('#fn:2');
+    expect(bookmark.hash).toBe('#p3');
+    expect(JSON.parse(localStorage.getItem(key())!)[0].internal).toBe(3);
+
+    top = 100;
+    window.dispatchEvent(new Event('pagehide'));
+    expect(bookmark.hash).toBe('#p2');
+    expect(JSON.parse(localStorage.getItem(key())!)[0].internal).toBe(2);
   });
 
   it('keeps the bookmark when storage reads and writes fail', async () => {

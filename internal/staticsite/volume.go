@@ -309,6 +309,7 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 
 func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section book.Section, prod string) {
 	w := res.work
+	volume := topOf(res).work
 	url := ""
 	if g.BaseURL != "" {
 		url = strings.TrimSuffix(g.BaseURL, "/") + prod
@@ -323,10 +324,10 @@ func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section
 		Esc(url), section.ChapterID == 0, w.Electronic)
 	fmt.Fprintf(b, ` data-quote-author="%s" data-quote-work="%s" data-quote-volume="%s" data-quote-edition="%s"`,
 		Esc(OneLine(w.Author)), Esc(OneLine(title)), Esc(OneLine(w.Title)), Esc(OneLine(editionTitle(res.edition))))
-	if n := w.ShownVolumeNumber(); n != nil {
+	if n := volume.ShownVolumeNumber(); n != nil {
 		fmt.Fprintf(b, ` data-quote-number="%d"`, *n)
 	}
-	if part := w.ShownVolumePart(); part != nil {
+	if part := volume.ShownVolumePart(); part != nil {
 		fmt.Fprintf(b, ` data-quote-part="%s"`, Esc(OneLine(*part)))
 	}
 }

@@ -367,3 +367,26 @@ describe('пробел на шве полос', () => {
     },
   );
 });
+
+describe('продолжение нумерованного пункта в готовом документе', () => {
+  const left = {
+    pageNumber: 1,
+    html: '<ol start="4"><li>Первый.</li><li value="8"><p>Отдельный абзац.</p><p><em>Пере-</em></p></li></ol>',
+  };
+  const right = {
+    pageNumber: 2,
+    html: '<p><strong>нос</strong><sup class="footnote-ref"><a href="#fn:2">1</a></sup></p>',
+    paragraphStart: 'continue' as const,
+  };
+
+  it('продолжает последний абзац пункта, сохраняя обёртку и ссылку на сноску', () => {
+    const [first, second] = stitchPages([left, right], seam, { continueNumberedList: true });
+    const body = document.createElement('div');
+    body.innerHTML = first.html;
+    const item = body.querySelector('ol[start="4"] li[value="8"]')!;
+    expect(paragraphs(item.innerHTML)).toEqual(['Отдельный абзац.', 'Перенос1']);
+    expect(item.querySelector('#chapter-page-2 sup a')?.getAttribute('href')).toBe('#fn:2');
+    expect(second.seamed).toBe(true);
+    expect(stitchPages([left, right], seam)[1].seamed).toBe(false);
+  });
+});

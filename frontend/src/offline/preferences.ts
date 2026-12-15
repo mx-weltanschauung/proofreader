@@ -26,13 +26,12 @@ export function parseReaderPrefs(value: string | null): ReaderPrefs | null {
   }
 }
 
+function isArchivePage(target: URL, archive: URL): boolean {
+  return target.href.startsWith(archive.href) && target.pathname.endsWith('.html');
+}
+
 export function readerPrefsURL(target: URL, current: URL, archive: URL, value: string): URL {
-  if (
-    !value ||
-    !target.href.startsWith(archive.href) ||
-    !target.pathname.endsWith('.html') ||
-    target.pathname === current.pathname
-  ) {
+  if (!value || !isArchivePage(target, archive) || target.pathname === current.pathname) {
     return target;
   }
   const link = new URL(target);
@@ -121,11 +120,13 @@ export function initPreferences(root: Document, archive: URL): (target: URL) => 
   for (const event of ['click', 'auxclick', 'contextmenu']) {
     root.addEventListener(event, carryPrefs);
   }
-  const search = root.querySelector<HTMLFormElement>('.site-search');
-  search?.addEventListener('formdata', ({ formData }) => {
-    const target = withPrefs(new URL(search.action));
-    if (target.searchParams.has('rr')) formData.set('rr', target.searchParams.get('rr')!);
-  });
+  for (const search of root.querySelectorAll<HTMLFormElement>('.site-search, form:has(> #q)')) {
+    search.addEventListener('formdata', ({ formData }) => {
+      if (serialized && isArchivePage(new URL(search.action), archive)) {
+        formData.set('rr', serialized);
+      }
+    });
+  }
 
   const dialog = root.querySelector<HTMLDialogElement>('[data-offline-preferences]');
   const toggle = root.querySelector<HTMLButtonElement>('[data-open-preferences]');

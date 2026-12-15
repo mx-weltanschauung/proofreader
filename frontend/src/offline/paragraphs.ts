@@ -1,6 +1,6 @@
 import type { ParagraphStart } from '../types';
 import { pageAnchorId } from '../utils/pageAnchor';
-import { stitchPages } from '../utils/stitchPages';
+import { stitchPages, trailingParagraph } from '../utils/stitchPages';
 
 const PAGE = '[data-offline-page]';
 
@@ -47,10 +47,14 @@ function stitchRun(root: Document, pages: OfflinePage[]): void {
   if (pages.length < 2) return;
   const canJoin = pages.map(({ marker, start }, i) => {
     const previous = pages[i - 1];
+    const last = previous?.container.lastElementChild;
     return Boolean(
       previous &&
         start !== 'new_paragraph' &&
-        isProse(previous.container.lastElementChild) &&
+        (isProse(last ?? null) ||
+          (start === 'continue' &&
+            last?.tagName === 'OL' &&
+            trailingParagraph(previous.container))) &&
         isProse(marker.nextElementSibling),
     );
   });
@@ -75,6 +79,7 @@ function stitchRun(root: Document, pages: OfflinePage[]): void {
       label: (page) => sources.get(page)?.getAttribute('aria-label') ?? '',
       text: (page) => sources.get(page)?.textContent ?? '',
     },
+    { continueNumberedList: true },
   );
 
   // Меняем только полосы, затронутые швом. Сначала проверяем соответствие

@@ -149,6 +149,41 @@ function contentEdges(host: HTMLElement): { first: Element | null; last: Element
   return { first: content[0] ?? null, last: content[content.length - 1] ?? null };
 }
 
+const INLINE_IN_LIST_ITEM = new Set(
+  'A ABBR B BDI BDO BR BUTTON CITE CODE DEL DFN EM I IMG INS KBD MARK MATH Q RUBY S SAMP SMALL SPAN STRONG SUB SUP TIME U VAR WBR'.split(
+    ' ',
+  ),
+);
+
+function paragraphIn(block: Element | null): Element | null {
+  if (block?.tagName === 'P') return block;
+  if (block?.tagName !== 'OL') return null;
+  const item = block.lastElementChild;
+  if (item?.tagName !== 'LI') return null;
+
+  // В плотном списке текст идёт прямо в li, в разреженном — внутри p.
+  // Вложенные списки и смешанные блочные структуры оставляем отдельными.
+  if (
+    Array.from(item.children).every((child) => INLINE_IN_LIST_ITEM.has(child.tagName.toUpperCase()))
+  ) {
+    return item;
+  }
+  if (
+    item.lastElementChild?.tagName === 'P' &&
+    Array.from(item.childNodes).every((child) =>
+      child instanceof Element ? child.tagName === 'P' : !child.textContent?.trim(),
+    )
+  ) {
+    return item.lastElementChild;
+  }
+  return null;
+}
+
+/** Хвост полосы, который может принять явное продолжение. */
+export function trailingParagraph(host: HTMLElement): Element | null {
+  return paragraphIn(contentEdges(host).last);
+}
+
 /**
  * Шов: обёртка над текстом, переехавшим в абзац предыдущей полосы.
  *
@@ -245,29 +280,34 @@ interface PreparedPage {
   text: string;
   first: Element | null;
   last: Element | null;
+  paragraph: Element | null;
   lastText: string;
+  explicitOnly: boolean;
 }
 
-function prepare(source: StitchablePage): PreparedPage {
+function prepare(source: StitchablePage, continueNumberedList = false): PreparedPage {
   const host = parse(source.html);
   const { first, last } = contentEdges(host);
   const text = host.textContent ?? '';
   // Словарь для переноса берём со всей полосы, даже когда вёрстке нужен
   // только её хвост. Иначе при входе тот же стык дал бы другое слово.
-  if (source.onlyLastParagraph && last?.tagName === 'P') host.replaceChildren(last);
+  const paragraph = continueNumberedList ? paragraphIn(last) : last?.tagName === 'P' ? last : null;
+  if (source.onlyLastParagraph && last && paragraph) host.replaceChildren(last);
   return {
     source,
     host,
     text,
     first: source.onlyLastParagraph ? last : first,
     last,
-    lastText: last?.textContent ?? '',
+    paragraph,
+    lastText: paragraph?.textContent ?? '',
+    explicitOnly: last?.tagName === 'OL',
   };
 }
 
 function lastParagraph(page: PreparedPage | undefined): Paragraph | null {
-  if (page?.last?.tagName !== 'P' || page.source.blank || page.source.closed) return null;
-  return { node: page.last, owner: { host: page.host, pageNumber: page.source.pageNumber } };
+  if (!page?.paragraph || page.source.blank || page.source.closed) return null;
+  return { node: page.paragraph, owner: { host: page.host, pageNumber: page.source.pageNumber } };
 }
 
 /** Состояние правой границы. HTML вокруг абзаца сериализуется только один раз. */
@@ -293,7 +333,7 @@ function around(host: HTMLElement, paragraph: Element): { before: string; after:
 }
 
 function joinsParagraph(
-  left: Pick<PreparedPage, 'source' | 'lastText'>,
+  left: Pick<PreparedPage, 'source' | 'lastText'> & { explicitOnly?: boolean },
   right: PreparedPage,
 ): boolean {
   if (
@@ -308,8 +348,7 @@ function joinsParagraph(
     tail.trim() &&
       head &&
       (right.source.paragraphStart === 'continue' ||
-        tail.endsWith('-') ||
-        continuesParagraph(tail, head)),
+        (!left.explicitOnly && (tail.endsWith('-') || continuesParagraph(tail, head)))),
   );
 }
 
@@ -341,9 +380,10 @@ function stitchBatch(
   marker: SeamMarker,
   previous: StitchTail | null,
   streaming: boolean,
+  continueNumberedList = false,
 ): StitchBatch {
   if (!sources.length) return { pages: [], tail: previous, changed: null };
-  const batch = sources.map(prepare);
+  const batch = sources.map((source) => prepare(source, continueNumberedList));
   const words = streaming
     ? null
     : vocabulary(
@@ -430,8 +470,12 @@ function stitchBatch(
   };
 }
 
-export function stitchPages(pages: StitchablePage[], marker: SeamMarker): StitchedPage[] {
-  return stitchBatch(pages, marker, null, false).pages;
+export function stitchPages(
+  pages: StitchablePage[],
+  marker: SeamMarker,
+  { continueNumberedList = false } = {},
+): StitchedPage[] {
+  return stitchBatch(pages, marker, null, false, continueNumberedList).pages;
 }
 
 /**

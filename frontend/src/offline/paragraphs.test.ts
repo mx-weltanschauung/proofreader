@@ -41,6 +41,30 @@ describe('offline paragraphs', () => {
     expect(seam.querySelector('a')?.hasAttribute('data-pagefind-ignore')).toBe(true);
   });
 
+  const list = '<ol start="4"><li>Первый.</li><li value="8"><em>Пере-</em></li></ol>';
+  const continuation =
+    '<p><strong>нос</strong><sup class="footnote-ref"><a href="#fn:2">1</a></sup>.</p>';
+
+  it('переносит продолжение и сноску в последний нумерованный пункт', () => {
+    chapter(page(1, list) + page(2, continuation, 'continue', 42));
+    const item = document.querySelector('ol[start="4"] > li[value="8"]')!;
+    expect(item.querySelector('em')?.textContent).toBe('Пере');
+    expect(item.querySelector('#p42 strong')?.textContent).toBe('нос');
+    expect(item.querySelector('#p42 sup a')?.getAttribute('href')).toBe('#fn:2');
+    expect(document.querySelectorAll('#p42')).toHaveLength(1);
+  });
+
+  it.each([
+    [list, 'auto', 2],
+    [list, 'new_paragraph', 2],
+    [list, 'continue', 3],
+    ['<ol><li>Пере-<ol><li>Подпункт.</li></ol></li></ol>', 'continue', 2],
+  ])('сохраняет границу списка %s при %s на полосе %d', (html, start, internal) => {
+    chapter(page(1, html) + page(internal, continuation, start, 42));
+    expect(document.querySelector('.page-seam')).toBeNull();
+    expect(document.querySelector('ol #p42')).toBeNull();
+  });
+
   it('сохраняет абзацы при принудительном начале, пропуске и переходе в подглаву', () => {
     chapter(
       page(1, '<p>Это начало</p>') +

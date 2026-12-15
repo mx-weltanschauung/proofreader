@@ -1,6 +1,8 @@
 import { countReadingWords, formatReadingDuration } from '../utils/readingTime';
 import { READING_STYLE_CHANGE } from './preferences';
 
+export const READING_LAYOUT_CHANGE = 'offline-reading-layout-change';
+
 const MARKER = '[data-internal][id]';
 const PANEL_GAP = 8;
 
@@ -47,9 +49,15 @@ function activeIndex(
 }
 
 export function currentPage(root: Document): HTMLElement | null {
-  const markers = Array.from(root.querySelectorAll<HTMLElement>(`.text ${MARKER}`));
   const { line, explicit } = readingPosition(root, root.querySelector('[data-offline-navigation]'));
   const offset = root.defaultView?.scrollY ?? 0;
+  // Якорь сноски остаётся в адресе и после прокрутки к основному тексту.
+  const readingLine = line - offset;
+  for (const group of root.querySelectorAll('.text .footnotes')) {
+    const { top, bottom } = group.getBoundingClientRect();
+    if (top <= readingLine && readingLine < bottom) return null;
+  }
+  const markers = Array.from(root.querySelectorAll<HTMLElement>(`.text ${MARKER}`));
   const positions = markers.map((marker) => marker.getBoundingClientRect().top + offset);
   return markers[activeIndex(markers, positions, line, explicit)] ?? null;
 }
@@ -292,6 +300,7 @@ export function initNavigation(root: Document): void {
     if (needsMeasure) {
       needsMeasure = false;
       measure();
+      root.dispatchEvent(new Event(READING_LAYOUT_CHANGE));
     }
     const { line, explicit } = readingPosition(root, bar);
     const at = activeIndex(markers, pagePositions, line, explicit);
@@ -342,10 +351,15 @@ export function initNavigation(root: Document): void {
   const observer = new ResizeObserver(refresh);
   observer.observe(text);
   observer.observe(bar);
+  const lookup = root.querySelector('[data-offline-lookup]');
+  if (lookup) observer.observe(lookup);
   render();
 
   const initial = view.location.hash;
-  if (!initial) return;
+  const navigation = view.performance.getEntriesByType?.('navigation')[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (!initial || navigation?.type === 'back_forward') return;
   const interaction = new AbortController();
   for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
     view.addEventListener(event, () => interaction.abort(), {
