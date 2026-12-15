@@ -2,6 +2,8 @@ package book
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	_ "embed"
 	"fmt"
 	"html/template"
 	"io"
@@ -52,6 +54,18 @@ type meetingZIPPage struct {
 	Body      template.HTML
 }
 
+type meetingLeaderSheet struct {
+	Program   string
+	Title     string
+	Archive   string
+	Questions []meetingZIPQuestion
+}
+
+//go:embed meeting_leader_sheet.html
+var meetingLeaderSheetHTML string
+
+var meetingLeaderTemplate = template.Must(template.New("leader").Parse(meetingLeaderSheetHTML))
+
 var meetingZIPTemplate = template.Must(template.New("meeting").Parse(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -70,7 +84,9 @@ var meetingZIPTemplate = template.Must(template.New("meeting").Parse(`<!doctype 
 </style></head>
 <body>
 <p>{{.Program}}</p>
-{{if .Index}}<h1>{{.Title}}</h1>{{else}}
+{{if .Index}}<h1>{{.Title}}</h1>
+<nav><a href="vedushchiy.html">Лист ведущего</a></nav>
+{{else}}
 <nav><a href="index.html">← {{.Lesson}}</a></nav>{{end}}
 {{if and .Index .Reading}}<section aria-label="Что прочитать"><h2>Что прочитать</h2><ol>
 {{range .Reading}}<li>{{if .File}}<a href="{{.File}}">{{.Title}}</a>{{else}}Источник недоступен{{end}}</li>{{end}}
@@ -96,6 +112,10 @@ func WriteMeetingZIP(w io.Writer, m MeetingBundle) error {
 	archive := zip.NewWriter(w)
 	ordered := make([]meetingZIPLink, 0, len(m.Items))
 	byID := make(map[int64]meetingZIPLink, len(m.Items))
+	// При открытии чужого черновика номера файлов могут указывать на другие тексты.
+	// Отпечаток связывает относительные ссылки с составом исходного архива.
+	materialHash := sha256.New()
+	_, _ = fmt.Fprintf(materialHash, "%q\n%q\n", m.Program, m.Title)
 	for i, item := range m.Items {
 		link := meetingZIPLink{}
 		if item.Book != nil {
@@ -103,6 +123,7 @@ func WriteMeetingZIP(w io.Writer, m MeetingBundle) error {
 		}
 		ordered = append(ordered, link)
 		byID[item.ID] = link
+		_, _ = fmt.Fprintf(materialHash, "%d %q %q\n", item.ID, link.File, link.Title)
 	}
 	questionsFor := func(itemID int64) []meetingZIPQuestion {
 		var result []meetingZIPQuestion
@@ -132,7 +153,17 @@ func WriteMeetingZIP(w io.Writer, m MeetingBundle) error {
 		}
 		return meetingZIPTemplate.Execute(entry, page)
 	}
-	if err := write("index.html", meetingZIPPage{Program: m.Program, Title: m.Title, Index: true, Reading: ordered, Questions: questionsFor(0)}); err != nil {
+	questions := questionsFor(0)
+	if err := write("index.html", meetingZIPPage{Program: m.Program, Title: m.Title, Index: true, Reading: ordered, Questions: questions}); err != nil {
+		return err
+	}
+	leader, err := archive.Create("vedushchiy.html")
+	if err != nil {
+		return err
+	}
+	if err := meetingLeaderTemplate.Execute(leader, meetingLeaderSheet{
+		Program: m.Program, Title: m.Title, Archive: fmt.Sprintf("%x", materialHash.Sum(nil)), Questions: questions,
+	}); err != nil {
 		return err
 	}
 	for i, item := range m.Items {

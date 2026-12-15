@@ -70,8 +70,11 @@ func TestMeetingDownload(t *testing.T) {
 				t.Fatal(rec.Header())
 			}
 			z, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
-			if err != nil || len(z.File) != 2 {
+			if err != nil || len(z.File) != 3 {
 				t.Fatalf("ZIP: %v %v", z, err)
+			}
+			if z.File[1].Name != "vedushchiy.html" {
+				t.Fatalf("в ZIP нет листа ведущего: %v", z.File)
 			}
 			for _, f := range z.File {
 				reader, err := f.Open()
