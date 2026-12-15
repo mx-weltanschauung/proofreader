@@ -16,8 +16,12 @@ def serve():
                 status, result = callback(self.command, self.path, self.headers,
                                           json.loads(body) if body else None)
                 self.send_response(status)
+                if isinstance(result, bytes):
+                    self.send_header("Content-Type", "image/png")
                 self.end_headers()
-                if result is not None:
+                if isinstance(result, bytes):
+                    self.wfile.write(result)
+                elif result is not None:
                     self.wfile.write(json.dumps(result).encode())
 
             do_GET = do_POST = do_PUT = handle_request

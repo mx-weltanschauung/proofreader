@@ -14,7 +14,7 @@ from .codex import CodexError, analyze_codex
 from .codex import analyze_codex_batch
 from .claude import ClaudeError, analyze_claude_batch
 from .anthropic import analyze_anthropic_batch
-from .model import analyze, analyze_batch
+from .model import LocalVisionError, analyze, analyze_batch, analyze_local_vision
 from .ocr import ocr_candidates
 
 
@@ -54,11 +54,11 @@ class ModelConfigurationError(ValueError):
     pass
 
 
-def model_connection(site, url):
+def model_connection(site, url, *, use_env_key=True):
     model_url = endpoint(url)
     if "?" in model_url:
         raise ModelConfigurationError("Укажите базовый адрес модели без параметров запроса.")
-    key = os.getenv("OPENAI_API_KEY")
+    key = os.getenv("OPENAI_API_KEY") if use_env_key else None
     if key and origin(model_url) == origin(site):
         raise ModelConfigurationError("Для модели с ключом укажите отдельный от сайта адрес.")
     return model_url, key
@@ -74,6 +74,19 @@ def configure(args):
 
 
 def run(args):
+    local_vision = args.profile == "local-vision"
+    if local_vision:
+        if args.codex or args.claude or args.claude_api:
+            raise ModelConfigurationError("Профиль local-vision несовместим с Codex и Claude.")
+        if not args.model_url or not args.model:
+            raise ModelConfigurationError("Для local-vision укажите --model-url и --model.")
+        if args.batch_size not in (None, 1):
+            raise ModelConfigurationError("Для local-vision допустим только --batch-size 1.")
+        args.vision = True
+        args.batch_size = 1
+    elif args.batch_size is None:
+        args.batch_size = 10
+
     config = json.loads((settings_dir() / f"{args.run_id}.json").read_text())
     pages = endpoint(config["site"]) + f"/api/proofread-worker/runs/{args.run_id}/pages"
     token = config["token"]
@@ -109,7 +122,7 @@ def run(args):
         model_url, key = model_connection(config["site"], url)
     elif args.model_url and args.model:
         url, model = args.model_url, args.model
-        model_url, key = model_connection(config["site"], url)
+        model_url, key = model_connection(config["site"], url, use_env_key=not local_vision)
     else:
         print("Укажите --model-url и --model вместе.", file=sys.stderr)
         return 1
@@ -118,6 +131,15 @@ def run(args):
     pending = []
 
     def analyze_group(group):
+        if local_vision:
+            page, = group
+
+            def warn(message):
+                print(f"Полоса {page['page_number']}. {message}", file=sys.stderr)
+
+            findings = analyze_local_vision(model_url, model, page["base_markdown"],
+                                            page["scan"], warn)
+            return {page["page_id"]: findings}
         if len(group) == 1 and args.codex:
             page = group[0]
             return {page["page_id"]: analyze_codex(page["base_markdown"], page.get("scan"))}
@@ -147,7 +169,7 @@ def run(args):
             payload = {"findings": findings, "base_sha256": page["base_sha256"]}
             message = f"Полоса {number}: находок {len(findings)}."
         else:
-            detail = (str(error) if isinstance(error, (CodexError, ClaudeError)) else
+            detail = (str(error) if isinstance(error, (CodexError, ClaudeError, LocalVisionError)) else
                       f"HTTP {error.code}" if isinstance(error, HTTPError) else
                       type(error).__name__)
             payload = {"analysis_error": f"Ошибка анализа ({detail})",
@@ -196,7 +218,8 @@ def run(args):
             try:
                 scan = read_scan(page["scan_url"])
             except (OSError, HTTPException, ValueError):
-                print(f"Полоса {after}: скан недоступен.", file=sys.stderr)
+                if not local_vision:
+                    print(f"Полоса {after}: скан недоступен.", file=sys.stderr)
         page["scan"] = scan if args.vision else None
         page["ocr_scan"] = scan if args.ocr else None
         page_text_size = len(page["base_markdown"])
@@ -233,7 +256,10 @@ def main(argv=None):
     job.add_argument("--codex", action="store_true", help="Вызвать Codex CLI с текущим входом ChatGPT")
     job.add_argument("--claude", action="store_true", help="Вызвать Claude Code CLI с текущим входом")
     job.add_argument("--claude-api", action="store_true", help="Вызвать Anthropic API с ключом")
-    job.add_argument("--batch-size", type=int, default=10, help="Полос за вызов модели: 1–20 (по умолчанию 10)")
+    job.add_argument("--profile", choices=["local-vision"],
+                     help="Сверять со сканом по одной полосе без OPENAI_API_KEY")
+    job.add_argument("--batch-size", type=int,
+                     help="Полос за вызов модели: 1–20 (по умолчанию 10, для local-vision только 1)")
     job.add_argument("--ocr", action="store_true", help="Добавить находки Tesseract")
     job.add_argument("--ocr-language", default="rus")
     job.add_argument("--vision", action="store_true", help="Передать скан выбранной модели")
