@@ -21,7 +21,7 @@
    в штабель читалась бы строкой таблицы. */
 .shelf-intro {
   max-width: 54ch;
-  margin: 0 0 3rem;
+  margin: 0 0 1.5rem;
   font-family: var(--reading-font-literata);
   font-size: 1.3rem;
   line-height: 1.5;
@@ -210,4 +210,11 @@
 .loose-works .read-later-icon {
   margin-inline-start: 0.5rem;
   vertical-align: middle;
+}
+
+@media (max-width: 600px) {
+  .shelf-intro {
+    margin-bottom: 1rem;
+    font-size: 1.05rem;
+  }
 }

@@ -24,7 +24,7 @@ func NewEditionRepository(pool *pgxpool.Pool) *EditionRepository {
 
 var ErrDuplicateEditionAuthor = errors.New("повтор автора собрания")
 
-const editionAuthorsSQL = `coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'slug',p.slug)
+const editionAuthorsSQL = `coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'slug',p.slug,'sort_key',p.sort_key)
 	ORDER BY ea.position) FROM edition_authors ea JOIN persons p ON p.id=ea.person_id WHERE ea.edition_id=editions.id), '[]'::jsonb)`
 
 func lockEditionAuthors(ctx context.Context, tx pgx.Tx, authorIDs *[]int64) error {

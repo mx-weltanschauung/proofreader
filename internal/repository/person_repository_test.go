@@ -284,7 +284,7 @@ func TestAuthorBibliographyMerge(t *testing.T) {
 			t.Fatalf("authors: %+v", got.Authors)
 		}
 		for i, id := range want {
-			if got.Authors[i].ID != id || got.Authors[i].Slug == "" {
+			if got.Authors[i].ID != id || got.Authors[i].Slug == "" || got.Authors[i].SortKey == "" {
 				t.Fatalf("authors: %+v", got.Authors)
 			}
 		}

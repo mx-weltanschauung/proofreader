@@ -10,13 +10,14 @@ import { ReadLaterButton } from '../components/ReadLaterButton';
 import { VolumeShelf } from '../components/VolumeShelf';
 import { JournalShelf } from '../components/JournalShelf';
 import { OrganizationShelf } from '../components/OrganizationShelf';
+import { HomeAuthors } from '../components/HomeAuthors';
 import { HomeToc } from '../components/HomeToc';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
 import type { EventOrganizationSummary, JournalSummary, ShelfEdition, ShelfWork } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { splitEditionVolumes } from '../utils/editionStats';
 import { corpusSentence } from '../utils/corpusSentence';
-import { buildHomeLayout } from '../utils/homeLayout';
+import { buildHomeLayout, DEFAULT_SECTION } from '../utils/homeLayout';
 import { plural } from '../utils/volumeLabel';
 import { chapterPath, editionPath, workPath } from '../utils/paths';
 
@@ -57,7 +58,7 @@ export const Dashboard: React.FC = () => {
         setJournals(data.journals ?? []);
         setOrganizations(data.organizations ?? []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить собрание'));
+        setError(apiErrorMessage(err, 'Не удалось загрузить каталог'));
       } finally {
         setIsLoading(false);
       }
@@ -73,8 +74,7 @@ export const Dashboard: React.FC = () => {
   // иначе у собрания Маркса и Энгельса счётчик показал бы 52 тома вместо 50, а
   // в штабеле два предисловия легли бы книгами без номера.
   //
-  // Оглавление и полки рисуются из одной раскладки: собрание есть в
-  // оглавлении ровно тогда, когда есть его полка, и число томов у них общее.
+  // Для сводки и карточек используем один и тот же список томов.
   const layout = useMemo(
     () =>
       buildHomeLayout(
@@ -88,14 +88,14 @@ export const Dashboard: React.FC = () => {
       ),
     [shelves, organizations, journals, looseWorks],
   );
-  const allShelves = useMemo(() => layout.sections.flatMap((s) => s.shelves), [layout]);
+  const { allShelves } = layout;
   // Пересланная ссылка «/#ed-…»: браузер разбирает якорь при загрузке, когда
   // полок ещё нет — они приезжают ответом сервера. Прокручиваем, когда
   // раскладка готова.
   useHashAnchor(layout);
 
   if (isLoading) {
-    return <div className="loading-state">Загружаем собрание…</div>;
+    return <div className="loading-state">Загружаем каталог…</div>;
   }
 
   return (
@@ -177,17 +177,27 @@ export const Dashboard: React.FC = () => {
         >
           <div className="home-section-head">
             <h2 id={`${section.anchor}-heading`} className="home-section-title">
-              {section.name}
+              {section.authors.length && section.name === DEFAULT_SECTION ? 'Авторы' : section.name}
             </h2>
-            {/* Счёт — только полки: организация событий собранием не
-                является, хоть и стоит в том же разделе. */}
-            {section.shelves.length > 0 && (
+            {section.authors.length > 0 ? (
               <span className="home-section-note">
-                {plural(section.shelves.length, ['собрание', 'собрания', 'собраний'])}
+                {plural(section.authors.length, ['автор', 'автора', 'авторов'])}
               </span>
+            ) : (
+              section.shelves.length > 0 && (
+                <span className="home-section-note">
+                  {plural(section.shelves.length, ['собрание', 'собрания', 'собраний'])}
+                </span>
+              )
             )}
           </div>
 
+          {section.authors.length > 0 && <HomeAuthors authors={section.authors} />}
+          {section.authors.length > 0 && section.shelves.length > 0 && (
+            <h3 id={`${section.anchor}-more`} className="home-section-head">
+              Другие собрания
+            </h3>
+          )}
           {section.shelves.map(({ edition, volumes, anchor, shortTitle }) => (
             <section className="shelf-section" key={edition.id} id={anchor}>
               <EditionSummary

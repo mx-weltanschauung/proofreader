@@ -1,7 +1,7 @@
 import { ClosedBadge } from './ClosedBadge';
 import type { EventOrganizationSummary } from '../types';
 import type { HomeLayout } from '../utils/homeLayout';
-import { organizationAnchor, splitAuthor } from '../utils/homeLayout';
+import { DEFAULT_SECTION, organizationAnchor, splitAuthor } from '../utils/homeLayout';
 import { volumeCountLabel } from '../utils/editionCaption';
 import { plural } from '../utils/volumeLabel';
 import './HomeToc.css';
@@ -30,12 +30,38 @@ const orgRow = (o: EventOrganizationSummary): Row => ({
   count: events(o.events_total),
 });
 
-/**
- * Оглавление главной: всё, что стоит на странице ниже, названо на первом
- * экране, и до любого собрания — один щелчок. Колонки идут в том же порядке,
- * что и блоки страницы, потому что строятся из той же раскладки.
- */
+/** Карточки уже показывают, какие собрания доступны. Над ними нужны только переходы к разделам. */
+function SectionLinks({ layout }: { layout: HomeLayout }) {
+  const links = [];
+  for (const section of layout.sections) {
+    const main = section.name === DEFAULT_SECTION && section.authors.length > 0;
+    links.push({ anchor: section.anchor, title: main ? 'Авторы' : section.name });
+    if (section.authors.length && section.shelves.length) {
+      links.push({
+        anchor: `${section.anchor}-more`,
+        title: main ? 'Другие собрания' : `Собрания · ${section.name}`,
+      });
+    }
+  }
+  if (layout.journals.length) links.push({ anchor: 'zhurnaly', title: 'Журналы' });
+  if (layout.looseOrganizations.length)
+    links.push({ anchor: 'sezdy', title: 'Съезды и конгрессы' });
+  if (layout.looseWorks.length) links.push({ anchor: 'vne-sobraniy', title: 'Вне собраний' });
+  if (links.length < 2) return null;
+  return (
+    <nav className="home-section-links" aria-label="Оглавление читальни">
+      {links.map(({ anchor, title }) => (
+        <a key={anchor} href={`#${anchor}`}>
+          {title}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function HomeToc({ layout }: { layout: HomeLayout }) {
+  if (layout.sections.some((section) => section.authors.length))
+    return <SectionLinks layout={layout} />;
   const columns: Column[] = layout.sections.map((section) => ({
     key: section.anchor,
     title: section.name,

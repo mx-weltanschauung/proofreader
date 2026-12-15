@@ -454,9 +454,10 @@ type Document struct {
 
 // Edition is a collected-works series: the structural parent of volume works.
 type PersonLink struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	SortKey string `json:"sort_key,omitempty"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Slug    string `json:"slug"`
 }
 
 type Edition struct {

@@ -145,6 +145,7 @@ export interface PersonArticle {
 }
 
 export interface PersonLink {
+  sort_key?: string;
   id: number;
   name: string;
   slug: string;

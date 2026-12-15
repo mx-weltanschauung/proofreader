@@ -16,6 +16,7 @@ const filterKeys = {
     'translation',
   ],
   events: ['q', 'from', 'to', 'kind_id'],
+  publications: ['q', 'authorship', 'edition_id'],
 };
 type FilterTab = keyof typeof filterKeys;
 
@@ -33,7 +34,7 @@ export function useAuthorListing<T extends { more: boolean }>(
     attempt: number;
   }>();
   const keys = filterKeys[tab];
-  const prefix = tab === 'events' ? 'event_' : '';
+  const prefix = { works: '', events: 'event_', publications: 'pub_' }[tab];
   const filters = new URLSearchParams();
   for (const key of keys) {
     const value = params.get(prefix + key);

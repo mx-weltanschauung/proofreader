@@ -32,7 +32,6 @@ export function corpusSentence(shelves: { volumes: VolumeSummary[] }[]): string 
   return (
     `${volumes} ${nounForm(volumes, ['том', 'тома', 'томов'])}, ` +
     `${groupThousands(pages)} ${nounForm(pages, ['страница', 'страницы', 'страниц'])}. ` +
-    'Каждая страница снята со скана и разобрана заново; печатная нумерация ' +
-    'сохранена — ссылаться можно как на бумажный том.'
+    'В тексте сохранена печатная нумерация страниц.'
   );
 }

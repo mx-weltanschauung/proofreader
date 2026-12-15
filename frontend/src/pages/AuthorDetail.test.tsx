@@ -318,3 +318,47 @@ it('смена автора отменяет поздний ответ', async (
   });
   expect(screen.queryByText('Строка предыдущего автора')).toBeNull();
 });
+
+it('в собрании показывает подписанные публикации без карточек и меняет отбор авторства', async () => {
+  useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+  vi.spyOn(personsApi, 'get').mockImplementation(() =>
+    ok({ ...DETAIL, editions: [{ id: 15, title: 'Сочинения', slug: 'books' }] }),
+  );
+  const search = vi
+    .spyOn(authorBibliographyApi, 'publications')
+    .mockImplementation((_slug, query) =>
+      ok({
+        publications: [
+          {
+            id: 7,
+            work_id: 15,
+            work_title: 'Книга',
+            path: '/works/15/chapters/7',
+            title: query.includes('joint') ? 'Гр. Баммель и А. Орлов. Совместный очерк' : 'Очерк',
+            authors: ['Гр. Баммель', 'А. Орлов'],
+          },
+        ],
+        more: true,
+      }),
+    );
+  renderAt();
+  expect(await screen.findByRole('link', { name: 'Очерк' })).toHaveAttribute(
+    'href',
+    '/works/15/chapters/7',
+  );
+  expect(screen.queryByText(/Произведения в собрании/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'очерк' } });
+  fireEvent.change(screen.getByLabelText('Авторство'), { target: { value: 'joint' } });
+  await screen.findByRole('link', { name: 'Совместный очерк' });
+  expect(search).toHaveBeenLastCalledWith(
+    'gr-bammel',
+    new URLSearchParams({ q: 'очерк', authorship: 'joint' }).toString(),
+    expect.any(AbortSignal),
+  );
+  expect(screen.getByRole('link', { name: /Дальше/ }).getAttribute('href')).toContain(
+    'pub_authorship=joint&pub_offset=50',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+  await screen.findByRole('link', { name: 'Очерк' });
+  expect(search).toHaveBeenLastCalledWith('gr-bammel', '', expect.any(AbortSignal));
+});
