@@ -364,7 +364,7 @@ func TestChapterPagesFullRouterServesCachedBytesUnchanged(t *testing.T) {
 		RefreshExpiration: 24 * time.Hour,
 	})
 	rt := NewRouter(
-		nil, nil, nil, h, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, h, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, authService,
 	)
 	mr := rt.Setup()

@@ -377,66 +377,6 @@ func (r *WorkRepository) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// AddCategory adds a category to a work
-func (r *WorkRepository) AddCategory(ctx context.Context, workID, categoryID int64) error {
-	query := `
-		INSERT INTO work_categories (work_id, category_id)
-		VALUES ($1, $2)
-		ON CONFLICT DO NOTHING
-	`
-
-	_, err := r.pool.Exec(ctx, query, workID, categoryID)
-	if err != nil {
-		return fmt.Errorf("failed to add category to work: %w", err)
-	}
-
-	return nil
-}
-
-// RemoveCategory removes a category from a work
-func (r *WorkRepository) RemoveCategory(ctx context.Context, workID, categoryID int64) error {
-	query := `DELETE FROM work_categories WHERE work_id = $1 AND category_id = $2`
-
-	_, err := r.pool.Exec(ctx, query, workID, categoryID)
-	if err != nil {
-		return fmt.Errorf("failed to remove category from work: %w", err)
-	}
-
-	return nil
-}
-
-// GetCategories retrieves all categories for a work
-func (r *WorkRepository) GetCategories(ctx context.Context, workID int64) ([]*models.Category, error) {
-	query := `
-		SELECT c.id, c.name, c.slug, c.description, c.created_at, c.updated_at
-		FROM categories c
-		INNER JOIN work_categories wc ON c.id = wc.category_id
-		WHERE wc.work_id = $1
-		ORDER BY c.name
-	`
-
-	rows, err := r.pool.Query(ctx, query, workID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get work categories: %w", err)
-	}
-	defer rows.Close()
-
-	var categories []*models.Category
-	for rows.Next() {
-		var category models.Category
-		err := rows.Scan(
-			&category.ID, &category.Name, &category.Slug, &category.Description,
-			&category.CreatedAt, &category.UpdatedAt,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan category: %w", err)
-		}
-		categories = append(categories, &category)
-	}
-
-	return categories, nil
-}
-
 // Count returns the total number of works
 func (r *WorkRepository) Count(ctx context.Context) (int, error) {
 	query := `SELECT COUNT(*) FROM works`

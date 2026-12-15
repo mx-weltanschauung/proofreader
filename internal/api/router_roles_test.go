@@ -158,8 +158,6 @@ var routeAccess = map[string]access{
 	"DELETE /api/auth/me": accessReader,
 
 	// public
-	"GET /api/categories":                           accessPublic,
-	"GET /api/categories/{id}":                      accessPublic,
 	"GET /api/editions":                             accessPublic,
 	"GET /api/editions/{id}":                        accessPublic,
 	"GET /api/editions/{id}/works":                  accessPublic,
@@ -358,9 +356,6 @@ var routeAccess = map[string]access{
 	"GET /api/collections/{nickname}/{slug}/download":             accessPublic,
 
 	// staff — editor/administrator
-	"POST /api/categories":                               accessStaff,
-	"PUT /api/categories/{id}":                           accessStaff,
-	"DELETE /api/categories/{id}":                        accessStaff,
 	"POST /api/editions":                                 accessStaff,
 	"PUT /api/editions/{id}":                             accessStaff,
 	"PUT /api/editions/{id}/closed":                      accessAdmin,
@@ -385,8 +380,6 @@ var routeAccess = map[string]access{
 	"GET /api/works/{id}/apparatus":                      accessStaff,
 	"DELETE /api/works/{id}/apparatus":                   accessStaff,
 	"POST /api/works/{id}/create-pages":                  accessStaff,
-	"POST /api/works/{id}/categories":                    accessStaff,
-	"DELETE /api/works/{id}/categories/{categoryId}":     accessStaff,
 	"PUT /api/works/{workId}/pages/{pageId}":             accessStaff,
 	// История правок полосы: полный прежний текст, включая убранное точечной
 	// правкой (в том числе по жалобе) — доступ к чужим данным редакционного

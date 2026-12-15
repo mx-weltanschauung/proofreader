@@ -32,7 +32,7 @@ func createTestRouter() *Router {
 	cacheHandler := NewCacheHandler(pagecache.New(""), &fakeChapterGetter{
 		chapter: &models.Chapter{ID: 5, WorkID: 47, StartPage: 1, EndPage: 2},
 	})
-	return NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, cacheHandler, nil, authService)
+	return NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, cacheHandler, nil, authService)
 }
 
 func TestNewRouter(t *testing.T) {
@@ -115,7 +115,7 @@ func TestAuthenticatedRoutesRequireToken(t *testing.T) {
 	router := createTestRouter()
 	muxRouter := router.Setup()
 
-	// /api/works, /api/categories, /api/documents (GET) are now public reads
+	// /api/works and /api/documents (GET) are now public reads
 	// (see router_access_test.go / TestAccessMatrix) - only /auth/me still
 	// requires a token unconditionally.
 	tests := []struct {

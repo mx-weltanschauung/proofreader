@@ -51,7 +51,6 @@ func NewServer(d ServerDeps) *mux.Router {
 	// Initialize repositories
 	userRepo := repository.NewUserRepository(pool)
 	workRepo := repository.NewWorkRepository(pool)
-	categoryRepo := repository.NewCategoryRepository(pool)
 	pageRepo := repository.NewPageRepository(pool)
 	pageVersionRepo := repository.NewPageVersionRepository(pool)
 	chapterRepo := repository.NewChapterRepository(pool)
@@ -84,7 +83,6 @@ func NewServer(d ServerDeps) *mux.Router {
 	authAttemptRepo := repository.NewAuthAttemptRepository(pool)
 	authHandler := NewAuthHandler(userRepo, authService, authAttemptRepo,
 		cfg.JWT.Secret, cfg.Server.TrustProxyHeaders)
-	categoryHandler := NewCategoryHandler(categoryRepo)
 	closedRepo := repository.NewClosedRepository(pool)
 	// Полосы и главы для чтения — по зрителю: не-сотруднику закрытых глав и
 	// их полос нет. Зритель берётся из контекста запроса, поэтому каналы без
@@ -260,7 +258,6 @@ func NewServer(d ServerDeps) *mux.Router {
 		workHandler,
 		pageHandler,
 		chapterHandler,
-		categoryHandler,
 		documentHandler,
 		documentCutHandler,
 		documentReviewHandler,

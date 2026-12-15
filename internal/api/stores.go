@@ -120,8 +120,6 @@ type WorkRepo interface {
 	SetFilePath(ctx context.Context, id int64, path string) error
 	Delete(ctx context.Context, id int64) error
 	ListChildren(ctx context.Context, parentID int64) ([]*models.Work, error)
-	AddCategory(ctx context.Context, workID, categoryID int64) error
-	RemoveCategory(ctx context.Context, workID, categoryID int64) error
 }
 
 // EditionStore is the slice of the edition repository the handlers use.

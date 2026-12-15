@@ -31,7 +31,6 @@ import type {
   Work,
   WorkAudio,
   RecordingUpload,
-  Category,
   Page,
   PageMapEntry,
   PageVersion,
@@ -296,25 +295,6 @@ export const worksApi = {
     api.post<{ created_pages: number; requested_pages: number }>(`/works/${id}/create-pages`, {
       page_range: pageRange || '',
     }),
-
-  addCategory: (workId: number, categoryId: number) =>
-    api.post(`/works/${workId}/categories`, { category_id: categoryId }),
-
-  removeCategory: (workId: number, categoryId: number) =>
-    api.delete(`/works/${workId}/categories/${categoryId}`),
-};
-
-// Categories API
-export const categoriesApi = {
-  list: () => api.get<Category[]>('/categories'),
-
-  get: (id: number) => api.get<Category>(`/categories/${id}`),
-
-  create: (data: Partial<Category>) => api.post<Category>('/categories', data),
-
-  update: (id: number, data: Partial<Category>) => api.put<Category>(`/categories/${id}`, data),
-
-  delete: (id: number) => api.delete(`/categories/${id}`),
 };
 
 // Pages API

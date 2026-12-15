@@ -17,7 +17,7 @@ import (
 
 // newTestRouter builds a Router the same way createTestRouter() (router_test.go)
 // does: real authService, nil concrete handlers. This package's test harness has
-// no DB, so work/page/chapter/document/category handlers cannot be exercised
+// no DB, so work/page/chapter/document handlers cannot be exercised
 // end-to-end here — see the comment on serveWithRecover below for how we still
 // assert the auth/role boundary without a live handler.
 func newTestRouter(t *testing.T) *Router {
@@ -131,8 +131,6 @@ func TestAccessMatrix(t *testing.T) {
 			{"GET", "/api/documents"},
 			{"GET", "/api/documents/1"},
 			{"GET", "/api/documents/1/view"},
-			{"GET", "/api/categories"},
-			{"GET", "/api/categories/1"},
 			{"GET", "/api/collections"},
 			{"GET", "/api/collections/materializm"},
 			{"GET", "/api/collections/materializm/items/1/pages"},
@@ -167,8 +165,6 @@ func TestAccessMatrix(t *testing.T) {
 			{"POST", "/api/works/1/upload"},
 			{"POST", "/api/editions/1/index/import"},
 			{"POST", "/api/works/1/create-pages"},
-			{"POST", "/api/works/1/categories"},
-			{"DELETE", "/api/works/1/categories/1"},
 			{"PUT", "/api/works/1/pages/1"}, // the edit hole
 			{"POST", "/api/works/1/pages/1/versions/1/restore"},
 			{"GET", "/api/works/1/pages/1/versions"},
@@ -180,9 +176,6 @@ func TestAccessMatrix(t *testing.T) {
 			{"POST", "/api/documents"},
 			{"PUT", "/api/documents/1"},
 			{"DELETE", "/api/documents/1"},
-			{"POST", "/api/categories"},
-			{"PUT", "/api/categories/1"},
-			{"DELETE", "/api/categories/1"},
 			{"POST", "/api/collections"},
 			{"POST", "/api/collections/materializm/items"},
 			{"PUT", "/api/collections/materializm/items/1"},

@@ -69,7 +69,7 @@ func newListsFixture(t *testing.T) *listsFixture {
 	shelf = shelf.WithJournals(fakeShelfJournals{list: journals.list})
 
 	rt := createTestRouter()
-	r := NewRouter(nil, wh, nil, nil, nil, nil, nil, nil, nil, nil, eh, shelf, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, wh, nil, nil, nil, nil, nil, nil, nil, eh, shelf, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).
 		WithClosed(closed).WithHighlights(hl).
 		WithJournals(NewJournalHandler(journals), NewPersonHandler(persons, persons, nil))
@@ -229,7 +229,7 @@ func TestHighlightsHideClosed(t *testing.T) {
 func TestHighlightsOfClosedEditionIs404(t *testing.T) {
 	h := NewHighlightHandler(&fakeHighlightStore{edition: &models.Edition{ID: 20, Closed: true}})
 	rt := createTestRouter()
-	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	r := NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		rt.cacheHandler, nil, rt.authService).WithHighlights(h)
 	handler := r.Setup()
 	if code := gateGet(handler, "/api/editions/20/highlights", ""); code != 404 {

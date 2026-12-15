@@ -85,7 +85,6 @@ type closedSweep struct {
 	openRecording                       int64
 	suggestion                          int64
 	helpRequests, helpParts, helpOffers []int64
-	category                            int64
 	// События: организация с закрытым событием и смешанным, вторая
 	// организация — только закрытое.
 	orgA, orgB                          string
@@ -286,9 +285,6 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 	sidorov := one(`INSERT INTO persons (name, sort_key, slug) VALUES ('Сидоров С. С.', 'сидоров', $1) RETURNING id`, f.ch.person)
 	exec(`INSERT INTO article_credits (chapter_id, position, role, printed, person_id)
 		VALUES ($1, 1, 'author', 'С. Сидоров', $2)`, f.ch.article, sidorov)
-
-	f.category = one(`INSERT INTO categories (name, slug, description) VALUES ('Раздел', 'razdel', '') RETURNING id`)
-	exec(`INSERT INTO work_categories (work_id, category_id) VALUES ($1, $2), ($3, $2)`, f.self, f.category, f.open)
 
 	// Указатель: понятие одного закрытого собрания (статья с маркером) и
 	// понятие открытого собрания с адресами и в открытый, и в закрытый том.
@@ -720,7 +716,6 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"journals/{slug}":                {f.journalSlug, f.openJournal},
 		"persons/{slug}":                 {f.person, f.openPerson, f.ch.person},
 		"by-id/{id}":                     ids(f.openPersonID),
-		"categories/{id}":                ids(f.category),
 		"concepts/{slug}":                {f.closedConcept, f.openConcept, f.ch.concept},
 		"references/{refId}":             ids(f.refs...),
 		"cross-references/{referenceId}": ids(f.readingRefs[:]...),
@@ -1156,7 +1151,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		"/api/editions/" + itoa(f.openEd) + "/works", "/api/editions/" + itoa(f.openEd) + "/highlights",
 		"/api/shelf", "/api/collections/podborka", "/api/collections/" + f.readerNick + "/podborka",
 		"/api/documents/razbor/view", "/api/documents/" + f.readerNick + "/razbor/view",
-		"/api/concepts/" + f.openConcept, "/api/categories/" + itoa(f.category),
+		"/api/concepts/" + f.openConcept,
 		"/api/organizations/" + f.orgA, "/api/organizations/" + f.orgA + "/" + f.eventMixed,
 		"/api/works/" + itoa(f.open) + "/chapters/" + openCh + "/events",
 	} {
