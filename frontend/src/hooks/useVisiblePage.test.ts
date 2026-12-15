@@ -135,6 +135,34 @@ describe('useVisiblePage', () => {
     expect(result.current).toBe(177);
   });
 
+  it('в режиме append пропускает наблюдение за секцией, чей якорь переехал на шов', () => {
+    const { state, restore } = installObserverMock();
+    restoreObserver = restore;
+    const owner = addSection(42);
+    const oldSection = addSection(43);
+    const { result, rerender } = renderHook(
+      ({ key }: { key: number }) => useVisiblePage(true, key, 'append'),
+      { initialProps: { key: 1 } },
+    );
+
+    act(() => state.callback!([{ target: oldSection, isIntersecting: true }]));
+    expect(result.current).toBe(43);
+
+    oldSection.removeAttribute('id');
+    const seam = addSection(43);
+    seam.classList.add('page-seam');
+    owner.appendChild(seam);
+    const next = addSection(44);
+    rerender({ key: 2 });
+    act(() =>
+      state.callback!([
+        { target: oldSection, isIntersecting: true },
+        { target: next, isIntersecting: true },
+      ]),
+    );
+    expect(result.current).toBe(44);
+  });
+
   it('держит последнее значение, когда видимых не осталось', () => {
     const { state, restore } = installObserverMock();
     restoreObserver = restore;

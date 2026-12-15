@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pageNumberFromHash } from '../utils/pageAnchor';
 
 // Полоса чтения: узкий пояс поперёк экрана вместо всего вьюпорта. Без него на
 // странице главы «видимыми» одновременно оказывались бы страницы из разных
@@ -7,11 +8,6 @@ const READING_BAND = '-30% 0px -65% 0px';
 
 const ID_PREFIX = 'chapter-page-';
 const SECTION_SELECTOR = `.chapter-page-section[id^="${ID_PREFIX}"]`;
-
-function pageNumberOf(element: Element): number | null {
-  const value = Number(element.id.slice(ID_PREFIX.length));
-  return Number.isFinite(value) ? value : null;
-}
 
 /**
  * Как смена sectionsKey соотносится с прежним набором секций.
@@ -66,9 +62,10 @@ export function useVisiblePage(
     const observer = observerRef.current;
     if (!observer) return;
     const observed = observedRef.current;
-    // Продолжение может заменить HTML абзаца вместе с его прежними швами.
+    // Продолжение может заменить HTML абзаца или снять id со старой секции,
+    // когда её начало переезжает в шов.
     for (const section of observed) {
-      if (section.isConnected) continue;
+      if (section.isConnected && section.id.startsWith(ID_PREFIX)) continue;
       observer.unobserve(section);
       observed.delete(section);
     }
@@ -92,15 +89,19 @@ export function useVisiblePage(
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const number = pageNumberOf(entry.target);
-          if (number === null || !entry.target.isConnected) continue;
-          if (entry.isIntersecting) visible.set(entry.target, number);
-          else visible.delete(entry.target);
+          const number = pageNumberFromHash(entry.target.id);
+          if (number && entry.target.isConnected && entry.isIntersecting) {
+            visible.set(entry.target, number);
+          } else {
+            visible.delete(entry.target);
+          }
         }
         // Пусто на самом верху и в самом низу прокрутки. Держим последнее
         // известное значение: подсветка не должна мигать на краях.
-        for (const section of visible.keys()) {
-          if (!section.isConnected) visible.delete(section);
+        for (const [section, number] of visible) {
+          if (!section.isConnected || pageNumberFromHash(section.id) !== number) {
+            visible.delete(section);
+          }
         }
         if (visible.size === 0 || acceptObservation?.() === false) return;
         // Секции соседних страниц лежат рядом, и «верхняя» из пересекающих
