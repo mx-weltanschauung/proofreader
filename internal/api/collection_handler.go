@@ -274,6 +274,28 @@ func (h *CollectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	collection.Items = buildCollectionTOC(composition.Items, chapters, closed, !isStaffRequest(r))
 
+	if len(collection.Meetings) > 0 && isStaffRequest(r) {
+		publicClosed, err := fullClosedSet(ctx, h.closed)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось получить состав подборки")
+			return
+		}
+		closedChapters := make(map[int64]bool)
+		for _, chapter := range chapters {
+			closedChapters[chapter.ID] = chapterIsClosed(chapter)
+		}
+		missing := make(map[int]bool)
+		for _, row := range composition.Items {
+			if position := row.Item.MeetingPosition; position != nil && collectionItemClosed(row.Item, publicClosed, closedChapters) {
+				missing[*position] = true
+			}
+		}
+		for i := range collection.Meetings {
+			meeting := &collection.Meetings[i]
+			meeting.DownloadMissing = missing[meeting.Position]
+		}
+	}
+
 	if viewErr := checkCollectionView(ctx, h.collectionStore, claims, collection); viewErr != nil {
 		writeError(w, viewErr.status, viewErr.message)
 		return

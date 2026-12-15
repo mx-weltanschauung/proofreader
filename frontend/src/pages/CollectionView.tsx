@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { downloadAttachment } from '../utils/downloadAttachment';
+import { meetingQuestions } from '../utils/meetingQuestions';
 import { collectionsApi } from '../services/api';
 import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -15,6 +17,49 @@ import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
 import { chapterPath, collectionPath, collectionReadPath } from '../utils/paths';
 import './CollectionView.css';
+
+function MeetingDownload({
+  href,
+  missing,
+  empty,
+}: {
+  href: string;
+  missing: boolean;
+  empty: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      await downloadAttachment(href, 'zanyatie.zip', true);
+    } catch (error) {
+      toast.error(
+        error instanceof Error && !error.message.startsWith('HTTP')
+          ? error.message
+          : 'Не удалось скачать занятие',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (empty) return <p>Скачивать пока нечего. Добавьте тексты или вопросы к занятию.</p>;
+  return (
+    <div className="collection-meeting-download">
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        disabled={busy}
+        onClick={() => void download()}
+      >
+        {busy ? 'Собираем архив…' : 'Скачать занятие · ZIP'}
+      </button>
+      {missing && <p>В архиве будут только доступные источники.</p>}
+      <p>
+        Распакуйте архив целиком и откройте <code>index.html</code>.
+      </p>
+    </div>
+  );
+}
 
 function TocNodes({
   nodes,
@@ -275,6 +320,19 @@ export const CollectionView: React.FC = () => {
                     >
                       Скопировать ссылку
                     </button>
+                  )}
+                  {id && (
+                    <MeetingDownload
+                      href={`/api${collectionPath(collection)}/meetings/${id}/download`}
+                      missing={
+                        Boolean(meeting.download_missing) ||
+                        assigned.some((entry) => entry.unavailable || entry.broken)
+                      }
+                      empty={
+                        meetingQuestions(meeting).length === 0 &&
+                        !assigned.some((entry) => !entry.unavailable && !entry.broken)
+                      }
+                    />
                   )}
                   {helpRequestsEnabled &&
                     id &&

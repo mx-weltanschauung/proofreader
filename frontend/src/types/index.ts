@@ -335,6 +335,7 @@ export interface CollectionMeeting {
   title: string;
   question: string;
   questions?: CollectionQuestion[];
+  download_missing?: boolean;
 }
 
 export interface CollectionProgramInput {

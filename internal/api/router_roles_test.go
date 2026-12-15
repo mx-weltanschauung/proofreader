@@ -348,13 +348,15 @@ var routeAccess = map[string]access{
 	// claims внутри CollectionHandler.Mine осталась страховкой на случай
 	// переезда маршрута; отдельный тест TestCollectionsMineRejectsAnonymous и
 	// TestCollectionsMineRouteNotSwallowedByGenericSlug проверяют оба слоя.
-	"GET /api/collections/mine":                                   accessReader,
-	"GET /api/collections/{slug}":                                 accessPublic,
-	"GET /api/collections/{slug}/items/{itemId}/pages":            accessPublic,
-	"GET /api/collections/{slug}/download":                        accessPublic,
-	"GET /api/collections/{nickname}/{slug}":                      accessPublic,
-	"GET /api/collections/{nickname}/{slug}/items/{itemId}/pages": accessPublic,
-	"GET /api/collections/{nickname}/{slug}/download":             accessPublic,
+	"GET /api/collections/mine":                                            accessReader,
+	"GET /api/collections/{slug}":                                          accessPublic,
+	"GET /api/collections/{slug}/items/{itemId}/pages":                     accessPublic,
+	"GET /api/collections/{slug}/download":                                 accessPublic,
+	"GET /api/collections/{nickname}/{slug}":                               accessPublic,
+	"GET /api/collections/{nickname}/{slug}/items/{itemId}/pages":          accessPublic,
+	"GET /api/collections/{nickname}/{slug}/download":                      accessPublic,
+	"GET /api/collections/{slug}/meetings/{meetingId}/download":            accessPublic,
+	"GET /api/collections/{nickname}/{slug}/meetings/{meetingId}/download": accessPublic,
 
 	// staff — editor/administrator
 	"POST /api/editions":                                 accessStaff,

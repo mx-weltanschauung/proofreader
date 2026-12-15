@@ -51,6 +51,40 @@ func TestScansHiddenSweep(t *testing.T) {
 	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != 200 {
 		t.Fatalf("set scans: %d %s", res.code, res.text)
 	}
+	collections := repository.NewCollectionRepository(pool)
+	collection := &models.Collection{Title: "Учебная подборка", Slug: "scan-meeting"}
+	if err := collections.Create(ctx, collection); err != nil {
+		t.Fatal(err)
+	}
+	item, err := collections.AddItem(ctx, collection.ID, models.CollectionItemKindChapter, &neighbourID, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp, err := collections.Composition(ctx, collection.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := collections.SaveProgram(ctx, collection.ID, comp.Revision, []models.CollectionMeetingInput{
+		{Title: "Занятие", ItemIDs: []int64{item.ID}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE collections SET published_at=now() WHERE id=$1`, collection.ID); err != nil {
+		t.Fatal(err)
+	}
+	comp, err = collections.Composition(ctx, collection.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivePath := fmt.Sprintf("/api/collections/scan-meeting/meetings/%d/download", comp.Meetings[0].ID)
+	for _, token := range []string{"", editor, admin} {
+		result := sweepDo(t, router, archivePath, token)
+		if result.code != 200 || !strings.Contains(result.text, "ТЕКСТ-ДОСТУПЕН") ||
+			strings.Contains(result.text, "secret.png") || strings.Contains(result.text, "secret.pdf") {
+			t.Fatalf("архив: %d %s", result.code, result.text)
+		}
+	}
+
 	person := models.Person{Name: "И. Лесова"}
 	if err := repository.NewPersonRepository(pool).Create(ctx, &person); err != nil {
 		t.Fatal(err)

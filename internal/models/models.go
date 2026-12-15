@@ -803,11 +803,12 @@ type CollectionProgramReviewEntry struct {
 // CollectionMeeting — занятие в программе. Position задаёт место в программе
 // и связывает занятие со строками состава.
 type CollectionMeeting struct {
-	ID        int64                `json:"id"`
-	Position  int                  `json:"position"`
-	Title     string               `json:"title"`
-	Question  string               `json:"question"`
-	Questions []CollectionQuestion `json:"questions"`
+	ID              int64                `json:"id"`
+	Position        int                  `json:"position"`
+	Title           string               `json:"title"`
+	Question        string               `json:"question"`
+	Questions       []CollectionQuestion `json:"questions"`
+	DownloadMissing bool                 `json:"download_missing,omitempty"`
 }
 
 type CollectionQuestion struct {

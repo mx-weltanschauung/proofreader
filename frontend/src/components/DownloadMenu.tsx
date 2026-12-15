@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { canEdit, useAuth } from '../hooks/useAuth';
+import { downloadAttachment } from '../utils/downloadAttachment';
 import { API_BASE_URL } from '../services/api';
 import { FeatureHint } from './FeatureHint';
 import './DownloadMenu.css';
@@ -42,20 +43,6 @@ function readRememberedFormat(): string | null {
   } catch {
     return null;
   }
-}
-
-/** Имя файла из Content-Disposition; без него — запасное. */
-function filenameFrom(header: string | null, fallback: string): string {
-  const star = header?.match(/filename\*=UTF-8''([^;]+)/i);
-  if (star) {
-    try {
-      return decodeURIComponent(star[1]);
-    } catch {
-      // битая кодировка — пробуем простое имя
-    }
-  }
-  const plain = header?.match(/filename="?([^";]+)"?/i);
-  return plain ? plain[1] : fallback;
 }
 
 export function DownloadMenu({
@@ -129,28 +116,7 @@ export function DownloadMenu({
     setFailed(false);
     setLoadingFormat(format);
     try {
-      let token: string | null = null;
-      if (withToken || format === PROOFREADING_FORMAT) {
-        try {
-          token = localStorage.getItem('token');
-        } catch {
-          // без токена сервер ответит отказом — это и покажем
-        }
-      }
-      const response = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) throw new Error(String(response.status));
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = filenameFrom(response.headers.get('Content-Disposition'), fallbackName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      // Часть браузеров начинает скачивание после возврата из click().
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await downloadAttachment(url, fallbackName, withToken || format === PROOFREADING_FORMAT);
     } catch {
       setFailed(true);
     } finally {
