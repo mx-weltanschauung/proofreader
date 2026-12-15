@@ -226,22 +226,6 @@ func TestDocument(t *testing.T) {
 	}
 }
 
-func TestFootnote(t *testing.T) {
-	now := time.Now()
-	fn := Footnote{
-		ID:              1,
-		PageID:          1,
-		ContentMarkdown: "This is a footnote",
-		OrderNumber:     1,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-	}
-
-	if fn.ContentMarkdown != "This is a footnote" {
-		t.Errorf("ContentMarkdown = %s, want This is a footnote", fn.ContentMarkdown)
-	}
-}
-
 func TestStatusHistory(t *testing.T) {
 	now := time.Now()
 	sh := StatusHistory{
