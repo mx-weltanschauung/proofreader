@@ -6,20 +6,18 @@ import { isPlainClick } from '../utils/plainClick';
  * Сажает маркер номера на ту строку склеенного абзаца, с которой начинается
  * новая полоса.
  *
- * Маркер живёт в поле слева (`position: absolute` относительно абзаца — у
- * него в CSS стоит `position: relative`), поэтому горизонталь берётся из
- * стилей, а вертикаль замеряется: страница начинается в середине абзаца, и
- * без замера номер сел бы на его первую строку, то есть напротив чужого
- * текста. Первый прямоугольник строчного шва — как раз его первая строка.
+ * Маркер в поле слева спозиционирован относительно абзаца или, для плотного
+ * списка, секции полосы. Вертикаль считаем от этой опоры до первого
+ * прямоугольника шва, где начинается текст новой полосы.
  */
 function placeSeamMarkers(container: HTMLElement): void {
   container.querySelectorAll<HTMLElement>('.page-seam').forEach((seam) => {
     const marker = seam.querySelector<HTMLElement>('a.page-marker');
-    const paragraph = seam.closest('p');
-    if (!marker || !paragraph) return;
+    const positioned = seam.closest('p, .chapter-page-section:not(.page-seam)');
+    if (!marker || !positioned) return;
     const line = seam.getClientRects()[0];
     if (!line) return;
-    marker.style.top = `${Math.round(line.top - paragraph.getBoundingClientRect().top)}px`;
+    marker.style.top = `${Math.round(line.top - positioned.getBoundingClientRect().top)}px`;
   });
 }
 
