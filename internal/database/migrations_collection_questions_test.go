@@ -47,7 +47,11 @@ func TestCollectionQuestionsMigration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO collections(title,slug) VALUES ('Пример','migration-questions') RETURNING id`).Scan(&collection); err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Exec(ctx, `DELETE FROM collections WHERE id=$1`, collection)
+	defer func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM collections WHERE id=$1`, collection); err != nil {
+			t.Errorf("очистка тестовой подборки: %v", err)
+		}
+	}()
 	const legacy = "Первый абзац?\n\nПродолжение? "
 	if err := pool.QueryRow(ctx, `INSERT INTO collection_meetings(collection_id,position,title,question)
  VALUES($1,1,'Занятие',$2) RETURNING id`, collection, legacy).Scan(&meeting); err != nil {
