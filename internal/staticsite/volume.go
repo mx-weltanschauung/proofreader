@@ -266,11 +266,12 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 		prod = seo.ChapterPath(w.ID, w.Slug, f.section.ChapterID, slug.Chapter(f.section.Title))
 	}
 	return g.write(f.path, g.page(shell{
-		path:   f.path,
-		title:  f.section.Title + " — " + w.Title,
-		crumbs: workCrumbs(res, true),
-		body:   b.String(),
-		prod:   prod,
+		path:       f.path,
+		lookupWork: res.lookupWorkID(),
+		title:      f.section.Title + " — " + w.Title,
+		crumbs:     workCrumbs(res, true),
+		body:       b.String(),
+		prod:       prod,
 	}))
 }
 
@@ -356,7 +357,23 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 			"\n" + gaps.String() + "</ul></section>\n")
 	}
 	return g.write(res.index, g.page(shell{
-		path: res.index, title: w.Title, crumbs: workCrumbs(res, false),
+		path: res.index, title: w.Title, crumbs: workCrumbs(res, false), lookupWork: res.lookupWorkID(),
 		body: b.String(), prod: seo.WorkPath(w.ID, w.Slug),
 	}))
+}
+
+// lookupWorkID показывает переход и в главе без своего печатного номера,
+// если в этой работе есть нумерованные полосы или передние листы.
+func (res *workResult) lookupWorkID() int64 {
+	for _, file := range res.files {
+		if file.folios != "" {
+			return res.work.ID
+		}
+	}
+	for _, front := range res.front {
+		if front.lookupWorkID() != 0 {
+			return res.work.ID
+		}
+	}
+	return 0
 }

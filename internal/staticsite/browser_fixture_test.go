@@ -34,6 +34,12 @@ func TestOfflineFixture(t *testing.T) {
 	src.shelf.Editions[0].Volumes[0].PagesTotal = offlineLastPage
 	catalogFixture(src)
 	pageLocationsFixture(src)
+	// В обеих частях первого тома есть с. 3, а передние листы
+	// содержат римскую III при ненулевом смещении.
+	second := &src.volumes[104].Sections[0].Blocks[0]
+	second.Pages[0] = page(3, 3, "Начало второй части.")
+	front := &src.volumes[103].Sections[0].Blocks[0]
+	front.Pages = append(front.Pages[:2:2], page(4, 3, "Третий передний лист."), front.Pages[2])
 	g := &Generator{Src: src, Out: out, BaseURL: baseURL, BuildDate: "2026-10-06",
 		ReaderAssets: os.Getenv("OFFLINE_ASSETS")}
 	if err := g.Run(context.Background()); err != nil {
@@ -55,7 +61,7 @@ func TestOfflineFixture(t *testing.T) {
 	problems, err := sitecheck.Run(sitecheck.Options{
 		Dir: out, AllowedExternal: baseURL + "/",
 		Forbidden: map[int64][]int{120: {14}},
-		Expected:  map[int64][]int{100: expected, 103: {0, 1, 4}, 104: {1}, 105: {1}, 111: {1}, 112: {1}, 113: {1, 2}, 120: {11, 12, 13, 15}, 121: {1}},
+		Expected:  map[int64][]int{100: expected, 103: {0, 1, 3, 4}, 104: {3}, 105: {1}, 111: {1}, 112: {1}, 113: {1, 2}, 120: {11, 12, 13, 15}, 121: {1}},
 	})
 	if err != nil {
 		t.Fatal(err)

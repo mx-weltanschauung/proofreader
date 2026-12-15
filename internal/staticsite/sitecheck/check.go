@@ -53,12 +53,14 @@ func (p Problem) String() string { return p.File + ": " + p.Message }
 type ref struct{ file, tag, value string }
 
 type checker struct {
-	opt       Options
-	ids       map[string]map[string]bool
-	refs      []ref
-	problems  []Problem
-	markers   map[string]locationMarker
-	locations []locationMap
+	opt         Options
+	ids         map[string]map[string]bool
+	refs        []ref
+	problems    []Problem
+	markers     map[string]locationMarker
+	locations   []locationMap
+	lookup      *lookupCatalog
+	lookupForms []lookupForm
 }
 
 // Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
@@ -73,6 +75,7 @@ func Run(opt Options) ([]Problem, error) {
 	}
 	c.checkRefs()
 	c.checkLocations()
+	c.checkLookupCatalog()
 	c.checkCompleteness()
 	c.checkExcluded()
 	c.checkAllowed()
@@ -125,7 +128,9 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 	case ".css":
 		c.checkCSS(relPath, string(data))
 	case ".js":
-		if strings.HasPrefix(relPath, "assets/locations/") {
+		if relPath == editionCatalogFile {
+			c.readLookupCatalog(string(data))
+		} else if strings.HasPrefix(relPath, "assets/locations/") {
 			c.readLocations(relPath, string(data))
 		}
 	}
@@ -150,6 +155,9 @@ func (c *checker) parseHTML(file string, data []byte) error {
 			want := linkAttrs[n.Data]
 			var id string
 			for _, a := range n.Attr {
+				if a.Key == "data-offline-lookup" {
+					c.readLookupForm(file, n)
+				}
 				if a.Key == "id" {
 					id = a.Val
 					ids[id] = true

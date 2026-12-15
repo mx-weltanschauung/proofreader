@@ -91,7 +91,10 @@ function containsWords(title: string[], query: string[]): boolean {
   return false;
 }
 
-export function matchingEditions(source: string, editions: Edition[]): Edition[] {
+export function matchingEditions<T extends Pick<Edition, 'title' | 'volume_numbering'>>(
+  source: string,
+  editions: T[],
+): T[] {
   const requested = editionDesignation(source.replace(/^[\s(«]*см\.\s*:?\s*/iu, ''));
   const query = titleWords(requested.title);
   return editions.filter((edition) => {

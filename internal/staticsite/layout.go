@@ -24,13 +24,14 @@ type crumb struct{ title, path string }
 
 // shell — страница сборки до обёртки.
 type shell struct {
-	path    string // путь этого файла от корня
-	title   string // пусто — только «Читальня»
-	crumbs  []crumb
-	body    string // готовый HTML, ссылки уже относительные
-	prod    string // путь на боевом («/works/49-…»); пусто — без ссылки
-	scripts []string
-	catalog bool // широкая страница полок
+	path       string // путь этого файла от корня
+	title      string // пусто — только «Читальня»
+	crumbs     []crumb
+	body       string // готовый HTML, ссылки уже относительные
+	prod       string // путь на боевом («/works/49-…»); пусто — без ссылки
+	scripts    []string
+	catalog    bool  // широкая страница полок
+	lookupWork int64 // работа для перехода по печатному номеру
 }
 
 func (g *Generator) page(s shell) string {
@@ -86,7 +87,11 @@ func (g *Generator) page(s shell) string {
 		b.WriteString("</nav>\n")
 	}
 
-	b.WriteString("<main>\n" + s.body + "</main>\n")
+	b.WriteString("<main>\n")
+	if g.ReaderAssets != "" && (s.lookupWork != 0 || s.path == HomeFile && g.lookupHome) {
+		writeLookupForm(&b, s.lookupWork)
+	}
+	b.WriteString(s.body + "</main>\n")
 
 	b.WriteString(`<footer class="site"><p>Статическая копия читальни, собрана ` + Esc(g.BuildDate) + ".")
 	if g.BaseURL != "" && s.prod != "" {

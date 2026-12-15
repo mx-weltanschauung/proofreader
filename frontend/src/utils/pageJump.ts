@@ -1,5 +1,5 @@
 import type { Chapter } from '../types';
-import { chapterLevelsForPage } from '../hooks/useChaptersForPage';
+import { chapterLevelsForPage } from './chapterLevelsForPage';
 import { toRoman, type FolioSource } from './folio';
 
 /**

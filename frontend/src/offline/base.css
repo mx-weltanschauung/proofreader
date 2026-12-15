@@ -168,3 +168,82 @@
     margin-inline-start: 0;
   }
 }
+
+.offline-reader .offline-lookup {
+  max-width: 46rem;
+  margin-block: 0.5rem 1rem;
+  font-family: var(--reading-font-fira);
+  font-size: 1rem;
+}
+
+.offline-reader .offline-lookup summary {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.offline-reader .offline-lookup details[open] {
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--color-bg-secondary);
+}
+
+.offline-reader .offline-lookup form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.375rem 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.offline-reader .offline-lookup label {
+  flex-basis: 100%;
+}
+
+.offline-reader .offline-lookup input,
+.offline-reader .offline-lookup textarea {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+}
+
+.offline-reader .offline-lookup textarea {
+  flex-basis: 18rem;
+  resize: vertical;
+}
+
+.offline-reader .offline-lookup button {
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.25rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.offline-reader .offline-lookup p:empty,
+.offline-reader .offline-lookup ul:empty {
+  display: none;
+}
+
+.offline-reader .offline-lookup p,
+.offline-reader .offline-lookup ul {
+  margin-block: 0.5rem 0;
+}
+
+.offline-reader .offline-lookup ul {
+  padding-inline-start: 1.25rem;
+}
+
+.offline-reader .offline-lookup li + li {
+  margin-block-start: 0.25rem;
+}

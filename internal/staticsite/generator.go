@@ -55,6 +55,7 @@ type Generator struct {
 	collections []Collection
 	documents   []Document
 	catalog     []int64
+	lookupHome  bool
 }
 
 type pageKey struct {
@@ -112,6 +113,7 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.concepts = map[string]bool{}
 	g.titles = nil
 	g.catalog = nil
+	g.lookupHome = false
 
 	shelf, err := g.Src.Shelf(ctx)
 	if err != nil {
@@ -194,6 +196,9 @@ func (g *Generator) Run(ctx context.Context) error {
 		return err
 	}
 	if err := g.writeDocuments(); err != nil {
+		return err
+	}
+	if err := g.writeLookupCatalog(shelves, loose); err != nil {
 		return err
 	}
 	if err := g.writeHome(shelves, loose); err != nil {
