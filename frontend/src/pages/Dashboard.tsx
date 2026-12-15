@@ -276,11 +276,15 @@ export const Dashboard: React.FC = () => {
           Ссылки здесь нет: строка действий ниже не зависит от числа собраний
           и её «Добавить том» ведёт туда же — вести на /works/new дважды
           незачем. */}
-      {shelves.length === 0 && journals.length === 0 && organizations.length === 0 && !error && (
-        <div className="empty-state">
-          <p>Пока ни одного собрания.</p>
-        </div>
-      )}
+      {shelves.length === 0 &&
+        looseWorks.length === 0 &&
+        journals.length === 0 &&
+        organizations.length === 0 &&
+        !error && (
+          <div className="empty-state">
+            <p>Пока ни одного собрания.</p>
+          </div>
+        )}
 
       {/* Не зависит от shelves.length: пустая установка — единственное место,
           откуда можно завести первое собрание, если убрать эту строку, его
