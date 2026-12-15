@@ -1,0 +1,196 @@
+.meeting-session {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.meeting-session h1 {
+  margin-block: 0.4rem;
+}
+
+.meeting-controls,
+.meeting-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.meeting-toolbar,
+.meeting-count,
+.meeting-result-actions {
+  margin-block: 0.85rem;
+}
+
+.meeting-controls a,
+.meeting-source {
+  overflow-wrap: anywhere;
+}
+
+.meeting-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.8rem;
+  font-size: 0.9rem;
+}
+
+.meeting-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+}
+
+.meeting-question-card,
+.meeting-work-panel,
+.meeting-conflict {
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.8rem;
+  border: 1px solid var(--color-border-light);
+  border-radius: 0.45rem;
+  background: var(--color-bg-secondary);
+  min-width: 0;
+}
+
+.meeting-question-card[data-status='answered'] {
+  border-inline-start: 4px solid var(--color-success);
+}
+
+.meeting-question-card[data-status='revisit'] {
+  border-inline-start: 4px solid var(--color-warning);
+}
+
+.meeting-question-card h3,
+.meeting-question-card h4,
+.meeting-work-panel h2 {
+  margin-block: 0 0.25rem;
+}
+
+.meeting-work-panel h2 {
+  font-size: 1.1rem;
+}
+
+.meeting-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meeting-meta {
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+  margin-block: 0.3rem;
+}
+
+.meeting-source {
+  display: block;
+}
+
+.meeting-answer,
+.meeting-question-actions,
+.meeting-edit {
+  margin-top: 0.8rem;
+}
+
+.meeting-session label,
+.meeting-start-form label {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.meeting-session input:not([type='checkbox']),
+.meeting-session textarea,
+.meeting-session label select,
+.meeting-start-form input {
+  display: block;
+  width: 100%;
+  margin-block: 0.15rem 0.55rem;
+  box-sizing: border-box;
+}
+
+.meeting-session textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.meeting-start {
+  margin-block: 0.55rem;
+}
+
+.meeting-start-form {
+  margin-block: 0.7rem;
+  max-width: 32rem;
+}
+
+.meeting-version {
+  max-height: 22rem;
+  overflow: auto;
+  padding-inline-end: 0.6rem;
+}
+
+.meeting-history {
+  list-style: none;
+  padding: 0;
+}
+
+.meeting-history li {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--color-border-light);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.meeting-print-only {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .meeting-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meeting-session select,
+  .meeting-session textarea,
+  .meeting-session input,
+  .meeting-start input {
+    font-size: 1rem;
+  }
+}
+
+@media print {
+  body:has(.meeting-session) .site-header,
+  body:has(.meeting-session) .site-footer,
+  .meeting-session button,
+  .meeting-session .meeting-toolbar,
+  .meeting-session .meeting-save,
+  .meeting-session .meeting-conflict,
+  .meeting-session .meeting-answer,
+  .meeting-session .meeting-carry,
+  .meeting-session .meeting-copy,
+  .meeting-session .meeting-start-form,
+  .meeting-session form,
+  .meeting-session select,
+  .meeting-session textarea {
+    display: none;
+  }
+
+  .meeting-columns {
+    display: block;
+  }
+
+  .meeting-question-card,
+  .meeting-work-panel {
+    break-inside: avoid;
+    background: transparent;
+  }
+
+  .meeting-print-only {
+    display: block;
+  }
+
+  .meeting-print-space {
+    border-bottom: 1px solid var(--color-border);
+    min-height: 15mm;
+    font-size: 0.85rem;
+  }
+}

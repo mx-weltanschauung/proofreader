@@ -225,6 +225,9 @@ func writeSessionQuestions(ctx context.Context, tx pgx.Tx, id int64, current, pr
 		if previous[q.ID].SourceQuestionID == nil && strings.TrimSpace(q.Text) == "" {
 			return ErrInvalidMeetingSession
 		}
+		if previous[q.ID].ID == "" && q.ParentID != nil && !seen[*q.ParentID] {
+			return ErrInvalidMeetingSession
+		}
 		seen[q.ID] = true
 		keep = append(keep, q.ID)
 	}
@@ -251,9 +254,7 @@ func writeSessionQuestions(ctx context.Context, tx pgx.Tx, id int64, current, pr
 			}
 			continue
 		}
-		if q.ParentID != nil && (!seen[*q.ParentID] || previous[*q.ParentID].ID == "") {
-			return ErrInvalidMeetingSession
-		}
+
 		_, err := tx.Exec(ctx, `INSERT INTO meeting_session_questions(session_id,id,position,body,status,answer,page_refs,difficulty,parent_id)
   VALUES($1,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9::text::uuid)`,
 			id, q.ID, i+1, q.Text, q.Status, q.Answer, q.PageRefs, q.Difficulty, q.ParentID)
