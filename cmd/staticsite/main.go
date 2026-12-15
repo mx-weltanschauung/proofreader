@@ -91,7 +91,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого: в архив идут только его работы")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only: {\"id\": [номера]} (GET /api/works/{id}/page-map); полос, которых там нет, в архиве нет")
 	readerAssets := fs.String("reader-assets", "", "каталог ресурсов офлайн-читалки (результат npm run build:offline)")
-	builtFile := fs.String("built", "", "куда записать состав сборки (catalog_ids, work_ids)")
+	builtFile := fs.String("built", "", "куда записать состав сборки и контрольные суммы списков полос")
 	_ = fs.Parse(args)
 	if *out == "" {
 		return errors.New("нужен -out")
@@ -129,7 +129,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	}
 	log.Printf("сборка готова за %s: %s", time.Since(start).Round(time.Second), *out)
 	if *builtFile != "" {
-		return writeBuilt(*builtFile, g)
+		return writeBuilt(*builtFile, g, pol.prodPages)
 	}
 	return nil
 }

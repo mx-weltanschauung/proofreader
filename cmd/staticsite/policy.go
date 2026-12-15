@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ type policy struct {
 	// нет на боевом (-only-pages: там их скрывает закрытая глава, а у нас она
 	// может быть ещё открыта). Снятый аппарат живёт отдельно, в apparatus.
 	closedPages map[int64]map[int]bool
+	prodPages   map[int64][]int
 }
 
 func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, onlyPagesFile string) (*policy, error) {
@@ -169,6 +171,7 @@ func (p *policy) addMissingOnProd(ctx context.Context, pool *pgxpool.Pool, file 
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
+	p.prodPages = prod
 	ids := make([]int64, 0, len(only))
 	for _, w := range only {
 		if p.exclude[w.ID] {
@@ -393,16 +396,39 @@ func prodPrinted(ctx context.Context, pool *pgxpool.Pool, file string, apparatus
 
 // writeBuilt пишет состав сборки (-built): из него static-release.sh
 // собирает chitalnya-<дата>.build.json.
-func writeBuilt(path string, g *staticsite.Generator) error {
+func writeBuilt(path string, g *staticsite.Generator, prod map[int64][]int) error {
 	catalog, all := g.Built()
-	data, err := json.Marshal(struct {
-		CatalogIDs []int64 `json:"catalog_ids"`
-		WorkIDs    []int64 `json:"work_ids"`
-	}{catalog, all})
+	pages := g.BuiltPages()
+	data := struct {
+		CatalogIDs        []int64          `json:"catalog_ids"`
+		WorkIDs           []int64          `json:"work_ids"`
+		PageIDs           map[int64][]int  `json:"page_ids"`
+		PageIDsSHA256     map[int64]string `json:"page_ids_sha256"`
+		AllowedPageSHA256 map[int64]string `json:"allowed_pages_sha256"`
+	}{catalog, all, pages, make(map[int64]string, len(all)), make(map[int64]string, len(all))}
+	for _, id := range all {
+		data.PageIDsSHA256[id] = pageListSHA256(pages[id])
+		if prod != nil {
+			allowed, ok := prod[id]
+			if !ok {
+				return fmt.Errorf("работа %d: не записать состав сборки без карты боевого", id)
+			}
+			data.AllowedPageSHA256[id] = pageListSHA256(allowed)
+		}
+	}
+	body, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return os.WriteFile(path, append(body, '\n'), 0o644)
+}
+
+// pageListSHA256 hashes a compact JSON array, ordered by internal number.
+func pageListSHA256(nums []int) string {
+	sorted := append([]int{}, nums...)
+	slices.Sort(sorted)
+	body, _ := json.Marshal(slices.Compact(sorted))
+	return fmt.Sprintf("%x", sha256.Sum256(body))
 }
 
 func sortedKeys[V any](m map[int64]V) []int64 {

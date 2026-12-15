@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { API_BASE_URL, staticArchiveApi } from '../services/api';
 import type { StaticArchive } from '../types';
 import { archiveDate, archiveSize } from '../utils/staticArchive';
@@ -12,7 +12,7 @@ type State = { kind: 'loading' } | { kind: 'ready'; archive: StaticArchive } | {
  * раздел не прячется, а говорит, что архив пересобирается: на него ведёт
  * ссылка из подвала.
  */
-export function StaticArchiveSection() {
+export function StaticArchiveSection({ children }: { children?: ReactNode }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
@@ -51,12 +51,12 @@ export function StaticArchiveSection() {
       )}
       {state.kind === 'absent' && <p>Архив сейчас пересобирается — загляните позже.</p>}
       <p>
-        <strong>Как открыть.</strong> Распакуйте архив и дважды щёлкните <code>index.html</code> в
-        папке читальни: работают чтение, оглавления, указатель и поиск по заглавиям. Для поиска по
-        тексту запустите из той же папки программу <code>serve</code> для своей системы (Windows,
-        macOS или Linux) — она откроет читальню в браузере. Подробно — в файле{' '}
+        <strong>Как открыть.</strong> Распакуйте архив и дважды щёлкните <code>index.html</code>.
+        Поиск по заглавиям работает с диска. Для поиска по тексту запустите из распакованной папки
+        программу <code>serve</code> для Windows, macOS или Linux. Подробности есть в файле{' '}
         <code>PROCHTI.txt</code> внутри архива.
       </p>
+      {children}
       <p>
         Папку читальни можно выложить зеркалом на любой хостинг как есть: все ссылки в ней
         относительные.

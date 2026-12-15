@@ -93,6 +93,18 @@ func (g *Generator) Built() (catalog, all []int64) {
 	return catalog, all
 }
 
+// BuiltPages returns the sorted internal numbers of the rendered strips.
+func (g *Generator) BuiltPages() map[int64][]int {
+	pages := make(map[int64][]int, len(g.works))
+	for key := range g.pages {
+		pages[key.work] = append(pages[key.work], key.page)
+	}
+	for _, numbers := range pages {
+		slices.Sort(numbers)
+	}
+	return pages
+}
+
 func (g *Generator) logf(format string, args ...any) {
 	if g.Logf != nil {
 		g.Logf(format, args...)
@@ -333,21 +345,36 @@ func (g *Generator) writeAssets(readerAssets []readerAsset) error {
 func (g *Generator) readme() string {
 	text := strings.ReplaceAll(readmeTemplate, "{date}", g.BuildDate)
 	text = strings.ReplaceAll(text, "{name}", site.Name())
+	reader := ""
+	if g.ReaderAssets != "" {
+		reader = offlineReaderHelp
+	}
+	text = strings.ReplaceAll(text, "{reader}", reader)
 	return strings.ReplaceAll(text, "{base}", g.BaseURL)
 }
 
+const offlineReaderHelp = `   Оформление меняется в меню «Как читать». Чтобы перейти к печатной
+   странице, воспользуйтесь полем номера. Выделите текст и нажмите
+   «Цитировать», чтобы скопировать его с источником.
+
+   «Продолжить» показывает места, сохранённые в этой папке после минуты
+   чтения. Если браузер хранит данные отдельно для каждого файла,
+   добавьте в закладки «Ссылку на текущую полосу» в панели чтения.
+
+`
+
 const readmeTemplate = `{name} — статическая копия от {date}
 
-Это весь текст читальни {base} папкой файлов: издания, тома, главы
-со сносками и номерами страниц, предметный указатель, подборки и разборы.
-Сканов страниц здесь нет.
+Это архив открытых текстов читальни {base}. В него входят издания,
+тома, главы со сносками и номерами страниц, предметный указатель,
+подборки и разборы. Сканы и озвучка доступны на сайте.
 
 Как открыть
 
 1. Дважды щёлкните index.html. Читать, переходить по оглавлению и
    указателю, искать по заглавиям можно сразу, без интернета.
 
-2. Чтобы работал поиск по тексту, папку должен открыть сервер:
+{reader}2. Для поиска по тексту запустите программу в распакованной папке:
    — Windows: запустите serve-windows.exe;
    — macOS: serve-macos (Apple M1 и новее) или serve-macos-intel;
      при первом запуске macOS спросит разрешения: правый щелчок → «Открыть»;

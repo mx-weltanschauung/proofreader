@@ -104,6 +104,14 @@ test_build_json_describes_archive() {
     fail "build.json не тот: $got"
 }
 
+test_offline_accept_build_json_carries_page_lists() {
+  printf 'zip' > "$TMPROOT/chitalnya-2026-10-07.zip"
+  printf '{"catalog_ids":[49],"work_ids":[49,51],"page_ids":{"49":[1,2],"51":[3]},"page_ids_sha256":{"49":"hash1","51":"hash2"},"allowed_pages_sha256":{"49":"initial1","51":"initial2"}}\n' > "$TMPROOT/built.json"
+  build_json 2026-10-07 abc1234 "$TMPROOT/chitalnya-2026-10-07.zip" 3 "$TMPROOT/built.json" /dev/null |
+    jq -e '.page_ids == {"49":[1,2],"51":[3]} and .page_ids_sha256["51"] == "hash2" and .allowed_pages_sha256["49"] == "initial1"' >/dev/null ||
+    fail "состав полос, включая служебные работы, потерян в build.json"
+}
+
 # Адрес живой читальни для ссылок «эта страница в читальне онлайн» и для
 # самопроверки внешних ссылок — это PROD_API_URL без косой в конце. Без него
 # cmd/staticsite берёт PUBLIC_BASE_URL локального .env (обычно пусто) и

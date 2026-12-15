@@ -17,6 +17,7 @@ type locationRow struct {
 	Label    *string `json:"label"`
 	Path     string  `json:"path"`
 	Chapter  *int64  `json:"chapter"`
+	Section  *int64  `json:"section"`
 }
 
 type locationMap struct {
@@ -89,6 +90,16 @@ func (c *checker) readLocationMarker(file, id string, work int64, printed int, n
 	c.markers[address] = locationMarker{file, internal, printed, label.String()}
 }
 
+func (c *checker) readProgressSection(file, value string) {
+	chapter, err := strconv.ParseInt(value, 10, 64)
+	_, duplicate := c.sections[file]
+	if err != nil || chapter < 0 || duplicate {
+		c.problem(file, "неверная секция чтения в HTML")
+		return
+	}
+	c.sections[file] = chapter
+}
+
 func (c *checker) checkLocations() {
 	if len(c.markers) == 0 && len(c.locations) == 0 {
 		return // архивы, выпущенные до появления карт полос
@@ -157,6 +168,13 @@ func (c *checker) checkLocationRow(location locationMap, row locationRow) bool {
 	if !exists || path.Ext(file) != ".html" || path.Clean(file) != file {
 		c.problem(location.file, "нет маркера по адресу %s", row.Path)
 		return false
+	}
+	if section, ok := c.sections[file]; ok {
+		if row.Section == nil || *row.Section != section ||
+			section != 0 && !c.ids[file]["ch-"+strconv.FormatInt(section, 10)] {
+			c.problem(location.file, "секция чтения не совпадает с HTML по адресу %s", row.Path)
+			return false
+		}
 	}
 	if marker.internal != *row.Internal || marker.printed != *row.Printed || marker.label != *row.Label {
 		c.problem(location.file, "запись %s не совпадает с HTML", row.Path)

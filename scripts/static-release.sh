@@ -110,7 +110,7 @@ fetch_work_pages() {
 
 # build_json <дата> <коммит> <zip> <число файлов> <состав> <исключения> —
 # сведения о сборке (chitalnya-<дата>.build.json). <состав> — файл -built
-# генератора: {catalog_ids, work_ids}. sha256 списка исключений, с которым
+# генератора, с полосами и их контрольными суммами. SHA-256 списка исключений, с которым
 # собран архив, сверяет static-publish.sh: сборка, собранная до снятия, не
 # должна уехать в бакет после него.
 build_json() {
@@ -125,6 +125,8 @@ build_json() {
       sha256: $sha256, md5: $md5, files: $files,
       works: ($built[0].catalog_ids | length),
       catalog_ids: $built[0].catalog_ids, work_ids: $built[0].work_ids,
+      page_ids: $built[0].page_ids, page_ids_sha256: $built[0].page_ids_sha256,
+      allowed_pages_sha256: $built[0].allowed_pages_sha256,
       exclude_sha256: $exclude_sha256}'
 }
 

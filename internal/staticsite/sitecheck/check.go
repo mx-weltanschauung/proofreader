@@ -59,6 +59,7 @@ type checker struct {
 	problems    []Problem
 	markers     map[string]locationMarker
 	locations   []locationMap
+	sections    map[string]int64
 	lookup      *lookupCatalog
 	lookupForms []lookupForm
 }
@@ -69,7 +70,7 @@ const pagefindDir = "pagefind"
 var leaks = []string{"/api/", "X-Reader-Key"}
 
 func Run(opt Options) ([]Problem, error) {
-	c := &checker{opt: opt, ids: map[string]map[string]bool{}, markers: map[string]locationMarker{}}
+	c := &checker{opt: opt, ids: map[string]map[string]bool{}, markers: map[string]locationMarker{}, sections: map[string]int64{}}
 	if err := filepath.WalkDir(opt.Dir, c.visit); err != nil {
 		return nil, err
 	}
@@ -157,6 +158,9 @@ func (c *checker) parseHTML(file string, data []byte) error {
 			for _, a := range n.Attr {
 				if a.Key == "data-offline-lookup" {
 					c.readLookupForm(file, n)
+				}
+				if a.Key == "data-offline-progress" {
+					c.readProgressSection(file, a.Val)
 				}
 				if a.Key == "id" {
 					id = a.Val

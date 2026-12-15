@@ -48,6 +48,12 @@ func TestLocationsCheck(t *testing.T) {
 		delete(files, mapFile)
 		expectProblem(t, run(t, files, nil), "нет в карте полос")
 	})
+	t.Run("карта указывает на чужую секцию чтения", func(t *testing.T) {
+		files := withLocations()
+		files["works/1-a/2-b.html"] = `<div data-offline-progress="2">` + files["works/1-a/2-b.html"] + "</div>"
+		files[mapFile] = strings.ReplaceAll(files[mapFile], `"chapter":2`, `"chapter":2,"section":3`)
+		expectProblem(t, run(t, files, nil), "секция чтения не совпадает с HTML")
+	})
 	t.Run("закрытая полоса", func(t *testing.T) {
 		problems, err := Run(Options{
 			Dir: writeTree(t, withLocations()), AllowedExternal: "https://lib.example.org/", Forbidden: map[int64][]int{1: {12}},

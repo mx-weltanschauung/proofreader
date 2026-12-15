@@ -61,6 +61,14 @@ describe('страница справки', () => {
     expect(download?.querySelector('a[href="#offline"]')).not.toBeNull();
   });
 
+  it('различает поиск по заглавиям и по тексту в архиве', () => {
+    setup();
+    const section = within(document.getElementById('offline')!.closest('section')!);
+    expect(section.getByText(/поиск по заглавиям работает с диска/i)).toBeVisible();
+    expect(section.getByText(/для поиска по тексту запустите/i)).toBeVisible();
+    expect(section.getByText(/Ссылка на текущую полосу/)).toBeVisible();
+  });
+
   it('из раздела о проекте ведёт к исходному коду и схеме базы данных', () => {
     setup();
     const about = within(document.getElementById('about')!);
