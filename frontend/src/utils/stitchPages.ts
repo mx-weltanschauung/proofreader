@@ -149,6 +149,41 @@ function contentEdges(host: HTMLElement): { first: Element | null; last: Element
   return { first: content[0] ?? null, last: content[content.length - 1] ?? null };
 }
 
+const INLINE_IN_LIST_ITEM = new Set(
+  'A ABBR B BDI BDO BR BUTTON CITE CODE DEL DFN EM I IMG INS KBD MARK MATH Q RUBY S SAMP SMALL SPAN STRONG SUB SUP TIME U VAR WBR'.split(
+    ' ',
+  ),
+);
+
+function paragraphIn(block: Element | null): Element | null {
+  if (block?.tagName === 'P') return block;
+  if (block?.tagName !== 'OL') return null;
+  const item = block.lastElementChild;
+  if (item?.tagName !== 'LI') return null;
+
+  // В плотном списке текст идёт прямо в li, в разреженном — внутри p.
+  // Вложенные списки и смешанные блочные структуры оставляем отдельными.
+  if (
+    Array.from(item.children).every((child) => INLINE_IN_LIST_ITEM.has(child.tagName.toUpperCase()))
+  ) {
+    return item;
+  }
+  if (
+    item.lastElementChild?.tagName === 'P' &&
+    Array.from(item.childNodes).every((child) =>
+      child instanceof Element ? child.tagName === 'P' : !child.textContent?.trim(),
+    )
+  ) {
+    return item.lastElementChild;
+  }
+  return null;
+}
+
+/** Узел полосы, который меняется при догрузке продолжения. */
+export function trailingParagraph(host: HTMLElement): Element | null {
+  return paragraphIn(contentEdges(host).last);
+}
+
 /**
  * Шов: обёртка над текстом, переехавшим в абзац предыдущей полосы.
  *
@@ -235,6 +270,7 @@ interface ParagraphShell {
 }
 
 interface Paragraph {
+  block: Element;
   node: Element;
   owner: { pageNumber: number; host: HTMLElement } | ParagraphShell;
 }
@@ -245,7 +281,9 @@ interface PreparedPage {
   text: string;
   first: Element | null;
   last: Element | null;
+  paragraph: Element | null;
   lastText: string;
+  explicitOnly: boolean;
 }
 
 function prepare(source: StitchablePage): PreparedPage {
@@ -254,20 +292,27 @@ function prepare(source: StitchablePage): PreparedPage {
   const text = host.textContent ?? '';
   // Словарь для переноса берём со всей полосы, даже когда вёрстке нужен
   // только её хвост. Иначе при входе тот же стык дал бы другое слово.
-  if (source.onlyLastParagraph && last?.tagName === 'P') host.replaceChildren(last);
+  const paragraph = paragraphIn(last);
+  if (source.onlyLastParagraph && last && paragraph) host.replaceChildren(last);
   return {
     source,
     host,
     text,
     first: source.onlyLastParagraph ? last : first,
     last,
-    lastText: last?.textContent ?? '',
+    paragraph,
+    lastText: paragraph?.textContent ?? '',
+    explicitOnly: last?.tagName === 'OL',
   };
 }
 
 function lastParagraph(page: PreparedPage | undefined): Paragraph | null {
-  if (page?.last?.tagName !== 'P' || page.source.blank || page.source.closed) return null;
-  return { node: page.last, owner: { host: page.host, pageNumber: page.source.pageNumber } };
+  if (!page?.last || !page.paragraph || page.source.blank || page.source.closed) return null;
+  return {
+    block: page.last,
+    node: page.paragraph,
+    owner: { host: page.host, pageNumber: page.source.pageNumber },
+  };
 }
 
 /** Состояние правой границы. HTML вокруг абзаца сериализуется только один раз. */
@@ -275,7 +320,8 @@ export interface StitchTail {
   source: StitchablePage;
   text: string;
   lastText: string;
-  paragraph: Element;
+  explicitOnly: boolean;
+  block: Element;
   owner: ParagraphShell;
 }
 
@@ -293,7 +339,7 @@ function around(host: HTMLElement, paragraph: Element): { before: string; after:
 }
 
 function joinsParagraph(
-  left: Pick<PreparedPage, 'source' | 'lastText'>,
+  left: Pick<PreparedPage, 'source' | 'lastText' | 'explicitOnly'>,
   right: PreparedPage,
 ): boolean {
   if (
@@ -308,8 +354,7 @@ function joinsParagraph(
     tail.trim() &&
       head &&
       (right.source.paragraphStart === 'continue' ||
-        tail.endsWith('-') ||
-        continuesParagraph(tail, head)),
+        (!left.explicitOnly && (tail.endsWith('-') || continuesParagraph(tail, head)))),
   );
 }
 
@@ -326,7 +371,7 @@ export function canPrependParagraph(page: StitchablePage): boolean {
 /** Хвост левой полосы, если он входит в тот же абзац, что и начало правой. */
 export function precedingParagraph(left: StitchablePage, right: StitchablePage) {
   const page = prepare(left);
-  if (page.last?.tagName !== 'P' || !joinsParagraph(page, prepare(right))) return null;
+  if (!page.last || !page.paragraph || !joinsParagraph(page, prepare(right))) return null;
   return { html: page.last.outerHTML, wholePage: page.first === page.last };
 }
 
@@ -352,7 +397,7 @@ function stitchBatch(
       );
   const seamed = sources.map(() => false);
   let carried: Paragraph | null = null;
-  let updated: Element | null = null;
+  let updated: Paragraph | null = null;
 
   for (const [i, page] of batch.entries()) {
     const boundary = i === 0 ? previous : null;
@@ -367,11 +412,12 @@ function stitchBatch(
 
     // На стыке двух ответов меняется только копия незавершённого абзаца.
     // Исходный край остаётся пригоден для повторного вызова (в том числе React).
-    const paragraph: Paragraph = tail ?? {
-      node: boundary!.paragraph.cloneNode(true) as Element,
-      owner: boundary!.owner,
-    };
-    if (!('host' in paragraph.owner)) updated = paragraph.node;
+    let paragraph: Paragraph | null = tail;
+    if (!paragraph) {
+      const block = boundary!.block.cloneNode(true) as Element;
+      paragraph = { block, node: paragraphIn(block)!, owner: boundary!.owner };
+    }
+    if (!('host' in paragraph.owner)) updated = paragraph;
     if (
       hyphenated &&
       !isPrintedHyphen(
@@ -398,12 +444,13 @@ function stitchBatch(
     source: last.source,
     text: last.text,
     lastText: last.lastText,
-    paragraph: finalParagraph.node,
+    explicitOnly: last.explicitOnly,
+    block: finalParagraph.block,
     owner:
       'host' in finalParagraph.owner
         ? {
             pageNumber: finalParagraph.owner.pageNumber,
-            ...around(finalParagraph.owner.host, finalParagraph.node),
+            ...around(finalParagraph.owner.host, finalParagraph.block),
           }
         : finalParagraph.owner,
   };
@@ -413,18 +460,16 @@ function stitchBatch(
     seamed: seamed[i],
   }));
   // Хвост переживает порцию, остальные узлы разобранного HTML уже не нужны.
-  tail?.paragraph.remove();
-
-  const paragraphHtml = updated?.outerHTML;
+  tail?.block.remove();
   return {
     pages,
     tail,
     changed:
-      paragraphHtml && previous
+      updated && previous
         ? {
             pageNumber: previous.owner.pageNumber,
-            html: previous.owner.before + paragraphHtml + previous.owner.after,
-            paragraphHtml,
+            html: previous.owner.before + updated.block.outerHTML + previous.owner.after,
+            paragraphHtml: updated.node.outerHTML,
           }
         : null,
   };

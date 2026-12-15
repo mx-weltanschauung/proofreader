@@ -19,7 +19,7 @@ import { usePageSeams } from '../hooks/usePageSeams';
 import { isPlainClick } from '../utils/plainClick';
 import { jumpToAnchor } from '../utils/anchorNav';
 import { highlightTerms as markSearchHits } from '../utils/searchHighlight';
-import type { SeamMarker } from '../utils/stitchPages';
+import { trailingParagraph, type SeamMarker } from '../utils/stitchPages';
 import { pageAnchorId } from '../utils/pageAnchor';
 import type { FolioSource } from '../utils/folio';
 
@@ -41,7 +41,7 @@ const PageText = memo(function PageText({
     if (updatedParagraph === undefined) return;
     // Только конечный абзац может принять текст следующей полосы. Остальные
     // блоки сохраняют DOM с формулами, подсветкой и выделением читателя.
-    const paragraph = root.current?.querySelector(':scope > p:last-of-type');
+    const paragraph = root.current && trailingParagraph(root.current);
     if (paragraph) paragraph.outerHTML = updatedParagraph;
   }, [html, updatedParagraph]);
 

@@ -983,6 +983,27 @@ describe('WorkRead: вход в абзац', () => {
     return data;
   }
 
+  it('при входе на продолжение пункта возвращает весь список с его номерами', async () => {
+    const first = entry(45, '<p>продолжение пункта.</p>', 'continue');
+    const before = entry(
+      44,
+      '<h2>До списка</h2><ol start="4"><li>Первый пункт.</li><li>Здесь</li></ol>',
+    );
+    vi.mocked(readingApi.window).mockResolvedValue({ data: first } as never);
+    vi.mocked(readingApi.before).mockResolvedValue({ data: before } as never);
+    const { container } = renderAt('/works/47/read/45');
+    await waitFor(() =>
+      expect(
+        container.querySelector('ol[start="4"] > li:last-child #chapter-page-45'),
+      ).not.toBeNull(),
+    );
+
+    expect(container.querySelector('ol > li:first-child')?.textContent).toBe('Первый пункт.');
+    expect(container.querySelectorAll('#chapter-page-45')).toHaveLength(1);
+    expect(screen.queryByText('До списка')).toBeNull();
+    expect(window.location.pathname).toBe('/works/47/read/45');
+  });
+
   it.each([
     ['прямой вход', false],
     ['перезагрузка', true],
