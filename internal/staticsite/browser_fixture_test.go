@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"proofreader/internal/models"
@@ -54,6 +55,11 @@ func TestOfflineFixture(t *testing.T) {
 		`id="p5"`, `id="p34"`, `href="#fn:5-s1"`, `href="#fnref:5-s1"`,
 		`<table>`, `<math`, "светомерность")
 
+	if g.ReaderAssets != "" {
+		mustContain(t, "панель главы", read(t, out, offlineChapter),
+			`data-offline-navigation hidden`, `id="reading-start"`, `href="#fn:5-s1"`, `id="fnref:7-s1"`)
+	}
+
 	expected := make([]int, offlineLastPage)
 	for i := range expected {
 		expected[i] = i + 1
@@ -86,6 +92,9 @@ func offlineLongChapter() book.Section {
 				"Замеры занесли в журнал. Следующий опыт начали после перерыва.", n)})
 	}
 	body, notes := markdown.NewRenderer().CollectPages(contents)
+	// Второй знак ведёт к тому же примечанию с другой полосы.
+	body[2] = strings.Replace(body[2], "Путь вычислили", `Путь<sup class="footnote-ref" id="fnref:7-s1"><a href="#fn:5-s1">(1)</a></sup> вычислили`, 1)
+	notes.Subscript[0].BodyHTML += "<p>Продолжение примечания с другой полосы.</p>"
 	pages := make([]book.Page, len(contents))
 	for i, p := range contents {
 		pages[i] = book.Page{

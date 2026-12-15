@@ -223,7 +223,20 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	f := res.files[i]
 	w := res.work
 	var b strings.Builder
-	fmt.Fprintf(&b, `<p class="work-line"><a href="%s">%s</a>`, Esc(rel(f.path, res.index)), Esc(OneLine(w.Title)))
+	if g.ReaderAssets != "" {
+		b.WriteString(`<nav class="reading-navigation" aria-label="Навигация по главе" data-offline-navigation hidden>
+<div class="reading-navigation-place">
+<span data-reading-page></span><a data-reading-subchapter hidden></a>
+<span data-reading-time></span>
+</div>
+<div class="reading-navigation-actions"><a href="#reading-start">К началу</a></div>
+<progress aria-label="Прочитано" max="100" value="0"></progress>
+</nav>` + "\n")
+		b.WriteString(`<p class="work-line" id="reading-start">`)
+	} else {
+		b.WriteString(`<p class="work-line">`)
+	}
+	fmt.Fprintf(&b, `<a href="%s">%s</a>`, Esc(rel(f.path, res.index)), Esc(OneLine(w.Title)))
 	if f.folios != "" {
 		fmt.Fprintf(&b, ", с. %s", f.folios)
 	}
