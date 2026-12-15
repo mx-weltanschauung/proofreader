@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/mux"
 
@@ -84,5 +85,40 @@ func TestMeetingDownload(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type meetingDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	armed bool
+}
+
+func (r *meetingDeadlineRecorder) SetWriteDeadline(time.Time) error {
+	r.armed = true
+	return nil
+}
+
+type meetingDeadlinePages struct {
+	PageStore
+	recorder *meetingDeadlineRecorder
+	t        *testing.T
+}
+
+func (p meetingDeadlinePages) GetPageRange(ctx context.Context, workID int64, start, end int) ([]*models.Page, error) {
+	if !p.recorder.armed {
+		p.t.Error("срок ответа не продлён до загрузки текста")
+	}
+	return p.PageStore.GetPageRange(ctx, workID, start, end)
+}
+
+func TestMeetingDownloadSetsDeadlineBeforeRendering(t *testing.T) {
+	source := downloadCollectionFixture()
+	source.collections = &meetingDownloadStore{fakeCollectionStoreForDownload: source.collections.(*fakeCollectionStoreForDownload)}
+	rec := &meetingDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	source.pages = meetingDeadlinePages{PageStore: source.pages, recorder: rec, t: t}
+	req := mux.SetURLVars(httptest.NewRequest(http.MethodGet, "/download", nil), map[string]string{"slug": "moi", "meetingId": "11"})
+	NewDownloadHandler(source).Meeting(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("скачивание: %d %s", rec.Code, rec.Body.String())
 	}
 }
