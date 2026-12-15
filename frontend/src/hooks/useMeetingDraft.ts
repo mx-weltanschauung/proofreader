@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { meetingSessions, type Session, type SessionQuestion } from '../services/meetingSessions';
+import { useAuth } from './useAuth';
 import { apiErrorStatus } from '../utils/apiError';
 
 interface Draft {
@@ -92,18 +93,24 @@ export function useMeetingDraft(initial: Session, owner: number) {
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (!dirty.current || inFlight.current || blocked.current) return;
+    if (
+      !dirty.current ||
+      inFlight.current ||
+      blocked.current ||
+      useAuth.getState().user?.id !== owner
+    )
+      return;
     if (!navigator.onLine) {
-      setStatus('offline');
+      if (mounted.current) setStatus('offline');
       return;
     }
     inFlight.current = true;
     try {
       // A local edit can arrive during an earlier request. Send it after
       // receiving that request's revision, leaving at most one write in flight.
-      while (dirty.current && mounted.current) {
+      while (dirty.current && useAuth.getState().user?.id === owner) {
         const sent = current.current;
-        setStatus('saving');
+        if (mounted.current) setStatus('saving');
         const result = await meetingSessions.patch(initial.id, {
           revision: server.current.revision,
           ...sent,
@@ -136,7 +143,7 @@ export function useMeetingDraft(initial: Session, owner: number) {
     } finally {
       inFlight.current = false;
     }
-  }, [initial.id, remember]);
+  }, [initial.id, owner, remember]);
 
   useEffect(() => {
     mounted.current = true;
@@ -150,6 +157,34 @@ export function useMeetingDraft(initial: Session, owner: number) {
     const offline = () => {
       if (dirty.current && !blocked.current) setStatus('offline');
     };
+    function followInternalLink(event: MouseEvent) {
+      if (
+        !dirty.current ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (
+        !(link instanceof HTMLAnchorElement) ||
+        link.origin !== window.location.origin ||
+        link.pathname === window.location.pathname ||
+        link.target ||
+        link.hasAttribute('download')
+      )
+        return;
+      if (window.confirm('Есть несохранённые записи. Уйти со страницы встречи?')) {
+        void flush();
+      } else {
+        event.preventDefault();
+      }
+    }
+    document.addEventListener('click', followInternalLink, true);
+    window.addEventListener('popstate', online);
     window.addEventListener('beforeunload', leave);
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -157,6 +192,9 @@ export function useMeetingDraft(initial: Session, owner: number) {
     return () => {
       mounted.current = false;
       clearTimeout(timer.current);
+      void flush();
+      document.removeEventListener('click', followInternalLink, true);
+      window.removeEventListener('popstate', online);
       window.removeEventListener('beforeunload', leave);
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);

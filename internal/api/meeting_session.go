@@ -255,7 +255,7 @@ func (h *MeetingSessionHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	if !decodeMeetingSession(w, r, &in) {
 		return
 	}
-	if in.Revision < 1 || len(in.Questions) > 2000 {
+	if in.Revision < 1 {
 		writeMeetingSessionError(w, repository.ErrInvalidMeetingSession)
 		return
 	}
@@ -293,7 +293,7 @@ func (h *MeetingSessionHandler) respond(w http.ResponseWriter, r *http.Request, 
 }
 
 func decodeMeetingSession(w http.ResponseWriter, r *http.Request, dst any) bool {
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(dst)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(dst)
 	if err == nil {
 		return true
 	}

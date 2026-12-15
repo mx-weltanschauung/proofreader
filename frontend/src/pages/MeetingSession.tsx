@@ -3,6 +3,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { MeetingDateFields } from '../components/MeetingStart';
 import { todayForMeeting } from '../utils/meetingDate';
+import {
+  forgetMeetingRequest,
+  newMeetingKey,
+  pendingMeetingRequest,
+  rememberMeetingRequest,
+} from '../utils/meetingRequest';
 import { useAuth } from '../hooks/useAuth';
 import { useMeetingDraft } from '../hooks/useMeetingDraft';
 import {
@@ -339,10 +345,10 @@ function MeetingSheet({ initial, owner }: { initial: Session; owner: number }) {
     event.preventDefault();
     if (!newText.trim()) return;
     const question: SessionQuestion = {
-      id: crypto.randomUUID(),
+      id: newMeetingKey(),
       text: newText.trim(),
       status: 'open',
-      parent_id: parent || undefined,
+      parent_id: draft.questions.some((question) => question.id === parent) ? parent : undefined,
       answer: '',
       difficulty: '',
       page_refs: '',
@@ -465,6 +471,7 @@ function MeetingSheet({ initial, owner }: { initial: Session; owner: number }) {
           questions={draft.questions}
           notes={draft.next_notes}
           canCarry={status === 'saved' && Boolean(session.finished_at)}
+          owner={owner}
         />
       ) : (
         <div className="meeting-columns">
@@ -494,6 +501,7 @@ function MeetingSheet({ initial, owner }: { initial: Session; owner: number }) {
                   }}
                   onDelete={() => {
                     if (!window.confirm('Удалить дополнительный вопрос и записи к нему?')) return;
+                    if (parent === question.id) setParent('');
                     edit(
                       (value) => ({
                         ...value,
@@ -578,21 +586,27 @@ function MeetingResults({
   questions,
   notes,
   canCarry,
+  owner,
 }: {
   session: Session;
   questions: SessionQuestion[];
   notes: string;
   canCarry: boolean;
+  owner: number;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
+  const requestKey = `meeting-carry:${owner}:${session.id}`;
+  const [retry, setRetry] = useState<SessionCreate | null>(() => {
+    const previous = pendingMeetingRequest(requestKey);
+    return previous?.from_revision === session.revision ? previous : null;
+  });
+  const [selected, setSelected] = useState<string[]>(retry?.carry_ids ?? []);
   const [preview, setPreview] = useState(false);
-  const [planning, setPlanning] = useState(false);
-  const [date, setDate] = useState(todayForMeeting);
-  const [group, setGroup] = useState(session.group_name);
-  const [meeting, setMeeting] = useState(session.meeting_id);
+  const [planning, setPlanning] = useState(Boolean(retry));
+  const [date, setDate] = useState(() => retry?.date ?? todayForMeeting());
+  const [group, setGroup] = useState(retry?.group_name ?? session.group_name);
+  const [meeting, setMeeting] = useState(retry?.meeting_id ?? session.meeting_id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState<SessionCreate | null>(null);
   const navigate = useNavigate();
   const chosen = questions.filter(
     (q) => selected.includes(q.id) && q.status !== 'answered' && q.text,
@@ -620,14 +634,11 @@ function MeetingResults({
       from_revision: session.revision,
       carry_ids: chosen.map((q) => q.id),
     };
-    const previous = retry && { ...retry, request_key: undefined };
-    const input =
-      retry && JSON.stringify(previous) === JSON.stringify(values)
-        ? retry
-        : { ...values, request_key: crypto.randomUUID() };
+    const input = rememberMeetingRequest(requestKey, retry, values);
     setRetry(input);
     try {
       const result = await meetingSessions.create(input);
+      forgetMeetingRequest(requestKey);
       navigate(`/mine/meetings/${result.id}`);
     } catch (failure) {
       setError(apiErrorMessage(failure, 'Не удалось перенести вопросы. Попробуйте ещё раз.'));

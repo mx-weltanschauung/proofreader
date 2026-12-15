@@ -6,6 +6,11 @@ import { apiErrorMessage } from '../utils/apiError';
 import { joinPathFor } from '../utils/returnUrl';
 
 import { todayForMeeting } from '../utils/meetingDate';
+import {
+  forgetMeetingRequest,
+  pendingMeetingRequest,
+  rememberMeetingRequest,
+} from '../utils/meetingRequest';
 
 export function MeetingDateFields({
   date,
@@ -39,9 +44,12 @@ export function MeetingStart({ meetingId, path }: { meetingId: number; path: str
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [date, setDate] = useState(todayForMeeting);
-  const [group, setGroup] = useState('');
-  const [retry, setRetry] = useState<SessionCreate | null>(null);
+  const requestKey = `meeting-create:${user?.id}:${meetingId}`;
+  const [retry, setRetry] = useState<SessionCreate | null>(() =>
+    user ? pendingMeetingRequest(requestKey) : null,
+  );
+  const [date, setDate] = useState(() => retry?.date ?? todayForMeeting());
+  const [group, setGroup] = useState(retry?.group_name ?? '');
 
   if (!user)
     return (
@@ -70,15 +78,15 @@ export function MeetingStart({ meetingId, path }: { meetingId: number; path: str
     event.preventDefault();
     setBusy(true);
     setError('');
-    const input = retry ?? {
+    const input = rememberMeetingRequest(requestKey, retry, {
       meeting_id: meetingId,
       date,
       group_name: group,
-      request_key: crypto.randomUUID(),
-    };
+    });
     setRetry(input);
     try {
       const session = await meetingSessions.create(input);
+      forgetMeetingRequest(requestKey);
       navigate(`/mine/meetings/${session.id}`);
     } catch (failure) {
       setError(apiErrorMessage(failure, 'Не удалось начать встречу. Попробуйте ещё раз.'));

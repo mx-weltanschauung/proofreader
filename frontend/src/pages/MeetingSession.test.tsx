@@ -49,7 +49,7 @@ const session: Session = {
   },
 };
 function open() {
-  render(
+  return render(
     <MemoryRouter initialEntries={['/mine/meetings/1']}>
       <Routes>
         <Route path="/mine/meetings/:id" element={<MeetingSession />} />
@@ -139,6 +139,68 @@ describe('MeetingSession', () => {
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
     await userEvent.click(within(item).getByRole('button', { name: 'Удалить вопрос' }));
     expect(screen.queryByText('В каком выпуске?')).toBeNull();
+  });
+
+  it('после удаления уточнения не отправляет его как родителя нового вопроса', async () => {
+    const extra: SessionQuestion = {
+      id: 'existing-extra',
+      text: 'Уточнение',
+      status: 'open',
+      answer: '',
+      page_refs: '',
+      difficulty: '',
+    };
+    vi.mocked(meetingSessions.get).mockResolvedValueOnce({
+      ...session,
+      questions: [...questions, extra],
+    });
+    open();
+    const card = (await screen.findByText('Уточнение')).closest('article')!;
+    await userEvent.click(within(card).getByRole('button', { name: 'Добавить уточнение' }));
+    expect(screen.getByLabelText('К чему относится')).toHaveValue(extra.id);
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    await userEvent.click(within(card).getByRole('button', { name: 'Удалить вопрос' }));
+    await userEvent.type(screen.getByLabelText('Новый вопрос'), 'Новый общий вопрос');
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить вопрос' }));
+    await waitFor(() => {
+      const patch = vi.mocked(meetingSessions.patch).mock.lastCall?.[1];
+      expect(patch?.questions.at(-1)?.parent_id).toBeUndefined();
+      expect(patch?.questions.at(-1)?.text).toBe('Новый общий вопрос');
+    });
+  });
+
+  it('после потери ответа и перезагрузки повторяет перенос с тем же ключом', async () => {
+    const finished = { ...session, finished_at: '2026-01-01T14:00:00Z' };
+    vi.mocked(meetingSessions.get).mockResolvedValue(finished);
+    vi.mocked(meetingSessions.create).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(meetingSessions.create).mockResolvedValueOnce({ ...session, id: 2 });
+    const first = open();
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'На следующую встречу · Вопрос 2' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Продолжить на следующей встрече' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Создать следующую встречу' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось перенести');
+    const sent = vi.mocked(meetingSessions.create).mock.calls[0][0];
+    first.unmount();
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Создать следующую встречу' }));
+    expect(meetingSessions.create).toHaveBeenLastCalledWith(sent);
+  });
+
+  it('предупреждает перед переходом к программе с несохранённым черновиком', async () => {
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+    try {
+      open();
+      await userEvent.selectOptions(await screen.findByLabelText('Вопрос 1 · Статус'), 'revisit');
+      await userEvent.click(screen.getByRole('link', { name: 'К программе' }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(screen.getByRole('heading', { name: 'Встреча о чтении' })).toBeVisible();
+    } finally {
+      online.mockRestore();
+      confirm.mockRestore();
+    }
   });
 
   it('завершает встречу, печатает итоги и показывает только выбранные формулировки в предпросмотре', async () => {
