@@ -28,7 +28,7 @@ export async function downloadAttachment(
   const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(typeof data?.error === 'string' ? data.error : `HTTP ${response.status}`);
+    throw new Error(typeof data?.message === 'string' ? data.message : `HTTP ${response.status}`);
   }
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);

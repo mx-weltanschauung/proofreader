@@ -7,6 +7,7 @@ import { collectionsApi } from '../services/api';
 import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
+import { MeetingStart } from '../components/MeetingStart';
 import { MeetingQuestions } from '../components/MeetingQuestions';
 import { MeetingHelp } from '../components/help/MeetingHelp';
 import { useHelpRequestsEnabled } from '../services/helpAvailability';
@@ -17,6 +18,7 @@ import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
 import { chapterPath, collectionPath, collectionReadPath } from '../utils/paths';
 import './CollectionView.css';
+import './MeetingSession.css';
 
 function MeetingDownload({
   href,
@@ -332,6 +334,13 @@ export const CollectionView: React.FC = () => {
                         meetingQuestions(meeting).length === 0 &&
                         !assigned.some((entry) => !entry.unavailable && !entry.broken)
                       }
+                    />
+                  )}
+                  {id && anchor && (
+                    <MeetingStart
+                      key={`${id}-${user?.id ?? 'guest'}`}
+                      meetingId={id}
+                      path={`${collectionPath(collection)}#${anchor}`}
                     />
                   )}
                   {helpRequestsEnabled &&

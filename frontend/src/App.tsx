@@ -61,6 +61,12 @@ const HelpSuggestionView = lazy(() =>
 const HelpSubscriptions = lazy(() =>
   import('./pages/HelpSubscriptions').then((m) => ({ default: m.HelpSubscriptions })),
 );
+const MeetingSession = lazy(() =>
+  import('./pages/MeetingSession').then((m) => ({ default: m.MeetingSession })),
+);
+const MyMeetings = lazy(() =>
+  import('./pages/MeetingSession').then((m) => ({ default: m.MyMeetings })),
+);
 const MySuggestions = lazy(() =>
   import('./pages/MySuggestions').then((m) => ({ default: m.MySuggestions })),
 );
@@ -360,6 +366,8 @@ function App() {
                 {/* Публичный, без RequireRole: невошедший читатель видит на
                     экране приглашение записаться вместо списка правок. */}
                 <Route path="/mine" element={<MySuggestions />} />
+                <Route path="/mine/meetings" element={<MyMeetings />} />
+                <Route path="/mine/meetings/:id" element={<MeetingSession />} />
                 <Route path="/mine/read-later" element={<MyReadLater />} />
                 <Route path="/mine/notes" element={<MyNotes />} />
                 <Route path="/mine/comments" element={<MyComments />} />

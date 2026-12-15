@@ -382,3 +382,13 @@ type ProofreadRunStore interface {
 	ConsumePairCode(ctx context.Context, code string) (models.ProofreadRun, string, error)
 	GetForWorker(ctx context.Context, runID int64, token string) (models.ProofreadRun, error)
 }
+
+type MeetingSessionStore interface {
+	Program(ctx context.Context, collectionID, meetingID int64) (*models.Collection, error)
+	List(ctx context.Context, owner int64) ([]models.MeetingSession, error)
+	Get(ctx context.Context, owner, id int64) (models.MeetingSession, error)
+	ByKey(ctx context.Context, owner int64, key string) (models.MeetingSession, error)
+	Create(ctx context.Context, owner int64, program *models.Collection, in models.MeetingSessionCreate) (models.MeetingSession, error)
+	Patch(ctx context.Context, owner, id int64, in models.MeetingSessionPatch) (models.MeetingSession, error)
+	Delete(ctx context.Context, owner, id int64) error
+}
