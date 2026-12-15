@@ -546,13 +546,19 @@ describe('Dashboard: работы вне собраний', () => {
     const preview = Array.from({ length: 5 }, (_, i) => ({
       id: 30 - i,
       title: `Издание ${30 - i}`,
+      author: 'Автор нового издания',
     }));
     const person = { id: 1, slug: 'old-author', name: 'Автор старых изданий' };
     mockShelf([], preview, [], [], [{ person, work_count: 2 }]);
     vi.mocked(shelfApi.standalone)
       .mockResolvedValueOnce({ data: { works: preview, next_page: 2 } } as never)
       .mockResolvedValueOnce({
-        data: { works: [{ id: 1, title: 'Старое издание' }], previous_page: 1 },
+        data: {
+          works: [
+            { id: 1, title: 'Старое издание', author: 'Под редакцией комиссии', authors: [person] },
+          ],
+          previous_page: 1,
+        },
       } as never);
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     try {
@@ -569,7 +575,10 @@ describe('Dashboard: работы вне собраний', () => {
 
       expect(await screen.findByRole('link', { name: person.name })).toBeInTheDocument();
       expect(screen.getByRole('link', { name: '2 отдельных издания' })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Старое издание' })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Автор нового издания · Издание 30' }),
+      ).toHaveAttribute('href', '/works/30');
+      expect(screen.queryByRole('link', { name: /Старое издание/ })).not.toBeInTheDocument();
       expect(shelfApi.standalone).not.toHaveBeenCalled();
 
       const user = userEvent.setup();
@@ -579,10 +588,9 @@ describe('Dashboard: работы вне собраний', () => {
       ).toBeInTheDocument();
       expect(shelfApi.standalone).toHaveBeenNthCalledWith(1, '1', expect.any(AbortSignal));
       await user.click(await screen.findByRole('link', { name: 'Дальше →' }));
-      expect(await screen.findByRole('link', { name: 'Старое издание' })).toHaveAttribute(
-        'href',
-        '/works/1',
-      );
+      expect(
+        await screen.findByRole('link', { name: 'Под редакцией комиссии · Старое издание' }),
+      ).toHaveAttribute('href', '/works/1');
       expect(shelfApi.standalone).toHaveBeenNthCalledWith(2, '2', expect.any(AbortSignal));
       expect(screen.getByRole('link', { name: '← Назад' })).toHaveAttribute(
         'href',

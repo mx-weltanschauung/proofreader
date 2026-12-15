@@ -260,7 +260,7 @@ func (r *WorkRepository) ListStandaloneWorks(ctx context.Context, includeClosed 
 
 func (r *WorkRepository) listStandaloneWorks(ctx context.Context, includeClosed bool, limit *int, offset int) ([]models.ShelfWork, error) {
 	query := `
-		SELECT w.id, w.title, coalesce((
+		SELECT w.id, w.title, coalesce(w.author, ''), coalesce((
 			SELECT jsonb_agg(jsonb_build_object('id', author.id, 'name', author.name,
 				'slug', author.slug, 'sort_key', author.sort_key) ORDER BY author.id)
 			FROM (
@@ -284,7 +284,7 @@ func (r *WorkRepository) listStandaloneWorks(ctx context.Context, includeClosed 
 	works := make([]models.ShelfWork, 0)
 	for rows.Next() {
 		var w models.ShelfWork
-		if err := rows.Scan(&w.ID, &w.Title, &w.Authors); err != nil {
+		if err := rows.Scan(&w.ID, &w.Title, &w.Author, &w.Authors); err != nil {
 			return nil, fmt.Errorf("failed to scan work without edition: %w", err)
 		}
 		// Работа вне собрания слага собрания не имеет — только транслитерация

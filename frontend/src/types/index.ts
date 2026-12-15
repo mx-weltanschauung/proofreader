@@ -473,6 +473,8 @@ export type CrossReferenceDecision =
 export interface ShelfWork {
   id: number;
   title: string;
+  /** Библиографическая подпись издания. */
+  author?: string;
   /** Хвост адреса; у работы вне собрания собирается из заголовка. */
   slug?: string;
   authors?: PersonLink[];
