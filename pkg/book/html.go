@@ -102,8 +102,14 @@ func shownAnchor(s Section, positional string) string {
 // статическая читальня кладёт каждую главу верхнего уровня в свой файл и
 // шапку печатает сама.
 func SectionHTML(s Section) string {
+	return SectionHTMLWithPageMarkers(s, nil)
+}
+
+// SectionHTMLWithPageMarkers позволяет статической читальне самой напечатать
+// якорь полосы и её подпись, сохраняя общую вёрстку секций, текста и сносок.
+func SectionHTMLWithPageMarkers(s Section, marker func(Page) string) string {
 	var out strings.Builder
-	writeHTMLSection(&out, s, 1, sectionAnchor(0))
+	writeHTMLSectionWithMarkers(&out, s, 1, sectionAnchor(0), marker)
 	return out.String()
 }
 
@@ -162,6 +168,10 @@ func writeTocChildren(out *strings.Builder, s Section, anchor string) {
 // На него ссылается оглавление (writeTocChildren/writeNavChildren), и по
 // якорям верхнего уровня режется EPUB.
 func writeHTMLSection(out *strings.Builder, s Section, level int, anchor string) {
+	writeHTMLSectionWithMarkers(out, s, level, anchor, nil)
+}
+
+func writeHTMLSectionWithMarkers(out *strings.Builder, s Section, level int, anchor string, marker func(Page) string) {
 	if level > 6 {
 		level = 6
 	}
@@ -188,14 +198,17 @@ func writeHTMLSection(out *strings.Builder, s Section, level int, anchor string)
 	for _, block := range s.Blocks {
 		if block.Child != nil {
 			childIdx++
-			writeHTMLSection(out, *block.Child, level+1, childAnchor(anchor, childIdx))
+			writeHTMLSectionWithMarkers(out, *block.Child, level+1, childAnchor(anchor, childIdx), marker)
 			continue
 		}
 		for _, p := range block.Pages {
 			anchor := xhtml.EscapeAttr(pageAnchor(p.Printed))
-			if p.Electronic {
+			switch {
+			case marker != nil:
+				out.WriteString(marker(p))
+			case p.Electronic:
 				fmt.Fprintf(out, `<span id="%s"></span>`+"\n", anchor)
-			} else {
+			default:
 				fmt.Fprintf(out, `<span class="page-marker" id="%s">%d</span>`+"\n", anchor, p.Printed)
 			}
 			if strings.TrimSpace(p.HTML) != "" {

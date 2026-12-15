@@ -53,10 +53,12 @@ func (p Problem) String() string { return p.File + ": " + p.Message }
 type ref struct{ file, tag, value string }
 
 type checker struct {
-	opt      Options
-	ids      map[string]map[string]bool
-	refs     []ref
-	problems []Problem
+	opt       Options
+	ids       map[string]map[string]bool
+	refs      []ref
+	problems  []Problem
+	markers   map[string]locationMarker
+	locations []locationMap
 }
 
 // Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
@@ -65,11 +67,12 @@ const pagefindDir = "pagefind"
 var leaks = []string{"/api/", "X-Reader-Key"}
 
 func Run(opt Options) ([]Problem, error) {
-	c := &checker{opt: opt, ids: map[string]map[string]bool{}}
+	c := &checker{opt: opt, ids: map[string]map[string]bool{}, markers: map[string]locationMarker{}}
 	if err := filepath.WalkDir(opt.Dir, c.visit); err != nil {
 		return nil, err
 	}
 	c.checkRefs()
+	c.checkLocations()
 	c.checkCompleteness()
 	c.checkExcluded()
 	c.checkAllowed()
@@ -121,6 +124,10 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		return c.parseHTML(relPath, data)
 	case ".css":
 		c.checkCSS(relPath, string(data))
+	case ".js":
+		if strings.HasPrefix(relPath, "assets/locations/") {
+			c.readLocations(relPath, string(data))
+		}
 	}
 	return nil
 }
@@ -136,16 +143,24 @@ func (c *checker) parseHTML(file string, data []byte) error {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	ids := map[string]bool{}
+	work, inWork := workOfFile(file)
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			want := linkAttrs[n.Data]
+			var id string
 			for _, a := range n.Attr {
 				if a.Key == "id" {
-					ids[a.Val] = true
+					id = a.Val
+					ids[id] = true
 				}
 				if want != "" && a.Key == want {
 					c.refs = append(c.refs, ref{file: file, tag: n.Data, value: a.Val})
+				}
+			}
+			if inWork {
+				if printed, ok := printedOf(id); ok {
+					c.readLocationMarker(file, id, work, printed, n)
 				}
 			}
 			if n.Data == "style" && n.FirstChild != nil {

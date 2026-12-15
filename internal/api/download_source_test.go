@@ -1287,6 +1287,28 @@ func TestDownloadWorkWithChapterAnchorsSetsChapterIDs(t *testing.T) {
 	}
 }
 
+func TestDownloadWithChapterAnchorsKeepsOriginalSharedStart(t *testing.T) {
+	s := downloadFixture().WithChapterAnchors()
+	s.chapters = &fakeChapterStore{
+		listHierarchicalFn: func(context.Context, int64) ([]*models.Chapter, error) {
+			return []*models.Chapter{
+				{ID: 10, WorkID: 1, Title: "Первая", StartPage: 1, EndPage: 3},
+				{ID: 11, WorkID: 1, Title: "Вторая", StartPage: 3, EndPage: 5},
+			}, nil
+		},
+	}
+	b, err := s.Work(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ChapterSpans[11]; got != (models.PageSpan{Start: 3, End: 5}) {
+		t.Errorf("исходный диапазон второй главы: %v", got)
+	}
+	if first := b.Sections[1].Blocks[0].Pages[0].Internal; first != 4 {
+		t.Errorf("общая полоса продублировалась в тексте: первая полоса второй главы %d", first)
+	}
+}
+
 func TestDownloadWorkWithoutAnchorsLeavesChapterIDZero(t *testing.T) {
 	b, err := nestedChaptersFixture(false).Work(context.Background(), 1)
 	if err != nil {

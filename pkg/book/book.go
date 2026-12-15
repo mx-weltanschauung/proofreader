@@ -10,6 +10,9 @@ import (
 type Book struct {
 	Meta     Meta
 	Sections []Section
+	// ChapterSpans — диапазоны доступных глав до распределения общих полос
+	// между соседями. Заполняется для статической читальни.
+	ChapterSpans map[int64]models.PageSpan
 }
 
 // Meta — выходные данные книги.

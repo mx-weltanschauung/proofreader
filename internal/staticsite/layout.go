@@ -106,11 +106,3 @@ func (g *Generator) page(s shell) string {
 	b.WriteString("</body>\n</html>\n")
 	return b.String()
 }
-
-// printedSpan — «46» или «46—47», как в указателе.
-func printedSpan(from, to int) string {
-	if to <= from {
-		return fmt.Sprint(from)
-	}
-	return fmt.Sprintf("%d—%d", from, to)
-}

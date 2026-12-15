@@ -52,7 +52,7 @@ func TestChapterFileFeedsPagefindVolumeAndSkipsFolios(t *testing.T) {
 	body := read(t, out, ch10)
 	mustContain(t, "глава для pagefind", body,
 		`data-pagefind-meta="volume[data-value]" data-value="И. В. Сталин. Сочинения. Том 1"`,
-		`<span class="page-marker" data-pagefind-ignore id="p2">`)
+		`<a class="page-marker" data-pagefind-ignore id="p2"`)
 }
 
 func TestSearchPageLoadsScriptsLocally(t *testing.T) {

@@ -25,9 +25,9 @@ type workResult struct {
 
 // textFile — файл с текстом: глава верхнего уровня или полосы вне глав.
 type textFile struct {
-	path     string
-	section  book.Section
-	from, to int // печатные границы
+	path    string
+	section book.Section
+	folios  string // диапазон печатных подписей
 }
 
 // workWithFrontMatter рисует том, затем его передние листы, затем карточки
@@ -88,7 +88,7 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 	res := &workResult{work: w, edition: ed, parent: parent, index: WorkIndex(w.ID, w.Slug)}
 	for _, s := range b.Sections {
 		s = withoutEmptyChapters(s)
-		first, last, ok := sectionBounds(s)
+		first, _, ok := sectionBounds(s)
 		if !ok {
 			continue
 		}
@@ -96,7 +96,7 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 		if s.ChapterID != 0 {
 			p = ChapterFile(w.ID, w.Slug, s.ChapterID, slug.Chapter(s.Title))
 		}
-		res.files = append(res.files, textFile{path: p, section: s, from: first.Printed, to: last.Printed})
+		res.files = append(res.files, textFile{path: p, section: s, folios: folioRange(w, s)})
 	}
 	if len(res.files) == 0 {
 		return nil, nil
@@ -114,6 +114,9 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 		if err := g.writeTextFile(res, i); err != nil {
 			return nil, err
 		}
+	}
+	if err := g.writeLocations(res, b.ChapterSpans); err != nil {
+		return nil, err
 	}
 	g.logf("работа %d: %d файлов", w.ID, len(res.files))
 	return res, nil
@@ -186,7 +189,7 @@ func (g *Generator) register(w *models.Work, file string, s book.Section, top bo
 		for _, p := range b.Pages {
 			key := pageKey{w.ID, p.Internal}
 			if _, seen := g.pages[key]; !seen {
-				g.pages[key] = pageLoc{file: file, printed: p.Printed}
+				g.pages[key] = pageLoc{file: file, printed: p.Printed, label: pageLabel(w, p)}
 				pages++
 			}
 		}
@@ -221,8 +224,8 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	w := res.work
 	var b strings.Builder
 	fmt.Fprintf(&b, `<p class="work-line"><a href="%s">%s</a>`, Esc(rel(f.path, res.index)), Esc(OneLine(w.Title)))
-	if !w.Electronic {
-		fmt.Fprintf(&b, ", с. %s", printedSpan(f.from, f.to))
+	if f.folios != "" {
+		fmt.Fprintf(&b, ", с. %s", f.folios)
 	}
 	b.WriteString("</p>\n")
 
@@ -241,10 +244,10 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	// Подпись тома в выдаче: глав «Предисловие» и «Примечания» в корпусе по
 	// полторы сотни, и без тома результат не узнать.
 	fmt.Fprintf(&b, `<span data-pagefind-meta="volume[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.work.Title)))
-	// Номер полосы в отрывок выдачи не нужен («74 ПРОЕКТЫ…»).
-	text := strings.ReplaceAll(cleanCorpusHTML(book.SectionHTML(f.section)),
-		`<span class="page-marker" id=`, `<span class="page-marker" data-pagefind-ignore id=`)
-	b.WriteString(text)
+	text := book.SectionHTMLWithPageMarkers(f.section, func(p book.Page) string {
+		return pageMarker(w, p)
+	})
+	b.WriteString(cleanCorpusHTML(text))
 	b.WriteString("</div>\n")
 
 	b.WriteString(`<nav class="prevnext">`)
@@ -338,15 +341,11 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 	var chapters, gaps strings.Builder
 	for _, f := range res.files {
 		target := rel(res.index, f.path)
-		pages := ""
-		if !w.Electronic {
-			pages = printedSpan(f.from, f.to)
-		}
 		list := &chapters
 		if f.section.ChapterID == 0 {
 			list = &gaps
 		}
-		writeTocRow(list, target, pages, f.section, target)
+		writeTocRow(list, target, f.folios, f.section, target)
 	}
 	if chapters.Len() > 0 {
 		b.WriteString(`<nav class="toc" aria-labelledby="contents"><h2 id="contents">Содержание</h2><ul>` +

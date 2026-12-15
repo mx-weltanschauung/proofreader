@@ -66,6 +66,7 @@ type pageKey struct {
 type pageLoc struct {
 	file    string
 	printed int
+	label   string
 }
 
 type editionShelf struct {

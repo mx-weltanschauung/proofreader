@@ -116,6 +116,10 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 
 	b := &book.Book{Meta: meta}
 	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
+	if s.chapterAnchors {
+		b.ChapterSpans = make(map[int64]models.PageSpan)
+		collectChapterSpans(b.ChapterSpans, chapters)
+	}
 	return b, nil
 }
 
@@ -708,6 +712,14 @@ func chaptersToNodes(chapters []*models.Chapter, withIDs bool) []book.Node {
 		nodes = append(nodes, n)
 	}
 	return nodes
+}
+
+// collectChapterSpans сохраняет исходные границы глав до обрезки соседей.
+func collectChapterSpans(spans map[int64]models.PageSpan, chapters []*models.Chapter) {
+	for _, c := range chapters {
+		spans[c.ID] = models.PageSpan{Start: c.StartPage, End: c.EndPage}
+		collectChapterSpans(spans, c.Children)
+	}
 }
 
 // findChapter ищет главу в дереве тома — вместе с её детьми, которые
