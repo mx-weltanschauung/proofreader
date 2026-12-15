@@ -257,9 +257,21 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	// Подпись тома в выдаче: глав «Предисловие» и «Примечания» в корпусе по
 	// полторы сотни, и без тома результат не узнать.
 	fmt.Fprintf(&b, `<span data-pagefind-meta="volume[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.work.Title)))
-	text := book.SectionHTMLWithPageMarkers(f.section, func(p book.Page) string {
-		return pageMarker(w, p)
-	})
+	var text string
+	if g.ReaderAssets == "" {
+		text = book.SectionHTMLWithPageMarkers(f.section, func(p book.Page) string {
+			return pageMarker(w, p)
+		})
+	} else {
+		text = book.SectionHTMLWithPages(f.section, func(p book.Page, body string) string {
+			start := p.ParagraphStart
+			if !start.Valid() {
+				start = models.ParagraphStartAuto
+			}
+			return `<div data-offline-page data-paragraph-start="` + string(start) + `">` +
+				pageMarker(w, p) + body + "</div>\n"
+		})
+	}
 	b.WriteString(cleanCorpusHTML(text))
 	b.WriteString("</div>\n")
 

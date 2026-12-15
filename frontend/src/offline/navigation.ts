@@ -1,4 +1,5 @@
 import { countReadingWords, formatReadingDuration } from '../utils/readingTime';
+import { READING_STYLE_CHANGE } from './preferences';
 
 const MARKER = '[data-internal][id]';
 const PANEL_GAP = 8;
@@ -336,18 +337,36 @@ export function initNavigation(root: Document): void {
   view.addEventListener('scroll', schedule, { passive: true });
   view.addEventListener('resize', refresh);
   view.addEventListener('hashchange', schedule);
+  root.addEventListener(READING_STYLE_CHANGE, refresh);
+  root.fonts.addEventListener('loadingdone', refresh);
   const observer = new ResizeObserver(refresh);
   observer.observe(text);
   observer.observe(bar);
   render();
 
   const initial = view.location.hash;
-  const initialScroll = view.scrollY;
-  void root.fonts.ready.then(() => {
-    measure();
-    if (view.location.hash === initial && Math.abs(view.scrollY - initialScroll) <= 1) {
-      fragmentTarget(root, initial)?.scrollIntoView();
-    }
-    schedule();
-  });
+  if (!initial) return;
+  const interaction = new AbortController();
+  for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+    view.addEventListener(event, () => interaction.abort(), {
+      signal: interaction.signal,
+      passive: true,
+    });
+  }
+  const loaded =
+    root.readyState === 'complete'
+      ? Promise.resolve()
+      : new Promise<void>((ready) => view.addEventListener('load', () => ready(), { once: true }));
+  // После переноса якоря на шов браузер может прокрутить к нему до того,
+  // как известны высота панели и положение строки с загруженным шрифтом.
+  void Promise.all([loaded, root.fonts.ready]).then(() =>
+    view.requestAnimationFrame(() => {
+      measure();
+      if (!interaction.signal.aborted && view.location.hash === initial) {
+        fragmentTarget(root, initial)?.scrollIntoView();
+      }
+      interaction.abort();
+      schedule();
+    }),
+  );
 }

@@ -7,6 +7,8 @@ import {
   type ReadingPrefs,
 } from '../contexts/readingPrefs';
 
+export const READING_STYLE_CHANGE = 'offline-reading-style-change';
+
 type ReaderPrefs = Omit<ReadingPrefs, 'readerComments'>;
 
 function appearance(raw: unknown): ReaderPrefs {
@@ -166,6 +168,7 @@ export function initPreferences(root: Document, archive: URL): (target: URL) => 
     }
     apply();
     syncFields();
+    root.dispatchEvent(new Event(READING_STYLE_CHANGE));
   };
   fontSize.min = String(FONT_SIZE_MIN);
   fontSize.max = String(FONT_SIZE_MAX);

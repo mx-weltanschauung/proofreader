@@ -35,6 +35,7 @@ func TestOfflineFixture(t *testing.T) {
 	src.shelf.Editions[0].Volumes[0].PagesTotal = offlineLastPage
 	catalogFixture(src)
 	pageLocationsFixture(src)
+	src.volumes[120].Sections[1].Blocks[0].Pages[1].ParagraphStart = models.ParagraphStartContinue
 	// В обеих частях первого тома есть с. 3, а передние листы
 	// содержат римскую III при ненулевом смещении.
 	second := &src.volumes[104].Sections[0].Blocks[0]
@@ -86,7 +87,16 @@ func offlineLongChapter() book.Section {
 			"| Прибор | Опыт |\n| --- | --- |\n| Маятник | 2 |\n"},
 		{PageNumber: 7, Content: `Путь вычислили по формуле $s = v t$.`},
 	}
-	for n := 8; n <= offlineLastPage; n++ {
+	contents = append(contents,
+		markdown.PageContent{PageNumber: 8, Content: "Продолжили *наблюде-*"},
+		markdown.PageContent{PageNumber: 9, Content: "ния за светом"},
+		markdown.PageContent{PageNumber: 10, Content: "и записали результат."},
+		markdown.PageContent{PageNumber: 11, Content: "отдельная запись в журнале."},
+		markdown.PageContent{PageNumber: 12, Content: "| Прибор | Опыт |\n| --- | --- |\n| Лампа | 3 |\n"},
+		markdown.PageContent{PageNumber: 13, Content: `<p class="verse">Первый стих<br/>Второй стих</p>`},
+		markdown.PageContent{PageNumber: 14, Content: "$$\ns = vt\n$$"},
+	)
+	for n := 15; n <= offlineLastPage; n++ {
 		contents = append(contents, markdown.PageContent{PageNumber: n, Content: fmt.Sprintf(
 			"Запись № %d. Наблюдатель проверил часы и повторил опыт.\n\n"+
 				"Замеры занесли в журнал. Следующий опыт начали после перерыва.", n)})
@@ -102,7 +112,9 @@ func offlineLongChapter() book.Section {
 			Markdown: p.Content, RawMarkdown: p.Content, ParagraphStart: models.ParagraphStartNew,
 		}
 	}
-	pages[6-offlineFirstPage].ParagraphStart = models.ParagraphStartContinue
+	for _, n := range []int{6, 9, 10, 12, 13, 14} {
+		pages[n-offlineFirstPage].ParagraphStart = models.ParagraphStartContinue
+	}
 	return book.Section{
 		Title: "Наблюдения", ChapterID: 14, Blocks: []book.Block{{Pages: pages}},
 		NotesHTML: markdown.RenderNotes(notes),
