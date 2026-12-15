@@ -712,10 +712,10 @@ export const Help: React.FC = () => {
                 </pre>
               </div>
               <div className="help-proofread-method">
-                <h4>Локальная или внешняя модель</h4>
+                <h4>OpenAI-совместимый API</h4>
                 <p>
-                  Для OpenAI-совместимого API один раз проверьте подключение. Если сервису нужен
-                  ключ, задайте <code>OPENAI_API_KEY</code> в терминале.
+                  Один раз проверьте подключение. Если в терминале задан <code>OPENAI_API_KEY</code>
+                  , помощник отправит ключ на указанный сервер при проверке и при анализе.
                 </p>
                 <pre className="help-proofread-command">
                   <code>proofread-assist configure НОМЕР_РАБОТЫ --model-url URL --model MODEL</code>
@@ -724,12 +724,32 @@ export const Help: React.FC = () => {
                   <code>proofread-assist run НОМЕР_РАБОТЫ --vision</code>
                 </pre>
               </div>
+              <div className="help-proofread-method">
+                <h4>Локальная модель со сканами</h4>
+                <p>
+                  Нужны помощник версии 0.3.0 или новее и модель с поддержкой изображений. Сразу
+                  после <code>pair</code> запустите <code>run</code>. Вместо <code>URL</code>{' '}
+                  подставьте базовый адрес своего OpenAI-совместимого сервера, например{' '}
+                  <code>http://127.0.0.1:11434/v1</code>. Вместо <code>ИМЯ_МОДЕЛИ</code> укажите имя
+                  модели на этом сервере.
+                </p>
+                <pre className="help-proofread-command">
+                  <code>
+                    proofread-assist run НОМЕР_РАБОТЫ --profile local-vision --model-url URL --model
+                    ИМЯ_МОДЕЛИ
+                  </code>
+                </pre>
+                <p>
+                  Помощник отправляет текст и скан одной полосы без ключа API. Позиции правок он
+                  определяет сам. Если скан не удалось скачать, повторите команду позже.
+                </p>
+              </div>
             </div>
             <p className="help-proofread-note">
-              За один вызов модель получает до 10 полос. Добавьте <code>--batch-size 15</code>,
-              чтобы задать другое число от 1 до 20. Если модели не хватает контекста, уменьшите
-              пакет до <code>--batch-size 1</code>. Флаг <code>--vision</code> передаёт сканы;
-              уберите его, если выбранная модель не работает с изображениями.
+              В режиме <code>local-vision</code> скан обязателен, размер пакета всегда равен одной
+              полосе. В остальных режимах модель получает до 10 полос за вызов. Чтобы изменить
+              размер пакета, укажите число от 1 до 20, например <code>--batch-size 15</code>. Если
+              модель не работает с изображениями, уберите <code>--vision</code>.
             </p>
           </li>
           <li>
