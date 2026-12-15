@@ -111,6 +111,7 @@ func (h *DownloadHandler) Meeting(w http.ResponseWriter, r *http.Request) {
 		writeMeetingDownloadError(w, err)
 		return
 	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline))
 	bundle := book.MeetingBundle{Program: initial.collection.Title, Title: initial.meeting.Title}
 	for i, q := range initial.meeting.Questions {
 		bundle.Questions = append(bundle.Questions, book.MeetingQuestion{Number: i + 1, Text: q.Text, ItemIDs: q.ItemIDs})
@@ -170,7 +171,6 @@ func (h *DownloadHandler) Meeting(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "Занятие или доступ к текстам изменились. Обновите программу.")
 		return
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", book.ContentDisposition(fmt.Sprintf("meeting-%d", id), bundle.Title, "zip"))
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))

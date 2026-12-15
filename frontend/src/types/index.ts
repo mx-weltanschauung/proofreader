@@ -340,6 +340,7 @@ export interface CollectionMeeting {
 
 export interface CollectionProgramInput {
   revision: number;
+  questions_version?: 1;
   meetings: { id?: number; title: string; questions: CollectionQuestion[]; item_ids: number[] }[];
   unassigned_item_ids: number[];
 }
