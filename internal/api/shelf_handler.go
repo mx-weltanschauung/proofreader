@@ -1,11 +1,15 @@
 package api
 
 import (
-	"context"
-	"encoding/json"
+	"math"
 	"net/http"
 
 	"proofreader/internal/models"
+)
+
+const (
+	homeStandaloneLimit = 5
+	standalonePageSize  = 20
 )
 
 // ShelfHandler отдаёт всё, что рисует главная, одним ответом.
@@ -58,10 +62,12 @@ func NewShelfHandler(editions ShelfEditions, works ShelfWorks) *ShelfHandler {
 	return &ShelfHandler{editions: editions, works: works}
 }
 
-// Get returns the whole home page payload: every edition with its volumes, plus
-// the works that belong to no edition. Public, like every read in this project.
+// Get отдаёт полки собраний и работы вне собраний. Главная запрашивает
+// короткий список и счётчики авторов через view=home, а выбор области поиска
+// и источников подборки по-прежнему получает список целиком.
 func (h *ShelfHandler) Get(w http.ResponseWriter, r *http.Request) {
-	ctx := context.Background()
+	w.Header().Set("Cache-Control", "private, no-store")
+	ctx := r.Context()
 
 	editions, err := h.editions.List(ctx)
 	if err != nil {
@@ -72,12 +78,6 @@ func (h *ShelfHandler) Get(w http.ResponseWriter, r *http.Request) {
 	summaries, err := h.editions.ListAllWorkSummaries(ctx)
 	if err != nil {
 		http.Error(w, "Failed to retrieve volume summaries", http.StatusInternalServerError)
-		return
-	}
-
-	loose, err := h.works.ListWithoutEdition(ctx)
-	if err != nil {
-		http.Error(w, "Failed to retrieve works", http.StatusInternalServerError)
 		return
 	}
 
@@ -99,29 +99,12 @@ func (h *ShelfHandler) Get(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		summaries = openSummaries
-		// У ShelfWork признака нет — сверка по множеству закрытых id.
-		closed, err := closedSetFor(r, h.closed)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Не удалось прочитать полку")
-			return
-		}
-		openLoose := make([]models.ShelfWork, 0, len(loose))
-		for _, wk := range loose {
-			if !closed.Has(wk.ID) {
-				openLoose = append(openLoose, wk)
-			}
-		}
-		loose = openLoose
 	}
 
-	shelf := models.Shelf{
-		Editions:   groupByEdition(editions, summaries),
-		LooseWorks: loose,
-	}
-	// Пустой срез из репозитория приходит nil, а json пишет его как null;
-	// клиент зовёт по этим спискам .map сразу.
-	if shelf.LooseWorks == nil {
-		shelf.LooseWorks = []models.ShelfWork{}
+	shelf := models.Shelf{Editions: groupByEdition(editions, summaries)}
+	if err := h.loadLooseShelf(r, staff, &shelf); err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось прочитать полку")
+		return
 	}
 	shelf.Journals = []models.JournalSummary{}
 	if h.journals != nil {
@@ -168,8 +151,69 @@ func (h *ShelfHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(shelf)
+	writeJSON(w, shelf)
+}
+
+func (h *ShelfHandler) loadLooseShelf(r *http.Request, staff bool, shelf *models.Shelf) error {
+	ctx := r.Context()
+	if r.URL.Query().Get("view") == "home" {
+		var err error
+		shelf.LooseWorks, err = h.works.ListStandaloneWorks(ctx, staff, homeStandaloneLimit, 0)
+		if err != nil {
+			return err
+		}
+		shelf.StandaloneAuthors, err = h.works.ListStandaloneAuthors(ctx)
+		return err
+	}
+
+	loose, err := h.works.ListWithoutEdition(ctx)
+	if err != nil {
+		return err
+	}
+	closed, err := closedSetFor(r, h.closed)
+	if err != nil {
+		return err
+	}
+	shelf.LooseWorks = make([]models.ShelfWork, 0, len(loose))
+	for _, work := range loose {
+		if !closed.Has(work.ID) {
+			shelf.LooseWorks = append(shelf.LooseWorks, work)
+		}
+	}
+	return nil
+}
+
+func (h *ShelfHandler) ListStandalone(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	page, ok := optionalInt64(r, "page")
+	if !ok || (page != nil && (*page < 1 || *page > math.MaxInt/standalonePageSize)) {
+		writeError(w, http.StatusBadRequest, "Неверный номер страницы")
+		return
+	}
+	current := 1
+	if page != nil {
+		current = int(*page)
+	}
+	works, err := h.works.ListStandaloneWorks(
+		r.Context(), isStaffRequest(r), standalonePageSize+1, (current-1)*standalonePageSize,
+	)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось загрузить список изданий")
+		return
+	}
+	result := struct {
+		Works        []models.ShelfWork `json:"works"`
+		PreviousPage int                `json:"previous_page,omitempty"`
+		NextPage     int                `json:"next_page,omitempty"`
+	}{Works: works}
+	if current > 1 {
+		result.PreviousPage = current - 1
+	}
+	if len(works) > standalonePageSize {
+		result.Works = works[:standalonePageSize]
+		result.NextPage = current + 1
+	}
+	writeJSON(w, result)
 }
 
 // groupByEdition раскладывает общий, отсортированный по собранию список сводок

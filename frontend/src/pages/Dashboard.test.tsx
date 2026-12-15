@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Dashboard } from './Dashboard';
+import StandaloneEditions from './StandaloneEditions';
 import { Layout } from '../components/Layout';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
 import { readLaterApi, shelfApi } from '../services/api';
@@ -18,12 +19,13 @@ import type {
   JournalSummary,
   ShelfEdition,
   ShelfWork,
+  StandaloneAuthor,
   VolumeSummary,
 } from '../types';
 
 vi.mock('../services/api', () => ({
   readLaterApi: { list: vi.fn() },
-  shelfApi: { get: vi.fn() },
+  shelfApi: { get: vi.fn(), standalone: vi.fn() },
 }));
 
 // Сброс перед каждым тестом файла: тест «редактору даёт создать собрание»
@@ -90,9 +92,10 @@ function mockShelf(
   loose: ShelfWork[] = [],
   journals: JournalSummary[] = [],
   organizations: EventOrganizationSummary[] = [],
+  authors: StandaloneAuthor[] = [],
 ) {
   vi.mocked(shelfApi.get).mockResolvedValue({
-    data: { editions, loose_works: loose, journals, organizations },
+    data: { editions, loose_works: loose, journals, organizations, standalone_authors: authors },
   } as never);
 }
 
@@ -317,7 +320,8 @@ describe('Dashboard', () => {
   it('берёт всё одним запросом', async () => {
     renderDashboard();
     await screen.findByRole('heading', { name: EDITION.title });
-    expect(vi.mocked(shelfApi.get)).toHaveBeenCalledTimes(1);
+    expect(shelfApi.get).toHaveBeenCalledTimes(1);
+    expect(shelfApi.get).toHaveBeenCalledWith('home');
   });
 
   // Раньше /editions/:id был достижим только из шапки (роли editor+) или с
@@ -536,6 +540,76 @@ describe('Dashboard: работы вне собраний', () => {
     const links = await screen.findAllByRole('link', { name: 'Одинокая брошюра' });
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['#vne-sobraniy', '/works/77']);
     expect(screen.getByRole('heading', { name: 'Вне собраний' })).toBeInTheDocument();
+  });
+
+  it('сохраняет карточку автора старых изданий и открывает полный список по страницам', async () => {
+    const preview = Array.from({ length: 5 }, (_, i) => ({
+      id: 30 - i,
+      title: `Издание ${30 - i}`,
+    }));
+    const person = { id: 1, slug: 'old-author', name: 'Автор старых изданий' };
+    mockShelf([], preview, [], [], [{ person, work_count: 2 }]);
+    vi.mocked(shelfApi.standalone)
+      .mockResolvedValueOnce({ data: { works: preview, next_page: 2 } } as never)
+      .mockResolvedValueOnce({
+        data: { works: [{ id: 1, title: 'Старое издание' }], previous_page: 1 },
+      } as never);
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/vne-sobraniy" element={<StandaloneEditions />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByRole('link', { name: person.name })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '2 отдельных издания' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Старое издание' })).not.toBeInTheDocument();
+      expect(shelfApi.standalone).not.toHaveBeenCalled();
+
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('link', { name: 'Все издания вне собраний' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Вне собраний', level: 1 }),
+      ).toBeInTheDocument();
+      expect(shelfApi.standalone).toHaveBeenNthCalledWith(1, '1', expect.any(AbortSignal));
+      await user.click(await screen.findByRole('link', { name: 'Дальше →' }));
+      expect(await screen.findByRole('link', { name: 'Старое издание' })).toHaveAttribute(
+        'href',
+        '/works/1',
+      );
+      expect(shelfApi.standalone).toHaveBeenNthCalledWith(2, '2', expect.any(AbortSignal));
+      expect(screen.getByRole('link', { name: '← Назад' })).toHaveAttribute(
+        'href',
+        '/vne-sobraniy',
+      );
+      expect(screen.queryByRole('link', { name: 'Дальше →' })).not.toBeInTheDocument();
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it('убирает закрытое издание при выходе прямо с главной', async () => {
+    useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+    vi.mocked(shelfApi.get)
+      .mockResolvedValueOnce({
+        data: { editions: [], loose_works: [{ id: 99, title: 'Закрытое издание' }] },
+      } as never)
+      .mockResolvedValue({ data: { editions: [], loose_works: [] } } as never);
+    renderDashboard();
+    expect(
+      await screen.findByText('Закрытое издание', { selector: '.loose-works a' }),
+    ).toBeVisible();
+
+    act(() => useAuth.getState().logout());
+    expect(screen.queryByText('Закрытое издание')).not.toBeInTheDocument();
+    await screen.findByText('Пока ни одного собрания.');
+    expect(shelfApi.get).toHaveBeenCalledTimes(2);
   });
 
   it('не заводит раздел, когда все работы разложены по собраниям', async () => {

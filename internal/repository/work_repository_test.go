@@ -83,6 +83,42 @@ func TestWorkRepository_ListWithoutEdition(t *testing.T) {
 	}
 }
 
+func TestWorkRepository_LooseWorkAuthors(t *testing.T) {
+	ctx := context.Background()
+	input := compositionFixture(t)
+	pool := testPool(t)
+	repo := NewWorkRepository(pool)
+	compositionExec(t, `INSERT INTO persons(id,name,sort_key,slug) VALUES (7,'Рене Перов','Перов','perov')`)
+	input.AuthorIDs = []int64{7}
+	id, err := NewSearchRepository(pool).SaveComposition(ctx, 0, 1, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want map[int64]bool) {
+		t.Helper()
+		works, err := repo.ListWithoutEdition(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := models.PersonLink{ID: 7, Name: "Рене Перов", SortKey: "Перов", Slug: "perov"}
+		for _, work := range works {
+			if want[work.ID] {
+				if len(work.Authors) != 1 || work.Authors[0] != expected {
+					t.Errorf("work %d: unexpected authors %v", work.ID, work.Authors)
+				}
+			} else if len(work.Authors) > 0 {
+				t.Errorf("work %d: hidden authors %v", work.ID, work.Authors)
+			}
+		}
+	}
+	check(map[int64]bool{10: true, 20: true, 30: true})
+	compositionExec(t, `UPDATE chapters SET closed=true WHERE id=200`)
+	compositionExec(t, `UPDATE chapters SET title='Изменённая глава' WHERE id=303`)
+	check(map[int64]bool{10: true})
+	compositionExec(t, `UPDATE compositions SET state='draft' WHERE id=$1`, id)
+	check(nil)
+}
+
 func TestWorkRepository_ChildRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	repo := NewWorkRepository(testPool(t))

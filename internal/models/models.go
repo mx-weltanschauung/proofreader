@@ -206,14 +206,21 @@ type VolumeSummary struct {
 	TopChapters []TopChapter `json:"top_chapters,omitempty"`
 }
 
-// ShelfWork — работа вне собраний, как её видит главная: имя да ссылка.
+// ShelfWork — работа вне собраний с авторами её открытых публикаций.
 // Агрегатов у неё нет и корешок из неё не нарисовать, поэтому полной строки
 // works тут не нужно.
 type ShelfWork struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 	// Slug — хвост адреса; у работы вне собрания собирается из заголовка.
-	Slug string `json:"slug"`
+	Slug    string       `json:"slug"`
+	Authors []PersonLink `json:"authors,omitempty"`
+}
+
+// StandaloneAuthor — автор и число его открытых изданий вне собраний.
+type StandaloneAuthor struct {
+	Person    PersonLink `json:"person"`
+	WorkCount int        `json:"work_count"`
 }
 
 // ShelfEdition — одна полка: собрание со своими томами в порядке издания.
@@ -227,8 +234,10 @@ type ShelfEdition struct {
 // на собрание за томами, и вторая волна не могла начаться, пока не ответила
 // первая.
 type Shelf struct {
-	Editions   []ShelfEdition `json:"editions"`
-	LooseWorks []ShelfWork    `json:"loose_works"`
+	Editions []ShelfEdition `json:"editions"`
+	// LooseWorks — последние пять работ для главной, все работы для выбора источника.
+	LooseWorks        []ShelfWork        `json:"loose_works"`
+	StandaloneAuthors []StandaloneAuthor `json:"standalone_authors,omitempty"`
 	// Journals — журналы, у которых есть хоть один номер; всегда массив.
 	Journals []JournalSummary `json:"journals"`
 	// Organizations — организации, у которых виден хоть один съезд или

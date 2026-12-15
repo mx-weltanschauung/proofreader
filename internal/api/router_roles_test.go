@@ -192,6 +192,7 @@ var routeAccess = map[string]access{
 	"PUT /api/works/{workId}/chapters/{id}/credits": accessStaff,
 	"GET /api/site/help-requests":                   accessPublic,
 	"GET /api/site":                                 accessPublic,
+	"GET /api/shelf/standalone":                     accessPublic,
 	"GET /api/shelf":                                accessPublic,
 	"GET /api/static-archive":                       accessPublic,
 	"GET /api/static-archive/download":              accessPublic,
