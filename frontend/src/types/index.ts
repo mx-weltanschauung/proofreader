@@ -466,6 +466,7 @@ export interface ShelfWork {
   title: string;
   /** Хвост адреса; у работы вне собрания собирается из заголовка. */
   slug?: string;
+  authors?: PersonLink[];
 }
 
 /** Одна полка: собрание со своими томами в порядке издания. */

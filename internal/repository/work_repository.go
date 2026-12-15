@@ -237,15 +237,26 @@ func (r *WorkRepository) List(ctx context.Context, limit, offset int, status *mo
 }
 
 // ListWithoutEdition возвращает работы, не приписанные ни к одному собранию —
-// отдельный список на главной. Отбор повторяет List (только тома верхнего
-// уровня, тот же порядок), но берёт лишь id и заголовок: список показывает
-// имя со ссылкой, и полная строка works в нём была бы возимым впустую весом.
+// отдельный список на главной. Авторы берутся из открытых подтверждённых
+// публикаций, связанных с карточками произведений.
 func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.ShelfWork, error) {
 	query := `
-		SELECT id, title
-		FROM works
-		WHERE parent_work_id IS NULL AND role = 'volume' AND edition_id IS NULL
-		ORDER BY created_at DESC, id DESC
+		SELECT w.id, w.title, coalesce((
+			SELECT jsonb_agg(jsonb_build_object('id', author.id, 'name', author.name,
+				'slug', author.slug, 'sort_key', author.sort_key) ORDER BY author.id)
+			FROM (
+				SELECT DISTINCT person.id, person.name, person.slug, person.sort_key
+				FROM chapters p
+				JOIN composition_publications m ON m.chapter_id=p.id
+				JOIN compositions c ON c.id=m.composition_id
+				JOIN composition_authors a ON a.composition_id=c.id
+				JOIN persons person ON person.id=a.person_id
+				WHERE p.work_id=w.id AND (` + compositionPublicStateSQL + `) AND (` + compositionVisibleSQL + `)
+			) author
+		), '[]'::jsonb)
+		FROM works w
+		WHERE w.parent_work_id IS NULL AND w.role = 'volume' AND w.edition_id IS NULL
+		ORDER BY w.created_at DESC, w.id DESC
 	`
 
 	rows, err := r.pool.Query(ctx, query)
@@ -257,7 +268,7 @@ func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.Shelf
 	works := make([]models.ShelfWork, 0)
 	for rows.Next() {
 		var w models.ShelfWork
-		if err := rows.Scan(&w.ID, &w.Title); err != nil {
+		if err := rows.Scan(&w.ID, &w.Title, &w.Authors); err != nil {
 			return nil, fmt.Errorf("failed to scan work without edition: %w", err)
 		}
 		// Работа вне собрания слага собрания не имеет — только транслитерация
