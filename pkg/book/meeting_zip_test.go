@@ -3,6 +3,7 @@ package book
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/url"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 func TestMeetingZIP(t *testing.T) {
 	var out bytes.Buffer
+	const sharedQuestion = "Оба <текста>?\nЧто значит </script> & «цитата»?"
 	makeBook := func() *Book {
 		return &Book{Sections: []Section{{Title: "Глава", Blocks: []Block{{Pages: []Page{{Printed: 5,
 			HTML: `<p>Строка <a id="fnref:1" href="#fn:1">1</a><a href="/api/skip">Ссылка</a><img src="https://example.test/scan.png"><a href="#missing">Часть</a></p>`,
@@ -21,8 +23,8 @@ func TestMeetingZIP(t *testing.T) {
 	}
 	if err := WriteMeetingZIP(&out, MeetingBundle{
 		Program: "Программа", Title: "Занятие",
-		Items:     []MeetingMaterial{{ID: 1, Title: "Глава", Book: makeBook()}, {ID: 2, Title: "Глава", Book: makeBook()}, {ID: 3}},
-		Questions: []MeetingQuestion{{Number: 1, Text: "Первый?", ItemIDs: []int64{1}}, {Number: 2, Text: "Второй?", ItemIDs: []int64{2}}, {Number: 3, Text: "Оба <текста>?", ItemIDs: []int64{1, 2}}},
+		Items:     []MeetingMaterial{{ID: 1, Title: "Глава", Book: makeBook()}, {ID: 2, Title: "Глава", Book: makeBook()}, {ID: 3, Title: "Скрытый текст"}},
+		Questions: []MeetingQuestion{{Number: 1, Text: "Первый?", ItemIDs: []int64{1}}, {Number: 2, Text: "Второй?", ItemIDs: []int64{2}}, {Number: 3, Text: sharedQuestion, ItemIDs: []int64{1, 2, 3}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -30,11 +32,12 @@ func TestMeetingZIP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(z.File) != 3 || z.File[0].Name != "index.html" {
+	if len(z.File) != 4 || z.File[0].Name != "index.html" || z.File[1].Name != "vedushchiy.html" {
 		t.Fatalf("состав: %v", z.File)
 	}
 	docs := map[string]map[string]bool{}
 	links := map[string][]string{}
+	var leader meetingLeaderSheet
 	for i, file := range z.File {
 		reader, err := file.Open()
 		if err != nil {
@@ -46,14 +49,17 @@ func TestMeetingZIP(t *testing.T) {
 			t.Fatal(err)
 		}
 		src := string(data)
-		if strings.Contains(src, "https://") || strings.Contains(src, "/api/") || !strings.Contains(src, "Оба &lt;текста&gt;?") {
+		if strings.Contains(src, "https://") || strings.Contains(src, "/api/") || strings.Contains(src, "Скрытый текст") {
 			t.Fatalf("%s: %s", file.Name, src)
+		}
+		if i != 1 && !strings.Contains(src, "Оба &lt;текста&gt;?") {
+			t.Fatalf("%s: потерян общий вопрос", file.Name)
 		}
 		if i == 0 && !strings.Contains(src, "Источник недоступен") {
 			t.Fatal("нет сообщения об источнике")
 		}
-		if i > 0 && (!strings.Contains(src, "Сноска") || !strings.Contains(src, `id="p5"`) || !strings.Contains(src, `value="3"`) ||
-			strings.Contains(src, []string{"", "Второй?", "Первый?"}[i])) {
+		if i >= 2 && (!strings.Contains(src, "Сноска") || !strings.Contains(src, `id="p5"`) || !strings.Contains(src, `value="3"`) ||
+			strings.Contains(src, []string{"Второй?", "Первый?"}[i-2])) {
 			t.Fatalf("%s: неверный текст или вопросы", file.Name)
 		}
 		node, err := html.Parse(strings.NewReader(src))
@@ -71,6 +77,14 @@ func TestMeetingZIP(t *testing.T) {
 						t.Fatalf("%s: повтор id=%s", file.Name, attr.Val)
 					}
 					ids[attr.Val] = true
+					if i == 1 && attr.Val == "lesson-data" {
+						if n.Data != "script" || n.FirstChild == nil {
+							t.Fatal("нет данных занятия в листе ведущего")
+						}
+						if err := json.Unmarshal([]byte(n.FirstChild.Data), &leader); err != nil {
+							t.Fatalf("вопросы в листе: %v", err)
+						}
+					}
 				case "href":
 					links[file.Name] = append(links[file.Name], attr.Val)
 				case "src", "srcset":
@@ -83,8 +97,24 @@ func TestMeetingZIP(t *testing.T) {
 		}
 		walk(node)
 	}
-	for i, file := range z.File[1:] {
-		other := z.File[2-i].Name
+	if !slices.Contains(links["index.html"], "vedushchiy.html") || !slices.Contains(links["vedushchiy.html"], "index.html") {
+		t.Fatal("нет переходов между оглавлением и листом ведущего")
+	}
+	if leader.Title != "Занятие" || leader.Program != "Программа" || len(leader.Questions) != 3 {
+		t.Fatalf("неверные данные листа: %+v", leader)
+	}
+	for i, want := range []string{"Первый?", "Второй?", sharedQuestion} {
+		q := leader.Questions[i]
+		if q.Number != i+1 || q.Text != want {
+			t.Fatalf("вопрос %d: %+v", i+1, q)
+		}
+	}
+	wantSources := []meetingZIPLink{{Title: "Глава", File: "01-text.html"}, {Title: "Глава", File: "02-text.html"}, {}}
+	if !slices.Equal(leader.Questions[2].Sources, wantSources) {
+		t.Fatalf("ссылки к вопросу: %+v", leader.Questions[2].Sources)
+	}
+	for i, file := range z.File[2:] {
+		other := z.File[3-i].Name
 		if !slices.Contains(links[file.Name], other) {
 			t.Fatalf("%s: нет перехода к %s", file.Name, other)
 		}

@@ -55,7 +55,8 @@ function MeetingDownload({
       </button>
       {missing && <p>В архиве будут только доступные источники.</p>}
       <p>
-        Распакуйте архив целиком и откройте <code>index.html</code>.
+        Распакуйте архив и&nbsp;откройте <code>index.html</code>. Там есть тексты, вопросы
+        и&nbsp;ссылка на&nbsp;лист ведущего.
       </p>
     </div>
   );
