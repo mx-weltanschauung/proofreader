@@ -388,16 +388,6 @@ type ActiveClosure struct {
 	Inherited bool       `json:"inherited"`
 }
 
-// Footnote represents a footnote in a page
-type Footnote struct {
-	ID              int64     `json:"id" db:"id"`
-	PageID          int64     `json:"page_id" db:"page_id"`
-	ContentMarkdown string    `json:"content_markdown" db:"content_markdown"`
-	OrderNumber     int       `json:"order_number" db:"order_number"`
-	CreatedAt       time.Time `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at" db:"updated_at"`
-}
-
 // StatusHistory represents a history of status changes
 type StatusHistory struct {
 	ID         int64     `json:"id" db:"id"`

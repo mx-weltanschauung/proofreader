@@ -89,6 +89,13 @@ jobs:
         run: |
           PGPASSWORD=proofreader createdb -h localhost -U proofreader proofreader_replies_migration
           go test ./internal/database -run '^TestCommentRepliesMigrationPreservesOldComments$' -count=1 -v
+      - name: Миграция удаления устаревшей таблицы сносок
+        env:
+          PROOFREADER_TEST_DB_URL: postgres://proofreader:proofreader@localhost:5432/proofreader_footnotes_migration?sslmode=disable
+          PROOFREADER_MIGRATE_TEST: "1"
+        run: |
+          PGPASSWORD=proofreader createdb -h localhost -U proofreader proofreader_footnotes_migration
+          go test ./internal/database -run '^TestDropLegacyFootnotesMigration$' -count=1 -v
       - uses: actions/download-artifact@v4
         with:
           name: proofread-assist-ubuntu-24.04-X64
