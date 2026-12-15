@@ -189,7 +189,12 @@ func (f *fakeCollectionStore) ItemRows(ctx context.Context, collectionID int64) 
 	return f.rows, nil
 }
 
-func (f *fakeCollectionStore) Composition(context.Context, int64) (repository.CollectionComposition, error) {
+func (f *fakeCollectionStore) Composition(_ context.Context, id int64) (repository.CollectionComposition, error) {
+	for _, collection := range f.collections {
+		if collection.ID == id {
+			return repository.CollectionComposition{Items: f.rows, Meetings: collection.Meetings}, nil
+		}
+	}
 	return repository.CollectionComposition{Items: f.rows}, nil
 }
 
@@ -1297,6 +1302,70 @@ func TestPendingProgramCanBePreviewedByModerator(t *testing.T) {
 		withClaims(tc.claims, h.Get)(rec, req)
 		if rec.Code != tc.want {
 			t.Fatalf("доступ к поданному: %d, нужен %d: %s", rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}
+
+type questionWriteStore struct {
+	*fakeCollectionStore
+	input []models.CollectionMeetingInput
+}
+
+func (s *questionWriteStore) SaveProgram(_ context.Context, _, _ int64, meetings []models.CollectionMeetingInput, _ []int64) error {
+	s.input = meetings
+	if meetings[0].Questions == nil {
+		return repository.ErrCollectionLegacyQuestions
+	}
+	return nil
+}
+
+func TestCollectionQuestionLegacyWrite(t *testing.T) {
+	fixture := collectionFixture()
+	fixture.collections[0].OwnerID = &testCollectionOwnerClaims.UserID
+	fixture.collections[0].AuthorNickname = testCollectionOwnerClaims.Nickname
+	store := &questionWriteStore{fakeCollectionStore: fixture}
+	h := NewCollectionHandler(store, nil, nil, nil, "", false)
+	for _, tc := range []struct {
+		field  string
+		status int
+	}{
+		{`"question":"Прежняя форма"`, http.StatusConflict},
+		{`"questions":[]`, http.StatusNoContent},
+	} {
+		req := httptest.NewRequest(http.MethodPatch, "/program", strings.NewReader(`{"revision":7,"meetings":[{"title":"Встреча","item_ids":[1],`+tc.field+`}],"unassigned_item_ids":[]}`))
+		req = mux.SetURLVars(req, map[string]string{"nickname": testCollectionOwnerClaims.Nickname, "slug": "materializm"})
+		rec := httptest.NewRecorder()
+		withClaims(testCollectionOwnerClaims, h.SaveProgram)(rec, req)
+		if rec.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.field, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestCollectionComplexProgramRejectsLegacyEmptyWrite(t *testing.T) {
+	fixture := collectionFixture()
+	collection := fixture.collections[0]
+	collection.OwnerID = &testCollectionOwnerClaims.UserID
+	collection.AuthorNickname = testCollectionOwnerClaims.Nickname
+	collection.Meetings = []models.CollectionMeeting{
+		{ID: 1, Position: 1, Title: "Встреча", Questions: []models.CollectionQuestion{
+			{ID: 11, Text: "Первый вопрос?"}, {ID: 12, Text: "Второй вопрос?"},
+		}},
+	}
+	h := NewCollectionHandler(fixture, nil, nil, nil, "", false)
+	for _, tc := range []struct {
+		field  string
+		status int
+	}{
+		{"", http.StatusConflict},
+		{`"questions_version":1,`, http.StatusNoContent},
+	} {
+		req := httptest.NewRequest(http.MethodPatch, "/program", strings.NewReader(`{`+tc.field+`"revision":7,"meetings":[],"unassigned_item_ids":[1]}`))
+		req = mux.SetURLVars(req, map[string]string{"nickname": testCollectionOwnerClaims.Nickname, "slug": "materializm"})
+		rec := httptest.NewRecorder()
+		withClaims(testCollectionOwnerClaims, h.SaveProgram)(rec, req)
+		if rec.Code != tc.status {
+			t.Fatalf("%s: %d вместо %d: %s", tc.field, rec.Code, tc.status, rec.Body.String())
 		}
 	}
 }

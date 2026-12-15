@@ -154,6 +154,25 @@ describe('CollectionForm', () => {
     expect(await screen.findByRole('button', { name: 'Переместить «Вторая» вверх' })).toBeEnabled();
   });
 
+  it('создаёт отдельные поля для трёх вопросов и сохраняет их порядок', async () => {
+    renderForm();
+    await userEvent.click(await screen.findByRole('button', { name: 'Составить программу' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить занятие' }));
+    for (const [index, text] of ['Первый', 'Второй', 'Третий'].entries()) {
+      await userEvent.click(screen.getByRole('button', { name: 'Добавить вопрос' }));
+      await userEvent.type(screen.getByLabelText(`Вопрос ${index + 1}`), text);
+    }
+    const last = screen.getByLabelText('Вопрос 3');
+    await userEvent.click(screen.getByRole('button', { name: 'Переместить «Вопрос 3» вверх' }));
+    expect(screen.getByLabelText('Вопрос 2')).toBe(last);
+    expect(
+      screen
+        .getAllByRole('textbox')
+        .slice(-3)
+        .map((field) => (field as HTMLTextAreaElement).value),
+    ).toEqual(['Первый', 'Третий', 'Второй']);
+  });
+
   it('сохраняет переопределение автора', async () => {
     renderForm();
     await screen.findByText('Первая');

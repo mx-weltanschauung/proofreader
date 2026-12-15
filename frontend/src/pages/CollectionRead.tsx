@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { collectionsApi } from '../services/api';
 import type { ChapterPage, Collection, CollectionEntry } from '../types';
+import { MeetingQuestions } from '../components/MeetingQuestions';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import './CollectionRead.css';
@@ -199,6 +200,7 @@ export const CollectionRead: React.FC = () => {
 
   // Один узел на оба места: ReadingSurface рисует навигацию и над текстом, и
   // под ним.
+  const meeting = collection.meetings?.find(({ position }) => position === entry.meeting_position);
   const collectionNav = (prevEntry || nextEntry) && (
     <nav className="collection-read-nav" aria-label="Переход по подборке">
       {prevEntry ? (
@@ -237,6 +239,17 @@ export const CollectionRead: React.FC = () => {
         noteScanWork={loadedItemId === entry.id ? { id: readingWork.id } : null}
         progressPercent={progress}
         toolbarRef={toolbarRef}
+        toolbarExtra={
+          meeting && (
+            <MeetingQuestions
+              key={entry.id}
+              collection={collection}
+              meeting={meeting}
+              items={items.filter((item) => item.meeting_position === meeting.position)}
+              itemId={entry.id}
+            />
+          )
+        }
         onVisiblePageChange={setVisiblePage}
         pageHref={pageHref}
         crumbs={crumbs}

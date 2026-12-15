@@ -1,12 +1,20 @@
 import { useRef, useState } from 'react';
-import type { Collection, CollectionEntry, CollectionProgramInput } from '../types';
+import type {
+  Collection,
+  CollectionEntry,
+  CollectionProgramInput,
+  CollectionQuestion,
+} from '../types';
+import { meetingQuestions } from '../utils/meetingQuestions';
 import { sourceLabel } from '../utils/sourceLabel';
+
+type QuestionDraft = CollectionQuestion & { key: string; general: boolean };
 
 type MeetingDraft = {
   key: number;
   id?: number;
   title: string;
-  question: string;
+  questions: QuestionDraft[];
   entries: CollectionEntry[];
 };
 
@@ -67,7 +75,11 @@ export function CollectionProgramForm({
       key: meeting.position,
       id: meeting.id,
       title: meeting.title,
-      question: meeting.question,
+      questions: meetingQuestions(meeting).map((question, index) => ({
+        ...question,
+        key: `initial-${index}`,
+        general: question.item_ids.length === 0,
+      })),
       entries: (collection.items ?? []).filter(
         (entry) => entry.meeting_position === meeting.position,
       ),
@@ -77,6 +89,11 @@ export function CollectionProgramForm({
     (collection.items ?? []).filter((entry) => entry.meeting_position === undefined),
   );
   const nextKey = useRef(meetings.length + 1);
+  const nextQuestionKey = useRef(0);
+  const [affected, setAffected] = useState<string[]>([]);
+  const missingLinks = meetings.some(({ questions }) =>
+    questions.some((question) => !question.general && question.item_ids.length === 0),
+  );
   const [saving, setSaving] = useState(false);
   const [revision] = useState(collection.program_revision ?? 0);
 
@@ -88,14 +105,20 @@ export function CollectionProgramForm({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (missingLinks) return;
     setSaving(true);
     try {
       await onSave({
         revision,
-        meetings: meetings.map(({ id, title, question, entries }) => ({
+        questions_version: 1,
+        meetings: meetings.map(({ id, title, questions, entries }) => ({
           ...(id === undefined ? {} : { id }),
           title,
-          question,
+          questions: questions.map(({ id: questionId, text, item_ids }) => ({
+            id: questionId,
+            text,
+            item_ids,
+          })),
           item_ids: entries.map(({ id }) => id),
         })),
         unassigned_item_ids: unassigned.map(({ id }) => id),
@@ -139,10 +162,26 @@ export function CollectionProgramForm({
                       onChange={(event) => {
                         const key = Number(event.target.value);
                         const destination = meetings.find((meeting) => meeting.key === key);
-                        updateEntries(
-                          meetingKey,
-                          entries.filter((item) => item.id !== entry.id),
-                        );
+                        const source = meetings.find((meeting) => meeting.key === meetingKey);
+                        const remaining = entries.filter((item) => item.id !== entry.id);
+                        if (source) {
+                          setAffected(
+                            source.questions.flatMap((question, index) =>
+                              question.item_ids.includes(entry.id)
+                                ? [`${source.title} · Вопрос ${index + 1}`]
+                                : [],
+                            ),
+                          );
+                          updateMeeting(meetingKey, {
+                            entries: remaining,
+                            questions: source.questions.map((question) => ({
+                              ...question,
+                              item_ids: question.item_ids.filter((id) => id !== entry.id),
+                            })),
+                          });
+                        } else {
+                          updateEntries(meetingKey, remaining);
+                        }
                         updateEntries(key, [...(destination?.entries ?? unassigned), entry]);
                       }}
                     >
@@ -196,15 +235,102 @@ export function CollectionProgramForm({
                 onChange={(event) => updateMeeting(meeting.key, { title: event.target.value })}
               />
             </div>
-            <div className="form-group">
-              <label htmlFor={`program-question-${meeting.key}`}>Вопрос для обсуждения</label>
-              <textarea
-                id={`program-question-${meeting.key}`}
-                rows={2}
-                value={meeting.question}
-                onChange={(event) => updateMeeting(meeting.key, { question: event.target.value })}
-              />
-            </div>
+            {meeting.questions.map((question, questionIndex) => {
+              const label = `Вопрос ${questionIndex + 1}`;
+              const fieldId = `program-question-${meeting.key}-${question.key}`;
+              const update = (change: Partial<QuestionDraft>) =>
+                updateMeeting(meeting.key, {
+                  questions: meeting.questions.map((other) =>
+                    other.key === question.key ? { ...other, ...change } : other,
+                  ),
+                });
+              return (
+                <div key={question.key} className="program-question">
+                  <div className="program-meeting-actions">
+                    <label htmlFor={fieldId}>{label}</label>
+                    <OrderButtons
+                      title={label}
+                      index={questionIndex}
+                      count={meeting.questions.length}
+                      onMove={(offset) =>
+                        updateMeeting(meeting.key, {
+                          questions: move(meeting.questions, questionIndex, offset),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        updateMeeting(meeting.key, {
+                          questions: meeting.questions.filter(
+                            (other) => other.key !== question.key,
+                          ),
+                        })
+                      }
+                    >
+                      Удалить вопрос
+                    </button>
+                  </div>
+                  <textarea
+                    id={fieldId}
+                    rows={2}
+                    required
+                    value={question.text}
+                    onChange={(event) => update({ text: event.target.value })}
+                  />
+                  <label htmlFor={`${fieldId}-scope`}>К каким текстам</label>
+                  <select
+                    id={`${fieldId}-scope`}
+                    value={question.general ? 'general' : 'linked'}
+                    onChange={(event) =>
+                      update({ general: event.target.value === 'general', item_ids: [] })
+                    }
+                  >
+                    <option value="general">Ко всему занятию</option>
+                    <option value="linked">К выбранным текстам</option>
+                  </select>
+                  {!question.general && (
+                    <>
+                      {meeting.entries.map((entry) => (
+                        <label key={entry.id} className="program-question-item">
+                          <input
+                            type="checkbox"
+                            checked={question.item_ids.includes(entry.id)}
+                            onChange={(event) =>
+                              update({
+                                item_ids: event.target.checked
+                                  ? [...question.item_ids, entry.id]
+                                  : question.item_ids.filter((id) => id !== entry.id),
+                              })
+                            }
+                          />
+                          {entry.unavailable || entry.broken ? 'Источник недоступен' : entry.title}
+                        </label>
+                      ))}
+                      {question.item_ids.length === 0 && (
+                        <p role="status">Выберите текст или сделайте вопрос общим.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const key = `new-${nextQuestionKey.current++}`;
+                updateMeeting(meeting.key, {
+                  questions: [
+                    ...meeting.questions,
+                    { key, id: 0, text: '', item_ids: [], general: true },
+                  ],
+                });
+              }}
+            >
+              Добавить вопрос
+            </button>
             {renderEntries(meeting.entries, meeting.key)}
           </section>
         ))}
@@ -215,7 +341,7 @@ export function CollectionProgramForm({
             const key = nextKey.current++;
             setMeetings((current) => [
               ...current,
-              { key, id: 0, title: '', question: '', entries: [] },
+              { key, id: 0, title: '', questions: [], entries: [] },
             ]);
           }}
         >
@@ -227,11 +353,14 @@ export function CollectionProgramForm({
             {renderEntries(unassigned)}
           </section>
         )}
+        {affected.length > 0 && (
+          <p role="status">После переноса изменились связи с текстами: {affected.join('; ')}.</p>
+        )}
         <div className="form-actions">
           <button type="button" className="cancel-button" onClick={onCancel}>
             Отмена
           </button>
-          <button type="submit" className="submit-button">
+          <button type="submit" className="submit-button" disabled={missingLinks}>
             {saving ? 'Сохранение…' : 'Сохранить программу'}
           </button>
         </div>

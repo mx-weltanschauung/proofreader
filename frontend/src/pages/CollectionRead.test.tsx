@@ -89,6 +89,33 @@ describe('CollectionRead', () => {
     vi.mocked(collectionsApi.itemPages).mockReturnValue(ok(PAGES));
   });
 
+  it('показывает вопросы второго текста со сквозными номерами', async () => {
+    vi.mocked(collectionsApi.get).mockReturnValue(
+      ok({
+        ...COLLECTION,
+        items: COLLECTION.items!.map((item) => ({ ...item, meeting_position: 1 })),
+        meetings: [
+          {
+            id: 8,
+            position: 1,
+            title: 'Встреча',
+            question: '',
+            questions: [
+              { id: 10, text: 'О первом?', item_ids: [1] },
+              { id: 11, text: 'О втором?', item_ids: [2] },
+              { id: 12, text: 'Об обоих?', item_ids: [1, 2] },
+            ],
+          },
+        ],
+      }),
+    );
+    renderRead('2');
+    await userEvent.click(await screen.findByText('Вопросы к тексту'));
+    expect(screen.queryByText('О первом?')).toBeNull();
+    expect(screen.getByText('О втором?').closest('li')).toHaveAttribute('value', '2');
+    expect(screen.getByText('Об обоих?').closest('li')).toHaveAttribute('value', '3');
+  });
+
   it('показывает текст элемента и его заголовок', async () => {
     renderRead();
 

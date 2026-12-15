@@ -5,6 +5,7 @@ import { collectionsApi } from '../services/api';
 import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
+import { MeetingQuestions } from '../components/MeetingQuestions';
 import { MeetingHelp } from '../components/help/MeetingHelp';
 import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import type { Collection, CollectionEntry, CollectionTocNode } from '../types';
@@ -252,16 +253,28 @@ export const CollectionView: React.FC = () => {
               >
                 <summary>{meeting.title}</summary>
                 <div className="collection-meeting-content">
-                  {meeting.question && (
-                    <p className="collection-meeting-question">
-                      <strong>Вопрос для обсуждения</strong>
-                      {meeting.question}
-                    </p>
+                  {assigned.length > 0 && (
+                    <>
+                      <h3>Что прочитать</h3>
+                      <CollectionToc collection={collection} items={assigned} />
+                    </>
                   )}
-                  {assigned.length > 0 ? (
-                    <CollectionToc collection={collection} items={assigned} />
-                  ) : (
-                    <p>К этому занятию пока нет текстов.</p>
+                  <MeetingQuestions collection={collection} meeting={meeting} items={assigned} />
+                  {anchor && collection.published_at && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(
+                            `${window.location.origin}${collectionPath(collection)}#${anchor}`,
+                          )
+                          .then(() => toast.success('Ссылка скопирована'))
+                          .catch(() => toast.error('Не удалось скопировать ссылку'));
+                      }}
+                    >
+                      Скопировать ссылку
+                    </button>
                   )}
                   {helpRequestsEnabled &&
                     id &&

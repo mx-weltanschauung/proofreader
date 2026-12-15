@@ -803,18 +803,27 @@ type CollectionProgramReviewEntry struct {
 // CollectionMeeting — занятие в программе. Position задаёт место в программе
 // и связывает занятие со строками состава.
 type CollectionMeeting struct {
-	ID       int64  `json:"id"`
-	Position int    `json:"position"`
-	Title    string `json:"title"`
-	Question string `json:"question"`
+	ID        int64                `json:"id"`
+	Position  int                  `json:"position"`
+	Title     string               `json:"title"`
+	Question  string               `json:"question"`
+	Questions []CollectionQuestion `json:"questions"`
+}
+
+type CollectionQuestion struct {
+	ID      int64   `json:"id"`
+	Text    string  `json:"text"`
+	ItemIDs []int64 `json:"item_ids"`
 }
 
 // CollectionMeetingInput содержит тексты занятия в порядке чтения.
+// Отсутствие questions означает запись в старом формате.
 type CollectionMeetingInput struct {
-	ID       *int64  `json:"id,omitempty"`
-	Title    string  `json:"title"`
-	Question string  `json:"question"`
-	ItemIDs  []int64 `json:"item_ids"`
+	ID        *int64               `json:"id,omitempty"`
+	Title     string               `json:"title"`
+	Question  string               `json:"question"`
+	ItemIDs   []int64              `json:"item_ids"`
+	Questions []CollectionQuestion `json:"questions"`
 }
 
 // CollectionItem — строка состава как она лежит в базе. Для чтения наружу
