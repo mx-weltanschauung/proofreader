@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 
 const SRC = join(__dirname, '..');
 const INDEX_CSS = join(SRC, 'index.css');
+const READING_CSS = join(SRC, 'reading.css');
 
 type Tokens = Record<string, string>;
 
@@ -62,7 +63,7 @@ export function contrast(a: string, b: string): number {
 
 /**
  * Разворачивает один уровень косвенности: `--color-button-primary: var(--color-info)`.
- * Глубже не ходим — цепочек длиннее одной в index.css нет и заводить их незачем.
+ * Глубже не ходим — цепочек длиннее одной в палитрах нет и заводить их незачем.
  */
 function resolve(tokens: Tokens, name: string): string | undefined {
   const raw = tokens[name];
@@ -202,7 +203,7 @@ export function pairedRules(css: string, file: string): Rule[] {
 }
 
 describe('контрасты цветовых токенов', () => {
-  const themes = parseThemes(readFileSync(INDEX_CSS, 'utf8'));
+  const themes = parseThemes(readFileSync(READING_CSS, 'utf8'));
 
   it('разбирает все шесть тем', () => {
     expect(Object.keys(themes).sort()).toEqual([...THEMES].sort());

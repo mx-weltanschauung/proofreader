@@ -132,7 +132,7 @@ main() {
   load_config
   [[ -n "$PROD_API_URL" ]] || die "задайте PROD_API_URL — адрес живой читальни, с которой сверяется состав"
 
-  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES
+  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES READER_ASSETS
   DATE="$(date -u +%F)"
   NAME="chitalnya-$DATE"
   DEST="${1:-$REPO_ROOT/static}"
@@ -145,6 +145,7 @@ main() {
   [[ -f "$EXCLUDE" ]] || EXCLUDE=/dev/null
   PROD="$DEST/$NAME.prod-works.json"
   BUILT="$DEST/$NAME.built.json"
+  READER_ASSETS="$REPO_ROOT/frontend/dist-offline"
   PRODPAGES="$DEST/$NAME.prod-pages.json"
   ONLYPAGES="$DEST/$NAME.only-pages.json"
 
@@ -158,6 +159,9 @@ main() {
     edition_flag=(-edition "$STATIC_EDITION")
   fi
 
+  log "ресурсы офлайн-читалки"
+  (cd "$REPO_ROOT/frontend" && npm run build:offline) || die "сборка ресурсов офлайн-читалки не удалась"
+
   rm -rf "$PARTIAL"
   mkdir -p "$DEST"
 
@@ -169,7 +173,7 @@ main() {
 
   log "генерация → $PARTIAL"
   (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" -exclude "$EXCLUDE" \
-    -only "$PROD" -only-pages "$ONLYPAGES" -built "$BUILT" "${edition_flag[@]}")
+    -only "$PROD" -only-pages "$ONLYPAGES" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
 
   log "индекс поиска по тексту"
   (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$PARTIAL")

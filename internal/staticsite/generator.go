@@ -25,6 +25,8 @@ var assetFS embed.FS
 type Generator struct {
 	Src Source
 	Out string
+	// ReaderAssets — каталог ресурсов офлайн-читалки; пустой оставляет встроенное оформление.
+	ReaderAssets string
 	// BaseURL — читальня онлайн, для ссылки «эта страница в читальне онлайн».
 	BaseURL string
 	// BuildDate — дата в подвале страниц и в PROCHTI.txt.
@@ -98,6 +100,10 @@ func (g *Generator) logf(format string, args ...any) {
 func (g *Generator) Run(ctx context.Context) error {
 	if entries, err := os.ReadDir(g.Out); err == nil && len(entries) > 0 {
 		return fmt.Errorf("каталог %s не пуст", g.Out)
+	}
+	readerAssets, err := readReaderAssets(g.ReaderAssets)
+	if err != nil {
+		return fmt.Errorf("ресурсы офлайн-читалки: %w", err)
 	}
 	g.pages = map[pageKey]pageLoc{}
 	g.chapters = map[int64]string{}
@@ -174,7 +180,7 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeSearch(); err != nil {
 		return err
 	}
-	return g.writeAssets()
+	return g.writeAssets(readerAssets)
 }
 
 func (g *Generator) write(p, content string) error { return g.writeBytes(p, []byte(content)) }
@@ -298,7 +304,12 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult) error
 	return g.write(HomeFile, g.page(shell{path: HomeFile, body: b.String(), prod: "/"}))
 }
 
-func (g *Generator) writeAssets() error {
+func (g *Generator) writeAssets(readerAssets []readerAsset) error {
+	for _, asset := range readerAssets {
+		if err := g.writeBytes(readerAssetDir+asset.name, asset.data); err != nil {
+			return err
+		}
+	}
 	for _, name := range []string{assetCSS, assetSearch, assetSearchPage} {
 		data, err := assetFS.ReadFile(name)
 		if err != nil {

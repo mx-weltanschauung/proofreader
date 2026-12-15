@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 const SRC = join(__dirname, '..');
 const INDEX_CSS = join(SRC, 'index.css');
+const READING_CSS = join(SRC, 'reading.css');
 
 function cssFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -40,7 +41,7 @@ describe('CSS hygiene', () => {
   // inherited value at that property, silently, with no console warning.
   // That is exactly how --reading-scale kept being read after it was
   // renamed to --reading-size: nothing failed, a control just went dead.
-  it('references no --reading-* custom property that index.css never declares', () => {
+  it('references no --reading-* custom property that reading.css never declares', () => {
     const files = cssFiles(SRC);
     const varRefPattern = /var\(\s*(--reading-[\w-]+)/g;
     const declPattern = /(--reading-[\w-]+)\s*:/g;
@@ -53,17 +54,16 @@ describe('CSS hygiene', () => {
       }
     }
 
-    const indexCssPath = join(SRC, 'index.css');
-    const indexCss = readFileSync(indexCssPath, 'utf8');
+    const readingCss = readFileSync(READING_CSS, 'utf8');
     const declared = new Set<string>();
-    for (const match of indexCss.matchAll(declPattern)) {
+    for (const match of readingCss.matchAll(declPattern)) {
       declared.add(match[1]);
     }
 
     const undeclared = [...referenced].filter((name) => !declared.has(name)).sort();
     expect(
       undeclared,
-      `--reading-* custom properties referenced via var() but never declared in index.css: ${undeclared.join(', ')}`,
+      `--reading-* custom properties referenced via var() but never declared in reading.css: ${undeclared.join(', ')}`,
     ).toEqual([]);
   });
 
@@ -149,12 +149,19 @@ describe('CSS hygiene', () => {
   // Мера строки считается в `ch` — по шрифту того элемента, на котором
   // объявлена. На внешней оболочке экрана это интерфейсный шрифт
   // фиксированного кегля: колонка перестаёт следовать за настройкой размера
-  // читального шрифта и застывает уже выбранной. Поэтому мера живёт ровно в
-  // одном месте — на .chapter-pages-content в ReadingSurface.css.
+  // читального шрифта и застывает уже выбранной. Меру задают колонке текста:
+  // .chapter-pages-content на сайте и .offline-reader .text в архиве.
   it('меру строки задаёт только колонка текста читалки', () => {
     const offenders = cssFiles(SRC)
       .filter((f) => f !== join(SRC, 'components', 'ReadingSurface.css'))
-      .filter((f) => /max-width:\s*[^;}]*var\(--reading-measure/.test(readFileSync(f, 'utf8')));
+      .filter((f) => {
+        const css = readFileSync(f, 'utf8');
+        const outsideColumn =
+          f === join(SRC, 'offline', 'base.css')
+            ? css.replace(/^\.offline-reader \.text\s*\{[^{}]*\}/m, '')
+            : css;
+        return /max-width:\s*[^;}]*var\(--reading-measure/.test(outsideColumn);
+      });
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
 

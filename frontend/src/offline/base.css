@@ -1,0 +1,29 @@
+@import '../reading.css';
+
+.offline-reader {
+  --ink: var(--color-text-primary);
+  --paper: var(--color-bg-primary);
+  --muted: var(--color-text-tertiary);
+  --rule: var(--color-border);
+  --link: var(--color-link);
+}
+
+.offline-reader body {
+  font-family: var(--reading-font);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+}
+
+.offline-reader .text {
+  max-width: var(--reading-measure);
+  margin-inline: auto;
+  letter-spacing: var(--reading-letter-spacing);
+  word-spacing: var(--reading-word-spacing);
+  text-align: var(--reading-align);
+  hyphens: var(--reading-hyphens);
+}
+
+.offline-reader .text section > p {
+  margin: 0 0 var(--reading-para-gap);
+  text-indent: var(--reading-indent);
+}

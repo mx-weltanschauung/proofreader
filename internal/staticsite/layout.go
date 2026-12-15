@@ -40,10 +40,19 @@ func (g *Generator) page(s shell) string {
 	}
 
 	var b strings.Builder
-	b.WriteString("<!doctype html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n")
+	b.WriteString("<!doctype html>\n<html lang=\"ru\"")
+	if g.ReaderAssets != "" {
+		b.WriteString(` class="offline-reader"`)
+	}
+	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n")
 	b.WriteString(`<meta name="viewport" content="width=device-width, initial-scale=1">` + "\n")
 	b.WriteString("<title>" + Esc(title) + "</title>\n")
-	b.WriteString(`<link rel="stylesheet" href="` + href(assetCSS) + `">` + "\n</head>\n<body>\n")
+	b.WriteString(`<link rel="stylesheet" href="` + href(assetCSS) + `">` + "\n")
+	if g.ReaderAssets != "" {
+		b.WriteString(`<link rel="stylesheet" href="` + href(readerAssetDir+readerStyle) + `">` + "\n")
+		b.WriteString(`<script defer src="` + href(readerAssetDir+readerScript) + `"></script>` + "\n")
+	}
+	b.WriteString("</head>\n<body>\n")
 
 	b.WriteString(`<header class="site"><a class="brand" href="` + href(HomeFile) + `">` + Esc(site.Name()) + `</a>`)
 	b.WriteString(`<nav><a href="` + href(ConceptsIndex) + `">Указатель</a><a href="` + href(SearchFile) + `">Поиск</a></nav>`)

@@ -32,7 +32,8 @@ func TestOfflineFixture(t *testing.T) {
 	volume := src.volumes[100]
 	volume.Sections = append(volume.Sections, offlineLongChapter())
 	src.shelf.Editions[0].Volumes[0].PagesTotal = offlineLastPage
-	g := &Generator{Src: src, Out: out, BaseURL: baseURL, BuildDate: "2026-10-06"}
+	g := &Generator{Src: src, Out: out, BaseURL: baseURL, BuildDate: "2026-10-06",
+		ReaderAssets: os.Getenv("OFFLINE_ASSETS")}
 	if err := g.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestOfflineFixture(t *testing.T) {
 // Текст вымышленный. Разметку получаем тем же рендерером, что и в выгрузке тома.
 func offlineLongChapter() book.Section {
 	contents := []markdown.PageContent{
-		{PageNumber: 5, Content: "Установили маятник[^s1] у окна. Начали опыт при рассеянном свете, " +
+		{PageNumber: 5, Content: "Установили *маятник*[^s1] у окна. Начали опыт при рассеянном свете, " +
 			"чтобы сравнить показания\n\n[^s1]: Груз на нити.\n"},
 		{PageNumber: 6, Content: "до и после полудня. В журнале опытов записали слово светомерность.\n\n" +
 			"| Прибор | Опыт |\n| --- | --- |\n| Маятник | 2 |\n"},

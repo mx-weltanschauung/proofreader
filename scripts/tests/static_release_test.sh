@@ -117,8 +117,33 @@ test_build_and_check_get_prod_base() {
   local src="$TESTS_DIR/../static-release.sh"
   grep -qE 'staticsite build .*-base "\$\(prod_base\)"' "$src" ||
     fail "сборка не получает -base из PROD_API_URL"
+  grep -q -- '-reader-assets "$READER_ASSETS"' "$src" ||
+    fail "сборка не получает -reader-assets"
   grep -qE 'staticsite check .*-allow "\$\(prod_base\)/"' "$src" ||
     fail "самопроверка не получает -allow из PROD_API_URL"
+}
+
+test_reader_assets_failure_stops_release() {
+  local fake_repo="$TMPROOT/repo" dest="$TMPROOT/archive"
+  mkdir -p "$fake_repo/frontend/node_modules/.bin"
+  touch "$fake_repo/frontend/node_modules/.bin/pagefind"
+  chmod +x "$fake_repo/frontend/node_modules/.bin/pagefind"
+  if (
+    REPO_ROOT="$fake_repo"
+    PROD_API_URL=https://lib.example.org
+    load_config() { :; }
+    npm() {
+      printf '%s\n' "$PWD $*" > "$TMPROOT/npm"
+      return 42
+    }
+    fetch_prod_works() { touch "$TMPROOT/fetched"; }
+    main "$dest"
+  ) >"$TMPROOT/error" 2>&1; then
+    fail "выпуск продолжился после сбоя Vite"
+  fi
+  assert_eq "$fake_repo/frontend run build:offline" "$(cat "$TMPROOT/npm")" "сборка ресурсов"
+  grep -q 'сборка ресурсов офлайн-читалки не удалась' "$TMPROOT/error" || fail "причина сбоя потерялась"
+  [[ ! -e "$TMPROOT/fetched" && ! -e "$dest" ]] || fail "после сбоя Vite выпуск начал собирать архив"
 }
 
 run_tests
