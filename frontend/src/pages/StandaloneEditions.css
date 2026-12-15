@@ -1,0 +1,10 @@
+.standalone-editions {
+  max-width: 76ch;
+  margin: 0 auto;
+}
+
+.standalone-pagination {
+  display: flex;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}

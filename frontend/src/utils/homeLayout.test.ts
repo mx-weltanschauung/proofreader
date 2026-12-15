@@ -146,21 +146,28 @@ describe('buildHomeLayout', () => {
 
   it('показывает автора отдельных изданий в основном разделе', () => {
     const person = { id: 1, slug: 'avtor', name: 'Автор' };
-    const loose = [{ id: 9, title: 'Отдельное издание', authors: [person] }];
-    const standalone = buildHomeLayout([], [], [], loose);
+    const loose = [{ id: 9, title: 'Недавнее издание' }];
+    const authors = [{ person, work_count: 2 }];
+    const standalone = buildHomeLayout([], [], [], loose, authors);
     expect(standalone.sections[0]).toMatchObject({
       name: DEFAULT_SECTION,
-      authors: [{ person, editions: [], standaloneCount: 1 }],
+      authors: [{ person, editions: [], standaloneCount: 2 }],
     });
     expect(standalone.looseWorks).toEqual(loose);
 
     const collected = { ...edition(1, 'Сочинения'), authors: [person] };
-    const combined = buildHomeLayout([{ edition: collected, volumes: vols(2) }], [], [], loose);
+    const combined = buildHomeLayout(
+      [{ edition: collected, volumes: vols(2) }],
+      [],
+      [],
+      loose,
+      authors,
+    );
     expect(combined.sections[0].authors).toHaveLength(1);
     expect(combined.sections[0].authors[0]).toMatchObject({
       person,
       editions: [{ edition: collected }],
-      standaloneCount: 1,
+      standaloneCount: 2,
     });
   });
 

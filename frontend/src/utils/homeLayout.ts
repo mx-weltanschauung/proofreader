@@ -4,6 +4,7 @@ import type {
   JournalSummary,
   PersonLink,
   ShelfWork,
+  StandaloneAuthor,
   VolumeSummary,
 } from '../types';
 
@@ -107,6 +108,7 @@ export function buildHomeLayout(
   organizations: EventOrganizationSummary[],
   journals: JournalSummary[],
   looseWorks: ShelfWork[],
+  standaloneAuthors: StandaloneAuthor[] = [],
 ): HomeLayout {
   const byName = new Map<string, HomeSection>();
   const sectionFor = (name: string): HomeSection => {
@@ -133,7 +135,7 @@ export function buildHomeLayout(
       sectionFor(groupOf(org.shelf_group)).organizations.push(org);
     else looseOrganizations.push(org);
   }
-  if (looseWorks.some((work) => work.authors?.length)) sectionFor(DEFAULT_SECTION);
+  if (standaloneAuthors.length) sectionFor(DEFAULT_SECTION);
 
   const sections = [...byName.values()];
   for (const section of sections) section.shelves.sort(byHoldings);
@@ -166,8 +168,8 @@ export function buildHomeLayout(
       for (const person of authors) cardFor(person).editions.push(shelf);
     }
     if (section.name === DEFAULT_SECTION) {
-      for (const work of looseWorks) {
-        for (const person of work.authors ?? []) cardFor(person).standaloneCount++;
+      for (const { person, work_count } of standaloneAuthors) {
+        cardFor(person).standaloneCount = work_count;
       }
     }
     section.shelves = unassigned;
