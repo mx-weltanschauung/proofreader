@@ -75,6 +75,9 @@ const ProofreadChapter = lazy(() => import('./pages/ProofreadChapter'));
 const CompositionCreate = lazy(() =>
   import('./pages/CompositionCreate').then((m) => ({ default: m.CompositionCreate })),
 );
+const ElectronicEdition = lazy(() =>
+  import('./pages/ElectronicEdition').then((m) => ({ default: m.ElectronicEdition })),
+);
 const CompositionView = lazy(() =>
   import('./pages/CompositionView').then((m) => ({ default: m.CompositionView })),
 );
@@ -308,6 +311,22 @@ function App() {
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
                       <CompositionCreate />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/compositions/:id/electronic/new"
+                  element={
+                    <RequireRole roles={['administrator', 'editor']}>
+                      <ElectronicEdition />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/electronic-drafts/:draftId"
+                  element={
+                    <RequireRole roles={['administrator', 'editor']}>
+                      <ElectronicEdition />
                     </RequireRole>
                   }
                 />

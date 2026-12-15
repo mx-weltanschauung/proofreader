@@ -353,6 +353,14 @@ describe('ChapterView page markers', () => {
     expect(document.querySelector('.chapter-type-badge')?.textContent).toBe('глава');
   });
 
+  it('подписывает электронные разделы без печатного диапазона', async () => {
+    vi.spyOn(worksApi, 'get').mockImplementation(() => ok({ ...WORK, electronic: true }));
+    renderChapter();
+    expect(await screen.findByText('Так писал он.')).toBeVisible();
+    expect(screen.queryByText(/Страницы 245—246/)).not.toBeInTheDocument();
+    expect(screen.getByText('3 раздела')).toBeVisible();
+  });
+
   it('renders one marker per page, anchoring to that page', async () => {
     renderChapter();
     const marker = await screen.findByRole('link', { name: 'Страница 245' });

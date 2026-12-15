@@ -369,3 +369,12 @@ func TestSourceLine(t *testing.T) {
 		}
 	}
 }
+
+func TestTitleLinesElectronicSectionCount(t *testing.T) {
+	meta := Meta{Electronic: true, Title: "Очерк", TextSource: "Архив", Proofread: Proofread{Total: 2, Raw: 2}}
+	got := strings.Join(TitleLines(meta), "\n")
+	if strings.Contains(got, "скан") || strings.Contains(got, "распознан") ||
+		!strings.Contains(got, "2 раздел") || !strings.Contains(got, "Источник: Архив") {
+		t.Fatal(got)
+	}
+}

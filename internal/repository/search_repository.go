@@ -338,7 +338,7 @@ var searchVolumesQuery = `
 	SELECT w.id, w.title, coalesce(w.author, ''),
 	       coalesce(nullif(w.shelf_label, ''), p.shelf_label, ''),
 	       ` + searchShownVolumeColumns + `,
-	       w.role, w.parent_work_id, w.numbering_style,
+	       w.role, w.parent_work_id, w.numbering_style, w.electronic,
 	       coalesce(w.edition_id, p.edition_id), coalesce(e.title, ''),
 	       w.precedes_volume, ` + searchWorkSlugColumns + `,
 	       (count(*) FILTER (WHERE NOT f.in_apparatus))::int AS text_hits,
@@ -440,7 +440,7 @@ func (r *SearchRepository) Search(ctx context.Context, q models.SearchQuery) (*m
 		var slugVolume *int
 		var slugPart *string
 		if err := rows.Scan(&v.WorkID, &v.Title, &v.Author, &shelf, &num, &part,
-			&v.Role, &v.ParentWorkID, &v.NumberingStyle, &v.EditionID, &v.EditionTitle,
+			&v.Role, &v.ParentWorkID, &v.NumberingStyle, &v.Electronic, &v.EditionID, &v.EditionTitle,
 			&precedesVolume, &slugEdition, &slugVolume, &slugPart,
 			&v.TextHits, &v.ApparatusHits); err != nil {
 			rows.Close()
@@ -481,7 +481,7 @@ func (r *SearchRepository) Search(ctx context.Context, q models.SearchQuery) (*m
 // строке тома на первом экране, — и форма у них обязана быть одна. Порядок
 // колонок здесь и порядок чтения в scanPageHit — одно целое.
 const pageHitColumns = `pg.page_number,
-	       pg.page_number + w.page_offset,
+	       CASE WHEN w.electronic THEN 0 ELSE pg.page_number + w.page_offset END, w.electronic,
 	       ch.title, ch.id,
 	       EXISTS (SELECT 1 FROM chapters c
 	               WHERE c.work_id = pg.work_id AND c.is_apparatus
@@ -497,7 +497,7 @@ const pageHitChapterJoin = `
 	LEFT JOIN LATERAL (
 	  SELECT c.id, c.title FROM chapters c
 	  WHERE c.work_id = pg.work_id AND pg.page_number BETWEEN c.start_page AND c.end_page
-	  ORDER BY c.end_page - c.start_page, c.id LIMIT 1
+	  ORDER BY c.end_page - c.start_page, (w.electronic AND c.parent_id IS NULL), c.id LIMIT 1
 	) ch ON true`
 
 // chapterCondition — сужение до выбранных глав. Пустой список означает «весь
@@ -574,7 +574,7 @@ func scanPageHit(rows pgx.Rows, before ...any) (models.SearchPage, error) {
 	var p models.SearchPage
 	var raw string
 	dest := append(before[:len(before):len(before)],
-		&p.PageNumber, &p.PrintedNumber, &p.ChapterTitle, &p.ChapterID, &p.IsApparatus, &raw)
+		&p.PageNumber, &p.PrintedNumber, &p.Electronic, &p.ChapterTitle, &p.ChapterID, &p.IsApparatus, &raw)
 	if err := rows.Scan(dest...); err != nil {
 		return p, err
 	}
@@ -606,10 +606,11 @@ const searchPagesFacetQuery = `
 	)
 	SELECT ch.id, ch.title, count(*)::int AS hits, (count(*) OVER ())::int AS total
 	FROM hits h
+	JOIN works w ON w.id=$2
 	JOIN LATERAL (
 	  SELECT c.id, c.title FROM chapters c
 	  WHERE c.work_id = $2 AND h.page_number BETWEEN c.start_page AND c.end_page
-	  ORDER BY c.end_page - c.start_page, c.id LIMIT 1
+	  ORDER BY c.end_page - c.start_page, (w.electronic AND c.parent_id IS NULL), c.id LIMIT 1
 	) ch ON true
 	GROUP BY ch.id, ch.title
 	ORDER BY hits DESC, min(h.page_number), ch.id

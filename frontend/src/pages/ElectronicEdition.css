@@ -1,0 +1,58 @@
+.electronic-edition {
+  max-width: 62rem;
+}
+
+.electronic-form-fields {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+}
+
+.electronic-form-fields label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.electronic-form-fields input,
+.electronic-form-fields textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.electronic-edition h2 {
+  margin-bottom: 0.45rem;
+}
+
+.electronic-preview {
+  margin-block: 0.8rem 1rem;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.electronic-preview-section {
+  overflow-x: auto;
+}
+
+.electronic-preview-source p {
+  margin: 0.25rem 0 1rem;
+}
+
+.electronic-edition ul {
+  padding-inline-start: 1.15rem;
+  margin-block: 0.4rem 1rem;
+}
+
+.electronic-form-fields label > input:not([type='file']),
+.electronic-form-fields label > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  font: inherit;
+}

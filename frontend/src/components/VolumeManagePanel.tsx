@@ -54,34 +54,36 @@ export const VolumeManagePanel: React.FC<Props> = ({
 
   return (
     <details className="vol-manage">
-      <summary>Управление томом</summary>
+      <summary>{work.electronic ? 'Управление изданием' : 'Управление томом'}</summary>
 
       <div className="vol-manage-body">
-        <section className="vol-manage-block">
-          <h3>Файл</h3>
-          <p className="vol-manage-status">
-            {work.file_path
-              ? 'Файл загружен'
-              : work.scans_hidden_by
-                ? 'Файл доступен только администратору'
-                : 'Файл не загружен'}
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.djvu,application/pdf"
-            onChange={pickFile}
-            disabled={isUploading}
-            style={{ display: 'none' }}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading}
-          >
-            {isUploading ? 'Загружаем…' : work.file_path ? 'Заменить файл' : 'Загрузить PDF/DJVU'}
-          </button>
-        </section>
+        {!work.electronic && (
+          <section className="vol-manage-block">
+            <h3>Файл</h3>
+            <p className="vol-manage-status">
+              {work.file_path
+                ? 'Файл загружен'
+                : work.scans_hidden_by
+                  ? 'Файл доступен только администратору'
+                  : 'Файл не загружен'}
+            </p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.djvu,application/pdf"
+              onChange={pickFile}
+              disabled={isUploading}
+              style={{ display: 'none' }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+            >
+              {isUploading ? 'Загружаем…' : work.file_path ? 'Заменить файл' : 'Загрузить PDF/DJVU'}
+            </button>
+          </section>
+        )}
 
         {work.file_path && (
           <section className="vol-manage-block">

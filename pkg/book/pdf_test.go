@@ -104,3 +104,17 @@ func TestPDFMathKeepsUnknownCommandText(t *testing.T) {
 		}
 	}
 }
+
+func TestPDFElectronicTableCanCrossSheet(t *testing.T) {
+	pdf := newPDF(Meta{Electronic: true})
+	pdf.SetAutoPageBreak(true, 18)
+	pdf.AddPage()
+	pdf.SetXY(18, 272)
+	drawTableRow(pdf, contentBlock{Cols: 2, Cells: []tableCell{
+		{Runs: []run{{Text: strings.Repeat("Строка таблицы ", 12)}}},
+		{Runs: []run{{Text: strings.Repeat("Строка справа ", 12)}}},
+	}}, 10, nil)
+	if pdf.PageNo() != 2 || pdf.GetY() >= 279 {
+		t.Fatalf("table should continue on sheet 2, got sheet %d at %.1f", pdf.PageNo(), pdf.GetY())
+	}
+}

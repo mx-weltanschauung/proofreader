@@ -93,6 +93,10 @@ func (r *PageVersionRepository) ListByPage(ctx context.Context, pageID int64) ([
 
 // GetLatestVersionNumber retrieves the latest version number for a page
 func (r *PageVersionRepository) GetLatestVersionNumber(ctx context.Context, pageID int64) (int, error) {
+	return getLatestPageVersionNumber(ctx, r.pool, pageID)
+}
+
+func getLatestPageVersionNumber(ctx context.Context, db runner, pageID int64) (int, error) {
 	query := `
 		SELECT COALESCE(MAX(version_number), 0)
 		FROM page_versions
@@ -100,7 +104,7 @@ func (r *PageVersionRepository) GetLatestVersionNumber(ctx context.Context, page
 	`
 
 	var versionNumber int
-	err := r.pool.QueryRow(ctx, query, pageID).Scan(&versionNumber)
+	err := db.QueryRow(ctx, query, pageID).Scan(&versionNumber)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get latest version number: %w", err)
 	}

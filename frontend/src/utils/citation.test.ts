@@ -231,3 +231,18 @@ describe('seamMarker', () => {
     expect(seamMarker(null, 4)).toBe('[полоса 4]');
   });
 });
+
+it('подписывает электронную цитату заглавием раздела', () => {
+  const electronic = { electronic: true, sectionTitle: 'Начало' };
+  const signature = citationSignature({
+    ...electronic,
+    author: 'И. Белов',
+    workTitle: 'Очерк',
+    editionTitle: '',
+    volumeTitle: 'Очерк',
+    folios: [null],
+    pageNumbers: [1],
+  });
+  expect(signature).toContain('Начало');
+  expect(signature).not.toMatch(/с\. 1|полоса 1/i);
+});

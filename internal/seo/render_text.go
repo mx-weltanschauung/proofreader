@@ -183,14 +183,18 @@ func (s *Source) ReadPage(ctx context.Context, workID int64, pageNumber int) (*D
 	// нет; если xhtml.Body однажды начнёт получать не строку, решение
 	// придётся принимать заново.
 	pageHTML := s.Renderer.RenderWithNotes("", pageNumber, page.ContentMarkdown)
-	printed := pageNumber + work.PageOffset
-
+	title := OneLine(work.Title)
+	if !work.Electronic {
+		title += fmt.Sprintf(", с. %d", pageNumber+work.PageOffset)
+	} else if ch != nil && ch.Title != work.Title {
+		title += " — " + OneLine(ch.Title)
+	}
 	var body strings.Builder
-	fmt.Fprintf(&body, "<h1>%s, с. %d</h1>\n", Esc(OneLine(work.Title)), printed)
+	fmt.Fprintf(&body, "<h1>%s</h1>\n", Esc(title))
 	body.WriteString(pageHTML)
 
 	return &Doc{
-		Title:       fmt.Sprintf("%s, с. %d — %s", OneLine(work.Title), printed, site.Name()),
+		Title:       title + " — " + site.Name(),
 		Description: Excerpt(pageHTML, descriptionRunes),
 		Canonical:   canonical,
 		OGType:      "article",

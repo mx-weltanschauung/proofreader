@@ -132,6 +132,7 @@ type Work struct {
 	Publisher        string     `json:"publisher,omitempty" db:"publisher"`
 	Language         string     `json:"language" db:"language"`
 	Country          string     `json:"country" db:"country"`
+	Electronic       bool       `json:"electronic" db:"electronic"`
 	FilePath         string     `json:"file_path" db:"file_path"`
 	Status           WorkStatus `json:"status" db:"status"`
 	EditionID        *int64     `json:"edition_id,omitempty" db:"edition_id"`
@@ -853,7 +854,8 @@ type CollectionItem struct {
 
 // CollectionSource — откуда взят элемент. Номера страниц печатные.
 type CollectionSource struct {
-	WorkID int64 `json:"work_id"`
+	Electronic bool  `json:"electronic,omitempty"`
+	WorkID     int64 `json:"work_id"`
 	// WorkSlug — хвост адреса тома-источника; см. SearchChapter.WorkSlug.
 	// Пусто, если источник (работа) пропал.
 	WorkSlug     string  `json:"work_slug,omitempty"`
@@ -877,6 +879,7 @@ type CollectionTocNode struct {
 	// нумератора, как и у самой главы.
 	ChapterSlug string              `json:"chapter_slug,omitempty"`
 	PageStart   int                 `json:"page_start"`
+	SectionPage int                 `json:"section_page,omitempty"`
 	Children    []CollectionTocNode `json:"children,omitempty"`
 }
 

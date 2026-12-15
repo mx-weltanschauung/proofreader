@@ -25,7 +25,7 @@ func NewWorkRepository(pool *pgxpool.Pool) *WorkRepository {
 // workColumns — единственное место, где перечислены колонки работы. Три
 // читающих запроса сканируют их в одном порядке через scanWork.
 const workColumns = `id, title, author, publication_date, publication_year, publication_place, publisher, language, country,
-	file_path, status, edition_id, volume_number, volume_part, page_offset,
+	file_path, electronic, status, edition_id, volume_number, volume_part, page_offset,
 	parent_work_id, role, numbering_style, precedes_volume, shelf_label, description, sources,
 	owner_id, created_at, updated_at,
 	slug_edition, slug_volume, slug_part, edition_title, printed_link_slug, printed_link_staff_ambiguous, volume_order_only,
@@ -121,7 +121,7 @@ func scanWork(row rowScanner) (*models.Work, error) {
 	var slugPart *string
 	err := row.Scan(
 		&w.ID, &w.Title, &w.Author, &w.PublicationDate, &w.PublicationYear, &w.PublicationPlace, &w.Publisher, &w.Language,
-		&w.Country, &w.FilePath, &w.Status,
+		&w.Country, &w.FilePath, &w.Electronic, &w.Status,
 		&w.EditionID, &w.VolumeNumber, &w.VolumePart, &w.PageOffset,
 		&w.ParentWorkID, &w.Role, &w.NumberingStyle, &w.PrecedesVolume,
 		&w.ShelfLabel, &w.Description, &w.Sources,
@@ -349,6 +349,16 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 		return fmt.Errorf("commit work update: %w", err)
 	}
 	return nil
+}
+
+// SetFilePath records an upload without overwriting metadata edited while
+// the file was being copied to object storage.
+func (r *WorkRepository) SetFilePath(ctx context.Context, id int64, path string) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE works SET file_path=$2 WHERE id=$1 AND NOT electronic`, id, path)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
 }
 
 // Delete deletes a work

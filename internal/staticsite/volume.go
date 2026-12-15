@@ -217,8 +217,11 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	f := res.files[i]
 	w := res.work
 	var b strings.Builder
-	fmt.Fprintf(&b, `<p class="work-line"><a href="%s">%s</a>, с. %s</p>`+"\n",
-		Esc(rel(f.path, res.index)), Esc(OneLine(w.Title)), printedSpan(f.from, f.to))
+	fmt.Fprintf(&b, `<p class="work-line"><a href="%s">%s</a>`, Esc(rel(f.path, res.index)), Esc(OneLine(w.Title)))
+	if !w.Electronic {
+		fmt.Fprintf(&b, ", с. %s", printedSpan(f.from, f.to))
+	}
+	b.WriteString("</p>\n")
 
 	var toc strings.Builder
 	writeTocItems(&toc, f.section, "")
@@ -306,8 +309,10 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 	b.WriteString(`<nav class="toc"><h2>Содержание</h2>` + "\n<ul>\n")
 	for _, f := range res.files {
 		target := rel(res.index, f.path)
-		fmt.Fprintf(&b, `<li><a href="%s">%s</a> <span class="pages">с. %s</span>`,
-			Esc(target), Esc(OneLine(f.section.Title)), printedSpan(f.from, f.to))
+		fmt.Fprintf(&b, `<li><a href="%s">%s</a>`, Esc(target), Esc(OneLine(f.section.Title)))
+		if !w.Electronic {
+			fmt.Fprintf(&b, ` <span class="pages">с. %s</span>`, printedSpan(f.from, f.to))
+		}
 		writeTocItems(&b, f.section, target)
 		b.WriteString("</li>\n")
 	}

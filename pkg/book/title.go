@@ -71,6 +71,9 @@ func CountProofread(statuses []models.PageStatus) Proofread {
 // уже есть том с изданием без номера тома) — склеиваем только непустые
 // части, чтобы не напечатать огрызок вида ". Том 23, с. 10—20".
 func SourceLine(m Meta) string {
+	if m.Electronic {
+		return oneLine(m.TextSource)
+	}
 	var parts []string
 	if m.Edition != "" {
 		parts = append(parts, m.Edition)
@@ -114,7 +117,15 @@ func TitleLines(m Meta) []string {
 	}
 	lines = append(lines, "")
 
-	lines = append(lines, proofreadLines(m.Proofread)...)
+	if m.Electronic {
+		if p := m.Proofread; p.Total > 0 {
+			word := pluralForm(p.Total, "раздела", "разделов", "разделов")
+			lines = append(lines, fmt.Sprintf("Из %d %s вычитано человеком — %d, машиной — %d, не вычитано — %d.",
+				p.Total, word, p.Human, p.Machine, p.Raw))
+		}
+	} else {
+		lines = append(lines, proofreadLines(m.Proofread)...)
+	}
 
 	if len(m.Missing) > 0 {
 		lines = append(lines, "")

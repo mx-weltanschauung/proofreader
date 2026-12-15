@@ -152,8 +152,13 @@ func (s *service) fetchPages(ctx context.Context, a Address) (*FetchOutput, erro
 	// чем просили.
 	from, to := b.Meta.PageFrom-w.PageOffset, b.Meta.PageTo-w.PageOffset
 
+	title := fmt.Sprintf("%s, с. %s", w.Title, printedRange(b.Meta.PageFrom, b.Meta.PageTo))
+	if w.Electronic {
+		from, to = b.Meta.InternalFrom, b.Meta.InternalTo
+		title = w.Title
+	}
 	var h strings.Builder
-	fmt.Fprintf(&h, "# %s, с. %s\n", w.Title, printedRange(b.Meta.PageFrom, b.Meta.PageTo))
+	fmt.Fprintf(&h, "# %s\n", title)
 	if author := strings.TrimSpace(w.Author); author != "" {
 		h.WriteString(author + "\n")
 	}
@@ -171,8 +176,11 @@ func (s *service) fetchPages(ctx context.Context, a Address) (*FetchOutput, erro
 			continue
 		}
 		seen[ch.ID] = true
-		fmt.Fprintf(&h, "Глава «%s» (с. %s): %s%s\n", ch.Title,
-			printedRange(ch.StartPage+w.PageOffset, ch.EndPage+w.PageOffset),
+		fmt.Fprintf(&h, "Глава «%s»", ch.Title)
+		if !w.Electronic {
+			fmt.Fprintf(&h, " (с. %s)", printedRange(ch.StartPage+w.PageOffset, ch.EndPage+w.PageOffset))
+		}
+		fmt.Fprintf(&h, ": %s%s\n",
 			s.base, seo.ChapterPath(w.ID, w.Slug, ch.ID, ch.Slug))
 	}
 	if from > 1 {
@@ -191,7 +199,7 @@ func (s *service) fetchPages(ctx context.Context, a Address) (*FetchOutput, erro
 	}
 	return &FetchOutput{
 		ID:    pagesID(w, from, to),
-		Title: fmt.Sprintf("%s, с. %s", w.Title, printedRange(b.Meta.PageFrom, b.Meta.PageTo)),
+		Title: title,
 		Text:  h.String() + body,
 		URL:   s.base + seo.PagePath(w.ID, w.Slug, from),
 	}, nil

@@ -43,7 +43,9 @@ function TocNodes({
                 {node.title}
               </Link>
             )}
-            <span className="collection-subtree-page">{node.page_start}</span>
+            {node.page_start !== 0 && (
+              <span className="collection-subtree-page">{node.page_start}</span>
+            )}
           </div>
           {node.children && node.children.length > 0 && (
             <TocNodes nodes={node.children} work={work} />

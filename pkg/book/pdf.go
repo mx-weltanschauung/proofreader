@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -354,16 +355,21 @@ func writeNoteMarker(p *fpdf.Fpdf, line, fontPt float64, r run, linkID int) {
 	p.SetTextColor(red, green, blue)
 }
 
-func drawPage(p *fpdf.Fpdf, n int, source string, blocks []contentBlock, pt float64, targets map[string]int) float64 {
+func drawPage(p *fpdf.Fpdf, page pdfPage, blocks []contentBlock, pt float64, targets map[string]int, onStart func()) float64 {
 	p.AddPage()
 	p.SetFont("Serif", "", 8)
 	p.SetXY(18, 13)
-	if source != "" {
-		p.CellFormat(145, 4, fitHeader(p, source, 145), "", 0, "L", false, 0, "")
+	if page.Source != "" {
+		p.CellFormat(145, 4, fitHeader(p, page.Source, 145), "", 0, "L", false, 0, "")
 		p.SetXY(163, 13)
 	}
-	p.CellFormat(29, 4, strconv.Itoa(n), "", 0, "R", false, 0, "")
+	if !page.Electronic {
+		p.CellFormat(29, 4, strconv.Itoa(page.Printed), "", 0, "R", false, 0, "")
+	}
 	p.SetXY(18, 22)
+	if onStart != nil {
+		onStart()
+	}
 	return drawBlocks(p, blocks, pt, targets)
 }
 
@@ -457,7 +463,11 @@ func writeTOC(p *fpdf.Fpdf, title string, toc []tocItem, pages []pdfPage, links 
 			p.SetX(18 + indent)
 			p.CellFormat(158-indent, lineHeight, line, "", 0, "", false, linkID, "")
 			if i == len(lines)-1 {
-				p.CellFormat(12, lineHeight, strconv.Itoa(pages[item.PageIndex].Printed), "", 1, "R", false, linkID, "")
+				if !pages[item.PageIndex].Electronic {
+					p.CellFormat(12, lineHeight, strconv.Itoa(pages[item.PageIndex].Printed), "", 1, "R", false, linkID, "")
+				} else {
+					p.Ln(lineHeight)
+				}
 			} else {
 				p.Ln(lineHeight)
 			}
@@ -526,9 +536,10 @@ func writeAppendix(p *fpdf.Fpdf, groups []movedNotes, targets map[string]int, li
 // pdfPage keeps the ordinal position separate from the printed number. A
 // collection may contain two sources with the same printed page number.
 type pdfPage struct {
-	Printed  int
-	Markdown string
-	Source   string
+	Electronic bool
+	Printed    int
+	Markdown   string
+	Source     string
 }
 
 type pdfPlan struct {
@@ -543,7 +554,7 @@ func planPDF(b *Book) pdfPlan {
 		start := len(plan.pages)
 		tocAt := len(plan.toc)
 		title := s.Title
-		if depth == 0 && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
+		if depth == 0 && !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
 			title = source
 		}
 		plan.toc = append(plan.toc, tocItem{Title: title, PageIndex: start, Depth: depth})
@@ -557,7 +568,11 @@ func planPDF(b *Book) pdfPlan {
 				if page.RawMarkdown != "" {
 					markdown = page.RawMarkdown
 				}
-				plan.pages = append(plan.pages, pdfPage{Printed: page.Printed, Markdown: markdown, Source: source})
+				label := source
+				if page.Electronic {
+					label = s.Title
+				}
+				plan.pages = append(plan.pages, pdfPage{Electronic: page.Electronic, Printed: page.Printed, Markdown: markdown, Source: label})
 			}
 		}
 		if len(plan.pages) == start {
@@ -566,7 +581,7 @@ func planPDF(b *Book) pdfPlan {
 	}
 	for i, section := range b.Sections {
 		source := ""
-		if b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
+		if !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
 			source = fmt.Sprintf("%d. %s", i+1, section.Title)
 			if section.Author != "" {
 				source += " — " + section.Author
@@ -669,21 +684,42 @@ func drawTableRow(p *fpdf.Fpdf, b contentBlock, pt float64, targets map[string]i
 			maxLines = n
 		}
 	}
-	height := float64(maxLines)*lineHeight + 3
-	x, y := 18.0, p.GetY()
 	oldMargin := p.GetCellMargin()
 	p.SetCellMargin(0)
 	defer p.SetCellMargin(oldMargin)
-	for i := 0; i < b.Cols; i++ {
+
+	wrap, bottom := p.GetAutoPageBreak()
+	_, sheetHeight := p.GetPageSize()
+	for first := 0; first < maxLines; {
+		lines := maxLines - first
+		if wrap {
+			allowed := int((sheetHeight - bottom - p.GetY() - 3) / lineHeight)
+			if allowed < lines && p.GetY() > 22 {
+				p.AddPage()
+				p.SetXY(18, 22)
+				allowed = int((sheetHeight - bottom - 22 - 3) / lineHeight)
+			}
+			lines = min(lines, max(1, allowed))
+		}
+		drawTableRowPart(p, cells, first, lines, width, font, lineHeight, targets)
+		first += lines
+	}
+}
+
+func drawTableRowPart(p *fpdf.Fpdf, cells [][]tableToken, first, lines int, width, font, lineHeight float64, targets map[string]int) {
+	height := float64(lines)*lineHeight + 3
+	x, y := 18.0, p.GetY()
+	for i := 0; i < len(cells); i++ {
 		cx := x + float64(i)*width
 		p.Rect(cx, y, width, height, "D")
-		for _, tok := range cells[i] {
+		end := sort.Search(len(cells[i]), func(j int) bool { return cells[i][j].Line >= first+lines })
+		for _, tok := range cells[i][:end] {
 			size := font
 			if tok.SupKind != "" {
 				size = font * 0.72
 			}
 			p.SetFont("Serif", tok.Style, size)
-			ty := y + 1.5 + float64(tok.Line)*lineHeight
+			ty := y + 1.5 + float64(tok.Line-first)*lineHeight
 			if tok.Anchor != "" && targets[tok.Anchor] != 0 {
 				p.SetLink(targets[tok.Anchor], ty, -1)
 			}
@@ -701,6 +737,7 @@ func drawTableRow(p *fpdf.Fpdf, b contentBlock, pt float64, targets map[string]i
 				p.SetTextColor(0, 0, 0)
 			}
 		}
+		cells[i] = cells[i][end:]
 	}
 	p.SetXY(18, y+height+0.4)
 }
@@ -709,7 +746,7 @@ func pdfTitleSource(b *Book) string {
 	if SourceLine(b.Meta) != "" {
 		return ""
 	}
-	if b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
+	if !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
 		return fmt.Sprintf("Источники: %d материалов; перечень — в содержании.", len(b.Sections))
 	}
 	return "Источник: текст работы в читальне."
@@ -805,6 +842,10 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 			}
 		}
 		all[i] = parsed
+		if page.Electronic {
+			body[i] = parsed
+			continue
+		}
 		pageBody, notes := splitEndnotes(parsed)
 		body[i] = pageBody
 		if len(notes) > 0 {
@@ -817,7 +858,9 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 	}
 	heights := make([]float64, len(plan.pages))
 	for i, page := range plan.pages {
-		heights[i] = drawPage(pre, page.Printed, page.Source, body[i], 10, nil)
+		if !page.Electronic {
+			heights[i] = drawPage(pre, page, body[i], 10, nil, nil)
+		}
 	}
 	final := newPDF(b.Meta)
 	if err := final.Error(); err != nil {
@@ -864,7 +907,7 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 			lo, hi := 2.0, 10.0
 			for j := 0; j < 9; j++ {
 				mid := (lo + hi) / 2
-				if drawPage(pre, page.Printed, page.Source, body[i], mid, nil) <= 253 {
+				if drawPage(pre, page, body[i], mid, nil, nil) <= 253 {
 					lo = mid
 				} else {
 					hi = mid
@@ -872,19 +915,22 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 			}
 			pt = lo
 		}
-		h := drawPage(final, page.Printed, page.Source, body[i], pt, targets)
-		if h > 255 {
+		final.SetAutoPageBreak(page.Electronic, 18)
+		h := drawPage(final, page, body[i], pt, targets, func() {
+			final.SetLink(links[i], 0, final.PageNo())
+			for _, item := range byPage[i] {
+				level := item.Depth
+				if level > prevLevel+1 {
+					level = prevLevel + 1
+				}
+				final.Bookmark(item.Title, level, 22)
+				prevLevel = level
+			}
+		})
+		if !page.Electronic && h > 255 {
 			return fmt.Errorf("полоса %d выходит за A4 (%.1f мм)", i+1, h)
 		}
-		final.SetLink(links[i], 0, final.PageNo())
-		for _, item := range byPage[i] {
-			level := item.Depth
-			if level > prevLevel+1 {
-				level = prevLevel + 1
-			}
-			final.Bookmark(item.Title, level, 22)
-			prevLevel = level
-		}
+
 	}
 	writeAppendix(final, moved, targets, appendixLink)
 	if err := final.Error(); err != nil {

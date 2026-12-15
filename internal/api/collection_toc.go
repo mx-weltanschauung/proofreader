@@ -94,7 +94,7 @@ func buildCollectionTOC(rows []repository.ItemRow, chapters []*models.Chapter, c
 				entry.Title = row.Item.SnapshotTitle
 			} else {
 				entry.Title = chapter.Title
-				entry.Children = tocNodes(childrenOf[chapter.ID], childrenOf, offset)
+				entry.Children = tocNodes(childrenOf[chapter.ID], childrenOf, offset, row.Electronic)
 			}
 		case models.CollectionItemKindWork:
 			if row.WorkTitle == nil {
@@ -103,7 +103,7 @@ func buildCollectionTOC(rows []repository.ItemRow, chapters []*models.Chapter, c
 			} else {
 				entry.Title = *row.WorkTitle
 				if row.Item.WorkID != nil {
-					entry.Children = tocNodes(topLevel[*row.Item.WorkID], childrenOf, offset)
+					entry.Children = tocNodes(topLevel[*row.Item.WorkID], childrenOf, offset, row.Electronic)
 				}
 			}
 		}
@@ -162,6 +162,7 @@ func tocNodes(
 	chapters []*models.Chapter,
 	childrenOf map[int64][]*models.Chapter,
 	offset int,
+	electronic bool,
 ) []models.CollectionTocNode {
 	if len(chapters) == 0 {
 		return nil
@@ -169,12 +170,19 @@ func tocNodes(
 
 	nodes := make([]models.CollectionTocNode, 0, len(chapters))
 	for _, c := range chapters {
+		var printed, sectionPage int
+		if electronic {
+			sectionPage = c.StartPage
+		} else {
+			printed = c.StartPage + offset
+		}
 		nodes = append(nodes, models.CollectionTocNode{
 			ChapterID:   c.ID,
 			Title:       c.Title,
 			ChapterSlug: c.Slug,
-			PageStart:   c.StartPage + offset,
-			Children:    tocNodes(childrenOf[c.ID], childrenOf, offset),
+			PageStart:   printed,
+			SectionPage: sectionPage,
+			Children:    tocNodes(childrenOf[c.ID], childrenOf, offset, electronic),
 		})
 	}
 
@@ -195,6 +203,7 @@ func buildSource(
 	}
 
 	src := &models.CollectionSource{
+		Electronic:   row.Electronic,
 		WorkID:       *row.Item.WorkID,
 		WorkSlug:     row.WorkSlug,
 		VolumeNumber: row.VolumeNumber,
@@ -207,6 +216,9 @@ func buildSource(
 		src.EditionTitle = *row.EditionTitle
 	}
 
+	if row.Electronic {
+		return src
+	}
 	if chapter := chapterOf(byID, row.Item.ChapterID); chapter != nil {
 		src.PageStart = chapter.StartPage + offset
 		src.PageEnd = chapter.EndPage + offset

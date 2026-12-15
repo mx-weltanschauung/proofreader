@@ -457,6 +457,10 @@ func (h *WorkHandler) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if work.Electronic && (work.EditionID != nil || work.Role != models.WorkRoleVolume) {
+		writeError(w, http.StatusBadRequest, "Электронное издание выпускается отдельно от собрания")
+		return
+	}
 	if previousScansHiddenBy != "" && !work.ScansHidden && (!sameOptionalID(previousEdition, work.EditionID) || !sameOptionalID(previousParent, work.ParentWorkID)) {
 		writeError(w, http.StatusConflict, "Сканы работы скрыты — сначала откройте их")
 		return
@@ -708,6 +712,17 @@ func (h *WorkHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
+	work, err := h.workRepo.GetByID(ctx, workID)
+	if err != nil {
+		http.Error(w, "Failed to get work", http.StatusInternalServerError)
+		return
+	}
+	if work.Electronic {
+		writeError(w, http.StatusConflict, "У электронного издания нет скана")
+		return
+	}
+
 	// Write the upload to a temp file so we can both store it and inspect it.
 	tmp, err := os.CreateTemp("", "upload-*"+ext)
 	if err != nil {
@@ -737,15 +752,7 @@ func (h *WorkHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := context.Background()
-	work, err := h.workRepo.GetByID(ctx, workID)
-	if err != nil {
-		http.Error(w, "Failed to get work", http.StatusInternalServerError)
-		return
-	}
-	work.FilePath = key
-	work.UpdatedAt = time.Now()
-	if err := h.workRepo.Update(ctx, work); err != nil {
+	if err := h.workRepo.SetFilePath(ctx, workID, key); err != nil {
 		http.Error(w, "Failed to update work", http.StatusInternalServerError)
 		return
 	}
@@ -793,6 +800,11 @@ func (h *WorkHandler) CreatePages(w http.ResponseWriter, r *http.Request) {
 	work, err := h.workRepo.GetByID(ctx, workID)
 	if err != nil {
 		http.Error(w, "Failed to get work", http.StatusInternalServerError)
+		return
+	}
+
+	if work.Electronic {
+		writeError(w, http.StatusConflict, "У электронного издания нет скана")
 		return
 	}
 

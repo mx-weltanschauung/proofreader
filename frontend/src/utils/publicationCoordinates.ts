@@ -10,6 +10,7 @@ export function publicationCoordinates(p: Publication): string {
   const source = p.journal_title || p.edition_title || p.work_title;
   return [
     source,
+    p.electronic && 'Электронное издание',
     !p.journal_title && p.edition_title && !p.volume && p.work_title !== p.edition_title
       ? p.work_title
       : '',

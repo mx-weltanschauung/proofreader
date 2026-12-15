@@ -96,7 +96,7 @@ func writeMarkdownSection(out *markdownOut, s Section, level int) {
 			writeMarkdownSection(out, *block.Child, level+1)
 			continue
 		}
-		if out.printedPages {
+		if out.printedPages && len(block.Pages) > 0 && !block.Pages[0].Electronic {
 			writePrintedMarkdownPages(out, block.Pages)
 			continue
 		}
@@ -106,8 +106,13 @@ func writeMarkdownSection(out *markdownOut, s Section, level int) {
 				at = out.heading
 				out.heading = -1
 			}
-			out.starts = append(out.starts, PageStart{Offset: at, Printed: p.Printed})
-			fmt.Fprintf(out, "[%d]\n\n", p.Printed)
+			printed := p.Printed
+			if p.Electronic {
+				printed = 0
+			} else {
+				fmt.Fprintf(out, "[%d]\n\n", p.Printed)
+			}
+			out.starts = append(out.starts, PageStart{Offset: at, Printed: printed})
 			body := strings.TrimSpace(p.Markdown)
 			if body == "" {
 				continue

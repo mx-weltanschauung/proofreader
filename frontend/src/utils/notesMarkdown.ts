@@ -130,6 +130,7 @@ async function renderNote(
   }
   const signature = citationSignature({
     ...place,
+    electronic: work.electronic,
     editionTitle: work.edition_title ?? '',
     volumeTitle: work.title,
     ...signatureVolume(work),

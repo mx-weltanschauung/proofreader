@@ -38,6 +38,7 @@ export const PAGE_SIZE = 50;
  * ниже единицы. Та же printedFolio, что на карточке полосы и в обрезе тома.
  */
 function volumeFolioLabel(p: SearchPage, v: SearchVolume): string {
+  if (p.electronic || v.electronic) return p.chapter_title ?? 'Фрагмент';
   const folio = printedFolio(p.printed_number, {
     page_offset: 0,
     numbering_style: v.numbering_style,
@@ -121,6 +122,7 @@ interface PagesState {
  * нет вовсе — «б/н», как на карточке полосы.
  */
 function folioLabel(p: SearchPage, work: Work | null): string {
+  if (p.electronic || work?.electronic) return p.chapter_title ?? 'Фрагмент';
   if (!work) return `с. ${p.printed_number}`;
   const folio = printedFolio(p.page_number, work);
   return folio === null ? 'б/н' : `с. ${folio}`;

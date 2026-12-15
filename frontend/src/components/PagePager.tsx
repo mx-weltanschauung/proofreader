@@ -6,7 +6,7 @@ import './PagePager.css';
 
 interface Props {
   /** Минимум для построения адреса — не обязательно полный Work. */
-  work: { id: number; slug?: string };
+  work: { id: number; slug?: string; electronic?: boolean };
   neighbours: Neighbours;
   /** Сверху — компактно в строку заголовка, снизу — подписанными ссылками. */
   variant: 'top' | 'bottom';
@@ -17,6 +17,24 @@ export const PagePager: React.FC<Props> = ({ work, neighbours, variant }) => {
   if (total === 0) return null;
 
   const href = (page: number) => pagePath(work, page);
+
+  if (work.electronic) {
+    if (prev === null && next === null) return null;
+    return (
+      <nav className="page-pager" aria-label="Переход по разделам">
+        {prev !== null && (
+          <Link to={href(prev)} className="page-pager-link">
+            ← Предыдущий раздел
+          </Link>
+        )}
+        {next !== null && (
+          <Link to={href(next)} className="page-pager-link">
+            Следующий раздел →
+          </Link>
+        )}
+      </nav>
+    );
+  }
 
   if (variant === 'top') {
     // Для top-варианта своего правила нет — базовой .page-pager хватает,

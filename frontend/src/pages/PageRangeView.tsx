@@ -23,7 +23,7 @@ function pageHref(pageNumber: number): string {
 function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
   const first = pages[0];
   const last = pages[pages.length - 1];
-  if (!first || !last) return work.title;
+  if (work.electronic || !first || !last) return work.title;
 
   const start = printedFolio(first.page_number, work);
   const end = printedFolio(last.page_number, work);
@@ -107,6 +107,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       citation={{
         work,
         workTitleFor: (n) => citationPlace(work, chapters, n).workTitle,
+        sectionTitleFor: (n) => citationPlace(work, chapters, n).sectionTitle,
         authorFor: (n) => citationPlace(work, chapters, n).author,
         quoteHref: (n, search) => `${pageRangePath(work, address)}${search}${pageHref(n)}`,
       }}

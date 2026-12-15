@@ -18,16 +18,19 @@ type Book struct {
 // томов, единого диапазона у него нет. Выходные данные источников в этом
 // случае печатаются построчно у каждого элемента оглавления.
 type Meta struct {
-	Title     string
-	Authors   []string
-	Edition   string // «К. Маркс и Ф. Энгельс. Сочинения»
-	Volume    string // «Том 23»
-	PageFrom  int    // печатные границы
-	PageTo    int
-	URL       string    // этот же материал в читальне
-	Modified  time.Time // max(updated_at) страниц — не время скачивания
-	Lang      string    // "ru"
-	Proofread Proofread
+	Electronic               bool
+	TextSource               string
+	InternalFrom, InternalTo int
+	Title                    string
+	Authors                  []string
+	Edition                  string // «К. Маркс и Ф. Энгельс. Сочинения»
+	Volume                   string // «Том 23»
+	PageFrom                 int    // печатные границы
+	PageTo                   int
+	URL                      string    // этот же материал в читальне
+	Modified                 time.Time // max(updated_at) страниц — не время скачивания
+	Lang                     string    // "ru"
+	Proofread                Proofread
 	// CacheKey — то, что на самом деле идёт в ETag (internal/api/download_handler.go).
 	// Modified выше отвечает только за текст страниц и печатается на титуле —
 	// расширять его смысл нельзя, иначе "Состояние текста на …" начнёт
@@ -87,6 +90,7 @@ type Block struct {
 // бумаге (Internal + works.page_offset), он и попадает в выгрузку. В подборке
 // смещение у каждого элемента своё.
 type Page struct {
+	Electronic bool
 	// SourceID связывает полосу выгрузки с пометками вычитки.
 	SourceID       int64
 	ParagraphStart models.ParagraphStart

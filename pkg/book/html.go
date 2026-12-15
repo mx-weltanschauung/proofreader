@@ -192,8 +192,12 @@ func writeHTMLSection(out *strings.Builder, s Section, level int, anchor string)
 			continue
 		}
 		for _, p := range block.Pages {
-			fmt.Fprintf(out, `<span class="page-marker" id="%s">%d</span>`+"\n",
-				xhtml.EscapeAttr(pageAnchor(p.Printed)), p.Printed)
+			anchor := xhtml.EscapeAttr(pageAnchor(p.Printed))
+			if p.Electronic {
+				fmt.Fprintf(out, `<span id="%s"></span>`+"\n", anchor)
+			} else {
+				fmt.Fprintf(out, `<span class="page-marker" id="%s">%d</span>`+"\n", anchor, p.Printed)
+			}
 			if strings.TrimSpace(p.HTML) != "" {
 				out.WriteString(withMathML(p.HTML) + "\n")
 			}

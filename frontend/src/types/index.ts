@@ -167,6 +167,7 @@ export interface WorkSources {
 }
 
 export interface Work {
+  electronic?: boolean;
   sources?: WorkSources;
   /** Журнальные координаты работы-номера; у остальных работ поля нет. */
   journal_issue?: WorkJournalIssue;
@@ -277,6 +278,7 @@ export type VolumeNumbering = 'printed' | 'order';
 
 /** Узел поддерева глав в оглавлении подборки. */
 export interface CollectionTocNode {
+  section_page?: number;
   /** Адрес главы в томе-источнике: оглавление подборки ведёт по нему в главу. */
   chapter_id: number;
   /** Хвост адреса главы; пуст у главы-нумератора, как и у самой главы. */
@@ -288,6 +290,7 @@ export interface CollectionTocNode {
 
 /** Откуда взят элемент. Номера страниц печатные. */
 export interface CollectionSource {
+  electronic?: boolean;
   work_id: number;
   /** Хвост адреса тома-источника; пусто, если источник (работа) пропал. */
   work_slug?: string;
@@ -1110,6 +1113,7 @@ export interface SearchConcept {
  * родителем с пометкой роли.
  */
 export interface SearchVolume {
+  electronic?: boolean;
   work_id: number;
   /** Хвост адреса тома; см. SearchChapter.work_slug. */
   work_slug?: string;
@@ -1152,6 +1156,7 @@ export interface SearchTermsResponse {
  * рисуется через splitSnippet текстовыми узлами и <mark>.
  */
 export interface SearchPage {
+  electronic?: boolean;
   page_number: number;
   printed_number: number;
   chapter_title: string | null;

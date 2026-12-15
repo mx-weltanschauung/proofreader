@@ -176,7 +176,11 @@ func (s *Source) chapterPartDoc(b *book.Book, chapter string, parts []textPart, 
 	}
 	out.WriteString("Адрес главы: " + s.abs(chapter) + "\n")
 	if len(parts) > 1 {
-		fmt.Fprintf(&out, "Часть %d из %d, с. %d—%d.", part, len(parts), p.FromPrinted, p.ToPrinted)
+		fmt.Fprintf(&out, "Часть %d из %d", part, len(parts))
+		if !b.Meta.Electronic {
+			fmt.Fprintf(&out, ", с. %d—%d", p.FromPrinted, p.ToPrinted)
+		}
+		out.WriteByte('.')
 		if part > 1 {
 			out.WriteString(" Предыдущая: " + s.abs(chapterTextPath(chapter, part-1)) + ".")
 		}
@@ -315,7 +319,7 @@ func (s *Source) writeChapterTextList(out *strings.Builder, chapters []*models.C
 		fmt.Fprintf(out, "%s- [%s](%s)", strings.Repeat("  ", depth),
 			mdLinkText(OneLine(c.Title)),
 			s.abs(chapterTextPath(chapterPath(w.ID, w.Slug, c.ID, c.Slug), 1)))
-		if pages {
+		if pages && !w.Electronic {
 			fmt.Fprintf(out, " — с. %d—%d", c.StartPage+w.PageOffset, c.EndPage+w.PageOffset)
 		}
 		if c.IsApparatus {

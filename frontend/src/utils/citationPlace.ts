@@ -5,6 +5,7 @@ import type { SignatureInput } from './citation';
 
 /** Что подпись цитаты называет «произведением» и «автором» на данной полосе. */
 export interface CitationPlace {
+  sectionTitle?: string;
   workTitle: string;
   author: string;
 }
@@ -36,6 +37,13 @@ export function articleAt(levels: Chapter[][]): Chapter | null {
  * подпись остаётся подписью номера.
  */
 export function citationPlaceFromLevels(work: Work, levels: Chapter[][]): CitationPlace {
+  if (work.electronic) {
+    return {
+      workTitle: work.title,
+      author: work.author ?? '',
+      sectionTitle: levels[levels.length - 1]?.[0]?.title,
+    };
+  }
   if (work.journal_issue) {
     const article = articleAt(levels);
     return article

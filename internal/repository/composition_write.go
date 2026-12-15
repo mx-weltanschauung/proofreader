@@ -31,8 +31,12 @@ func lockCompositionChapters(ctx context.Context, tx pgx.Tx, id int64, extra []i
 }
 
 func lockComposition(ctx context.Context, tx pgx.Tx, id, revision int64) error {
+	return checkCompositionRevision(tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE`, id), revision)
+}
+
+func checkCompositionRevision(row pgx.Row, revision int64) error {
 	var current int64
-	err := tx.QueryRow(ctx, `SELECT revision FROM compositions WHERE id=$1 FOR UPDATE`, id).Scan(&current)
+	err := row.Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCompositionNotFound
 	}
@@ -304,4 +308,33 @@ func mergeCompositionPeople(ctx context.Context, tx pgx.Tx, intoID, fromID int64
 		}
 	}
 	return nil
+}
+
+// LinkElectronicPublicationTx adds a confirmed member without replacing the
+// existing versions, authors or publications. The caller holds the card lock.
+func LinkElectronicPublicationTx(ctx context.Context, tx pgx.Tx, actorID int64, in models.PublishEditionInput, out models.ElectronicPublication) error {
+	var kind string
+	if err := tx.QueryRow(ctx, `SELECT kind FROM composition_versions WHERE composition_id=$1 AND id=$2`,
+		in.CompositionID, in.VersionID).Scan(&kind); err != nil {
+		return err
+	}
+	sources, err := readCompositionSources(ctx, tx, []int64{out.ChapterID})
+	if err != nil {
+		return err
+	}
+	source, ok := sources[out.ChapterID]
+	if !ok || source.workID != out.WorkID {
+		return ErrCompositionNotFound
+	}
+	member := models.CompositionMemberInput{
+		ChapterID: out.ChapterID, WorkID: out.WorkID, Checked: source.snapshot, Confirm: true, Evidence: in.Source,
+		CompositionDescription: models.CompositionDescription{
+			Language: in.Language, Extent: in.Extent, Kind: models.CompositionPublicationKind(kind),
+		},
+	}
+	if err := saveCompositionMember(ctx, tx, in.CompositionID, actorID, member, source, in.VersionID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE compositions SET revision=revision+1 WHERE id=$1`, in.CompositionID)
+	return err
 }

@@ -23,13 +23,17 @@ func NewPageRepository(pool *pgxpool.Pool) *PageRepository {
 
 // Create creates a new page
 func (r *PageRepository) Create(ctx context.Context, page *models.Page) error {
+	return createPage(ctx, r.pool, page)
+}
+
+func createPage(ctx context.Context, db runner, page *models.Page) error {
 	query := `
 		INSERT INTO pages (work_id, page_number, preview_path, content_markdown, status, chapter_id)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id, created_at, updated_at, paragraph_start
 	`
 
-	err := r.pool.QueryRow(
+	err := db.QueryRow(
 		ctx, query,
 		page.WorkID, page.PageNumber, page.PreviewPath, page.ContentMarkdown, page.Status, page.ChapterID,
 	).Scan(&page.ID, &page.CreatedAt, &page.UpdatedAt, &page.ParagraphStart)
@@ -239,6 +243,24 @@ func (r *PageRepository) SaveEdit(ctx context.Context, page *models.Page, versio
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		return savePageEdit(ctx, tx, page, version, false, paragraphStart)
 	})
+}
+
+// PageEditTx adapts the existing edit path to an edition's transaction.
+type PageEditTx struct {
+	tx pgx.Tx
+}
+
+func NewPageEditTx(tx pgx.Tx) PageEditTx {
+	return PageEditTx{tx: tx}
+}
+
+func (e PageEditTx) Save(ctx context.Context, page *models.Page, version *models.PageVersion) error {
+	start := models.ParagraphStartNew
+	return savePageEdit(ctx, e.tx, page, version, false, &start)
+}
+
+func (e PageEditTx) GetLatestVersionNumber(ctx context.Context, pageID int64) (int, error) {
+	return getLatestPageVersionNumber(ctx, e.tx, pageID)
 }
 
 func savePageEdit(ctx context.Context, tx pgx.Tx, page *models.Page, version *models.PageVersion, textOnly bool, paragraphStart *models.ParagraphStart) error {

@@ -635,6 +635,7 @@ export const ChapterView: React.FC = () => {
         onVisiblePageChange={setVisiblePage}
         pageHref={pageHref}
         printedPageNumbers
+        headingTitle={chapter.title}
         crumbs={chapterCrumbs}
         highlightTerms={highlightTerms}
         quote={{
@@ -657,6 +658,7 @@ export const ChapterView: React.FC = () => {
           // сперва внутри читаемой главы (рубрика ведёт к своей статье, на
           // стыке двух статей побеждает читаемая).
           workTitleFor: (n) => citationPlace(work, allChapters, n, chapterNode).workTitle,
+          sectionTitleFor: (n) => citationPlace(work, allChapters, n, chapterNode).sectionTitle,
           authorFor: (n) => citationPlace(work, allChapters, n, chapterNode).author,
         }}
         toolbarExtra={
@@ -717,10 +719,19 @@ export const ChapterView: React.FC = () => {
             )}
             <TranslationLinks work={work} chapter={chapter.id} />
             <div className="chapter-meta">
+              {!work.electronic && (
+                <span>
+                  Страницы {chapter.start_page}—{chapter.end_page}
+                </span>
+              )}
               <span>
-                Страницы {chapter.start_page}—{chapter.end_page}
+                {plural(
+                  pagesWithHtml.length,
+                  work.electronic
+                    ? ['раздел', 'раздела', 'разделов']
+                    : ['страница', 'страницы', 'страниц'],
+                )}
               </span>
-              <span>{plural(pagesWithHtml.length, ['страница', 'страницы', 'страниц'])}</span>
               {totalReadingTime && <span>{totalReadingTime} чтения</span>}
             </div>
             {!chapterClosedInEffect && (
@@ -768,6 +779,7 @@ export const ChapterView: React.FC = () => {
                   (workParam несёт слаг: /works/49-lenin-t06/chapters/...). */}
               <DownloadMenu
                 href={`/api/works/${workId}/chapters/${chapter.id}/download`}
+                electronic={work.electronic}
                 audio={hasAudio}
                 risHref={
                   work.journal_issue && chapter.article_kind && !chapter.is_apparatus

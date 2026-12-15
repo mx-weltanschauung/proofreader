@@ -18,6 +18,7 @@ import { issueOf } from '../utils/citationPlace';
 import './CiteButton.css';
 
 export interface CitationContext {
+  sectionTitleFor?: (pageNumber: number) => string | undefined;
   work: Work;
   /** Произведение подписи на полосе — `citationPlace(...).workTitle`. */
   workTitleFor: (pageNumber: number) => string;
@@ -96,6 +97,7 @@ function hasSelectionInside(root: HTMLElement | null): boolean {
 export const CiteButton: React.FC<CiteButtonProps> = ({
   work,
   workTitleFor,
+  sectionTitleFor,
   authorFor,
   quoteHref,
   contentRef,
@@ -116,7 +118,9 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
   const onClick = async () => {
     const root = contentRef.current;
     // Полный разбор выделения — только здесь, в момент нажатия, не раньше.
-    const selected = root ? readSelection(root, (n) => seamMarker(printedFolio(n, work), n)) : null;
+    const selected = root
+      ? readSelection(root, (n) => seamMarker(printedFolio(n, work), n, work.electronic))
+      : null;
 
     // Адрес цитаты — полоса, где выделение НАЧАЛОСЬ (pages[0], решение
     // тикета 15). Последняя полоса переходов (pages[pages.length - 1]) или
@@ -162,6 +166,8 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
     const signature = citationSignature({
       author: authorFor ? authorFor(pages[0]) : (work.author ?? ''),
       workTitle: workTitleFor(pages[0]),
+      electronic: work.electronic,
+      sectionTitle: sectionTitleFor?.(pages[0]),
       editionTitle: work.edition_title ?? '',
       volumeTitle: work.title,
       ...signatureVolume(work),
