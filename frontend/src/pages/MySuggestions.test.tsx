@@ -93,20 +93,6 @@ describe('MySuggestions', () => {
     vi.restoreAllMocks();
   });
 
-  it('ведёт из личного кабинета к истории встреч', async () => {
-    vi.spyOn(suggestionsApi, 'mine').mockReturnValue(ok([]) as never);
-    useAuth.setState({ user: { id: 9, email: '', role: 'reader' }, isAuthenticated: true });
-    render(
-      <MemoryRouter initialEntries={['/mine']}>
-        <MySuggestions />
-      </MemoryRouter>,
-    );
-    expect(await screen.findByRole('link', { name: 'Открыть список встреч' })).toHaveAttribute(
-      'href',
-      '/mine/meetings',
-    );
-  });
-
   it('зовёт записаться, если читатель не вошёл', async () => {
     const spy = vi.spyOn(suggestionsApi, 'mine');
     const collectionsSpy = vi.spyOn(collectionsApi, 'mine');

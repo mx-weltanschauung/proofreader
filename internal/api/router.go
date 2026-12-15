@@ -60,7 +60,6 @@ type Router struct {
 	pageSuggestionHandler *PageSuggestionHandler
 	marginNoteHandler     *MarginNoteHandler
 	readLaterHandler      *ReadLaterHandler
-	meetingSessionHandler *MeetingSessionHandler
 	readerCommentHandler  *ReaderCommentHandler
 	helpHandler           *HelpHandler
 	searchHandler         *SearchHandler
@@ -191,11 +190,6 @@ func NewRouter(
 // WithAudio: маршруты регистрируются всегда, чтобы их видел сторож ролей.
 func (rt *Router) WithMarginNotes(h *MarginNoteHandler) *Router {
 	rt.marginNoteHandler = h
-	return rt
-}
-
-func (rt *Router) WithMeetingSessions(h *MeetingSessionHandler) *Router {
-	rt.meetingSessionHandler = h
 	return rt
 }
 
@@ -600,11 +594,6 @@ func (rt *Router) Setup() *mux.Router {
 	// закрытые полосу и главу отсекает сам обработчик через обёртки чтения.
 	reader.HandleFunc("/read-later", rt.readLaterHandler.List).Methods("GET")
 	reader.HandleFunc("/read-later/{kind}/{id}", rt.readLaterHandler.Change).Methods("PUT", "DELETE")
-	reader.HandleFunc("/meeting-sessions", rt.meetingSessionHandler.List).Methods("GET")
-	reader.HandleFunc("/meeting-sessions", rt.meetingSessionHandler.Create).Methods("POST")
-	reader.HandleFunc("/meeting-sessions/{id}", rt.meetingSessionHandler.Get).Methods("GET")
-	reader.HandleFunc("/meeting-sessions/{id}", rt.meetingSessionHandler.Patch).Methods("PATCH")
-	reader.HandleFunc("/meeting-sessions/{id}", rt.meetingSessionHandler.Delete).Methods("DELETE")
 
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.Create).Methods("POST")
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.ListByWork).Methods("GET")
