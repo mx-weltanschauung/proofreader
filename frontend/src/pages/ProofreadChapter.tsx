@@ -292,10 +292,10 @@ function Review({ id }: { id: number }) {
                         </pre>
                       </article>
                       <article className="proof-helper-method">
-                        <h4>Другая модель</h4>
+                        <h4>OpenAI-совместимый API</h4>
                         <p>
-                          Для локального или внешнего OpenAI-совместимого API сначала сохраните
-                          адрес и имя модели.
+                          Сохраните адрес и имя модели. Если задан <code>OPENAI_API_KEY</code>,
+                          помощник отправит ключ на указанный сервер.
                         </p>
                         <pre className="proof-helper-command">
                           <code>proofread-assist configure {id} --model-url URL --model MODEL</code>
@@ -304,10 +304,26 @@ function Review({ id }: { id: number }) {
                           <code>proofread-assist run {id}</code>
                         </pre>
                       </article>
+                      <article className="proof-helper-method proof-helper-method--local">
+                        <h4>Локальная модель со сканами</h4>
+                        <p>
+                          В версии 0.3.0 и новее сразу после привязки укажите адрес
+                          OpenAI-совместимого сервера и имя модели с поддержкой изображений.
+                          Помощник отправит текст и скан одной полосы без ключа API.
+                        </p>
+                        <pre className="proof-helper-command">
+                          <code>
+                            proofread-assist run {id} --profile local-vision --model-url URL --model
+                            ИМЯ_МОДЕЛИ
+                          </code>
+                        </pre>
+                      </article>
                     </div>
                     <p className="proof-helper-batch-note">
-                      Модель получает до 10 полос за вызов. Добавьте <code>--batch-size 15</code>,
-                      чтобы изменить размер пакета; допустимо от 1 до 20.
+                      В режиме <code>local-vision</code> помощник проверяет по одной полосе. В
+                      остальных режимах по умолчанию отправляет до 10 полос за вызов. Чтобы изменить
+                      размер пакета, укажите число от 1 до 20, например <code>--batch-size 15</code>
+                      .
                     </p>
                   </div>
                 </li>
