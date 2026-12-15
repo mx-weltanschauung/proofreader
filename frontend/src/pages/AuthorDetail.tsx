@@ -1,3 +1,4 @@
+import { AuthorPublications } from '../components/AuthorPublications';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -188,10 +189,15 @@ function AuthorProfile({ slug }: { slug: string }) {
           {editions.map((edition) => (
             <li key={edition.id}>
               <Link to={editionPath(edition)}>{edition.title}</Link>
-              <Link to={tabLink('works', edition.id)}>Произведения в&nbsp;собрании</Link>
+              {detail.has_compositions && (
+                <Link to={tabLink('works', edition.id)}>Произведения в&nbsp;собрании</Link>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {active === 'editions' && (
+        <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
       )}
       {!active && <p>У&nbsp;автора пока нет материалов</p>}
       {active === 'journals' &&

@@ -1,3 +1,4 @@
+import type { Publication } from './catalog';
 import api from './api';
 import type { AuthorEdition, EventDetail, EventKind } from '../types';
 
@@ -51,6 +52,11 @@ export interface AuthorEventsPage {
 }
 
 export const authorBibliographyApi = {
+  publications: (slug: string, query: string, signal: AbortSignal) =>
+    api.get<{ publications: Publication[]; more: boolean }>(
+      `/persons/${encodeURIComponent(slug)}/publications?${query}`,
+      { signal },
+    ),
   compositions: (slug: string, query: string, signal: AbortSignal) =>
     api.get<BibliographyPage>(`/persons/${encodeURIComponent(slug)}/compositions?${query}`, {
       signal,

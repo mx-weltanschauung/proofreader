@@ -147,6 +147,51 @@ describe('Dashboard', () => {
     mockShelf([shelfOf(EDITION, [volume(1, 1), volume(3, 3), volume(9, 9)])]);
   });
 
+  it('группирует собрания по автору, оставляет общий том у обоих и считает его один раз', async () => {
+    const first = { id: 8, slug: 'first', name: 'Я. Белова', sort_key: 'белова я' };
+    const second = { id: 9, slug: 'second', name: 'А. Седов', sort_key: 'седов а' };
+    mockShelf([
+      shelfOf({ ...EDITION, title: 'Письма', authors: [second, first] }, [
+        volume(1, 1),
+        volume(2, 1),
+      ]),
+      shelfOf({ ...PLEKHANOV, title: 'Я. Белова. Очерки', authors: [first], closed: true }, [
+        volume(3, 1),
+        volume(4, undefined, { role: 'edition_front_matter' }),
+      ]),
+      shelfOf({ ...EDITION, id: 3, slug: 'other', title: 'Документы' }, [volume(5, 1)]),
+    ]);
+    renderDashboard();
+    const authors = await screen.findByRole('region', { name: 'Авторы' });
+    const cards = within(authors).getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole('link', { name: first.name })).toHaveAttribute(
+      'href',
+      '/authors/first',
+    );
+    expect(within(cards[1]).getByRole('link', { name: second.name })).toHaveAttribute(
+      'href',
+      '/authors/second',
+    );
+    for (const card of cards) {
+      expect(within(card).getByRole('link', { name: /Письма/ })).toHaveAttribute(
+        'href',
+        '/editions/1-mae-2',
+      );
+    }
+    expect(within(cards[0]).getByRole('link', { name: /Очерки/ })).toHaveAttribute(
+      'href',
+      '/editions/2-plekhanov-2',
+    );
+    expect(within(cards[0]).getByText('закрыт')).toBeVisible();
+    expect(within(cards[1]).queryByText(/Очерки/)).toBeNull();
+    expect(document.querySelectorAll('#ed-mae-2')).toHaveLength(1);
+    expect(screen.getByText(/^3 тома, 2.400 страниц/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Документы' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Письма' })).toBeNull();
+    expect(shelfApi.get).toHaveBeenCalledTimes(1);
+  });
+
   it('называет собрание, а не «Works Dashboard»', async () => {
     renderDashboard();
     expect(
@@ -526,7 +571,7 @@ describe('Dashboard: нечего показать', () => {
     });
     vi.mocked(shelfApi.get).mockRejectedValue(new Error('сеть отвалилась'));
     renderDashboard();
-    expect(await screen.findByText(/Не удалось загрузить собрание/)).toBeInTheDocument();
+    expect(await screen.findByText(/Не удалось загрузить каталог/)).toBeInTheDocument();
     expect(screen.queryByText(/Пока ни одного собрания/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Пока ни одного тома/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Создать собрание' })).not.toBeInTheDocument();

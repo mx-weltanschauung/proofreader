@@ -2,18 +2,12 @@ import type {
   Edition,
   EventOrganizationSummary,
   JournalSummary,
+  PersonLink,
   ShelfWork,
   VolumeSummary,
 } from '../types';
 
-/**
- * Раскладка главной по разделам. Из неё одной рисуются и оглавление вверху
- * страницы, и полки под ним: собрание есть в оглавлении ровно тогда, когда
- * есть его полка, и число томов у них общее.
- *
- * Разделы — данные (`shelf_group` у собрания и у организации событий), а не
- * код: в коде названо только умолчание.
- */
+/** Разделы задаёт редактор в поле shelf_group. */
 export const DEFAULT_SECTION = 'Собрания сочинений';
 
 export interface HomeShelf {
@@ -25,7 +19,13 @@ export interface HomeShelf {
   shortTitle: string;
 }
 
+export interface HomeAuthor {
+  person: PersonLink;
+  editions: HomeShelf[];
+}
+
 export interface HomeSection {
+  authors: HomeAuthor[];
   name: string;
   anchor: string;
   shelves: HomeShelf[];
@@ -34,6 +34,7 @@ export interface HomeSection {
 
 export interface HomeLayout {
   sections: HomeSection[];
+  allShelves: HomeShelf[];
   journals: JournalSummary[];
   /** Организации без раздела — блок «Съезды и конгрессы» после разделов. */
   looseOrganizations: EventOrganizationSummary[];
@@ -46,9 +47,13 @@ export interface HomeLayout {
  * случайным: сорок пять ленинских томов стояли выше четырёх плехановских не
  * почему-либо, а потому что «В» раньше «Г».
  */
-export function byHoldings(a: { volumes: VolumeSummary[] }, b: { volumes: VolumeSummary[] }): number {
+export function byHoldings(
+  a: { volumes: VolumeSummary[] },
+  b: { volumes: VolumeSummary[] },
+): number {
   if (a.volumes.length !== b.volumes.length) return b.volumes.length - a.volumes.length;
-  const pages = (s: { volumes: VolumeSummary[] }) => s.volumes.reduce((sum, v) => sum + v.pages_total, 0);
+  const pages = (s: { volumes: VolumeSummary[] }) =>
+    s.volumes.reduce((sum, v) => sum + v.pages_total, 0);
   return pages(b) - pages(a);
 }
 
@@ -93,7 +98,8 @@ export function splitAuthor(title: string): { author: string; rest: string } {
 }
 
 const groupOf = (value: string | undefined): string => (value ?? '').trim() || DEFAULT_SECTION;
-const volumesIn = (section: HomeSection) => section.shelves.reduce((sum, s) => sum + s.volumes.length, 0);
+const volumesIn = (section: HomeSection) =>
+  section.shelves.reduce((sum, s) => sum + s.volumes.length, 0);
 
 export function buildHomeLayout(
   shelves: { edition: Edition; volumes: VolumeSummary[] }[],
@@ -105,7 +111,7 @@ export function buildHomeLayout(
   const sectionFor = (name: string): HomeSection => {
     let section = byName.get(name);
     if (!section) {
-      section = { name, anchor: '', shelves: [], organizations: [] };
+      section = { name, anchor: '', authors: [], shelves: [], organizations: [] };
       byName.set(name, section);
     }
     return section;
@@ -122,7 +128,8 @@ export function buildHomeLayout(
   }
   const looseOrganizations: EventOrganizationSummary[] = [];
   for (const org of organizations) {
-    if ((org.shelf_group ?? '').trim()) sectionFor(groupOf(org.shelf_group)).organizations.push(org);
+    if ((org.shelf_group ?? '').trim())
+      sectionFor(groupOf(org.shelf_group)).organizations.push(org);
     else looseOrganizations.push(org);
   }
 
@@ -135,5 +142,31 @@ export function buildHomeLayout(
   });
   sections.forEach((section, i) => (section.anchor = `razdel-${i + 1}`));
 
-  return { sections, journals, looseOrganizations, looseWorks };
+  // Общий том входит в итог один раз, даже если его видно у двух авторов.
+  const allShelves = sections.flatMap((section) => section.shelves);
+  for (const section of sections) {
+    const cards = new Map<number, HomeAuthor>();
+    const unassigned: HomeShelf[] = [];
+    for (const shelf of section.shelves) {
+      const authors = shelf.edition.authors;
+      if (!authors?.length) {
+        unassigned.push(shelf);
+        continue;
+      }
+      for (const person of authors) {
+        let card = cards.get(person.id);
+        if (!card) {
+          card = { person, editions: [] };
+          cards.set(person.id, card);
+        }
+        card.editions.push(shelf);
+      }
+    }
+    section.shelves = unassigned;
+    section.authors = [...cards.values()].sort(
+      ({ person: a }, { person: b }) =>
+        (a.sort_key || a.name).localeCompare(b.sort_key || b.name, 'ru') || a.id - b.id,
+    );
+  }
+  return { sections, allShelves, journals, looseOrganizations, looseWorks };
 }

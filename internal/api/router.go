@@ -447,6 +447,7 @@ func (rt *Router) Setup() *mux.Router {
 	public.HandleFunc("/persons", rt.personHandler.Search).Methods("GET")
 	public.HandleFunc("/persons/{slug}", rt.personHandler.Get).Methods("GET")
 	public.HandleFunc("/persons/{slug}/compositions", rt.personHandler.Bibliography).Methods("GET")
+	public.HandleFunc("/persons/{slug}/publications", rt.personHandler.Publications).Methods("GET")
 	public.HandleFunc("/persons/{slug}/events", rt.personHandler.Events).Methods("GET")
 	staff.HandleFunc("/persons/by-id/{id}", rt.personHandler.GetByID).Methods("GET")
 	staff.HandleFunc("/persons", rt.personHandler.Create).Methods("POST")

@@ -1477,6 +1477,7 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 		"/api/journals/" + f.openJournal:                                          {200, nil, nil},
 		"/api/persons/" + f.openPerson:                                            {200, []string{"Открытая статья"}, nil},
 		"/api/persons/" + f.openPerson + "/compositions":                          {200, []string{"Сводная карточка"}, nil},
+		"/api/persons/" + f.openPerson + "/publications":                          {200, []string{`"publications"`}, nil},
 		"/api/persons/" + f.openPerson + "/events":                                {200, []string{`"events"`}, nil},
 	}
 	for _, who := range []struct{ name, token string }{{"аноним", ""}, {"читатель", f.readerTok}} {

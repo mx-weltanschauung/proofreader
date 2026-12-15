@@ -136,3 +136,25 @@ func (h *PersonHandler) authorPage(w http.ResponseWriter, r *http.Request, load 
 	}
 	writeJSONStatus(w, http.StatusOK, result)
 }
+
+func (h *PersonHandler) Publications(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	offset, ok := catalogOffset(w, r)
+	if !ok {
+		return
+	}
+	edition, ok := authorFilterID(r, "edition_id")
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	authorship := r.URL.Query().Get("authorship")
+	if !ok || utf8.RuneCountInString(q) > 300 || (authorship != "" && authorship != "solo" && authorship != "joint") {
+		writeError(w, http.StatusBadRequest, "Проверьте фильтры публикаций")
+		return
+	}
+	h.authorPage(w, r, func(id int64, staff bool) (any, error) {
+		result, err := h.bibliography.AuthorPublications(r.Context(), id, edition, q, authorship, staff, catalogPageSize, offset)
+		for i, p := range result.Publications {
+			result.Publications[i].Path = publicationPath(p)
+		}
+		return result, err
+	})
+}

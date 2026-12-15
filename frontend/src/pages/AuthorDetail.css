@@ -256,3 +256,39 @@
     gap: 0.25rem;
   }
 }
+
+.author-publications .publication-list {
+  list-style: none;
+  padding: 0;
+}
+
+.author-publications .search-volume-meta {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+.author-publications li + li {
+  border-top: 1px solid var(--color-border-light);
+}
+
+.author-publications h2 {
+  margin: 1.5rem 0 0.75rem;
+  font: 600 1.25rem/1.35 var(--reading-font-literata);
+}
+
+.author-publications :is(select, input) {
+  padding: 0.4rem;
+  font: inherit;
+  color: inherit;
+  background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+}
+
+.author-publication-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.5rem;
+}
