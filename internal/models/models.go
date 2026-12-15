@@ -326,6 +326,8 @@ type Chapter struct {
 	ArticleKind *string `json:"article_kind,omitempty" db:"article_kind"`
 	// Credits — подпись статьи; заполняется обработчиком, в базе — article_credits.
 	Credits []ArticleCredit `json:"credits,omitempty" db:"-"`
+	// CompositionID — открытая карточка произведения, связанная с главой оглавления.
+	CompositionID int64 `json:"composition_id,omitempty" db:"-"`
 	// Closed — собственный признак «закрыта». Общий Update его не пишет:
 	// меняет ClosedRepository.SetChapterClosed.
 	Closed      bool `json:"closed" db:"closed"`

@@ -194,6 +194,10 @@ func TestCompositionVersionsVisibility(t *testing.T) {
 	}
 	path := fmt.Sprintf("/api/compositions/%d", id)
 	reverse := fmt.Sprintf("/api/works/%d/chapters/%d/composition", f.open, first)
+	outline := func(workID int64, token string) string {
+		t.Helper()
+		return read(fmt.Sprintf("/api/works/%d/chapters", workID), token, 200)
+	}
 	search := func(query, token string, want int) {
 		t.Helper()
 		got := read("/api/compositions?title="+url.QueryEscape(query), token, 200)
@@ -210,9 +214,15 @@ func TestCompositionVersionsVisibility(t *testing.T) {
 		}
 		search("Брошюра", token, 0)
 	}
+	for _, token := range []string{"", f.editorTok} {
+		if got := outline(f.open, token); strings.Contains(got, `"composition_id":`) {
+			t.Fatalf("draft outline link: %s", got)
+		}
+	}
 	search("Брошюра", f.editorTok, 1)
 	exec("UPDATE chapters SET closed=true WHERE id=$1", second)
 	exec("UPDATE chapters SET title='Изменённый текст' WHERE id=$1", third)
+	exec("UPDATE chapters SET scans_hidden=true WHERE id=$1", first)
 	preview := read(path+"?preview=1", f.editorTok, 200)
 	for _, secret := range []string{"Секретное издание", "Устаревшее издание", "Скрытая справка", `"checked"`, `"evidence"`, `"revision"`} {
 		if strings.Contains(preview, secret) {
@@ -223,6 +233,14 @@ func TestCompositionVersionsVisibility(t *testing.T) {
 		t.Fatal(preview)
 	}
 	exec("UPDATE compositions SET state='published' WHERE id=$1", id)
+	if got := outline(f.open, ""); !strings.Contains(got, `"composition_id":`+itoa(id)) {
+		t.Fatalf("open chapter with hidden scans has no outline link: %s", got)
+	}
+	for _, token := range []string{"", f.editorTok} {
+		if got := outline(f.ch.issue, token); strings.Contains(got, `"composition_id":`) {
+			t.Fatalf("closed or stale outline link: %s", got)
+		}
+	}
 	search("Брошюра", "", 1)
 	search("Секретное издание", "", 0)
 	search("Изменённый текст", "", 0)
