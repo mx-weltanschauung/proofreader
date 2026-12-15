@@ -133,9 +133,20 @@ func folioRange(w *models.Work, s book.Section) string {
 }
 
 func pageMarker(w *models.Work, p book.Page) string {
+	return pageMarkerWithFolio(w, p, false)
+}
+
+func quotePageMarker(w *models.Work, p book.Page) string {
+	return pageMarkerWithFolio(w, p, true)
+}
+
+func pageMarkerWithFolio(w *models.Work, p book.Page, withFolio bool) string {
 	id := book.PageAnchor(p.Printed)
 	attrs := fmt.Sprintf(`id="%s" data-work="%d" data-internal="%d" data-printed="%d"`, id, w.ID, p.Internal, p.Printed)
 	if label := pageLabel(w, p); label != "" {
+		if withFolio {
+			attrs += ` data-folio="` + Esc(label) + `"`
+		}
 		// Номер полосы не должен попадать в поисковый отрывок Pagefind.
 		return fmt.Sprintf(`<a class="page-marker" data-pagefind-ignore %s href="#%s" aria-label="Страница %s">%s</a>`+"\n",
 			attrs, id, Esc(label), Esc(label))

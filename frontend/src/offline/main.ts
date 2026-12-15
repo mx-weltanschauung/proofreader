@@ -4,6 +4,7 @@ import { createLookupLoader, initLookup } from './lookup';
 import { initPreferences } from './preferences';
 import { initNavigation } from './navigation';
 import { initParagraphs } from './paragraphs';
+import { initQuote } from './quote';
 
 const reader = document.currentScript;
 if (reader instanceof HTMLScriptElement) {
@@ -11,6 +12,7 @@ if (reader instanceof HTMLScriptElement) {
   const withPrefs = initPreferences(document, archive);
   initParagraphs(document);
   initNavigation(document);
+  initQuote(document);
   const lookup = createLookupLoader(archive, document);
   Object.assign(window, { Offline: lookup });
   document.querySelectorAll<HTMLElement>('[data-offline-lookup]').forEach((panel) => {

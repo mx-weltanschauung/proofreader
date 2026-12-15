@@ -169,7 +169,7 @@ export function citationMarkdown(text: string, signature: string, url: string): 
  * собранная по месту строка ветки «Ссылка» осталась бы с прежней склейкой.
  */
 export function citationLinkMarkdown(signature: string, url: string): string {
-  return `${signature}\n${url}\n`;
+  return `${signature}\n${url ? url + '\n' : ''}`;
 }
 
 function esc(s: string): string {
@@ -190,7 +190,8 @@ export function citationHtml(text: string, signature: string, url: string): stri
     .map((line) => esc(line))
     .join('</p><p>');
   const link = esc(url);
-  return `<blockquote><p>${body}</p><p>${esc(signature)}<br><a href="${link}">${link}</a></p></blockquote>`;
+  const address = link ? `<br><a href="${link}">${link}</a>` : '';
+  return `<blockquote><p>${body}</p><p>${esc(signature)}${address}</p></blockquote>`;
 }
 
 /**

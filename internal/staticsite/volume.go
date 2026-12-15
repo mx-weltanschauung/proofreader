@@ -222,6 +222,10 @@ func workCrumbs(res *workResult, leaf bool) []crumb {
 func (g *Generator) writeTextFile(res *workResult, i int) error {
 	f := res.files[i]
 	w := res.work
+	prod := seo.PagePath(w.ID, w.Slug, firstInternal(f.section))
+	if f.section.ChapterID != 0 {
+		prod = seo.ChapterPath(w.ID, w.Slug, f.section.ChapterID, slug.Chapter(f.section.Title))
+	}
 	var b strings.Builder
 	if g.ReaderAssets != "" {
 		b.WriteString(`<nav class="reading-navigation" aria-label="Навигация по главе" data-offline-navigation hidden>
@@ -248,7 +252,11 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 		b.WriteString(`<nav class="toc"><p>Содержание</p>` + "\n" + toc.String() + "</nav>\n")
 	}
 
-	b.WriteString(`<div class="text" data-pagefind-body>` + "\n")
+	b.WriteString(`<div class="text" data-pagefind-body`)
+	if g.ReaderAssets != "" {
+		g.writeQuoteAttrs(&b, res, f.section, prod)
+	}
+	b.WriteString(">\n")
 	top := topOf(res)
 	if top.edition != nil {
 		fmt.Fprintf(&b, `<span data-pagefind-filter="издание[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.edition.Title)))
@@ -268,8 +276,8 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 			if !start.Valid() {
 				start = models.ParagraphStartAuto
 			}
-			return `<div data-offline-page data-paragraph-start="` + string(start) + `">` +
-				pageMarker(w, p) + body + "</div>\n"
+			return fmt.Sprintf(`<div data-offline-page data-paragraph-start="%s" data-page="%d">`, start, p.Internal) +
+				quotePageMarker(w, p) + body + "</div>\n"
 		})
 	}
 	b.WriteString(cleanCorpusHTML(text))
@@ -286,10 +294,6 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	}
 	b.WriteString("</nav>\n")
 
-	prod := seo.PagePath(w.ID, w.Slug, firstInternal(f.section))
-	if f.section.ChapterID != 0 {
-		prod = seo.ChapterPath(w.ID, w.Slug, f.section.ChapterID, slug.Chapter(f.section.Title))
-	}
 	return g.write(f.path, g.page(shell{
 		path:       f.path,
 		lookupWork: res.lookupWorkID(),
@@ -298,6 +302,30 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 		body:       b.String(),
 		prod:       prod,
 	}))
+}
+
+func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section book.Section, prod string) {
+	w := res.work
+	url := ""
+	if g.BaseURL != "" {
+		url = strings.TrimSuffix(g.BaseURL, "/") + prod
+	}
+	title := ""
+	if w.Electronic {
+		title = w.Title
+	} else if section.ChapterID != 0 {
+		title = section.Title
+	}
+	fmt.Fprintf(b, ` data-offline-quote data-quote-url="%s" data-quote-gap="%t" data-quote-electronic="%t"`,
+		Esc(url), section.ChapterID == 0, w.Electronic)
+	fmt.Fprintf(b, ` data-quote-author="%s" data-quote-work="%s" data-quote-volume="%s" data-quote-edition="%s"`,
+		Esc(OneLine(w.Author)), Esc(OneLine(title)), Esc(OneLine(w.Title)), Esc(OneLine(editionTitle(res.edition))))
+	if n := w.ShownVolumeNumber(); n != nil {
+		fmt.Fprintf(b, ` data-quote-number="%d"`, *n)
+	}
+	if part := w.ShownVolumePart(); part != nil {
+		fmt.Fprintf(b, ` data-quote-part="%s"`, Esc(OneLine(*part)))
+	}
 }
 
 func firstInternal(s book.Section) int {

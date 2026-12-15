@@ -98,11 +98,11 @@ function stitchRun(root: Document, pages: OfflinePage[]): void {
       relocated.delete(seam.id);
       seam.className = 'page-seam';
       seam.id = original.id;
-      seam.removeAttribute('data-page');
       Object.assign(seam.dataset, {
         work: original.dataset.work,
         internal: original.dataset.internal,
         printed: original.dataset.printed,
+        folio: original.dataset.folio ?? '',
       });
       const label = seam.firstElementChild;
       if (original.classList.contains('page-marker')) {
