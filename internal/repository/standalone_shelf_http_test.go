@@ -26,7 +26,10 @@ func TestStandaloneShelfHTTP(t *testing.T) {
 			VALUES (202,'Номер журнала','fixture.pdf',1,'2020-01-03','journal_issue');
 		INSERT INTO works (id,title,file_path,owner_id,created_at,role,parent_work_id)
 			VALUES (203,'Передние листы','fixture.pdf',1,'2020-01-03','front_matter',199);
-        UPDATE works SET author='', language='ru', country='ru';
+		UPDATE works SET author='', language='ru', country='ru';
+		UPDATE works SET author='Автор нового издания' WHERE id=121;
+		UPDATE works SET author='Под редакцией комиссии' WHERE id=199;
+		UPDATE works SET author=NULL WHERE id=120;
 		INSERT INTO persons (id,name,sort_key,slug) VALUES (10,'Старый автор','Автор','old-author');
 		INSERT INTO chapters (id,work_id,title,type,order_number,start_page,end_page) VALUES
 			(1,199,'Первый текст','story',1,1,1),(2,199,'Второй текст','story',2,2,2),
@@ -81,6 +84,9 @@ func TestStandaloneShelfHTTP(t *testing.T) {
 	if got := ids(home.LooseWorks); !slices.Equal(got, []int64{121, 120, 119, 118, 117}) {
 		t.Fatalf("главная: %v", got)
 	}
+	if home.LooseWorks[0].Author != "Автор нового издания" || home.LooseWorks[1].Author != "" {
+		t.Fatalf("подписи изданий на главной: %+v", home.LooseWorks)
+	}
 	if a := home.StandaloneAuthors; len(a) != 1 || a[0].Person.Slug != "old-author" || a[0].WorkCount != 1 {
 		t.Fatalf("авторы главной: %+v", a)
 	}
@@ -103,6 +109,11 @@ func TestStandaloneShelfHTTP(t *testing.T) {
 	}
 	if !slices.Equal(ids(second.Works), []int64{101, 199}) || second.NextPage != 0 || second.PreviousPage != 1 {
 		t.Fatalf("вторая страница: %+v", second)
+	}
+
+	older := second.Works[1]
+	if older.Author != "Под редакцией комиссии" || len(older.Authors) != 1 || older.Authors[0].Slug != "old-author" {
+		t.Fatalf("подпись издания и автор текста: %+v", older)
 	}
 
 	var staffHome models.Shelf

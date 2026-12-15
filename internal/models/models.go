@@ -206,12 +206,12 @@ type VolumeSummary struct {
 	TopChapters []TopChapter `json:"top_chapters,omitempty"`
 }
 
-// ShelfWork — работа вне собраний с авторами её открытых публикаций.
-// Агрегатов у неё нет и корешок из неё не нарисовать, поэтому полной строки
-// works тут не нужно.
+// ShelfWork — работа вне собраний с библиографической подписью и авторами
+// её открытых публикаций.
 type ShelfWork struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author,omitempty"`
 	// Slug — хвост адреса; у работы вне собрания собирается из заголовка.
 	Slug    string       `json:"slug"`
 	Authors []PersonLink `json:"authors,omitempty"`
