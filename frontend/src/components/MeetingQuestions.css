@@ -1,0 +1,38 @@
+.meeting-questions {
+  padding-inline-start: 1.65rem;
+}
+
+.meeting-questions > li + li {
+  margin-top: 0.8rem;
+}
+
+.meeting-question-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meeting-question-sources {
+  list-style: none;
+  padding: 0;
+  font-size: 0.875em;
+}
+
+.reading-meeting-questions summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.reading-meeting-questions-panel {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  top: 100%;
+  width: min(30rem, 100%);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px var(--color-shadow);
+}

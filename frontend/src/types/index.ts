@@ -323,16 +323,23 @@ export interface CollectionEntry {
   children?: CollectionTocNode[];
 }
 
+export interface CollectionQuestion {
+  id: number;
+  text: string;
+  item_ids: number[];
+}
+
 export interface CollectionMeeting {
   id?: number;
   position: number;
   title: string;
   question: string;
+  questions?: CollectionQuestion[];
 }
 
 export interface CollectionProgramInput {
   revision: number;
-  meetings: { id?: number; title: string; question: string; item_ids: number[] }[];
+  meetings: { id?: number; title: string; questions: CollectionQuestion[]; item_ids: number[] }[];
   unassigned_item_ids: number[];
 }
 
