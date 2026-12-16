@@ -78,7 +78,11 @@ func (g *Generator) page(s shell) string {
 	}
 	b.WriteString("</nav>")
 	b.WriteString(`<form class="site-search" action="` + href(SearchFile) + `" method="get">`)
-	b.WriteString(`<input type="search" name="q" placeholder="Поиск по заглавиям" aria-label="Поиск по заглавиям"></form>`)
+	searchLabel := "Поиск по заглавиям"
+	if g.ReaderAssets != "" {
+		searchLabel = "Поиск по заглавиям и тексту"
+	}
+	fmt.Fprintf(&b, `<input type="search" name="q" placeholder="%s" aria-label="%s"></form>`, searchLabel, searchLabel)
 	b.WriteString("</header>\n")
 
 	if len(s.crumbs) > 0 {

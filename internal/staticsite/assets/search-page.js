@@ -1,6 +1,6 @@
 // Страница поиска статической читальни: заглавия — из window.TITLES (грузится
-// тегом script и потому работает через file://), текст — pagefind, только
-// когда папку отдаёт сервер: через file:// браузер не даёт ему грузить индекс.
+// тегом script и потому работает через file://). Старые сборки используют
+// Pagefind по HTTP, новые подключают файловый индекс через reader.js.
 (function () {
   'use strict';
   var S = window.ChitalnyaSearch;
@@ -48,6 +48,21 @@
 
   var pagefind = null;
 
+  function showExcerpt(out, text) {
+    var marked = false;
+    text.split(/(<mark>|<\/mark>)/).forEach(function (part) {
+      if (part === '<mark>' || part === '</mark>') {
+        marked = part === '<mark>';
+        return;
+      }
+      var plain = part.replace(/&(lt|gt|amp|quot|apos|#39);/g, function (_, entity) {
+        return { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", '#39': "'" }[entity];
+      });
+      if (marked && plain) out.appendChild(el('mark', null, plain));
+      else out.append(plain);
+    });
+  }
+
   function runFullText() {
     var filters = {};
     if (editionSelect.value) filters['издание'] = editionSelect.value;
@@ -67,8 +82,7 @@
           li.appendChild(a);
           if (r.volume) li.appendChild(el('span', 'sub', r.volume));
           var p = el('p', 'excerpt');
-          // Отрывок pagefind уже экранирован и несёт только <mark>.
-          p.innerHTML = r.excerpt;
+          showExcerpt(p, r.excerpt);
           li.appendChild(p);
           ul.appendChild(li);
         });
@@ -108,5 +122,5 @@
   }
 
   showTitles();
-  startFullText();
+  if (!document.querySelector('[data-offline-fulltext]')) startFullText();
 })();

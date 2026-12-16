@@ -26,14 +26,25 @@ func (g *Generator) writeSearch() error {
 	}
 	var b strings.Builder
 	b.WriteString("<h1>Поиск</h1>\n")
-	b.WriteString(`<form method="get"><input id="q" type="search" name="q" aria-label="Запрос"> <button type="submit">Искать</button></form>` + "\n")
+	b.WriteString(`<form method="get"><input id="q" type="search" name="q" maxlength="200" aria-label="Запрос"> <button type="submit">Искать</button>` + "\n")
+	if g.ReaderAssets != "" {
+		b.WriteString(`<div data-text-filters hidden>
+<label for="text-edition">Собрание</label>
+<select id="text-edition" name="edition"><option value="">Все собрания</option></select>
+<label for="text-work">Том</label>
+<select id="text-work" name="work"><option value="">Все тома</option></select>
+</div>` + "\n")
+	}
+	b.WriteString("</form>\n")
 	b.WriteString(`<noscript><p class="hint">Поиск работает со включённым JavaScript.</p></noscript>` + "\n")
 	b.WriteString(`<section id="titles"></section>` + "\n")
-	b.WriteString("<section")
 	if g.ReaderAssets != "" {
-		b.WriteString(" data-offline-fulltext")
+		b.WriteString(`<section data-offline-fulltext><div id="fulltext"></div>
+<p class="hint">Поиск по тексту охватывает полосы этого архива. Вводите нужную форму слова. Фразу можно взять в кавычки.</p>
+</section>` + "\n")
+	} else {
+		b.WriteString(`<section><select id="edition" hidden><option value="">Все издания</option></select><div id="fulltext"></div></section>` + "\n")
 	}
-	b.WriteString(`><select id="edition" hidden><option value="">Все издания</option></select><div id="fulltext"></div></section>` + "\n")
 	return g.write(SearchFile, g.page(shell{
 		path: SearchFile, title: "Поиск", body: b.String(), prod: "/search",
 		scripts: []string{assetTitles, assetSearch, assetSearchPage},

@@ -474,3 +474,32 @@
 .offline-reader .quote-status:empty {
   display: none;
 }
+
+[data-text-filters]:not([hidden]) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.4rem 0.7rem;
+  margin-block: 0.75rem;
+  max-width: 38rem;
+}
+
+[data-text-filters] select {
+  max-width: 100%;
+}
+
+.text-search-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+[data-offline-fulltext] .results .sub {
+  display: block;
+  margin-inline-start: 0;
+}
+
+[data-offline-fulltext] .excerpt {
+  margin-block: 0.25rem 0.75rem;
+}

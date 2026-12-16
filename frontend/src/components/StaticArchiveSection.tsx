@@ -52,8 +52,7 @@ export function StaticArchiveSection({ children }: { children?: ReactNode }) {
       {state.kind === 'absent' && <p>Архив сейчас пересобирается — загляните позже.</p>}
       <p>
         <strong>Как открыть.</strong> Распакуйте архив и дважды щёлкните <code>index.html</code>.
-        Поиск по заглавиям работает с диска. Для поиска по тексту запустите из распакованной папки
-        программу <code>serve</code> для Windows, macOS или Linux. Подробности есть в файле{' '}
+        Поиск по заглавиям работает с диска. Возможности поиска по тексту указаны в файле{' '}
         <code>PROCHTI.txt</code> внутри архива.
       </p>
       {children}

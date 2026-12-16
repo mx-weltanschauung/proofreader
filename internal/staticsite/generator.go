@@ -351,22 +351,36 @@ func (g *Generator) writeAssets(readerAssets []readerAsset) error {
 func (g *Generator) readme() string {
 	text := strings.ReplaceAll(readmeTemplate, "{date}", g.BuildDate)
 	text = strings.ReplaceAll(text, "{name}", site.Name())
-	reader := ""
+	help := mirrorSearchHelp
 	if g.ReaderAssets != "" {
-		reader = offlineReaderHelp
+		help = offlineReaderHelp
 	}
-	text = strings.ReplaceAll(text, "{reader}", reader)
+	text = strings.ReplaceAll(text, "{help}", help)
 	return strings.ReplaceAll(text, "{base}", g.BaseURL)
 }
 
-const offlineReaderHelp = `   Оформление меняется в меню «Как читать». Чтобы перейти к печатной
+const offlineReaderHelp = `2. В разделе «Поиск» доступны заглавия и текст этого архива. Результат
+   поиска по тексту открывает полосу с подсветкой. Можно выбрать собрание
+   или том. Вводите нужную форму слова, а для поиска фразы возьмите её
+   в кавычки. Написания через «е» и «ё» дают одну выдачу.
+
+3. Оформление меняется в меню «Как читать». Чтобы перейти к печатной
    странице, воспользуйтесь полем номера. Выделите текст и нажмите
    «Цитировать», чтобы скопировать его с источником.
 
    «Продолжить» показывает места, сохранённые в этой папке после минуты
    чтения. Если браузер хранит данные отдельно для каждого файла,
    добавьте в закладки «Ссылку на текущую полосу» в панели чтения.
+`
 
+const mirrorSearchHelp = `2. Для поиска по тексту в этой сборке запустите программу в распакованной папке:
+   — Windows: запустите serve-windows.exe;
+   — macOS: serve-macos (Apple M1 и новее) или serve-macos-intel;
+     при первом запуске macOS спросит разрешения: правый щелчок → «Открыть»;
+   — Linux: ./serve-linux.
+   Программа сама откроет браузер и напечатает адрес. Закройте её окно,
+   чтобы остановить. Подойдёт и любой веб-сервер, например
+   «python3 -m http.server» в этой папке и адрес http://localhost:8000/.
 `
 
 const readmeTemplate = `{name} — статическая копия от {date}
@@ -380,17 +394,10 @@ const readmeTemplate = `{name} — статическая копия от {date}
 1. Дважды щёлкните index.html. Читать, переходить по оглавлению и
    указателю, искать по заглавиям можно сразу, без интернета.
 
-{reader}2. Для поиска по тексту запустите программу в распакованной папке:
-   — Windows: запустите serve-windows.exe;
-   — macOS: serve-macos (Apple M1 и новее) или serve-macos-intel;
-     при первом запуске macOS спросит разрешения: правый щелчок → «Открыть»;
-   — Linux: ./serve-linux.
-   Программа сама откроет браузер и напечатает адрес. Закройте её окно,
-   чтобы остановить. Подойдёт и любой веб-сервер, например
-   «python3 -m http.server» в этой папке и адрес http://localhost:8000/.
+{help}
+Зеркало
 
-3. Положить на хостинг (GitHub Pages, nginx и любой другой) можно как
-   есть: все ссылки относительные.
+Папку можно выложить на хостинг как есть. Ссылки относительные.
 
 Откуда текст и на каких условиях, как пожаловаться правообладателю:
 {base}/legal#copyright
