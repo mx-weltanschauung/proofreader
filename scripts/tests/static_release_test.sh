@@ -246,4 +246,105 @@ test_issue_release_preserves_build_metadata() {
     fail "в build.json потерян состав журнальных номеров"
 }
 
+run_edition_release() (
+  set -e
+  REPO_ROOT="$TMPROOT/repo"
+  STATIC_EXCLUDE="$TMPROOT/exclude"
+  PROD_API_URL=https://lib.example
+  mkdir -p "$REPO_ROOT/frontend/node_modules/.bin"
+  touch "$REPO_ROOT/frontend/node_modules/.bin/pagefind" "$STATIC_EXCLUDE"
+  chmod +x "$REPO_ROOT/frontend/node_modules/.bin/pagefind"
+  load_config() { :; }
+  npm() { :; }
+  npx() { :; }
+  git() { printf 'abcd\n'; }
+  go() {
+    printf '%s\n' "$*" >> "$TMPROOT/go"
+    case "$3" in
+      children) : ;;
+      build)
+        local out="" built="" prev="" arg
+        for arg in "$@"; do
+          [[ "$prev" != -out ]] || out="$arg"
+          [[ "$prev" != -built ]] || built="$arg"
+          prev="$arg"
+        done
+        mkdir -p "$out/works/49"
+        printf 'Текст тома' > "$out/works/49/index.html"
+        printf '{"catalog_ids":[49],"work_ids":[49]}' > "$built" ;;
+      check) [[ -s "${!#}/works/49/index.html" ]] ;;
+    esac
+  }
+  curl() {
+    local out="" prev="" arg
+    for arg in "$@"; do
+      [[ "$prev" != -o ]] || out="$arg"
+      prev="$arg"
+    done
+    printf '%s\n' "$prev" >> "$TMPROOT/requests"
+    case "$prev" in
+      */api/works\?*) printf '[{"id":49,"edition_id":7}]' > "$out" ;;
+      */49/page-map)
+        printf '[{"page_number":1}]' > "$out"
+        printf 200 ;;
+      */49/chapters) printf '[]' > "$out" ;;
+      */api/journals)
+        printf '[{"id":2,"slug":"vestnik","title":"Вестник","issues_total":1}]' > "$out" ;;
+      */api/journals/vestnik)
+        printf '{"journal":{"id":2,"slug":"vestnik","title":"Вестник"},"years":[{"year":1924,"issues":[{"id":7,"work_id":80,"label":"1"}]}]}' > "$out" ;;
+      */80)
+        printf '{"id":80,"role":"journal_issue","title":"Вестник, 1924, № 1","journal_issue":{"issue_id":7,"journal_id":2,"journal_slug":"vestnik","journal_title":"Вестник","year":1924,"label":"1"}}' > "$out" ;;
+      */80/chapters) printf '[]' > "$out" ;;
+      */80/page-map) return 22 ;;
+      *) return 1 ;;
+    esac
+  }
+  main "$TMPROOT/archive"
+)
+
+test_edition_release_skips_journal_requests_and_keeps_book_filters() (
+  STATIC_EDITION=007 run_edition_release > "$TMPROOT/log" 2>&1
+  if (( $? != 0 )); then
+    cat "$TMPROOT/log"
+    fail "сборка отдельного собрания остановилась" || exit 1
+  fi
+  if grep -Eq '/api/journals|/api/works/80' "$TMPROOT/requests"; then
+    fail "сборка отдельного издания запросила журналы" || exit 1
+  fi
+  local step args
+  for step in build check; do
+    args="$(grep "staticsite $step " "$TMPROOT/go")"
+    [[ "$args" == *' -edition 7'* && "$args" != *' -only-issues '* &&
+       "$args" == *' -only '* && "$args" == *' -only-pages '* && "$args" == *' -exclude '* ]] ||
+      { fail "неверные фильтры $step: $args"; exit 1; }
+  done
+  [[ -s "$TMPROOT/archive/chitalnya-$(date -u +%F)/works/49/index.html" ]] ||
+    fail "в выборочной сборке отсутствует том"
+)
+
+test_edition_release_zero_keeps_journal_gate() (
+  local value
+  for value in '' 0 000; do
+    STATIC_EDITION="$value" run_edition_release > "$TMPROOT/log" 2>&1
+    if (( $? == 0 )); then
+      fail "полная сборка прошла с недоступным номером" || exit 1
+    fi
+    grep -q '/80/page-map' "$TMPROOT/requests" || { cat "$TMPROOT/log"; exit 1; }
+    grep -q 'карта полос работы 80' "$TMPROOT/log" || { cat "$TMPROOT/log"; exit 1; }
+    ! grep -q 'staticsite build ' "$TMPROOT/go" || { fail "генерация началась после отказа допуска"; exit 1; }
+  done
+)
+
+test_edition_release_rejects_invalid_id_before_fetching() (
+  local value
+  for value in -1 +0 0x0 nil 9223372036854775808 ' 7'; do
+    STATIC_EDITION="$value" run_edition_release > "$TMPROOT/log" 2>&1
+    if (( $? == 0 )); then
+      fail "некорректный STATIC_EDITION=$value принят" || exit 1
+    fi
+    grep -q 'STATIC_EDITION' "$TMPROOT/log" && [[ ! -e "$TMPROOT/requests" ]] ||
+      { cat "$TMPROOT/log"; fail "ошибка STATIC_EDITION обнаружена после запроса корпуса"; exit 1; }
+  done
+)
+
 run_tests

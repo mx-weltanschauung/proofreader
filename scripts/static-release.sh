@@ -263,10 +263,14 @@ main() {
   [[ -x "$REPO_ROOT/frontend/node_modules/.bin/pagefind" ]] || die "pagefind не установлен: cd frontend && npm install"
   [[ ! -e "$OUT" ]] || die "$OUT уже есть — удалите его или соберите в другой каталог"
 
-  local edition_flag=()
-  if [[ -n "${STATIC_EDITION:-}" ]]; then
-    edition_flag=(-edition "$STATIC_EDITION")
-  fi
+  local edition="${STATIC_EDITION:-0}"
+  [[ "$edition" =~ ^[0-9]+$ ]] || die "STATIC_EDITION должен быть целым числом от 0 до 9223372036854775807"
+  # Убираем ведущие нули, чтобы Go не разобрал ID как восьмеричное число.
+  edition="${edition#"${edition%%[!0]*}"}"
+  edition="${edition:-0}"
+  [[ ${#edition} -lt 19 || ( ${#edition} -eq 19 && "$edition" < 9223372036854775808 ) ]] ||
+    die "STATIC_EDITION должен быть целым числом от 0 до 9223372036854775807"
+  local -a scope_args=(-exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES")
 
   log "ресурсы офлайн-читалки"
   (cd "$REPO_ROOT/frontend" && npm run build:offline) || die "сборка ресурсов офлайн-читалки не удалась"
@@ -280,11 +284,16 @@ main() {
   (cd "$REPO_ROOT" && go run ./cmd/staticsite children "$PROD") > "$ONLYPAGES.kids"
   fetch_work_pages "$PROD" "$ONLYPAGES" "$ONLYPAGES.kids"
   fetch_public_chapters "$ONLYPAGES" "$PUBLICCHAPTERS"
-  fetch_prod_issues "$ONLYISSUES"
+  if [[ "$edition" == 0 ]]; then
+    fetch_prod_issues "$ONLYISSUES" || return 1
+    scope_args+=(-only-issues "$ONLYISSUES")
+  else
+    scope_args+=(-edition "$edition")
+  fi
 
   log "генерация → $PARTIAL"
-  (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" -exclude "$EXCLUDE" \
-    -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
+  (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" \
+    "${scope_args[@]}" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS")
 
   log "индекс поиска по тексту"
   (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$PARTIAL")
@@ -299,7 +308,7 @@ main() {
   done
 
   log "самопроверка"
-  (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" -exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -prod-pages "$PRODPAGES" "${edition_flag[@]}" "$PARTIAL")
+  (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" "${scope_args[@]}" -prod-pages "$PRODPAGES" "$PARTIAL")
 
   mv "$PARTIAL" "$OUT"
   log "архив"
