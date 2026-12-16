@@ -263,7 +263,10 @@ func (g *Generator) Run(ctx context.Context) error {
 			return fmt.Errorf("индекс текста: %w", err)
 		}
 	}
-	return g.writeAssets(readerAssets)
+	if err := g.writeAssets(readerAssets); err != nil {
+		return err
+	}
+	return g.writeArchiveComposition()
 }
 
 func (g *Generator) write(p, content string) error { return g.writeBytes(p, []byte(content)) }

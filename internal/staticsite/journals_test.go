@@ -29,9 +29,9 @@ func TestOfflineJournals(t *testing.T) {
 	src.journals = []JournalIssue{
 		{JournalID: 7, JournalSlug: "vestnik", JournalTitle: "Вестник", WorkID: 80, Year: 1924, Label: "1—2",
 			Pages: []int{1, 3}, Articles: []JournalArticle{
-				{ChapterID: 11, Title: "Открытый доклад", Start: 1, End: 2, Authors: "А. Уваров"},
-				{ChapterID: 13, Title: "Заметка без подписи", Start: 3, End: 3},
-				{ChapterID: 14, Title: "Сообщение на той же полосе", Start: 3, End: 3},
+				{ChapterID: 11, PublicID: 111, Title: "Открытый доклад", Start: 1, End: 2, Authors: "А. Уваров"},
+				{ChapterID: 13, PublicID: 113, Title: "Заметка без подписи", Start: 3, End: 3},
+				{ChapterID: 14, PublicID: 114, Title: "Сообщение на той же полосе", Start: 3, End: 3},
 			}},
 		{JournalID: 7, JournalSlug: "vestnik", JournalTitle: "Вестник", WorkID: 81, Year: 1925, Label: "Сборник 2",
 			Pages: []int{1}},
@@ -58,6 +58,19 @@ func TestOfflineJournals(t *testing.T) {
 	}
 	if !slices.Equal(g.BuiltPages()[80], []int{1, 3}) {
 		t.Fatalf("карта номера: %v", g.BuiltPages()[80])
+	}
+	var composition any
+	if err := json.Unmarshal([]byte(read(t, out, "composition.json")), &composition); err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(composition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"catalog_ids":[100],"format":1,"front_matter_ids":[103],"issues":{"80":[111,113,114],"81":[]},"page_ids":{"100":[1,2,3,4],"103":[1],"80":[1,3],"81":[1]}}`
+	// Кодируем через map, чтобы порядок полей документа не влиял на сравнение.
+	if string(got) != want {
+		t.Errorf("состав архива = %s; ожидался %s", got, want)
 	}
 	if exists(out, "works/82-hidden/index.html") {
 		t.Error("номер вне допуска получил файл")

@@ -31,7 +31,7 @@ func JournalFile(id int64) string {
 	return "journals/" + strconv.FormatInt(id, 10) + "/index.html"
 }
 
-// BuiltIssues — ID работ номеров и локальные ID статей с готовыми ссылками.
+// BuiltIssues — ID работ номеров и публичные ID статей с готовыми ссылками.
 func (g *Generator) BuiltIssues() map[int64][]int64 {
 	return maps.Clone(g.builtIssues)
 }
@@ -122,7 +122,7 @@ func (g *Generator) registerJournalArticles(res *workResult) {
 			continue
 		}
 		res.articles = append(res.articles, readableArticle{JournalArticle: article, target: target})
-		g.builtIssues[res.work.ID] = append(g.builtIssues[res.work.ID], article.ChapterID)
+		g.builtIssues[res.work.ID] = append(g.builtIssues[res.work.ID], article.PublicID)
 		g.addArticle(article.Title, article.Authors, res.work.Title, target)
 	}
 }

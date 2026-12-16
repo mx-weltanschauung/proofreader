@@ -420,7 +420,7 @@ func writeBuilt(path string, g *staticsite.Generator, pol *policy) error {
 			packed.Pages = pages[id]
 			packed.Articles = []issueArticle{}
 			for _, article := range approved.Articles {
-				if slices.Contains(built, approved.localArticleIDs[article.ID]) {
+				if slices.Contains(built, article.ID) {
 					packed.Articles = append(packed.Articles, article)
 				}
 			}
