@@ -74,6 +74,21 @@ export function DownloadIcon(p: IconProps) {
   );
 }
 
+export function LinkIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path
+        d="m10 13.5 4-4m-5.5 6L7 17a3 3 0 0 1-4.25-4.25l4-4a3 3 0 0 1 4.25 0m4.5-.25L17 7a3 3 0 0 1 4.25 4.25l-4 4a3 3 0 0 1-4.25 0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function CloseIcon(p: IconProps) {
   return (
     <Svg {...p}>
