@@ -295,7 +295,9 @@ run_edition_release() (
       */80)
         printf '{"id":80,"role":"journal_issue","title":"Вестник, 1924, № 1","journal_issue":{"issue_id":7,"journal_id":2,"journal_slug":"vestnik","journal_title":"Вестник","year":1924,"label":"1"}}' > "$out" ;;
       */80/chapters) printf '[]' > "$out" ;;
-      */80/page-map) return 22 ;;
+      */80/page-map)
+        [[ "${STUB_EDITION_RELEASE_MAP_RC:-22}" == 0 ]] || return 22
+        printf '[{"page_number":1}]' > "$out" ;;
       *) return 1 ;;
     esac
   }
@@ -311,15 +313,41 @@ test_edition_release_skips_journal_requests_and_keeps_book_filters() (
   if grep -Eq '/api/journals|/api/works/80' "$TMPROOT/requests"; then
     fail "сборка отдельного издания запросила журналы" || exit 1
   fi
+  assert_book_filters_match || exit 1
   local step args
   for step in build check; do
     args="$(grep "staticsite $step " "$TMPROOT/go")"
-    [[ "$args" == *' -edition 7'* && "$args" != *' -only-issues '* &&
-       "$args" == *' -only '* && "$args" == *' -only-pages '* && "$args" == *' -exclude '* ]] ||
-      { fail "неверные фильтры $step: $args"; exit 1; }
+    [[ "$args" == *' -edition 7'* && "$args" != *' -only-issues '* ]] ||
+      { fail "неверный допуск $step: $args"; exit 1; }
   done
   [[ -s "$TMPROOT/archive/chitalnya-$(date -u +%F)/works/49/index.html" ]] ||
     fail "в выборочной сборке отсутствует том"
+)
+
+assert_book_filters_match() {
+  local step args
+  grep -q 'staticsite children .*prod-works.json' "$TMPROOT/go" ||
+    { fail "номера служебных работ не запрашиваются"; return 1; }
+  for step in build check; do
+    args="$(grep "staticsite $step " "$TMPROOT/go")"
+    [[ "$args" == *" -exclude $TMPROOT/exclude -only "*'.prod-works.json -only-pages '*'.only-pages.json'* ]] ||
+      { fail "неверные книжные фильтры $step: $args"; return 1; }
+  done
+}
+
+test_full_release_passes_book_and_journal_filters_to_both_commands() (
+  STATIC_EDITION=0 STUB_EDITION_RELEASE_MAP_RC=0 run_edition_release > "$TMPROOT/log" 2>&1
+  if (( $? != 0 )); then
+    cat "$TMPROOT/log"
+    fail "полная сборка остановилась на разрешённом номере" || exit 1
+  fi
+  assert_book_filters_match || exit 1
+  local step args
+  for step in build check; do
+    args="$(grep "staticsite $step " "$TMPROOT/go")"
+    [[ "$args" == *' -only-issues '*'.only-issues.json'* && "$args" != *' -edition '* ]] ||
+      { fail "неверный допуск $step: $args"; exit 1; }
+  done
 )
 
 test_edition_release_zero_keeps_journal_gate() (
