@@ -44,7 +44,7 @@ function render(search: URLSearchParams) {
     </div>
     <section data-offline-fulltext><div id="fulltext"></div></section>
   `;
-  initTextSearch(document, new URL('/', window.location));
+  initTextSearch(document, new URL('/', window.location.href));
   return load;
 }
 
@@ -56,11 +56,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it.each([
-  { edition: '7', work: '999999', keep: { edition: '7' }, title: 'Первый том' },
-  { edition: '999999', work: '105', keep: { work: '105' }, title: 'Второй том' },
-  { edition: '7', work: '105', keep: { edition: '7' }, title: 'Первый том' },
-])(
+const staleCases: { edition: string; work: string; keep: Record<string, string>; title: string }[] =
+  [
+    { edition: '7', work: '999999', keep: { edition: '7' }, title: 'Первый том' },
+    { edition: '999999', work: '105', keep: { work: '105' }, title: 'Второй том' },
+    { edition: '7', work: '105', keep: { edition: '7' }, title: 'Первый том' },
+  ];
+
+it.each(staleCases)(
   'offers a link for unavailable filters $edition / $work',
   async ({ edition, work, keep, title }) => {
     const load = render(new URLSearchParams({ q: query, edition, work, page: '3', rr: 'sepia' }));
@@ -77,7 +80,7 @@ it.each([
     render(target.searchParams);
     await vi.waitFor(() => expect(resultTitles()).toEqual([title]));
     const titles = resultTitles();
-    render(new URLSearchParams({ q: query, ...keep } as Record<string, string>));
+    render(new URLSearchParams({ q: query, ...keep }));
     await vi.waitFor(() => expect(resultTitles()).toEqual(titles));
   },
 );
