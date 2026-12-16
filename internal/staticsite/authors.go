@@ -3,7 +3,6 @@ package staticsite
 import (
 	"context"
 	"fmt"
-	"path"
 	"strings"
 
 	"proofreader/internal/models"
@@ -20,39 +19,40 @@ type AuthorPublication struct {
 	WorkTitle, Title  string
 }
 
-type authorLink struct {
+type catalogLink struct {
 	title, target string
 }
 
 type authorWork struct {
-	authorLink
-	publications []authorLink
+	catalogLink
+	publications []catalogLink
 }
 
-func (g *Generator) writeAuthors(ctx context.Context, shelves []editionShelf) ([]models.PersonLink, error) {
+func (g *Generator) writeAuthors(ctx context.Context, shelves []editionShelf, bibliography map[int64][]catalogLink) ([]models.PersonLink, error) {
 	authors, err := g.Src.Authors(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("авторы: %w", err)
 	}
-	editions := make(map[int64]authorLink, len(shelves))
+	editions := make(map[int64]catalogLink, len(shelves))
 	for _, shelf := range shelves {
 		e := shelf.edition
-		editions[e.ID] = authorLink{e.Title, EditionIndex(editionSlug(e))}
+		editions[e.ID] = catalogLink{e.Title, EditionIndex(editionSlug(e))}
 	}
 	var written []models.PersonLink
 	for _, author := range authors {
-		var books []authorLink
+		var books []catalogLink
 		for _, id := range author.EditionIDs {
 			if link, ok := editions[id]; ok {
 				books = append(books, link)
 			}
 		}
 		works := g.authorWorks(author.Publications)
-		if len(books)+len(works) == 0 {
+		compositions := bibliography[author.ID]
+		if len(books)+len(works)+len(compositions) == 0 {
 			continue
 		}
 		p := AuthorFile(author.ID)
-		if err := g.writeAuthor(p, author, books, works); err != nil {
+		if err := g.writeAuthor(p, author, books, compositions, works); err != nil {
 			return nil, err
 		}
 		written = append(written, author.PersonLink)
@@ -65,23 +65,22 @@ func (g *Generator) authorWorks(publications []AuthorPublication) []authorWork {
 	byWork := make(map[int64]int)
 	for _, pub := range publications {
 		work := g.works[pub.WorkID]
-		chapter := g.chapters[pub.ChapterID]
-		// Включаем только действительно собранную главу того же тома.
-		if work == "" || !strings.HasPrefix(chapter, path.Dir(work)+"/") {
+		chapter := g.chapterTarget(pub.WorkID, pub.ChapterID)
+		if chapter == "" {
 			continue
 		}
 		i, ok := byWork[pub.WorkID]
 		if !ok {
 			i = len(works)
 			byWork[pub.WorkID] = i
-			works = append(works, authorWork{authorLink: authorLink{pub.WorkTitle, work}})
+			works = append(works, authorWork{catalogLink: catalogLink{pub.WorkTitle, work}})
 		}
-		works[i].publications = append(works[i].publications, authorLink{pub.Title, chapter})
+		works[i].publications = append(works[i].publications, catalogLink{pub.Title, chapter})
 	}
 	return works
 }
 
-func (g *Generator) writeAuthor(p string, author Author, editions []authorLink, works []authorWork) error {
+func (g *Generator) writeAuthor(p string, author Author, editions, compositions []catalogLink, works []authorWork) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<h1>%s</h1>\n", Esc(OneLine(author.Name)))
 	var hint string
@@ -90,6 +89,14 @@ func (g *Generator) writeAuthor(p string, author Author, editions []authorLink, 
 		b.WriteString("<h2>Собрания сочинений</h2>\n<ul>\n")
 		for _, e := range editions {
 			writeCatalogLink(&b, rel(p, e.target), e.title)
+		}
+		b.WriteString("</ul>\n")
+	}
+	if len(compositions) > 0 {
+		hint = compositions[0].title
+		b.WriteString("<h2>Произведения</h2>\n<ul>\n")
+		for _, card := range compositions {
+			writeCatalogLink(&b, rel(p, card.target), card.title)
 		}
 		b.WriteString("</ul>\n")
 	}

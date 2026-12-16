@@ -108,6 +108,9 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		return err
 	}
 	arch := newArchive(archiveInputs{
+		Versions:     repository.NewSearchRepository(pool),
+		Translations: repository.NewTranslationRepository(pool),
+
 		Authors:     repository.NewPersonRepository(pool),
 		Works:       repository.NewWorkRepository(pool),
 		Editions:    repository.NewEditionRepository(pool),

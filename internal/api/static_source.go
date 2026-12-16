@@ -68,7 +68,19 @@ type StaticAuthors interface {
 	ListPublicAuthorMaterials(ctx context.Context) ([]repository.PublicAuthorMaterial, error)
 }
 
+type StaticVersionPublications interface {
+	ListPublicVersionPublications(ctx context.Context) ([]repository.PublicVersionPublication, error)
+}
+
+type StaticTranslations interface {
+	ListPublicCorpusTranslations(ctx context.Context) ([]repository.PublicCorpusTranslation, error)
+	CorpusAlignments(ctx context.Context, id int64) ([]models.TranslationAlignment, error)
+}
+
 type StaticSource struct {
+	versions     StaticVersionPublications
+	translations StaticTranslations
+
 	authors     StaticAuthors
 	editions    StaticEditions
 	works       StaticWorks

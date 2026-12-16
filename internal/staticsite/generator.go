@@ -219,8 +219,25 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeLookupCatalog(shelves, loose); err != nil {
 		return err
 	}
-	authors, err := g.writeAuthors(ctx, shelves)
+	versionRows, err := g.Src.Versions(ctx)
 	if err != nil {
+		return fmt.Errorf("версии произведений: %w", err)
+	}
+	translations, err := g.Src.Translations(ctx)
+	if err != nil {
+		return fmt.Errorf("переводы: %w", err)
+	}
+	related := make(relatedLinks)
+	cards, bibliography := g.collectCompositions(versionRows, related)
+	g.collectTranslations(translations, related)
+	authors, err := g.writeAuthors(ctx, shelves, bibliography)
+	if err != nil {
+		return err
+	}
+	if err := g.writeCompositions(cards, authors); err != nil {
+		return err
+	}
+	if err := g.writeRelated(related); err != nil {
 		return err
 	}
 	if err := g.writeHome(shelves, loose, authors); err != nil {

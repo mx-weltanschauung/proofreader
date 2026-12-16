@@ -28,7 +28,7 @@ type OutlineData struct {
 	Pages          []models.TranslationPageInfo
 }
 
-const translationOutlinePairs = `
+const translationOutlineRanges = `
 	WITH selected AS (
 		SELECT * FROM translations WHERE id = ANY($1::bigint[])
 	), pairs AS (
@@ -47,7 +47,8 @@ const translationOutlinePairs = `
 			OR (a.target_chapter_id IS NULL
 				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.target_work_id AND page_number = a.target_from)
 				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.target_work_id AND page_number = a.target_to)))
-	), members AS (
+	)`
+const translationOutlinePairs = translationOutlineRanges + `, members AS (
 		SELECT m.chapter_id, m.composition_id, m.language, m.kind, m.extent
 		FROM composition_publications m JOIN chapters p ON p.id = m.chapter_id
 		JOIN works w ON w.id = p.work_id JOIN compositions c ON c.id=m.composition_id
