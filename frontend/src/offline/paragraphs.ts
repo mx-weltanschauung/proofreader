@@ -79,7 +79,6 @@ function stitchRun(root: Document, pages: OfflinePage[]): void {
       label: (page) => sources.get(page)?.getAttribute('aria-label') ?? '',
       text: (page) => sources.get(page)?.textContent ?? '',
     },
-    { continueNumberedList: true },
   );
 
   // Меняем только полосы, затронутые швом. Сначала проверяем соответствие
