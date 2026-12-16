@@ -32,7 +32,6 @@ func good() map[string]string {
 		"assets/site.css":      `@font-face { src: url(fonts/L.ttf); }`,
 		"assets/fonts/L.ttf":   "x",
 		"assets/titles.js":     "window.TITLES=[];",
-		"pagefind/pagefind.js": "/api/ внутри pagefind не проверяется",
 	}
 }
 
@@ -59,6 +58,15 @@ func expectProblem(t *testing.T, problems []Problem, fragment string) {
 		}
 	}
 	t.Errorf("нет расхождения с %q среди %v", fragment, problems)
+}
+
+func TestRejectsLegacySearchFiles(t *testing.T) {
+	files := good()
+	files["pagefind/pagefind.js"] = "/* legacy index */"
+	files["serve-linux"] = "legacy server"
+	problems := run(t, files, nil)
+	expectProblem(t, problems, "pagefind")
+	expectProblem(t, problems, "serve-linux")
 }
 
 func TestDetectsBrokenThings(t *testing.T) {
@@ -204,4 +212,16 @@ func TestLinkToClosedPageFromOutsideWorksIsFlagged(t *testing.T) {
 	if len(hits) != 1 || !strings.Contains(hits[0], "закрытую полосу 12") {
 		t.Errorf("ссылка из указателя на закрытую полосу: %v", hits)
 	}
+}
+
+func TestJournalIndexAndAnchorsUseApprovedMaterial(t *testing.T) {
+	files := good()
+	files["assets/titles.js"] = `window.TITLES=[["article","Статья","Автор","works/1-a/2-b.html#ch-99","Автор"]];`
+	problems, err := Run(Options{Dir: writeTree(t, files), AllowedExternal: "https://lib.example.org/",
+		IssueArticles: map[int64]map[int64]bool{1: {3: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectProblem(t, problems, "статья 2 вне списка допуска")
+	expectProblem(t, problems, "нет якоря #ch-99")
 }

@@ -1,9 +1,9 @@
 // staticsite — статическая читальня: весь текст корпуса папкой файлов.
 // Спека: docs/superpowers/specs/2026-10-06-static-reading-room-design.md.
 //
-//	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial [-edition 7] [-date 2026-10-06]
-//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-built built.json]
-//	go run ./cmd/staticsite check [-edition 7] [-exclude …] [-only …] static/chitalnya-2026-10-06.partial
+//	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial -reader-assets frontend/dist-offline [-edition 7] [-date 2026-10-06]
+//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-public-chapters chapters.json] [-built built.json] [-no-search]
+//	go run ./cmd/staticsite check [-edition 7] [-exclude …] [-only …] [-no-search] static/chitalnya-2026-10-06.partial
 //
 // -only — ответ GET /api/works боевого: в архив идут только его работы
 // (спека docs/superpowers/specs/2026-10-07-static-reading-room-publish-design.md).
@@ -12,17 +12,21 @@
 // работам из -only: полоса, которой там нет (закрыта на боевом), в архив не
 // идёт. Без флага — как раньше, плюс закрытое в локальной базе.
 //
-// Целиком (pagefind, serve, zip) — scripts/static-release.sh.
+// -only-issues — отдельный список номеров, статей и полос для сверки.
+// -public-chapters — анонимные оглавления для подтверждения ссылок на главы.
+//
+// Сборка ресурсов и упаковка ZIP — scripts/static-release.sh.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"os"
-	"proofreader/internal/site"
 	"strings"
 	"time"
 
@@ -31,15 +35,17 @@ import (
 
 	"proofreader/internal/config"
 	"proofreader/internal/database"
+	"proofreader/internal/models"
 	"proofreader/internal/repository"
+	"proofreader/internal/site"
 	"proofreader/internal/staticsite"
 	"proofreader/internal/staticsite/sitecheck"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-built FILE]")
+	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR -reader-assets DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-public-chapters FILE] [-built FILE] [-no-search]")
 	fmt.Fprintln(os.Stderr, "       staticsite children ONLY_FILE")
-	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] DIR")
+	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-no-search] DIR")
 	os.Exit(2)
 }
 
@@ -90,47 +96,73 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	excludeFile := fs.String("exclude", "", "список работ, не идущих в архив (scripts/static-exclude.txt)")
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого: в архив идут только его работы")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only: {\"id\": [номера]} (GET /api/works/{id}/page-map); полос, которых там нет, в архиве нет")
-	builtFile := fs.String("built", "", "куда записать состав сборки (catalog_ids, work_ids)")
+	onlyIssuesFile := fs.String("only-issues", "", "отдельный список номеров, статей и полос, видимых на боевом")
+	publicChaptersFile := fs.String("public-chapters", "", "снимок анонимных оглавлений по ID работы для ссылок на сайт")
+	noSearch := fs.Bool("no-search", false, "сборка без поиска по архиву")
+	readerAssets := fs.String("reader-assets", "", "каталог ресурсов офлайн-читалки (результат npm run build:offline)")
+	builtFile := fs.String("built", "", "куда записать состав сборки и контрольные суммы списков полос")
 	_ = fs.Parse(args)
 	if *out == "" {
 		return errors.New("нужен -out")
 	}
-	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile)
+	if *readerAssets == "" {
+		return errors.New("нужен -reader-assets (результат npm run build:offline)")
+	}
+	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {
 		return err
 	}
 
-	closedRepo := repository.NewClosedRepository(pool)
-	spans := &prodSpans{base: closedRepo, extra: pol.closedPages}
+	var publicChapters map[int64][]*models.Chapter
+	if *publicChaptersFile != "" {
+		data, err := os.ReadFile(*publicChaptersFile)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, &publicChapters); err != nil {
+			return fmt.Errorf("снимок оглавлений %s: %w", *publicChaptersFile, err)
+		}
+	}
+
 	whole, err := pol.wholeWorksOut(ctx, pool)
 	if err != nil {
 		return err
 	}
-	arch := newArchive(archiveInputs{
-		Works:       repository.NewWorkRepository(pool),
-		Editions:    repository.NewEditionRepository(pool),
-		Chapters:    repository.NewChapterRepository(pool),
-		Pages:       repository.NewPageRepository(pool),
-		Collections: repository.NewCollectionRepository(pool),
-		Index:       repository.NewIndexRepository(pool),
-		Concepts:    repository.NewSEORepository(pool),
-		Documents:   repository.NewDocumentRepository(pool),
-		Cuts:        repository.NewDocumentCutRepository(pool),
-		Closed:      closedRepo,
-	}, spans, whole, *base)
-	src := arch.Static
+	src := archiveForPolicy(pool, pol, whole, *base).Static
 
 	g := &staticsite.Generator{Src: src, Out: *out, BaseURL: *base, BuildDate: *date, EditionID: *edition,
-		Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
+		ReaderAssets: *readerAssets, NoSearch: *noSearch, PublicChapters: publicChapters, Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
 	start := time.Now()
 	if err := g.Run(ctx); err != nil {
 		return err
 	}
 	log.Printf("сборка готова за %s: %s", time.Since(start).Round(time.Second), *out)
 	if *builtFile != "" {
-		return writeBuilt(*builtFile, g)
+		return writeBuilt(*builtFile, g, pol)
 	}
 	return nil
+}
+
+func archiveForPolicy(pool *pgxpool.Pool, pol *policy, whole map[int64]bool, base string) *archive {
+	closedRepo := repository.NewClosedRepository(pool)
+	spans := &prodSpans{base: closedRepo, extra: pol.closedPages}
+	return newArchive(archiveInputs{
+		JournalIssues:  pol.journalIssues(),
+		JournalCredits: repository.NewPersonRepository(pool),
+		Events:         repository.NewEventRepository(pool),
+		Versions:       repository.NewSearchRepository(pool),
+		Translations:   repository.NewTranslationRepository(pool),
+
+		Authors:     repository.NewPersonRepository(pool),
+		Works:       repository.NewWorkRepository(pool),
+		Editions:    repository.NewEditionRepository(pool),
+		Chapters:    repository.NewChapterRepository(pool),
+		Pages:       repository.NewPageRepository(pool),
+		Collections: repository.NewCollectionRepository(pool),
+		Documents:   repository.NewDocumentRepository(pool),
+		Cuts:        repository.NewDocumentCutRepository(pool),
+		Closed:      closedRepo,
+	}, spans, whole, base)
 }
 
 // expectedPagesQuery — непустые полосы каждой работы печатными номерами.
@@ -154,18 +186,32 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	excludeFile := fs.String("exclude", "", "список работ, не идущих в архив (как у build)")
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого (как у build)")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only (как у build)")
+	onlyIssuesFile := fs.String("only-issues", "", "отдельный список номеров, статей и полос, видимых на боевом")
+	noSearch := fs.Bool("no-search", false, "проверка сборки без поиска по архиву")
 	prodPagesFile := fs.String("prod-pages", "", "полосы боевого у работ со снятым аппаратом: {\"id\": [номера]}")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("нужен каталог сборки")
 	}
-	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile)
+	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {
 		return err
 	}
 	excluded := pol.excludedIDs()
+	allowed := maps.Clone(pol.only)
+	if *edition != 0 {
+		excluded = append(excluded, sortedKeys(pol.issues)...)
+	} else if allowed != nil {
+		for id := range pol.issues {
+			allowed[id] = true
+		}
+	}
+	var onlyIDs []int64
+	if allowed != nil {
+		onlyIDs = sortedKeys(allowed)
+	}
 
-	rows, err := pool.Query(ctx, expectedPagesQuery, *edition, excluded, pol.onlyIDs())
+	rows, err := pool.Query(ctx, expectedPagesQuery, *edition, excluded, onlyIDs)
 	if err != nil {
 		return fmt.Errorf("полосы базы: %w", err)
 	}
@@ -216,8 +262,46 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		return err
 	}
 
+	issueArticles := make(map[int64]map[int64]bool)
+	expectedArticles := [][]string{}
+	if *edition == 0 && len(pol.issues) > 0 {
+		if !*noSearch {
+			whole, err := pol.wholeWorksOut(ctx, pool)
+			if err != nil {
+				return err
+			}
+			g := staticsite.Generator{Src: archiveForPolicy(pool, pol, whole, *allow).Static,
+				Exclude: pol.exclude, Apparatus: pol.apparatus}
+			expectedArticles, err = g.ExpectedJournalTitles(ctx)
+			if err != nil {
+				return fmt.Errorf("ожидаемый индекс статей: %w", err)
+			}
+		}
+
+		issuePages := make(map[int64]map[int]bool)
+		for id, issue := range pol.issues {
+			issueArticles[id] = make(map[int64]bool, len(issue.localArticleIDs))
+			for _, local := range issue.localArticleIDs {
+				issueArticles[id][local] = true
+			}
+			issuePages[id] = make(map[int]bool, len(issue.Pages))
+			for _, n := range issue.Pages {
+				issuePages[id][n] = true
+			}
+		}
+		printed, err := apparatusPrinted(ctx, pool, issuePages)
+		if err != nil {
+			return err
+		}
+		if onProd == nil {
+			onProd = make(map[int64][]int)
+		}
+		for id := range issuePages {
+			onProd[id] = printed[id]
+		}
+	}
 	problems, err := sitecheck.Run(sitecheck.Options{Dir: fs.Arg(0), AllowedExternal: *allow, Expected: expected,
-		Excluded: excluded, Allowed: pol.only, Forbidden: forbidden, OnProd: onProd})
+		Excluded: excluded, Allowed: allowed, Forbidden: forbidden, OnProd: onProd, IssueArticles: issueArticles, ExpectedArticles: expectedArticles, NoSearch: *noSearch})
 	if err != nil {
 		return err
 	}

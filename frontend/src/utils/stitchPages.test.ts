@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stitchPages } from './stitchPages';
+import { appendStitchedPages, stitchPages } from './stitchPages';
 
 const seam = {
   href: (n: number) => `/works/62/pages/${n}`,
@@ -366,4 +366,52 @@ describe('пробел на шве полос', () => {
       expect(paragraphs(out[0].html)).toEqual([glued]);
     },
   );
+});
+
+describe('продолжение нумерованного пункта в готовом документе', () => {
+  const left = {
+    pageNumber: 1,
+    html: '<ol start="4"><li>Первый.</li><li value="8"><p>Отдельный абзац.</p><p><em>Пере-</em></p></li></ol>',
+  };
+  const right = {
+    pageNumber: 2,
+    html: '<p><strong>нос</strong><sup class="footnote-ref"><a href="#fn:2">1</a></sup></p>',
+    paragraphStart: 'continue' as const,
+  };
+
+  it('продолжает последний абзац пункта, сохраняя обёртку и ссылку на сноску', () => {
+    const [first, second] = stitchPages([left, right], seam);
+    const body = document.createElement('div');
+    body.innerHTML = first.html;
+    const item = body.querySelector('ol[start="4"] li[value="8"]')!;
+    expect(paragraphs(item.innerHTML)).toEqual(['Отдельный абзац.', 'Перенос1']);
+    expect(item.querySelector('#chapter-page-2 sup a')?.getAttribute('href')).toBe('#fn:2');
+    expect(second.seamed).toBe(true);
+    expect(item.querySelector('em')?.textContent).toBe('Пере');
+    expect(item.querySelector('strong')?.textContent).toBe('нос');
+  });
+
+  it('при догрузке меняет HTML владельца списка и сохраняет якорь в его последнем пункте', () => {
+    const first = appendStitchedPages(null, [left], seam);
+    const next = appendStitchedPages(first.tail, [right], seam);
+    expect(next.changed?.pageNumber).toBe(left.pageNumber);
+    expect(next.changed?.html).toContain('<ol start="4">');
+    expect(next.changed?.html).toContain('<li value="8">');
+    expect(next.changed?.paragraphHtml).toContain('id="chapter-page-2"');
+    expect(next.pages[0].seamed).toBe(true);
+    expect(first.pages[0].html).not.toContain('id="chapter-page-2"');
+  });
+
+  it('сохраняет границу без явного продолжения и на закрытой полосе', () => {
+    const first = appendStitchedPages(null, [left], seam);
+    for (const separate of [
+      { ...right, paragraphStart: undefined },
+      { ...right, closed: true },
+    ]) {
+      expect(stitchPages([left, separate], seam)[1].seamed).toBe(false);
+      const next = appendStitchedPages(first.tail, [separate], seam);
+      expect(next.changed).toBeNull();
+      expect(next.pages[0].seamed).toBe(false);
+    }
+  });
 });

@@ -5,8 +5,6 @@
 package staticsite
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -18,9 +16,8 @@ import (
 // файл, а не на каталог: через file:// браузер не подставляет index.html.
 
 const (
-	HomeFile      = "index.html"
-	ConceptsIndex = "concepts/index.html"
-	SearchFile    = "search/index.html"
+	HomeFile   = "index.html"
+	SearchFile = "search/index.html"
 )
 
 func idSegment(id int64, s string) string {
@@ -45,15 +42,19 @@ func GapFile(workID int64, workSlug string, startPage int) string {
 	return fmt.Sprintf("%s/vne-glav-%d.html", workDir(workID, workSlug), startPage)
 }
 
-func EditionIndex(s string) string { return "editions/" + slug.Text(s) + "/index.html" }
+func AuthorFile(id int64) string { return "authors/" + strconv.FormatInt(id, 10) + "/index.html" }
 
-// ConceptFile — слаг понятия бывает до 252 знаков, а Windows не открывает
-// путь длиннее 260. Читаемая часть режется до slug.MaxLen, а различает
-// понятия хвост из sha256 полного слага.
-func ConceptFile(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return "concepts/" + slug.Text(s) + "-" + hex.EncodeToString(sum[:4]) + ".html"
+func CompositionFile(id int64) string {
+	return "compositions/" + strconv.FormatInt(id, 10) + "/index.html"
 }
+
+func EventFile(id int64) string { return "events/" + strconv.FormatInt(id, 10) + "/index.html" }
+
+func OrganizationFile(id int64) string {
+	return "organizations/" + strconv.FormatInt(id, 10) + "/index.html"
+}
+
+func EditionIndex(s string) string { return "editions/" + slug.Text(s) + "/index.html" }
 
 func CollectionFile(id int64, s string) string {
 	return "collections/" + idSegment(id, slug.Text(s)) + ".html"

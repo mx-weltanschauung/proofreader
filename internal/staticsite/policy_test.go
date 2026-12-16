@@ -91,45 +91,6 @@ func TestApparatusInsideChapterFailsLoudly(t *testing.T) {
 	}
 }
 
-func TestConceptArticlesFollowTheirVolume(t *testing.T) {
-	withArticleFrom := func(work int64) *fakeSource {
-		src := conceptFixture()
-		src.concepts["dialektika"].Articles[0].WorkID = work
-		// Понятие-сосед ссылается на «Диалектику»: ссылка живёт, только пока
-		// та в архиве.
-		src.concepts["anarhizm"].Articles = []ConceptArticle{{
-			Links: []ConceptLink{{Kind: "see", Title: "Диалектика", Slug: "dialektika"}},
-		}}
-		return src
-	}
-	for name, set := range map[string]func(g *Generator){
-		"том снят":           func(g *Generator) { g.Exclude = map[int64]bool{118: true} },
-		"снят аппарат":       func(g *Generator) { g.Apparatus = map[int64]map[int]bool{118: {}} },
-		"тома нет на боевом": func(g *Generator) { g.Only = map[int64]bool{100: true, 103: true} },
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, out := runWith(t, withArticleFrom(118), set)
-			if exists(out, ConceptFile("dialektika")) {
-				t.Error("статья ушла с томом, а понятие из одной этой статьи осталось")
-			}
-			if strings.Contains(read(t, out, ConceptsIndex), "Диалектика") {
-				t.Error("понятие без статей осталось в азбуке указателя")
-			}
-			body := read(t, out, ConceptFile("anarhizm"))
-			if strings.Contains(body, ConceptFile("dialektika")) || !strings.Contains(body, "Диалектика") {
-				t.Errorf("ссылка «см.» на ушедшее понятие должна стать текстом: %s", body)
-			}
-		})
-	}
-	// Статья без тома и статья тома, который в архиве, идут.
-	for _, work := range []int64{0, 100} {
-		_, out := runWith(t, withArticleFrom(work), func(g *Generator) { g.Exclude = map[int64]bool{118: true} })
-		if !exists(out, ConceptFile("dialektika")) {
-			t.Errorf("статья тома %d пропала из архива", work)
-		}
-	}
-}
-
 // Подглава, у которой не осталось ни одной полосы (закрыта на боевом, у нас
 // открыта), в архив не идёт: ни якоря, ни строки оглавления тома.
 func TestChapterWithoutPagesIsNotEmitted(t *testing.T) {
@@ -150,19 +111,5 @@ func TestChapterWithoutPagesIsNotEmitted(t *testing.T) {
 	}
 	if !strings.Contains(read(t, out, ch10), "ch-11") {
 		t.Error("подглава с полосами пропала вместе с пустой")
-	}
-}
-
-// Понятие из списка, скрытое закрытым целиком, не пишется и не роняет сборку.
-func TestHiddenConceptIsSkipped(t *testing.T) {
-	src := fixture()
-	src.conceptList = []ConceptEntry{{Slug: "skryto", Title: "Скрытое"}}
-	src.hiddenConcepts = map[string]bool{"skryto": true}
-	g, out := runWith(t, src, func(*Generator) {})
-	if exists(out, ConceptFile("skryto")) {
-		t.Error("скрытое понятие записано в архив")
-	}
-	if g.concepts["skryto"] {
-		t.Error("скрытое понятие занесено в карту — на него будут ссылки")
 	}
 }

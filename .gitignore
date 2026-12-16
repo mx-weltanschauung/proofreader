@@ -47,6 +47,7 @@ Thumbs.db
 # Frontend
 node_modules/
 frontend/dist/
+/frontend/dist-offline/
 frontend/build/
 frontend/.cache/
 

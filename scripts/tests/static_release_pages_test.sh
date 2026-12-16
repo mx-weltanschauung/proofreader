@@ -96,12 +96,4 @@ test_fetch_work_pages_front_matter_other_failure_fails() {
   fi
 }
 
-test_release_passes_only_pages_to_build_and_check() {
-  local src
-  src="$(sed -e ':a' -e 'N' -e '$!ba' -e 's/\\\n//g' "$TESTS_DIR/../static-release.sh")"
-  grep -qE 'staticsite build .*-only-pages "\$ONLYPAGES"' <<<"$src" || fail "сборка не получает -only-pages"
-  grep -q 'staticsite children "\$PROD"' <<<"$src" || fail "номера служебных работ не запрашиваются"
-  grep -qE 'staticsite check .*-only-pages "\$ONLYPAGES"' <<<"$src" || fail "самопроверка не получает -only-pages"
-}
-
 run_tests

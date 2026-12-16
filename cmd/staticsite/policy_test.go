@@ -55,7 +55,7 @@ func TestStaticPolicyExcludesClosed(t *testing.T) {
 	childOfClosed := work("листы закрытой", false, &closedSelf, nil)
 	inClosedEdition := work("том закрытого издания", false, nil, &edition)
 
-	p, err := loadPolicy(ctx, pool, "", "", "")
+	p, err := loadPolicy(ctx, pool, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestPolicyExcludesLocallyClosedChapterPages(t *testing.T) {
 	}
 	ctx := context.Background()
 	id, pool := policyWorld(ctx, t, dsn)
-	p, err := loadPolicy(ctx, pool, "", "", "")
+	p, err := loadPolicy(ctx, pool, "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestPolicyExcludesPagesMissingOnProd(t *testing.T) {
 	if err := os.WriteFile(pages, []byte(fmt.Sprintf(`{"%d": [1, 3, 4, 5]}`, id)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := loadPolicy(ctx, pool, "", only, pages)
+	p, err := loadPolicy(ctx, pool, "", only, pages, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestPolicyExcludesPagesMissingOnProd(t *testing.T) {
 	if err := os.WriteFile(pages, []byte(`{}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadPolicy(ctx, pool, "", only, pages); err == nil {
+	if _, err := loadPolicy(ctx, pool, "", only, pages, ""); err == nil {
 		t.Error("работа без полос боевого принята")
 	}
 }
@@ -271,7 +271,7 @@ func TestPolicyFrontMatterMissingOnProdIsLeftOut(t *testing.T) {
 	if err := os.WriteFile(pages, []byte(fmt.Sprintf(`{"%d": [1,2,3,4,5,6], "%d": [1]}`, id, shown)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := loadPolicy(ctx, pool, "", only, pages)
+	p, err := loadPolicy(ctx, pool, "", only, pages, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,11 +280,6 @@ func TestPolicyFrontMatterMissingOnProdIsLeftOut(t *testing.T) {
 	}
 	if p.only[hidden] || !p.exclude[hidden] {
 		t.Errorf("служебная работа без карты боевого осталась в составе: only=%v exclude=%v", p.only[hidden], p.exclude[hidden])
-	}
-	for _, x := range p.onlyIDs() {
-		if x == hidden {
-			t.Error("она же в onlyIDs (Allowed самопроверки)")
-		}
 	}
 	if want := (map[int]bool{2: true}); !reflect.DeepEqual(p.closedPages[shown], want) {
 		t.Errorf("полосы служебной работы: %v, хотел %v", p.closedPages[shown], want)

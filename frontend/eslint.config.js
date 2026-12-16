@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'dist-offline/**', 'coverage/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   // Именно configs.flat[...]: configs['recommended-latest'] в react-hooks 7

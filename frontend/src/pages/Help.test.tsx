@@ -70,6 +70,15 @@ describe('страница справки', () => {
     expect(download?.querySelector('a[href="#offline"]')).not.toBeNull();
   });
 
+  it('различает поиск по заглавиям и по тексту в архиве', () => {
+    setup();
+    const section = within(document.getElementById('offline')!.closest('section')!);
+    expect(section.getByText(/по заглавиям и тексту прямо с диска/i)).toBeVisible();
+    expect(section.getByText(/можно выбрать собрание или том/i)).toBeVisible();
+    expect(section.queryByText(/в старых архивах/i)).not.toBeInTheDocument();
+    expect(section.getByText(/Ссылка на текущую полосу/)).toBeVisible();
+  });
+
   it('из раздела о проекте ведёт к исходному коду и схеме базы данных', () => {
     setup();
     const about = within(document.getElementById('about')!);

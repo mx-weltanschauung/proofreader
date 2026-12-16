@@ -12,18 +12,36 @@ import (
 )
 
 type fakeSource struct {
+	journals      []JournalIssue
+	organizations []Organization
+	versions      []VersionLink
+	translations  []VersionTranslation
+
+	authors     []Author
 	shelf       *models.Shelf
 	highlights  []models.EditionHighlight
 	works       map[int64]*models.Work
 	front       map[int64][]*models.Work
 	volumes     map[int64]*book.Book
-	conceptList []ConceptEntry
-	concepts    map[string]*Concept
-	// hiddenConcepts — понятия из списка, скрытые закрытым целиком.
-	hiddenConcepts map[string]bool
-	collections    []Collection
-	documents      []Document
+	collections []Collection
+	documents   []Document
 }
+
+func (f *fakeSource) JournalIssues(context.Context) ([]JournalIssue, error) { return f.journals, nil }
+func (f *fakeSource) JournalVolume(_ context.Context, issue JournalIssue) (*book.Book, error) {
+	return f.volumes[issue.WorkID], nil
+}
+
+func (f *fakeSource) Organizations(context.Context) ([]Organization, error) {
+	return f.organizations, nil
+}
+
+func (f *fakeSource) Versions(context.Context) ([]VersionLink, error) { return f.versions, nil }
+func (f *fakeSource) Translations(context.Context) ([]VersionTranslation, error) {
+	return f.translations, nil
+}
+
+func (f *fakeSource) Authors(context.Context) ([]Author, error) { return f.authors, nil }
 
 func (f *fakeSource) Shelf(context.Context) (*models.Shelf, error) { return f.shelf, nil }
 func (f *fakeSource) Highlights(context.Context) ([]models.EditionHighlight, error) {
@@ -35,13 +53,6 @@ func (f *fakeSource) FrontMatter(_ context.Context, id int64) ([]*models.Work, e
 }
 func (f *fakeSource) Volume(_ context.Context, id int64) (*book.Book, error) {
 	return f.volumes[id], nil
-}
-func (f *fakeSource) ConceptList(context.Context) ([]ConceptEntry, error) { return f.conceptList, nil }
-func (f *fakeSource) Concept(_ context.Context, slug string) (*Concept, error) {
-	if f.hiddenConcepts[slug] {
-		return nil, ErrConceptHidden
-	}
-	return f.concepts[slug], nil
 }
 func (f *fakeSource) Collections(context.Context) ([]Collection, error) { return f.collections, nil }
 func (f *fakeSource) Documents(context.Context) ([]Document, error)     { return f.documents, nil }
@@ -92,7 +103,6 @@ func fixture() *fakeSource {
 			100: volume,
 			103: {Sections: []book.Section{{Title: "«Без заглавия»", Blocks: []book.Block{{Pages: []book.Page{page(1, 1, "Содержание.")}}}}}},
 		},
-		concepts: map[string]*Concept{},
 	}
 }
 

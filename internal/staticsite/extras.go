@@ -1,7 +1,6 @@
 package staticsite
 
 import (
-	"context"
 	"fmt"
 	"html"
 	"regexp"
@@ -11,12 +10,8 @@ import (
 	"proofreader/pkg/book"
 )
 
-func (g *Generator) writeCollections(ctx context.Context) error {
-	list, err := g.Src.Collections(ctx)
-	if err != nil {
-		return fmt.Errorf("подборки: %w", err)
-	}
-	for _, c := range list {
+func (g *Generator) writeCollections() error {
+	for _, c := range g.collections {
 		p := CollectionFile(c.ID, c.Slug)
 		var b strings.Builder
 		fmt.Fprintf(&b, "<h1>%s</h1>\n", Esc(OneLine(c.Title)))
@@ -52,7 +47,6 @@ func (g *Generator) writeCollections(ctx context.Context) error {
 		if err := g.write(p, g.page(shell{path: p, title: c.Title, body: b.String(), prod: "/collections/" + c.Slug})); err != nil {
 			return err
 		}
-		g.extras = append(g.extras, link{"collection", c.Title, p})
 		g.addTitle("collection", c.Title, "Подборка", p)
 	}
 	return nil
@@ -122,12 +116,8 @@ func (g *Generator) relinkDocument(p, body string) string {
 	return dropInertBackLinks(body)
 }
 
-func (g *Generator) writeDocuments(ctx context.Context) error {
-	list, err := g.Src.Documents(ctx)
-	if err != nil {
-		return fmt.Errorf("разборы: %w", err)
-	}
-	for _, d := range list {
+func (g *Generator) writeDocuments() error {
+	for _, d := range g.documents {
 		p := DocumentFile(d.ID, d.Slug)
 		var b strings.Builder
 		fmt.Fprintf(&b, "<h1>%s</h1>\n", Esc(OneLine(d.Title)))
@@ -142,8 +132,24 @@ func (g *Generator) writeDocuments(ctx context.Context) error {
 		if err := g.write(p, g.page(shell{path: p, title: d.Title, body: b.String(), prod: prod})); err != nil {
 			return err
 		}
-		g.extras = append(g.extras, link{"document", d.Title, p})
 		g.addTitle("document", d.Title, "Разбор", p)
 	}
 	return nil
+}
+
+func (g *Generator) writeHomeExtras(b *strings.Builder) {
+	if len(g.collections) > 0 {
+		b.WriteString(`<section id="collections"><h2>Подборки</h2><ul>` + "\n")
+		for _, c := range g.collections {
+			writeCatalogLink(b, CollectionFile(c.ID, c.Slug), c.Title)
+		}
+		b.WriteString("</ul></section>\n")
+	}
+	if len(g.documents) > 0 {
+		b.WriteString(`<section id="documents"><h2>Разборы</h2><ul>` + "\n")
+		for _, d := range g.documents {
+			writeCatalogLink(b, DocumentFile(d.ID, d.Slug), d.Title)
+		}
+		b.WriteString("</ul></section>\n")
+	}
 }

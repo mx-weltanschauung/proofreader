@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"proofreader/internal/models"
@@ -11,14 +12,12 @@ import (
 	"proofreader/internal/seo"
 	"proofreader/internal/staticsite"
 	"proofreader/pkg/book"
-	"proofreader/pkg/markdown"
 )
 
 // StaticSource — источник статической читальни (internal/staticsite): те же
 // репозитории и сборщики, что у выгрузок и краулера, сведённые к типам
-// генератора. Живёт здесь, а не в staticsite: резолв адресов указателя,
-// подписи пунктов подборки и одобренная редакция разбора — внутренности
-// этого пакета, и вторая их копия разошлась бы с первой.
+// генератора. Подписи пунктов подборки и одобренную редакцию разбора
+// подготавливают общие функции этого пакета.
 
 type StaticEditions interface {
 	ShelfEditions
@@ -36,17 +35,12 @@ type StaticBooks interface {
 	Work(ctx context.Context, workID int64) (*book.Book, error)
 }
 
+type StaticJournalBooks interface {
+	JournalIssue(ctx context.Context, workID int64, pages []int, chapters map[int64]bool) (*book.Book, error)
+}
+
 type StaticPages interface {
 	ListPageMap(ctx context.Context, workID int64) ([]models.PageMapEntry, error)
-}
-
-type StaticIndex interface {
-	ConceptIndex
-	ArticleLinks(ctx context.Context, articleID int64) ([]repository.LinkWithTarget, error)
-}
-
-type StaticConceptShelf interface {
-	ConceptShelf(ctx context.Context) ([]repository.ConceptShelfRow, error)
 }
 
 type StaticCollections interface {
@@ -64,17 +58,41 @@ type StaticDocuments interface {
 	Page(ctx context.Context, nickname, slug string) (*seo.DocumentPage, error)
 }
 
+type StaticAuthors interface {
+	ListPublicAuthorMaterials(ctx context.Context) ([]repository.PublicAuthorMaterial, error)
+}
+
+type StaticVersionPublications interface {
+	ListPublicVersionPublications(ctx context.Context) ([]repository.PublicVersionPublication, error)
+}
+
+type StaticTranslations interface {
+	ListPublicCorpusTranslations(ctx context.Context) ([]repository.PublicCorpusTranslation, error)
+	CorpusAlignments(ctx context.Context, id int64) ([]models.TranslationAlignment, error)
+}
+
+type StaticEvents interface {
+	Organizations(ctx context.Context) ([]models.EventOrganizationDetail, error)
+	EventDetail(ctx context.Context, slug string) (*models.EventDetail, error)
+}
+
 type StaticSource struct {
+	journalIssues  []staticsite.JournalIssue
+	journalBooks   StaticJournalBooks
+	journalCredits CreditLister
+
+	events        StaticEvents
+	eventChapters closedChapterLister
+	versions      StaticVersionPublications
+	translations  StaticTranslations
+
+	authors     StaticAuthors
 	editions    StaticEditions
 	works       StaticWorks
 	books       StaticBooks
 	pages       StaticPages
-	index       StaticIndex
-	concepts    StaticConceptShelf
 	collections StaticCollections
 	documents   StaticDocuments
-	renderer    *markdown.Renderer
-	volumeMaps  map[int64]map[volumeKey]models.VolumeLocation
 	closed      ClosedStore
 	spans       ClosedSpansStore
 }
@@ -98,14 +116,84 @@ func (s *StaticSource) WithClosed(c ClosedStore) *StaticSource {
 
 func NewStaticSource(
 	editions StaticEditions, works StaticWorks, books StaticBooks, pages StaticPages,
-	index StaticIndex, concepts StaticConceptShelf, collections StaticCollections,
-	documents StaticDocuments, renderer *markdown.Renderer,
+	collections StaticCollections, documents StaticDocuments,
 ) *StaticSource {
 	return &StaticSource{
-		editions: editions, works: works, books: books, pages: pages, index: index,
-		concepts: concepts, collections: collections, documents: documents, renderer: renderer,
-		volumeMaps: map[int64]map[volumeKey]models.VolumeLocation{},
+		editions: editions, works: works, books: books, pages: pages,
+		collections: collections, documents: documents,
 	}
+}
+
+func (s *StaticSource) WithJournals(issues []staticsite.JournalIssue, books StaticJournalBooks, credits CreditLister) *StaticSource {
+	s.journalIssues, s.journalBooks, s.journalCredits = issues, books, credits
+	return s
+}
+
+func (s *StaticSource) JournalIssues(ctx context.Context) ([]staticsite.JournalIssue, error) {
+	issues := slices.Clone(s.journalIssues)
+	for i := range issues {
+		issue := &issues[i]
+		if len(issue.Articles) == 0 || s.journalCredits == nil {
+			continue
+		}
+		credits, err := s.journalCredits.ListCreditsByWork(ctx, issue.WorkID)
+		if err != nil {
+			return nil, fmt.Errorf("подписи статей работы %d: %w", issue.WorkID, err)
+		}
+		issue.Articles = slices.Clone(issue.Articles)
+		for i := range issue.Articles {
+			article := &issue.Articles[i]
+			var names []string
+			for _, credit := range credits[article.ChapterID] {
+				if name := strings.TrimSpace(credit.Printed); credit.Role == models.CreditRoleAuthor && name != "" {
+					names = append(names, name)
+				}
+			}
+			article.Authors = strings.Join(names, ", ")
+		}
+	}
+	return issues, nil
+}
+
+func (s *StaticSource) JournalVolume(ctx context.Context, issue staticsite.JournalIssue) (*book.Book, error) {
+	chapters := make(map[int64]bool, len(issue.Articles))
+	for _, article := range issue.Articles {
+		chapters[article.ChapterID] = true
+	}
+	return s.journalBooks.JournalIssue(ctx, issue.WorkID, issue.Pages, chapters)
+}
+
+func (s *StaticSource) WithAuthors(authors StaticAuthors) *StaticSource {
+	s.authors = authors
+	return s
+}
+
+func (s *StaticSource) Authors(ctx context.Context) ([]staticsite.Author, error) {
+	if s.authors == nil {
+		return nil, nil
+	}
+	rows, err := s.authors.ListPublicAuthorMaterials(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []staticsite.Author
+	byID := make(map[int64]int)
+	for _, row := range rows {
+		i, ok := byID[row.ID]
+		if !ok {
+			i = len(out)
+			byID[row.ID] = i
+			out = append(out, staticsite.Author{PersonLink: row.PersonLink})
+		}
+		if row.EditionID != 0 {
+			out[i].EditionIDs = append(out[i].EditionIDs, row.EditionID)
+		} else {
+			out[i].Publications = append(out[i].Publications, staticsite.AuthorPublication{
+				WorkID: row.WorkID, ChapterID: row.ChapterID, WorkTitle: row.WorkTitle, Title: row.Title,
+			})
+		}
+	}
+	return out, nil
 }
 
 func (s *StaticSource) Shelf(ctx context.Context) (*models.Shelf, error) {
@@ -156,82 +244,6 @@ func (s *StaticSource) Volume(ctx context.Context, workID int64) (*book.Book, er
 		return nil, nil
 	}
 	return nil, err
-}
-
-func (s *StaticSource) ConceptList(ctx context.Context) ([]staticsite.ConceptEntry, error) {
-	rows, err := s.concepts.ConceptShelf(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]staticsite.ConceptEntry, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, staticsite.ConceptEntry{Slug: r.Slug, Title: r.Title, Places: r.Places})
-	}
-	return out, nil
-}
-
-func (s *StaticSource) volumeMap(ctx context.Context, editionID int64) (map[volumeKey]models.VolumeLocation, error) {
-	if m, ok := s.volumeMaps[editionID]; ok {
-		return m, nil
-	}
-	locs, err := s.index.VolumeMap(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	m := buildVolumeMap(locs)
-	s.volumeMaps[editionID] = m
-	return m, nil
-}
-
-func (s *StaticSource) Concept(ctx context.Context, slug string) (*staticsite.Concept, error) {
-	c, err := s.index.GetConceptBySlug(ctx, slug)
-	if errors.Is(err, errConceptHidden) {
-		return nil, fmt.Errorf("%w: %q", staticsite.ErrConceptHidden, slug)
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := &staticsite.Concept{Title: c.Title}
-	for _, a := range c.Articles {
-		vols, err := s.volumeMap(ctx, a.EditionID)
-		if err != nil {
-			return nil, fmt.Errorf("карта томов издания %d: %w", a.EditionID, err)
-		}
-		art := staticsite.ConceptArticle{Edition: a.EditionTitle}
-		if a.WorkID != nil {
-			art.WorkID = *a.WorkID
-		}
-		if strings.TrimSpace(a.ArticleMarkdown) != "" {
-			art.HTML = s.renderer.Render(a.ArticleMarkdown)
-		}
-		for _, ref := range a.References {
-			path := ref.RubricPath
-			if len(path) == 0 && ref.Rubric != "" {
-				// Марксов разборщик вложенности не знает и шлёт только Rubric
-				// (см. комментарий у models.IndexReference.RubricPath).
-				path = []string{ref.Rubric}
-			}
-			r := staticsite.ConceptRef{
-				Path:      path,
-				Label:     referenceVolume(ref) + ", с. " + printedSpan(ref.PageStart, ref.PageEnd),
-				Uncertain: ref.IsUncertain,
-				Note:      ref.Note,
-			}
-			if workID, page, ok := resolveReference(ref, vols); ok {
-				r.WorkID, r.Page = workID, page
-			}
-			art.Refs = append(art.Refs, r)
-		}
-		links, err := s.index.ArticleLinks(ctx, a.ID)
-		if err != nil {
-			return nil, fmt.Errorf("отсылки статьи %d: %w", a.ID, err)
-		}
-		for _, l := range links {
-			art.Links = append(art.Links, staticsite.ConceptLink{Kind: l.Kind, Title: l.TargetTitle, Slug: l.TargetSlug})
-		}
-		out.Articles = append(out.Articles, art)
-	}
-	return out, nil
 }
 
 // Collections — витрина. CollectionRepository.List уже отбирает только

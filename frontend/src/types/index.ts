@@ -512,19 +512,18 @@ export interface Shelf {
   organizations?: EventOrganizationSummary[];
 }
 
-/**
- * Ответ `/api/static-archive` — текущая сборка статической читальни (вся
- * читальня одним архивом, /help#offline). `url` — прямой адрес файла в
- * бакете, `size` — байты, `date` — день сборки «ГГГГ-ММ-ДД», `works` — число
- * работ каталога в архиве.
- */
-export interface StaticArchive {
+export interface StaticArchiveFile {
   file: string;
   url: string;
   size: number;
   sha256: string;
+}
+
+/** Ответ `/api/static-archive` для раздела справки о чтении с диска. */
+export interface StaticArchive extends StaticArchiveFile {
   date: string;
   works: number;
+  without_search?: StaticArchiveFile;
 }
 
 export type ParagraphStart = 'auto' | 'continue' | 'new_paragraph';

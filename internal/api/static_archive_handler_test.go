@@ -74,6 +74,66 @@ func TestStaticArchiveDownloadRedirectsToFile(t *testing.T) {
 	}
 }
 
+const withoutSearchFile = "chitalnya-2026-10-07-bez-poiska.zip"
+
+func pairedStaticManifest(file string) string {
+	companion := `,"without_search":{"file":"` + file +
+		`","size":333000,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`
+	return strings.Replace(goodStaticManifest, `"works":203,`, `"works":203`+companion+`,`, 1)
+}
+
+func TestStaticArchiveOffersBothFiles(t *testing.T) {
+	srv, _ := staticBucket(t, http.StatusOK, pairedStaticManifest(withoutSearchFile))
+	h := NewStaticArchiveHandler(srv.URL, srv.Client())
+	w := serveStatic(h.Get, "/api/static-archive")
+	var body struct {
+		WithoutSearch *struct {
+			File   string `json:"file"`
+			URL    string `json:"url"`
+			Size   int64  `json:"size"`
+			SHA256 string `json:"sha256"`
+		} `json:"without_search"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusOK || body.WithoutSearch == nil {
+		t.Fatalf("вариант без поиска отсутствует: %d %s", w.Code, w.Body)
+	}
+	if got := body.WithoutSearch; got.File != withoutSearchFile || got.URL != srv.URL+"/"+withoutSearchFile ||
+		got.Size != 333000 || len(got.SHA256) != 64 {
+		t.Fatalf("вариант без поиска: %+v", got)
+	}
+	w = serveStatic(h.Download, "/api/static-archive/download?variant=without-search")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != srv.URL+"/"+withoutSearchFile {
+		t.Errorf("скачивание без поиска: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+func TestStaticArchiveRefusesMissingOrInvalidVariant(t *testing.T) {
+	for name, body := range map[string]string{
+		"другая дата": pairedStaticManifest("chitalnya-2026-10-06-bez-poiska.zip"),
+		"чужой адрес": pairedStaticManifest("https://evil.example/" + withoutSearchFile),
+		"нет суммы":   strings.Replace(pairedStaticManifest(withoutSearchFile), strings.Repeat("0123456789abcdef", 4), "", 1),
+		"пустой файл": strings.Replace(pairedStaticManifest(withoutSearchFile), `"size":333000`, `"size":0`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := staticBucket(t, http.StatusOK, body)
+			h := NewStaticArchiveHandler(srv.URL, srv.Client())
+			if w := serveStatic(h.Download, "/api/static-archive/download?variant=without-search"); w.Code != http.StatusServiceUnavailable {
+				t.Errorf("код %d, хотел 503", w.Code)
+			}
+		})
+	}
+	srv, _ := staticBucket(t, http.StatusOK, goodStaticManifest)
+	h := NewStaticArchiveHandler(srv.URL, srv.Client())
+	for variant, want := range map[string]int{"without-search": http.StatusNotFound, "unknown": http.StatusBadRequest} {
+		if w := serveStatic(h.Download, "/api/static-archive/download?variant="+variant); w.Code != want {
+			t.Errorf("%s: код %d, хотел %d", variant, w.Code, want)
+		}
+	}
+}
+
 func TestStaticArchiveWithoutURLIsAbsent(t *testing.T) {
 	h := NewStaticArchiveHandler("", http.DefaultClient)
 	for _, f := range []http.HandlerFunc{h.Get, h.Download} {

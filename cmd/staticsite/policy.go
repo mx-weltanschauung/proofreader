@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 // policy — что идёт в архив, сведённое из -exclude и -only. Одно на build и
 // check: самопроверка обязана судить ровно тот состав, что собран.
 type policy struct {
+	issues map[int64]issueApproval
 	// exclude — снятые работы вместе с их передними листами и закрытые.
 	exclude map[int64]bool
 	// only — каталог боевого вместе с передними листами; nil — все работы.
@@ -32,9 +34,10 @@ type policy struct {
 	// нет на боевом (-only-pages: там их скрывает закрытая глава, а у нас она
 	// может быть ещё открыта). Снятый аппарат живёт отдельно, в apparatus.
 	closedPages map[int64]map[int]bool
+	prodPages   map[int64][]int
 }
 
-func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, onlyPagesFile string) (*policy, error) {
+func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, onlyPagesFile, onlyIssuesFile string) (*policy, error) {
 	list, err := readExclude(excludeFile)
 	if err != nil {
 		return nil, err
@@ -84,6 +87,10 @@ func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, 
 	// Закрытые главы локальной базы: контекст сборки без claims их полос не
 	// видит, но самопроверка должна знать, что их в архиве быть не может.
 	if err := p.addLocalClosedPages(ctx, pool); err != nil {
+		return nil, err
+	}
+
+	if err := p.loadIssues(ctx, pool, onlyIssuesFile); err != nil {
 		return nil, err
 	}
 
@@ -169,6 +176,7 @@ func (p *policy) addMissingOnProd(ctx context.Context, pool *pgxpool.Pool, file 
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
+	p.prodPages = prod
 	ids := make([]int64, 0, len(only))
 	for _, w := range only {
 		if p.exclude[w.ID] {
@@ -268,14 +276,6 @@ func (p *policy) excludedIDs() []int64 {
 	return append(sortedKeys(p.exclude), p.apparatusFront...)
 }
 
-// onlyIDs — каталог боевого с передними листами; nil — без ограничения.
-func (p *policy) onlyIDs() []int64 {
-	if p.only == nil {
-		return nil
-	}
-	return sortedKeys(p.only)
-}
-
 // closedWorks — работы, закрытые любым путём.
 func closedWorks(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
 	rows, err := pool.Query(ctx, `SELECT id FROM closed_works ORDER BY id`)
@@ -317,7 +317,7 @@ func childrenOf(ctx context.Context, pool *pgxpool.Pool, ids []int64) ([]int64, 
 
 // localTitles — заглавия работ локальной базы по номерам.
 func localTitles(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
-	rows, err := pool.Query(ctx, `SELECT id, title FROM works WHERE id = ANY($1)`, ids)
+	rows, err := pool.Query(ctx, `SELECT id, title FROM works WHERE id = ANY($1) AND role <> $2`, ids, models.WorkRoleJournalIssue)
 	if err != nil {
 		return nil, fmt.Errorf("заглавия работ: %w", err)
 	}
@@ -393,16 +393,59 @@ func prodPrinted(ctx context.Context, pool *pgxpool.Pool, file string, apparatus
 
 // writeBuilt пишет состав сборки (-built): из него static-release.sh
 // собирает chitalnya-<дата>.build.json.
-func writeBuilt(path string, g *staticsite.Generator) error {
+func writeBuilt(path string, g *staticsite.Generator, pol *policy) error {
 	catalog, all := g.Built()
-	data, err := json.Marshal(struct {
+	pages := g.BuiltPages()
+	issues := g.BuiltIssues()
+	data := struct {
 		CatalogIDs []int64 `json:"catalog_ids"`
 		WorkIDs    []int64 `json:"work_ids"`
-	}{catalog, all})
+		// IssueIDs — ID работ номеров, входящих в WorkIDs, вне CatalogIDs.
+		IssueIDs          []int64          `json:"issue_ids"`
+		Issues            []issueApproval  `json:"issues"`
+		PageIDs           map[int64][]int  `json:"page_ids"`
+		PageIDsSHA256     map[int64]string `json:"page_ids_sha256"`
+		AllowedPageSHA256 map[int64]string `json:"allowed_pages_sha256"`
+	}{
+		CatalogIDs: catalog, WorkIDs: all, IssueIDs: []int64{}, Issues: []issueApproval{},
+		PageIDs: pages, PageIDsSHA256: make(map[int64]string, len(all)), AllowedPageSHA256: make(map[int64]string, len(all)),
+	}
+	for _, id := range all {
+		data.PageIDsSHA256[id] = pageListSHA256(pages[id])
+		if built, ok := issues[id]; ok {
+			approved := pol.issues[id]
+			data.IssueIDs = append(data.IssueIDs, id)
+			data.AllowedPageSHA256[id] = pageListSHA256(approved.Pages)
+			packed := approved
+			packed.Pages = pages[id]
+			packed.Articles = []issueArticle{}
+			for _, article := range approved.Articles {
+				if slices.Contains(built, article.ID) {
+					packed.Articles = append(packed.Articles, article)
+				}
+			}
+			data.Issues = append(data.Issues, packed)
+		} else if pol.prodPages != nil {
+			allowed, ok := pol.prodPages[id]
+			if !ok {
+				return fmt.Errorf("работа %d: не записать состав сборки без карты боевого", id)
+			}
+			data.AllowedPageSHA256[id] = pageListSHA256(allowed)
+		}
+	}
+	body, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return os.WriteFile(path, append(body, '\n'), 0o644)
+}
+
+// pageListSHA256 hashes a compact JSON array, ordered by internal number.
+func pageListSHA256(nums []int) string {
+	sorted := append([]int{}, nums...)
+	slices.Sort(sorted)
+	body, _ := json.Marshal(slices.Compact(sorted))
+	return fmt.Sprintf("%x", sha256.Sum256(body))
 }
 
 func sortedKeys[V any](m map[int64]V) []int64 {
@@ -448,6 +491,11 @@ func printChildren(ctx context.Context, pool *pgxpool.Pool, onlyFile string) err
 func (p *policy) wholeWorksOut(ctx context.Context, pool *pgxpool.Pool) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	for _, id := range p.excludedIDs() {
+		out[id] = true
+	}
+	// Номера идут на журнальную полку через отдельный источник. Вклейки
+	// и указатель не должны подхватывать их несверенную разметку.
+	for id := range p.issues {
 		out[id] = true
 	}
 	if p.only == nil {

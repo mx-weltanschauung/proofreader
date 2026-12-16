@@ -93,14 +93,22 @@ const (
 )
 
 func TestVolumeSplitsIntoFiles(t *testing.T) {
-	out := build(t, fixture())
+	src := fixture()
+	chapter := quoteChapter(100, 10, "Анархизм или социализм?", 1, 2, 3)
+	chapter.Slug = "anarhizm-ili-socializm"
+	src.volumes[100].ChapterOutline = []*models.Chapter{chapter}
+	out := t.TempDir()
+	g := &Generator{Src: src, Out: out, BaseURL: "https://lib.example.org",
+		PublicChapters: map[int64][]*models.Chapter{100: {chapter}}}
+	if err := g.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	text := read(t, out, ch10)
 	mustContain(t, "глава 10", text,
 		`<h1 id="ch-10">Анархизм или социализм?</h1>`,
 		`<h2 id="ch-11">Диалектический метод</h2>`,
 		`id="p2"`, `id="p3"`, "Начало.", "Метод.",
-		`<div class="text" data-pagefind-body>`,
-		`data-pagefind-filter="издание[data-value]" data-value="И. В. Сталин. Сочинения"`,
+		`<div class="text">`,
 		`<a href="#ch-11">Диалектический метод</a>`,
 		`<a rel="prev" href="../../works/100-stalin-t01/vne-glav-1.html">`,
 		`<a rel="next" href="../../`+ch12+`">`,
@@ -160,10 +168,23 @@ func TestEmptyVolumeLeavesNoTrace(t *testing.T) {
 	}
 }
 
+func TestSubjectIndexIsAbsent(t *testing.T) {
+	out := build(t, extrasFixture())
+	if exists(out, "concepts") {
+		t.Error("предметный указатель попал в архив")
+	}
+	for _, file := range []string{HomeFile, ch10, assetTitles, "PROCHTI.txt"} {
+		body := read(t, out, file)
+		for _, marker := range []string{"concepts/", `"concept"`, "предметный указатель", ">Указатель<"} {
+			if strings.Contains(body, marker) {
+				t.Errorf("%s содержит %q", file, marker)
+			}
+		}
+	}
+}
+
 func TestFixtureBuildPassesSiteCheck(t *testing.T) {
 	src := extrasFixture()
-	c := conceptFixture()
-	src.conceptList, src.concepts = c.conceptList, c.concepts
 	out := build(t, src)
 	problems, err := sitecheck.Run(sitecheck.Options{
 		Dir: out, AllowedExternal: "https://lib.example.org/",

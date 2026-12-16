@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { DWELL_MS, RECENT_LIMIT } from '../utils/readingHistory';
+export { DWELL_MS, RECENT_LIMIT } from '../utils/readingHistory';
 
 export function computeProgress(
   scrollTop: number,
@@ -30,20 +32,6 @@ export const RECENT_KEY = 'reading-recent';
  * пропало бы его «Продолжить».
  */
 export const LEGACY_LAST_READ_KEY = 'reading-last';
-
-/**
- * Дочитанные главы из списка не убираются: «дочитал» по прокрутке не
- * определить (блок сносок стоит внизу главы, и прыжок к нему выглядел бы
- * концом чтения). Их вытесняет потолок.
- */
-export const RECENT_LIMIT = 5;
-
-/**
- * Сколько глава должна пробыть на экране, прежде чем попасть в список:
- * пролистанная мимо глава — не начатая. Считается только время видимой
- * вкладки и только за одно открытие.
- */
-export const DWELL_MS = 60_000;
 
 export interface LastRead {
   workId: number;

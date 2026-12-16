@@ -6,6 +6,7 @@ package sitecheck
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -44,6 +45,13 @@ type Options struct {
 	// расхождение: Forbidden считается по локальной разметке is_apparatus, а
 	// она бывает другой, чем та, по которой снимали на боевом.
 	OnProd map[int64][]int
+	// IssueArticles — локальные ID статей, разрешённых для каждого номера.
+	IssueArticles map[int64]map[int64]bool
+	// ExpectedArticles — строки, рассчитанные по разрешённому оглавлению и
+	// выведенным полосам. nil отключает сверку состава индекса.
+	ExpectedArticles [][]string
+	// NoSearch forbids the archive-wide search UI and its files.
+	NoSearch bool
 }
 
 type Problem struct{ File, Message string }
@@ -53,23 +61,31 @@ func (p Problem) String() string { return p.File + ": " + p.Message }
 type ref struct{ file, tag, value string }
 
 type checker struct {
-	opt      Options
-	ids      map[string]map[string]bool
-	refs     []ref
-	problems []Problem
+	opt         Options
+	ids         map[string]map[string]bool
+	refs        []ref
+	problems    []Problem
+	markers     map[string]locationMarker
+	locations   []locationMap
+	sections    map[string]int64
+	lookup      *lookupCatalog
+	lookupForms []lookupForm
+	fulltext    bool
+	articleRows map[[5]string]int
 }
-
-// Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
-const pagefindDir = "pagefind"
 
 var leaks = []string{"/api/", "X-Reader-Key"}
 
 func Run(opt Options) ([]Problem, error) {
-	c := &checker{opt: opt, ids: map[string]map[string]bool{}}
+	c := &checker{opt: opt, ids: map[string]map[string]bool{}, markers: map[string]locationMarker{}, sections: map[string]int64{}}
 	if err := filepath.WalkDir(opt.Dir, c.visit); err != nil {
 		return nil, err
 	}
 	c.checkRefs()
+	c.checkArticleTitles()
+	c.checkLocations()
+	c.checkLookupCatalog()
+	c.checkFulltext()
 	c.checkCompleteness()
 	c.checkExcluded()
 	c.checkAllowed()
@@ -97,10 +113,25 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		return err
 	}
 	relPath = filepath.ToSlash(relPath)
-	if d.IsDir() {
-		if relPath == pagefindDir {
+	switch relPath {
+	case "pagefind", "serve-linux", "serve-windows.exe", "serve-macos", "serve-macos-intel":
+		c.problem(relPath, "остаток прежней сборки")
+		if d.IsDir() {
 			return filepath.SkipDir
 		}
+		return nil
+	}
+	if c.opt.NoSearch {
+		switch relPath {
+		case "search", "assets/fulltext", "assets/titles.js", "assets/search.js", "assets/search-page.js":
+			c.problem(relPath, "файл или каталог поиска в сборке без поиска")
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+	}
+	if d.IsDir() {
 		return nil
 	}
 	ext := path.Ext(relPath)
@@ -110,6 +141,10 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 	data, err := os.ReadFile(full)
 	if err != nil {
 		return err
+	}
+	if (relPath == "assets/reader/reader.js" || relPath == "assets/reader/reader.css") &&
+		len(bytes.TrimSpace(data)) == 0 {
+		c.problem(relPath, "обязательный файл пуст")
 	}
 	for _, l := range leaks {
 		if bytes.Contains(data, []byte(l)) {
@@ -121,6 +156,14 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		return c.parseHTML(relPath, data)
 	case ".css":
 		c.checkCSS(relPath, string(data))
+	case ".js":
+		if relPath == editionCatalogFile {
+			c.readLookupCatalog(string(data))
+		} else if relPath == "assets/titles.js" {
+			c.readTitles(relPath, string(data))
+		} else if strings.HasPrefix(relPath, "assets/locations/") {
+			c.readLocations(relPath, string(data))
+		}
 	}
 	return nil
 }
@@ -136,16 +179,44 @@ func (c *checker) parseHTML(file string, data []byte) error {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	ids := map[string]bool{}
+	work, inWork := workOfFile(file)
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			want := linkAttrs[n.Data]
+			var id string
 			for _, a := range n.Attr {
+				if c.opt.NoSearch && n.Data == "input" && a.Key == "type" && a.Val == "search" {
+					c.problem(file, "поле поиска в сборке без поиска")
+				}
+				if file == "search/index.html" && a.Key == "data-offline-fulltext" {
+					c.fulltext = true
+				}
+				if a.Key == "data-offline-lookup" {
+					c.readLookupForm(file, n)
+				}
+				if a.Key == "data-offline-progress" {
+					c.readProgressSection(file, a.Val)
+				}
 				if a.Key == "id" {
-					ids[a.Val] = true
+					id = a.Val
+					ids[id] = true
 				}
 				if want != "" && a.Key == want {
 					c.refs = append(c.refs, ref{file: file, tag: n.Data, value: a.Val})
+				}
+			}
+			if inWork {
+				if articles, ok := c.opt.IssueArticles[work]; ok {
+					if chapter, ok := strings.CutPrefix(id, "ch-"); ok {
+						chapterID, err := strconv.ParseInt(chapter, 10, 64)
+						if err != nil || !articles[chapterID] {
+							c.problem(file, "статья %s вне списка допуска", chapter)
+						}
+					}
+				}
+				if printed, ok := printedOf(id); ok {
+					c.readLocationMarker(file, id, work, printed, n)
 				}
 			}
 			if n.Data == "style" && n.FirstChild != nil {
@@ -177,6 +248,61 @@ func (c *checker) checkCSS(file, css string) {
 			continue
 		}
 		c.checkRelative(ref{file: file, tag: "css", value: v})
+	}
+}
+
+func (c *checker) readTitles(file, data string) {
+	body, prefix := strings.CutPrefix(strings.TrimSpace(data), "window.TITLES=")
+	body, suffix := strings.CutSuffix(body, ";")
+	var rows [][]string
+	if !prefix || !suffix || json.Unmarshal([]byte(body), &rows) != nil {
+		c.problem(file, "индекс заглавий не разобран")
+		return
+	}
+	c.articleRows = make(map[[5]string]int)
+	for i, row := range rows {
+		if len(row) < 4 || strings.TrimSpace(row[3]) == "" || strings.HasPrefix(row[3], "/") || hasScheme(row[3]) {
+			c.problem(file, "неверный адрес в записи %d", i+1)
+			continue
+		}
+		c.refs = append(c.refs, ref{file: file, tag: "title", value: "../" + row[3]})
+		target, frag, _ := strings.Cut(row[3], "#")
+		work, inWork := workOfFile(target)
+		_, journal := c.opt.IssueArticles[work]
+		if row[0] == "article" {
+			if len(row) != 5 || !inWork || frag == "" || c.opt.IssueArticles != nil && !journal {
+				c.problem(file, "неверная ссылка на статью в записи %d", i+1)
+			} else {
+				c.articleRows[[5]string(row)]++
+			}
+		} else if journal && (row[0] == "work" || row[0] == "chapter") {
+			c.problem(file, "журнальная работа %d в индексе обычных томов", work)
+		}
+	}
+}
+
+func (c *checker) checkArticleTitles() {
+	if c.opt.NoSearch || c.opt.ExpectedArticles == nil {
+		return
+	}
+	const file = "assets/titles.js"
+	counts := make(map[[5]string]int)
+	for _, row := range c.opt.ExpectedArticles {
+		if len(row) != 5 {
+			c.problem(file, "индекс статей: неверный формат ожидаемой строки")
+			continue
+		}
+		counts[[5]string(row)]++
+	}
+	for row, count := range counts {
+		if c.articleRows[row] < count {
+			c.problem(file, "индекс статей: отсутствует ожидаемая запись %q для %s", row[1], row[3])
+		}
+	}
+	for row, count := range c.articleRows {
+		if counts[row] < count {
+			c.problem(file, "индекс статей: лишняя запись для %s", row[3])
+		}
 	}
 }
 

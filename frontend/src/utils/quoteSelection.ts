@@ -166,6 +166,7 @@ function normalizeQuoteForHuman(s: string): string {
 export function readSelection(
   root: HTMLElement,
   marker: (pageNumber: number) => string,
+  exclude?: string,
 ): SelectedQuote | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
@@ -179,6 +180,7 @@ export function readSelection(
 
   const clone = document.createElement('div');
   clone.append(range.cloneContents());
+  if (exclude) clone.querySelectorAll(exclude).forEach((el) => el.remove());
   const flat = flattenText(clone);
   if (normalizeQuote(flat.text) === '') return null;
 

@@ -43,10 +43,10 @@ func (archWorks) GetByID(_ context.Context, id int64) (*models.Work, error) {
 	return &models.Work{ID: id}, nil
 }
 
-func archiveWith(cutWork int64, spans *prodSpans, whole map[int64]bool, idx indexSource) *archive {
+func archiveWith(cutWork int64, spans *prodSpans, whole map[int64]bool) *archive {
 	return newArchive(archiveInputs{
 		Works: archWorks{}, Documents: archDocs{}, Cuts: archCuts{work: cutWork},
-		Closed: fakeClosedBase{}, Index: idx,
+		Closed: fakeClosedBase{},
 	}, spans, whole, "https://lib.example.org")
 }
 
@@ -68,7 +68,7 @@ func assertCutHidden(t *testing.T, body string) {
 }
 
 func TestArchiveDocumentCutFromOpenPageIsShown(t *testing.T) {
-	body := cutPage(t, archiveWith(1, &prodSpans{base: fakeSpans{}}, map[int64]bool{}, nil))
+	body := cutPage(t, archiveWith(1, &prodSpans{base: fakeSpans{}}, map[int64]bool{}))
 	if !strings.Contains(body, "Текст источника") {
 		t.Errorf("контроль: открытая вклейка не показана, проверка ниже ничего не доказывает: %s", body)
 	}
@@ -76,28 +76,12 @@ func TestArchiveDocumentCutFromOpenPageIsShown(t *testing.T) {
 
 func TestArchiveDocumentCutFromWholeWorkOutIsUnavailable(t *testing.T) {
 	spans := &prodSpans{base: fakeSpans{}}
-	assertCutHidden(t, cutPage(t, archiveWith(7, spans, map[int64]bool{7: true}, nil)))
+	assertCutHidden(t, cutPage(t, archiveWith(7, spans, map[int64]bool{7: true})))
 }
 
 func TestArchiveDocumentCutFromProdMissingPageIsUnavailable(t *testing.T) {
 	spans := &prodSpans{base: fakeSpans{}, extra: map[int64]map[int]bool{1: {4: true}}}
-	assertCutHidden(t, cutPage(t, archiveWith(1, spans, map[int64]bool{}, nil)))
-}
-
-func TestArchiveIndexHidesArticleWithSourceMissingOnProd(t *testing.T) {
-	w10, w11 := int64(10), int64(11)
-	art := func(id int64, work *int64) *models.IndexArticle {
-		return &models.IndexArticle{ID: id, EditionID: 1, WorkID: work, SourcePageStart: 1, SourcePageEnd: 3}
-	}
-	idx := fakeIndex{&models.IndexConcept{Title: "К", Articles: []*models.IndexArticle{art(1, &w10), art(2, &w11)}}}
-	spans := &prodSpans{base: fakeSpans{}, extra: map[int64]map[int]bool{10: {2: true}}}
-	c, err := archiveWith(1, spans, map[int64]bool{}, idx).Index.GetConceptBySlug(context.Background(), "k")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.Articles) != 1 || c.Articles[0].ID != 2 {
-		t.Errorf("статьи = %v, хотел одну (id 2)", c.Articles)
-	}
+	assertCutHidden(t, cutPage(t, archiveWith(1, spans, map[int64]bool{})))
 }
 
 // archCollections — одна опубликованная сотрудническая подборка из пунктов на

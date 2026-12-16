@@ -51,6 +51,9 @@ func (fakeClosedBase) ClosedIDs(context.Context) (map[int64]bool, error) {
 func (fakeClosedBase) ClosedEditionIDs(context.Context) (map[int64]bool, error) {
 	return map[int64]bool{}, nil
 }
+func (fakeClosedBase) AllClosedChapterIDs(context.Context) (map[int64]bool, error) {
+	return nil, nil
+}
 func (fakeClosedBase) WorksWithClosedChapters(context.Context) (map[int64]bool, error) {
 	return map[int64]bool{}, nil
 }
