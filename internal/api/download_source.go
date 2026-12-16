@@ -343,32 +343,21 @@ func (s *DownloadSource) Collection(ctx context.Context, nickname, slug string, 
 	// Закрытые главы работ подборки — для не-сотрудника: пункт на закрытой
 	// главе недоступен, как пункт на закрытой работе.
 	fingerprinted := map[int64]bool{}
-	closedChapters := map[int64]bool{}
-	if !staffContext(ctx) {
-		for _, wid := range collectionWorkIDs(rows) {
-			chapters, err := s.collections.ChaptersForWorks(ctx, []int64{wid})
-			if err != nil {
-				return nil, fmt.Errorf("главы работы %d: %w", wid, err)
-			}
-			for _, c := range chapters {
-				if chapterIsClosed(c) {
-					closedChapters[c.ID] = true
-				}
-			}
-		}
+	closedChapters, err := s.collectionClosedChapters(ctx, rows)
+	if err != nil {
+		return nil, err
 	}
 	for _, row := range rows {
 		cacheKey = latestOf(cacheKey, row.Item.UpdatedAt)
 
-		if itemIsClosed(row.Item, closed) ||
-			(row.Item.ChapterID != nil && closedChapters[*row.Item.ChapterID]) {
+		if collectionItemClosed(row.Item, closed, closedChapters) {
 			b.Meta.Missing = append(b.Meta.Missing, unavailableSourceLabel)
 			b.Meta.CacheVariant += fmt.Sprintf("u%d.", row.Item.ID)
 			continue
 		}
 
-		section, pages, ok := s.collectionItemSection(ctx, collection.ID, row)
-		if !ok {
+		section, pages, err := s.collectionItemSection(ctx, row)
+		if err != nil {
 			// Источник удалён или пересоздан. Молча терять пункт оглавления
 			// нельзя — он перечисляется на титуле.
 			b.Meta.Missing = append(b.Meta.Missing, itemLabel(row))
@@ -404,16 +393,37 @@ func (s *DownloadSource) Collection(ctx context.Context, nickname, slug string, 
 // закрытой работе.
 const unavailableSourceLabel = "недоступный источник"
 
+func (s *DownloadSource) collectionClosedChapters(ctx context.Context, rows []repository.ItemRow) (map[int64]bool, error) {
+	closed := map[int64]bool{}
+	if staffContext(ctx) {
+		return closed, nil
+	}
+	chapters, err := s.collections.ChaptersForWorks(ctx, collectionWorkIDs(rows))
+	if err != nil {
+		return nil, fmt.Errorf("главы подборки: %w", err)
+	}
+	for _, chapter := range chapters {
+		if chapterIsClosed(chapter) {
+			closed[chapter.ID] = true
+		}
+	}
+	return closed, nil
+}
+
+func collectionItemClosed(item models.CollectionItem, works ClosedSet, chapters map[int64]bool) bool {
+	return itemIsClosed(item, works) || item.ChapterID != nil && chapters[*item.ChapterID]
+}
+
 // collectionItemSection собирает секцию одного элемента подборки.
 func (s *DownloadSource) collectionItemSection(
-	ctx context.Context, collectionID int64, row repository.ItemRow,
-) (book.Section, []*models.Page, bool) {
+	ctx context.Context, row repository.ItemRow,
+) (book.Section, []*models.Page, error) {
 	item := row.Item
 	if item.WorkID == nil {
-		return book.Section{}, nil, false
+		return book.Section{}, nil, ErrNotFound
 	}
 	if item.Kind == models.CollectionItemKindChapter && item.ChapterID == nil {
-		return book.Section{}, nil, false
+		return book.Section{}, nil, ErrNotFound
 	}
 
 	start, end, ok := collectionItemRange(row)
@@ -422,20 +432,26 @@ func (s *DownloadSource) collectionItemSection(
 		// верхнего уровня, как это делает ItemPages.
 		chapters, err := s.collections.ChaptersForWorks(ctx, []int64{*item.WorkID})
 		if err != nil {
-			return book.Section{}, nil, false
+			return book.Section{}, nil, err
 		}
 		if start, end, ok = topLevelPageRange(chapters, *item.WorkID); !ok {
 			pageMap, err := s.pages.ListPageMap(ctx, *item.WorkID)
-			if err != nil || len(pageMap) == 0 {
-				return book.Section{}, nil, false
+			if err != nil {
+				return book.Section{}, nil, err
+			}
+			if len(pageMap) == 0 {
+				return book.Section{}, nil, ErrNotFound
 			}
 			start, end = pageMap[0].PageNumber, pageMap[len(pageMap)-1].PageNumber
 		}
 	}
 
 	pages, err := s.pages.GetPageRange(ctx, *item.WorkID, start, end)
-	if err != nil || len(pages) == 0 {
-		return book.Section{}, nil, false
+	if err != nil {
+		return book.Section{}, nil, err
+	}
+	if len(pages) == 0 {
+		return book.Section{}, nil, ErrNotFound
 	}
 
 	offset := 0
@@ -445,7 +461,11 @@ func (s *DownloadSource) collectionItemSection(
 
 	node := book.Node{Title: itemLabel(row), Start: start, End: end}
 	if item.Kind == models.CollectionItemKindChapter && item.ChapterID != nil {
-		if chapters, err := s.collections.ChaptersForWorks(ctx, []int64{*item.WorkID}); err == nil {
+		chapters, err := s.collections.ChaptersForWorks(ctx, []int64{*item.WorkID})
+		if err != nil {
+			return book.Section{}, nil, err
+		}
+		{
 			if !staffContext(ctx) {
 				// Закрытые подглавы не-сотрудника: полосы уже отфильтрованы,
 				// но пустая секция напечатала бы заголовок.
@@ -472,7 +492,7 @@ func (s *DownloadSource) collectionItemSection(
 	section := book.BuildSection(node, rendered.pages)
 	section.NotesHTML = rendered.notesHTML
 	section.Author = itemAuthor(row)
-	return section, pages, true
+	return section, pages, nil
 }
 
 // collectionItemRange — собственные границы элемента-главы, уже подтянутые

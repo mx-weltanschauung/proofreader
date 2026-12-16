@@ -50,6 +50,15 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('страница справки', () => {
+  it('показывает команду вычитки со сканом для локальной модели', () => {
+    setup();
+    expect(
+      screen.getByText(
+        'proofread-assist run НОМЕР_РАБОТЫ --profile local-vision --model-url URL --model ИМЯ_МОДЕЛИ',
+      ),
+    ).toBeVisible();
+  });
+
   // Ссылка из подвала ведёт на /help#offline: раздел обязан стоять сразу за
   // «Забрать с собой», а тот — называть его.
   it('ведёт из «Забрать с собой» в раздел об архиве сразу за ним', () => {

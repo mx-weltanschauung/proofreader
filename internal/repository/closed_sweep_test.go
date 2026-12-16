@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -80,6 +81,7 @@ type closedSweep struct {
 	refs                                []int64
 	readingRefs                         [3]int64 // открытая цель, закрытый том, закрытая глава
 	staffItems, readerItems             []int64
+	meetings                            []int64
 	cuts                                []int64
 	track, openTrack, recording         int64
 	openRecording                       int64
@@ -342,6 +344,12 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 		item(readerColl, "chapter", ch(f.open), f.open, "Открытый пункт", 3),
 	}
 	f.ch.readerItem = item(readerColl, "chapter", &f.ch.grandchild, f.ch.work, "Подглава "+chapterMarker, 4)
+
+	for _, cid := range []int64{staff, readerColl} {
+		f.meetings = append(f.meetings, one(`INSERT INTO collection_meetings(collection_id, position, title)
+			VALUES ($1,1,'Занятие') RETURNING id`, cid))
+		exec(`UPDATE collection_items SET meeting_position=1 WHERE collection_id=$1`, cid)
+	}
 
 	// Одобренные разборы, сотруднический и читательский, под одним слагом;
 	// вклейки из закрытого и из открытого.
@@ -722,6 +730,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"audio/{id}":                     ids(f.track, f.openTrack, f.ch.track, f.ch.sharedTrack, f.ch.openTrack),
 		"rec/{id}":                       ids(f.recording, f.openRecording, f.ch.recording, f.ch.parentRecording),
 		"help-meetings/{meetingId}":      {"0"},
+		"meetings/{meetingId}":           ids(f.meetings...),
 		"help-requests/{id}":             ids(f.helpRequests...),
 		"parts/{part}":                   ids(f.helpParts...),
 		"offers/{offer}":                 ids(f.helpOffers...),
@@ -964,6 +973,26 @@ func sweepDo(t *testing.T, h http.Handler, path, token string) sweepResponse {
 			t.Fatalf("%s: gzip: %v", path, err)
 		}
 	}
+	if rec.Header().Get("Content-Type") == "application/zip" && strings.Contains(path, "/meetings/") {
+		archive, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatalf("%s: ZIP: %v", path, err)
+		}
+		var content bytes.Buffer
+		for _, file := range archive.File {
+			reader, err := file.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = io.Copy(&content, reader)
+			reader.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		body = content.Bytes()
+	}
+
 	text := string(body) + "\n" + rec.Header().Get("Location") + "\n" + strings.Join(rec.Header().Values("Link"), "\n")
 	return sweepResponse{code: rec.Code, text: text, loc: rec.Header().Get("Location"), cacheControl: rec.Header().Get("Cache-Control")}
 }
@@ -1121,6 +1150,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		ORDER BY v.id LIMIT 1 RETURNING id`, f.compositionClosed).Scan(&f.electronicDraft); err != nil {
 		t.Fatal(err)
 	}
+
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
@@ -1161,6 +1191,16 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 	}
 
 	closeSweepChapter(t, router, f, cache)
+	for _, token := range []string{"", f.readerTok, f.editorTok, f.adminTok} {
+		path := fmt.Sprintf("/api/collections/podborka/meetings/%d/download", f.meetings[0])
+		archive := sweepDo(t, router, path, token)
+		if archive.code != 200 || !strings.Contains(archive.text, "Открытое заключение") ||
+			!strings.Contains(archive.text, "Источник недоступен") || strings.Contains(archive.text, "Конец речи соседки") ||
+			strings.Contains(archive.text, closedMarker) || strings.Contains(archive.text, chapterMarker) {
+			t.Fatalf("архив открыл закрытое или потерял открытое: %d %s", archive.code, archive.text)
+		}
+	}
+
 	latestPath := "/api/proofread-runs?work_id=" + itoa(f.ch.work) + "&chapter_id="
 	if res := sweepDo(t, router, latestPath+itoa(f.ch.closed), f.readerTok); res.code != http.StatusNotFound {
 		t.Fatalf("закрытая глава раскрыла черновик: %d", res.code)

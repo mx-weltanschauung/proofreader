@@ -412,6 +412,7 @@ func (rt *Router) Setup() *mux.Router {
 	// работы вне собраний. Полки эти же данные собирали шестью запросами в
 	// две волны — см. ShelfHandler.
 	public.HandleFunc("/shelf", rt.shelfHandler.Get).Methods("GET")
+	public.HandleFunc("/shelf/standalone", rt.shelfHandler.ListStandalone).Methods("GET")
 	// События: у организации под слагом только событие, буквальных сегментов
 	// под ней нет, поэтому второй шаблон ничего не перехватывает.
 	public.HandleFunc("/organizations/{slug}", rt.eventHandler.GetOrganization).Methods("GET")
@@ -828,6 +829,7 @@ func (rt *Router) Setup() *mux.Router {
 	public.HandleFunc("/collections/{slug}/items/{itemId}/pages", rt.collectionHandler.ItemPages).Methods("GET")
 	// Скачивание подборки файлом. Публично по той же причине, что и у тома выше.
 	public.HandleFunc("/collections/{slug}/download", rt.downloadHandler.Collection).Methods("GET")
+	public.HandleFunc("/collections/{slug}/meetings/{meetingId}/download", rt.downloadHandler.Meeting).Methods("GET")
 
 	// Второй, более длинный вид адреса подборки — /collections/{ник}/{слаг},
 	// для читательских подборок (у сотруднических ник пуст, и они остаются на
@@ -838,6 +840,7 @@ func (rt *Router) Setup() *mux.Router {
 	// слагом «download» и до обработчика скачивания запрос не дошёл бы вовсе.
 	public.HandleFunc("/collections/{nickname}/{slug}/items/{itemId}/pages", rt.collectionHandler.ItemPages).Methods("GET")
 	public.HandleFunc("/collections/{nickname}/{slug}/download", rt.downloadHandler.Collection).Methods("GET")
+	public.HandleFunc("/collections/{nickname}/{slug}/meetings/{meetingId}/download", rt.downloadHandler.Meeting).Methods("GET")
 	public.HandleFunc("/collections/{nickname}/{slug}", rt.collectionHandler.Get).Methods("GET")
 
 	// Collection management (владелец — читатель или сотрудник, см. mayEdit

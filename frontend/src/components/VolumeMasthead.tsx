@@ -49,6 +49,13 @@ export const VolumeMasthead: React.FC<Props> = ({
     !work.journal_issue && work.edition_id != null
       ? [volumeCoordinates(work), editionNumber, work.publication_year].filter(Boolean).join(' · ')
       : '';
+  const byline =
+    work.edition_id == null &&
+    !work.parent_work_id &&
+    !work.journal_issue &&
+    (!work.role || work.role === 'volume')
+      ? work.author?.trim()
+      : '';
 
   // «Читать с начала» не нуждается в карте страниц — адрес считается из
   // первой главы, а на страницу №1 ссылка работает и без карты. Кнопки не
@@ -75,6 +82,7 @@ export const VolumeMasthead: React.FC<Props> = ({
         {!!work.closed_by && <ClosedBadge />}
       </h1>
 
+      {byline && <p className="vol-masthead-byline">{byline}</p>}
       {work.electronic && <p className="vol-masthead-figures">Электронное издание</p>}
       {editionDetails && <p className="vol-masthead-figures">{editionDetails}</p>}
 

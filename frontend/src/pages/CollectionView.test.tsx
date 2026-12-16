@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { collectionsApi } from '../services/api';
+import { setHelpRequestsEnabled } from '../services/helpAvailability';
+import { downloadAttachment } from '../utils/downloadAttachment';
 import { useAuth } from '../hooks/useAuth';
 import type { Collection } from '../types';
 import { CollectionView } from './CollectionView';
@@ -11,7 +13,10 @@ import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 
 vi.mock('../services/api', () => ({
   collectionsApi: { get: vi.fn(), remove: vi.fn() },
+  default: { get: vi.fn().mockResolvedValue({ data: [] }) },
 }));
+
+vi.mock('../utils/downloadAttachment', () => ({ downloadAttachment: vi.fn() }));
 
 function ok<T>(data: T): Promise<AxiosResponse<T>> {
   return Promise.resolve({ data } as unknown as AxiosResponse<T>);
@@ -237,6 +242,7 @@ describe('CollectionView', () => {
 
 describe('CollectionView: Поделиться', () => {
   afterEach(unstubShare);
+  afterEach(() => setHelpRequestsEnabled(false));
 
   it('отдаёт опубликованную читательскую подборку по длинному адресу', async () => {
     vi.mocked(collectionsApi.get)
@@ -288,6 +294,61 @@ describe('CollectionView: Поделиться', () => {
       'href',
       '/collections/materializm/read/1',
     );
+  });
+
+  it('предупреждает о недоступном источнике и скачивает только выбранное занятие', async () => {
+    useAuth.setState({ user: { id: 9, email: '', role: 'reader' }, isAuthenticated: true });
+    const [chapter] = COLLECTION.items!;
+    vi.mocked(collectionsApi.get).mockReturnValue(
+      ok({
+        ...COLLECTION,
+        published_at: '2026-01-01',
+        meetings: [{ id: 8, position: 1, title: 'Встреча', question: 'Что прочитать?' }],
+        items: [{ ...chapter, meeting_position: 1, unavailable: true }],
+      }),
+    );
+    vi.mocked(downloadAttachment).mockResolvedValue(undefined);
+    renderView();
+    await userEvent.click(await screen.findByText('Встреча', { selector: 'summary' }));
+    expect(screen.getByText('В архиве будут только доступные источники.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Провести занятие' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Скачать занятие · ZIP' }));
+    expect(downloadAttachment).toHaveBeenCalledWith(
+      '/api/collections/materializm/meetings/8/download',
+      'zanyatie.zip',
+      true,
+    );
+  });
+
+  it('показывает действия с просьбами и итогами только при раскрытии раздела', async () => {
+    useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+    setHelpRequestsEnabled(true);
+    vi.mocked(collectionsApi.get).mockReturnValue(
+      ok({
+        ...COLLECTION,
+        published_at: '2026-01-01',
+        meetings: [{ id: 8, position: 1, title: 'Встреча', question: 'Что прочитать?' }],
+      }),
+    );
+    const user = userEvent.setup();
+    renderView();
+    await user.click(await screen.findByText('Встреча', { selector: 'summary' }));
+
+    const summary = await screen.findByText('Помощь и итоги', { selector: 'summary' });
+    const ask = screen.getByText('Попросить о помощи');
+    const board = screen.getByText('Открытые просьбы по материалу');
+    const link = screen.getByLabelText('Ссылка на завершённое дело');
+    const attach = screen.getByText('Приложить итог');
+    for (const action of [ask, board, link, attach]) expect(action).not.toBeVisible();
+
+    await user.click(summary);
+    for (const action of [ask, board, link, attach]) expect(action).toBeVisible();
+
+    await user.type(link, '/help-requests/123');
+    await user.click(summary);
+    expect(link).not.toBeVisible();
+    await user.click(summary);
+    expect(link).toHaveValue('/help-requests/123');
   });
 
   it('недоступную строку показывает без ссылки и с примечанием', async () => {

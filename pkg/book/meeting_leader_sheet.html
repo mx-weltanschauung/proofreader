@@ -1,0 +1,628 @@
+{{define "leader-document"}}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>{{.Title}} · Лист ведущего</title>
+  {{template "meeting-theme"}}
+  {{template "leader-style"}}
+</head>
+<body>
+  {{template "leader-content" .}}
+</body>
+</html>
+{{end}}
+
+{{define "leader-style"}}
+  <style>
+    body:has(#vedushchiy:not([hidden])) {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      hyphens: manual;
+    }
+    .leader-sheet, .leader-sheet * { box-sizing: border-box }
+    .leader-sheet {
+      color: var(--ink);
+      font: 16px/1.48 system-ui, sans-serif;
+      --accent: #155b51;
+      --warm: #97421c;
+    }
+    .leader-sheet main { width: min(1060px, 92%); margin: 24px auto 64px }
+    .leader-sheet h1, .leader-sheet h2, .leader-sheet h3 { font-family: Georgia, serif; line-height: 1.2; font-weight: normal }
+    .leader-sheet h1 { font-size: clamp(32px, 4.2vw, 46px); margin: 0 0 8px }
+    .leader-sheet h2 { font-size: 25px; margin: 0 }
+    .leader-sheet h3 { margin: 0 }
+    .leader-sheet p { margin: 0 }
+    .leader-sheet .top, .leader-sheet .row, .leader-sheet .actions, .leader-sheet .question-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .leader-sheet .top { justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 16px }
+    .leader-sheet .top p, .leader-sheet .muted, .leader-sheet label { color: var(--muted); font-size: 14px }
+    .leader-sheet a { color: var(--accent) }
+    .leader-sheet .archive-nav { margin-bottom: 14px; font-size: 14px }
+    .leader-sheet #program { margin-bottom: 5px }
+    .leader-sheet .eyebrow { color: var(--warm); font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase }
+    .leader-sheet .meeting, .leader-sheet article, .leader-sheet .panel {
+      min-width: 0;
+      padding: 18px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      overflow-wrap: anywhere;
+    }
+    .leader-sheet .meeting {
+      margin: 16px 0 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+      gap: 12px;
+    }
+    .leader-sheet label { display: block }
+    .leader-sheet input, .leader-sheet textarea, .leader-sheet select, .leader-sheet button {
+      font: inherit;
+      color: var(--ink);
+      background: var(--card);
+      border: 1px solid #8a7757;
+      border-radius: 6px;
+      padding: 9px 11px;
+      min-height: 44px;
+    }
+    .leader-sheet button, .leader-sheet select { font-size: 15px; cursor: pointer }
+    .leader-sheet button:hover, .leader-sheet select:hover { border-color: var(--accent) }
+    .leader-sheet :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+    .leader-sheet .primary, .leader-sheet button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white }
+    .leader-sheet input, .leader-sheet textarea { display: block; width: 100%; margin-top: 5px }
+    .leader-sheet textarea { field-sizing: content; resize: vertical; min-height: 66px }
+    .leader-sheet #title { min-height: 44px }
+    .leader-sheet .grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); gap: 22px }
+    .leader-sheet .section-heading { justify-content: space-between; margin-bottom: 10px }
+    .leader-sheet .progress { margin-bottom: 13px }
+    .leader-sheet progress { display: block; width: 100%; height: 7px; margin-top: 7px; accent-color: var(--accent) }
+    .leader-sheet article { border-left: 4px solid var(--line); margin-bottom: 12px }
+    .leader-sheet article[data-status="answered"] { border-left-color: var(--accent) }
+    .leader-sheet article[data-status="revisit"] { border-left-color: #b15d2a }
+    .leader-sheet article[data-status="answered"] select { background: #e2efe8; color: #135248 }
+    .leader-sheet article[data-status="revisit"] select { background: #f9ecd4; color: #733510 }
+    .leader-sheet .question-head { justify-content: space-between; margin-bottom: 10px }
+    .leader-sheet .question-body { font-family: Georgia, serif; font-size: 18px }
+    .leader-sheet .relation { margin: 0 0 8px }
+    .leader-sheet .sources { margin: 8px 0; padding-left: 20px; white-space: pre-wrap }
+    .leader-sheet details { margin: 10px 0 4px }
+    .leader-sheet summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 10px 0 }
+    .leader-sheet .notes { display: grid; gap: 9px; margin-bottom: 10px }
+    .leader-sheet .panel { margin-bottom: 12px }
+    .leader-sheet .panel h2 { margin-bottom: 12px }
+    .leader-sheet .empty { margin: 12px 0 }
+    .leader-sheet .footer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px }
+    .leader-sheet #file-status:empty { display: none }
+    .leader-sheet #file-status { margin-top: 8px }
+    .leader-sheet #file-status.error { color: #8d291c }
+    [data-lesson-panel][hidden], .leader-sheet [hidden], .leader-sheet #print-sheet { display: none !important }
+    @media (max-width: 760px) {
+      .leader-sheet main { margin-top: 16px }
+      .leader-sheet .grid { display: block }
+      .leader-sheet .meeting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px }
+      .leader-sheet .meeting label:first-child { grid-column: 1 / -1 }
+      .leader-sheet .meeting, .leader-sheet article, .leader-sheet .panel { padding: 14px }
+      .leader-sheet .section-heading { justify-content: flex-start }
+      .leader-sheet .grid > div { margin-top: 20px }
+    }
+    @media (max-width: 420px) {
+      .leader-sheet .meeting { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) }
+      .leader-sheet .question-head { align-items: flex-start }
+      .leader-sheet .question-status { margin-left: auto }
+      .leader-sheet .top .actions { margin-top: 4px }
+    }
+    @page { size: A4; margin: 16mm 18mm }
+    @media print {
+      .leader-sheet { font-size: 10pt }
+      .leader-sheet main { display: none }
+      .leader-sheet #print-sheet { display: block !important }
+      .leader-sheet #print-sheet h1 { margin: 2mm 0 4mm; font-size: 23pt; white-space: pre-wrap; overflow-wrap: anywhere }
+      .leader-sheet #print-sheet article {
+        margin: 0 0 3mm;
+        padding: 3mm;
+        border: 1px solid #bfbfb4;
+        background: white;
+        break-inside: avoid;
+      }
+      .leader-sheet #print-sheet h3 { margin: 2mm 0; font-size: 13pt; white-space: pre-wrap }
+      .leader-sheet .print-meta, .leader-sheet .print-marks { color: #444; white-space: pre-wrap; overflow-wrap: anywhere }
+      .leader-sheet .print-marks { margin-top: 2mm }
+      .leader-sheet .writing-space { height: 22mm; border-bottom: 1px solid #aaa }
+      .leader-sheet .print-footer { break-inside: avoid }
+      .leader-sheet .print-footer h2 { font: 12pt system-ui, sans-serif }
+      .leader-sheet .print-footer .writing-space { height: 23mm }
+    }
+  </style>
+{{end}}
+
+{{define "leader-content"}}
+<section id="vedushchiy" class="leader-sheet" tabindex="-1"{{if .Embedded}} data-lesson-panel hidden{{end}}>
+  <main>
+    <nav class="archive-nav" aria-label="Занятие">
+      {{if .Embedded}}<a href="#index">Оглавление занятия</a>
+      {{else}}<a href="index.html" target="_blank" rel="noopener">Оглавление занятия</a>{{end}}
+    </nav>
+    <header class="top">
+      <div>
+        <p id="program" hidden></p>
+        <h1>Лист ведущего</h1>
+        <p>Работает без сети. Сохраните черновик, чтобы продолжить позже.</p>
+      </div>
+      <div class="actions">
+        <button id="save-draft" type="button" class="primary">Сохранить черновик</button>
+        <button id="open-draft" type="button">Открыть черновик</button>
+        <input id="draft-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </header>
+    <p id="file-status" class="muted" role="status"></p>
+
+    <div class="meeting" role="group" aria-label="Занятие">
+      <label>Название занятия<textarea id="title" rows="1"></textarea></label>
+      <label>Дата<input id="date" type="date"></label>
+      <label>Название группы<input id="group" type="text"></label>
+    </div>
+
+    <div class="grid">
+      <section aria-labelledby="questions-title">
+        <div class="row section-heading">
+          <h2 id="questions-title">Вопросы</h2>
+          <div class="actions">
+            <button id="add-question" type="button">Добавить вопрос</button>
+            <button id="filter" type="button" aria-pressed="false">Только открытые</button>
+          </div>
+        </div>
+        <div class="progress">
+          <p id="score" class="muted" aria-live="polite"></p>
+          <progress id="progress" max="1" value="0" aria-label="Ответили"></progress>
+        </div>
+        <p id="empty" class="muted empty">Добавьте вопросы к занятию.</p>
+        <div id="questions"></div>
+      </section>
+      <div>
+        <aside class="panel">
+          <h2>Возникло по ходу</h2>
+          <button id="add-general" type="button">Добавить общий вопрос</button>
+        </aside>
+        <aside class="panel">
+          <h2>К следующей встрече</h2>
+          <label>Что проверить и кто возьмёт<textarea id="agreements" rows="3"></textarea></label>
+        </aside>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <div class="actions">
+        <button id="download-report" type="button" class="primary">Скачать итоги · HTML</button>
+        <button id="print" type="button">Распечатать лист</button>
+      </div>
+    </footer>
+  </main>
+
+  <section id="print-sheet" aria-hidden="true"></section>
+
+  <template id="question-template">
+    <article>
+      <div class="row question-head">
+        <h3 class="eyebrow"></h3>
+        <label class="question-status">Статус
+          <select data-field="status">
+            <option value="open">Не обсуждали</option>
+            <option value="answered">Ответили</option>
+            <option value="revisit">Вернуться</option>
+          </select>
+        </label>
+      </div>
+      <p class="muted relation" hidden></p>
+      <label>Формулировка<textarea class="question-body" data-field="body" rows="2"></textarea></label>
+      <ul class="muted sources" aria-label="Тексты к вопросу" hidden></ul>
+      <details>
+        <summary>Ответ, страницы и затруднения</summary>
+        <div class="notes">
+          <label>Краткий ответ<textarea data-field="answer" rows="2"></textarea></label>
+          <label>Страницы или ссылки<textarea data-field="references" rows="2"></textarea></label>
+          <label>Затруднения<textarea data-field="difficulty" rows="2"></textarea></label>
+        </div>
+      </details>
+      <div class="actions">
+        <button data-add-followup type="button">Добавить уточнение</button>
+        <button data-remove type="button">Удалить вопрос</button>
+      </div>
+    </article>
+  </template>
+
+  <template id="report-style">
+    {{template "meeting-theme"}}
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif }
+      main {
+        width: min(760px, 94%);
+        margin: 20px auto;
+        padding: clamp(14px, 4vw, 32px);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        overflow-wrap: anywhere;
+      }
+      h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; font-weight: normal }
+      h1 { font-size: clamp(29px, 5vw, 42px); margin: 6px 0 12px }
+      h2 { margin: 24px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); color: #155b51; font-size: 25px }
+      h3 { margin: 0 0 8px; font-size: 20px }
+      h4 { margin: 7px 0 0; font-size: 13px; color: var(--muted) }
+      p { margin: 0 0 7px }
+      .eyebrow { color: #97421c; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: .08em }
+      .muted { color: var(--muted); font-size: 14px }
+      .literal { white-space: pre-wrap }
+      article { margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px }
+      @page { size: A4; margin: 16mm 18mm }
+      @media print {
+        body { background: white; font-size: 10.5pt; line-height: 1.35 }
+        main { width: auto; margin: 0; padding: 0; border: 0; background: white }
+        h1 { font-size: 22pt; margin-bottom: 8px }
+        h2 { font-size: 16pt; margin-top: 13px; padding-top: 8px }
+        h3 { font-size: 13pt; margin-bottom: 4px }
+        h4 { margin-top: 4px }
+        .eyebrow, .muted, h4 { font-size: 9pt }
+        article { margin: 6px 0; padding: 7px 9px; break-inside: avoid }
+        p { margin-bottom: 4px }
+        h1, h2, h3:has(+ h4), h4, .eyebrow { break-after: avoid }
+        p { orphans: 2; widows: 2 }
+      }
+    </style>
+  </template>
+
+  <script id="lesson-data" type="application/json">{{.}}</script>
+  <script>
+    const $ = (selector) => document.querySelector('#vedushchiy ' + selector);
+    const questionFields = ['body', 'answer', 'references', 'difficulty'];
+    const noteFields = [
+      ['answer', 'Краткий ответ'],
+      ['references', 'Страницы или ссылки'],
+      ['difficulty', 'Затруднения'],
+    ];
+    const reportSections = [
+      ['answered', 'Ответили'],
+      ['open', 'Не успели'],
+      ['revisit', 'Вернуться'],
+    ];
+    const meetingFields = ['title', 'date', 'group', 'agreements'];
+    const cards = new Map();
+    const lesson = JSON.parse($('#lesson-data').textContent);
+    const sheet = { version: 1, archive: '', program: '', title: '', date: '', group: '', agreements: '', questions: [] };
+    let nextId = 1;
+    let filtered = false;
+    let dirty = false;
+
+    function appendText(parent, tag, value, className = '') {
+      const element = parent.ownerDocument.createElement(tag);
+      element.textContent = value;
+      if (className) element.className = className;
+      parent.append(element);
+      return element;
+    }
+
+    function relation(question) {
+      if (question.kind === 'general') return 'Общий вопрос';
+      if (question.kind === 'followup') {
+        const parentIndex = sheet.questions.findIndex((item) => item.id === question.parentId);
+        return 'Уточнение к\u00a0вопросу ' + (parentIndex + 1);
+      }
+      return '';
+    }
+
+    function updateView() {
+      const total = sheet.questions.length;
+      const answered = sheet.questions.filter((question) => question.status === 'answered').length;
+      $('#score').textContent = total ? `Ответили на ${answered} из ${total}` : '';
+      $('#progress').hidden = total === 0;
+      $('#progress').max = total || 1;
+      $('#progress').value = answered;
+      $('#empty').hidden = total > 0 && (!filtered || answered < total);
+      $('#empty').textContent = total ? 'Открытых вопросов нет.' : 'Добавьте вопросы к занятию.';
+      $('#filter').setAttribute('aria-pressed', String(filtered));
+
+      sheet.questions.forEach((question, index) => {
+        const number = index + 1;
+        const card = cards.get(question.id);
+        card.hidden = filtered && question.status === 'answered';
+        card.dataset.status = question.status;
+        card.querySelector('h3').textContent = 'Вопрос ' + number;
+        card.querySelector('select').setAttribute('aria-label', `Статус вопроса ${number}`);
+        card.querySelector('.question-body').setAttribute('aria-label', `Формулировка вопроса ${number}`);
+        const description = card.querySelector('.relation');
+        description.textContent = relation(question);
+        description.hidden = !description.textContent;
+      });
+    }
+
+    function addCard(question) {
+      const card = $('#question-template').content.firstElementChild.cloneNode(true);
+      for (const field of card.querySelectorAll('[data-field]')) {
+        const key = field.dataset.field;
+        field.value = question[key];
+        field.addEventListener('input', () => {
+          question[key] = field.value;
+          dirty = true;
+          if (key === 'status') {
+            updateView();
+            if (card.hidden) $('#filter').focus();
+          }
+        });
+      }
+      const sources = card.querySelector('.sources');
+      for (const source of question.sources) {
+        const item = appendText(sources, 'li', '');
+        if (source.file && sheet.archive === lesson.Archive) {
+          const link = appendText(item, 'a', source.title);
+          if (lesson.Embedded) {
+            link.href = '#' + source.file.replace(/\.html$/, '');
+          } else {
+            link.href = source.file;
+            link.target = '_blank';
+            link.rel = 'noopener';
+          }
+        } else {
+          item.textContent = sourceTitle(source);
+        }
+      }
+      sources.hidden = question.sources.length === 0;
+      card.querySelector('details').open = noteFields.some(([key]) => question[key].trim());
+      card.querySelector('[data-add-followup]').onclick = () => addQuestion('followup', question.id);
+      card.querySelector('[data-remove]').onclick = () => removeQuestion(question, card);
+      cards.set(question.id, card);
+      $('#questions').append(card);
+      return card;
+    }
+
+    function blankQuestion(id, kind, parentId) {
+      return { id, kind, parentId, status: 'open', body: '', answer: '', references: '', difficulty: '', sources: [] };
+    }
+
+    function addQuestion(kind, parentId = null) {
+      const question = blankQuestion(nextId++, kind, parentId);
+      sheet.questions.push(question);
+      const card = addCard(question);
+      dirty = true;
+      updateView();
+      card.querySelector('.question-body').focus();
+    }
+
+    function removeQuestion(question, card) {
+      if (questionFields.some((key) => question[key].trim()) || question.status !== 'open') {
+        if (!window.confirm('Удалить вопрос и записи к нему?')) return;
+      }
+      for (const item of sheet.questions) {
+        if (item.parentId === question.id) {
+          item.parentId = question.parentId;
+          item.kind = item.parentId === null ? 'general' : 'followup';
+        }
+      }
+      sheet.questions.splice(sheet.questions.indexOf(question), 1);
+      cards.delete(question.id);
+      card.remove();
+      dirty = true;
+      updateView();
+      $('#add-question').focus();
+    }
+
+    function filename(suffix) {
+      const title = sheet.title.trim().replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+      return [sheet.date, title || 'занятие', suffix].filter(Boolean).join('-');
+    }
+
+    function download(name, content, type) {
+      const url = URL.createObjectURL(new Blob([content], { type }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    function showFileStatus(message, error = false) {
+      const status = $('#file-status');
+      status.textContent = message;
+      status.classList.toggle('error', error);
+    }
+
+    function readDraft(source) {
+      const draft = JSON.parse(source);
+      if (draft?.version !== 1 || !meetingFields.every((key) => typeof draft[key] === 'string') ||
+          (draft.archive !== undefined && typeof draft.archive !== 'string') ||
+          (draft.program !== undefined && typeof draft.program !== 'string') ||
+          !Array.isArray(draft.questions)) {
+        throw new Error('Формат черновика');
+      }
+      const date = document.createElement('input');
+      date.type = 'date';
+      date.value = draft.date;
+      if (date.value !== draft.date) throw new Error('Дата');
+
+      const ids = new Set();
+      for (const question of draft.questions) {
+        if (!question || !Number.isSafeInteger(question.id) || question.id < 1 ||
+            question.id >= Number.MAX_SAFE_INTEGER - 1 || ids.has(question.id) ||
+            !questionFields.every((key) => typeof question[key] === 'string') ||
+            !reportSections.some(([status]) => status === question.status)) {
+          throw new Error('Вопрос');
+        }
+        const validRelation = question.kind === 'followup'
+          ? ids.has(question.parentId)
+          : ['question', 'general'].includes(question.kind) && question.parentId === null;
+        if (!validRelation) throw new Error('Связь вопросов');
+        const sources = question.sources ?? [];
+        if (!Array.isArray(sources) || !sources.every((source) => source &&
+            typeof source.title === 'string' && typeof source.file === 'string' &&
+            (source.file === '' || /^\d{2,}-text\.html$/.test(source.file)))) {
+          throw new Error('Тексты к вопросу');
+        }
+        ids.add(question.id);
+      }
+
+      return {
+        version: 1,
+        archive: draft.archive ?? '',
+        program: draft.program ?? '',
+        title: draft.title,
+        date: draft.date,
+        group: draft.group,
+        agreements: draft.agreements,
+        questions: draft.questions.map(({ id, kind, parentId, status, body, answer, references, difficulty, sources }) => ({
+          id, kind, parentId, status, body, answer, references, difficulty,
+          sources: (sources ?? []).map(({ title, file }) => ({ title, file })),
+        })),
+      };
+    }
+
+    async function openDraft(event) {
+      const input = event.currentTarget;
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      let draft;
+      try {
+        draft = readDraft(await file.text());
+      } catch {
+        showFileStatus('Не удалось открыть черновик. Выберите JSON, сохранённый в листе ведущего.', true);
+        return;
+      }
+      if (dirty && !window.confirm('Открыть другой черновик? Несохранённые записи текущего занятия пропадут.')) return;
+      restoreSheet(draft);
+      showFileStatus('Черновик открыт');
+    }
+
+    function restoreSheet(draft) {
+      Object.assign(sheet, draft);
+      for (const key of meetingFields) $('#' + key).value = sheet[key];
+      $('#program').textContent = sheet.program;
+      $('#program').hidden = !sheet.program;
+      $('#questions').replaceChildren();
+      cards.clear();
+      nextId = 1;
+      for (const question of sheet.questions) {
+        nextId = Math.max(nextId, question.id + 1);
+        addCard(question);
+      }
+      filtered = false;
+      dirty = false;
+      updateView();
+    }
+
+    function formatDate() {
+      return sheet.date.split('-').reverse().join('.');
+    }
+
+    function reportHTML() {
+      const report = document.implementation.createHTMLDocument();
+      report.documentElement.lang = 'ru';
+      const charset = report.createElement('meta');
+      charset.setAttribute('charset', 'UTF-8');
+      report.head.prepend(charset);
+      const viewport = report.createElement('meta');
+      viewport.name = 'viewport';
+      viewport.content = 'width=device-width, initial-scale=1';
+      report.head.append(viewport, $('#report-style').content.cloneNode(true));
+      report.title = (sheet.title.trim() || 'Занятие') + ' · Итоги встречи';
+
+      const main = appendText(report.body, 'main', '');
+      appendText(main, 'p', 'Итоги встречи', 'eyebrow');
+      appendText(main, 'h1', sheet.title.trim() ? sheet.title : 'Занятие', 'literal');
+      if (sheet.program) appendText(main, 'p', sheet.program, 'muted literal');
+      if (sheet.date) appendText(main, 'p', 'Дата · ' + formatDate(), 'muted');
+      if (sheet.group.trim()) appendText(main, 'p', 'Группа · ' + sheet.group, 'muted literal');
+
+      for (const [status, title] of reportSections) {
+        const section = appendText(main, 'section', '');
+        appendText(section, 'h2', title);
+        let count = 0;
+        sheet.questions.forEach((question, index) => {
+          if (question.status !== status) return;
+          count++;
+          const item = appendText(section, 'article', '');
+          const label = ['Вопрос ' + (index + 1), relation(question)].filter(Boolean).join(' · ');
+          appendText(item, 'p', label, 'eyebrow');
+          appendText(item, 'h3', question.body.trim() ? question.body : 'Формулировка не записана', 'literal');
+          if (question.sources.length) {
+            appendText(item, 'p', question.sources.map(sourceTitle).join('\n'), 'muted literal');
+          }
+          for (const [key, name] of noteFields) {
+            if (!question[key].trim()) continue;
+            appendText(item, 'h4', name);
+            appendText(item, 'p', question[key], 'literal');
+          }
+        });
+        if (!count) appendText(section, 'p', 'Нет вопросов', 'muted');
+      }
+      appendText(main, 'h2', 'Договорённости к следующей встрече');
+      appendText(main, 'p', sheet.agreements.trim() ? sheet.agreements : 'Нет записей', 'literal');
+      return '<!doctype html>\n' + report.documentElement.outerHTML;
+    }
+
+    function sourceTitle(source) {
+      return source.file ? source.title : 'Источник недоступен';
+    }
+
+    function preparePrint() {
+      const print = $('#print-sheet');
+      print.replaceChildren();
+      const group = sheet.group.trim() ? sheet.group : '__________________';
+      const date = formatDate() || '____________';
+      if (sheet.program) appendText(print, 'p', sheet.program, 'print-meta');
+      appendText(print, 'p', `Группа ${group}   ·   Дата ${date}`, 'print-meta');
+      appendText(print, 'h1', sheet.title.trim() ? sheet.title : 'Лист ведущего');
+      const questions = sheet.questions.length ? sheet.questions : Array.from({ length: 3 }, () => ({ body: '' }));
+      questions.forEach((question, index) => {
+        const card = appendText(print, 'article', '');
+        const label = ['Вопрос ' + (index + 1), relation(question)].filter(Boolean).join(' · ');
+        appendText(card, 'p', label, 'eyebrow');
+        appendText(card, 'h3', question.body.trim() ? question.body : '________________________________________');
+        if (question.sources?.length) {
+          appendText(card, 'p', question.sources.map(sourceTitle).join(' · '), 'print-meta');
+        }
+        appendText(card, 'p', '☐ Не обсуждали    ☐ Ответили    ☐ Вернуться   ·   Ответ, страницы и затруднения', 'print-marks');
+        appendText(card, 'div', '', 'writing-space');
+      });
+      const footer = appendText(print, 'div', '', 'print-footer');
+      appendText(footer, 'h2', 'Новые вопросы и договорённости');
+      appendText(footer, 'div', '', 'writing-space');
+    }
+
+    for (const key of meetingFields) {
+      $('#' + key).addEventListener('input', (event) => {
+        sheet[key] = event.currentTarget.value;
+        dirty = true;
+      });
+    }
+    $('#add-question').onclick = () => addQuestion('question');
+    $('#add-general').onclick = () => addQuestion('general');
+    $('#filter').onclick = () => { filtered = !filtered; updateView(); };
+    $('#save-draft').onclick = () => {
+      download(filename('черновик.json'), JSON.stringify(sheet, null, 2) + '\n', 'application/json;charset=utf-8');
+      dirty = false;
+      showFileStatus('Черновик скачан в JSON');
+    };
+    $('#open-draft').onclick = () => $('#draft-file').click();
+    $('#draft-file').addEventListener('change', openDraft);
+    $('#download-report').onclick = () => {
+      download(filename('итоги.html'), reportHTML(), 'text/html;charset=utf-8');
+    };
+    $('#print').onclick = () => window.print();
+    window.addEventListener('beforeprint', preparePrint);
+
+    const questions = (lesson.Questions ?? []).map(({ Number, Text, Sources }) => ({
+      ...blankQuestion(Number, 'question', null),
+      body: Text,
+      sources: (Sources ?? []).map(({ Title, File }) => ({ title: Title, file: File })),
+    }));
+    restoreSheet({ ...sheet, archive: lesson.Archive, program: lesson.Program, title: lesson.Title, questions });
+  </script>
+</section>
+{{end}}

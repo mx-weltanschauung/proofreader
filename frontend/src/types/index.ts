@@ -323,16 +323,25 @@ export interface CollectionEntry {
   children?: CollectionTocNode[];
 }
 
+export interface CollectionQuestion {
+  id: number;
+  text: string;
+  item_ids: number[];
+}
+
 export interface CollectionMeeting {
   id?: number;
   position: number;
   title: string;
   question: string;
+  questions?: CollectionQuestion[];
+  download_missing?: boolean;
 }
 
 export interface CollectionProgramInput {
   revision: number;
-  meetings: { id?: number; title: string; question: string; item_ids: number[] }[];
+  questions_version?: 1;
+  meetings: { id?: number; title: string; questions: CollectionQuestion[]; item_ids: number[] }[];
   unassigned_item_ids: number[];
 }
 
@@ -464,8 +473,22 @@ export type CrossReferenceDecision =
 export interface ShelfWork {
   id: number;
   title: string;
+  /** Библиографическая подпись издания. */
+  author?: string;
   /** Хвост адреса; у работы вне собрания собирается из заголовка. */
   slug?: string;
+  authors?: PersonLink[];
+}
+
+export interface StandaloneAuthor {
+  person: PersonLink;
+  work_count: number;
+}
+
+export interface StandaloneWorksPage {
+  works: ShelfWork[];
+  previous_page?: number;
+  next_page?: number;
 }
 
 /** Одна полка: собрание со своими томами в порядке издания. */
@@ -482,6 +505,7 @@ export interface ShelfEdition {
 export interface Shelf {
   editions: ShelfEdition[];
   loose_works: ShelfWork[];
+  standalone_authors?: StandaloneAuthor[];
   /** Необязательно: бэкенд старше журналов поля не шлёт. */
   journals?: JournalSummary[];
   /** Необязательно: бэкенд старше событий поля не шлёт. */

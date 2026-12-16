@@ -5,16 +5,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { usePageSeams } from './usePageSeams';
 
 const SEAM_HTML =
-  '<p class="merged">то очевидно, что я ' +
   '<span class="chapter-page-section page-seam" id="chapter-page-177" data-page="177" tabindex="-1">' +
   '<a class="page-marker" href="/works/62/pages/177" aria-label="Страница 177">177</a>' +
-  'никогда бы не решился</span></p>';
+  'никогда бы не решился</span>';
 
-const Host: React.FC = () => {
+function Host({ html }: { html: string }) {
   const ref = useRef<HTMLDivElement>(null);
   usePageSeams(ref, []);
-  return <div ref={ref} dangerouslySetInnerHTML={{ __html: SEAM_HTML }} />;
-};
+  return <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
+}
 
 /** jsdom не считает раскладку: прямоугольники подставляются вручную. */
 function stubRects(element: Element, rects: { top: number; left: number }[]): void {
@@ -30,21 +29,24 @@ function stubRects(element: Element, rects: { top: number; left: number }[]): vo
 }
 
 describe('usePageSeams', () => {
-  // Маркер номера absolute-позиционирован относительно склеенного абзаца, а
-  // страница начинается в его середине: без замера номер сел бы на первую
-  // строку абзаца, то есть на предыдущую страницу.
-  it('ставит маркер на строку, с которой начинается новая полоса', async () => {
+  it.each([
+    ['абзац', `<p class="positioned">то очевидно, что я ${SEAM_HTML}</p>`],
+    [
+      'пункт списка',
+      `<div class="positioned chapter-page-section"><ol><li>то очевидно, что я ${SEAM_HTML}</li></ol></div>`,
+    ],
+  ])('ставит маркер на строку начала полосы (%s)', async (_type, html) => {
     const { container } = render(
       <MemoryRouter>
-        <Host />
+        <Host html={html} />
       </MemoryRouter>,
     );
 
-    const paragraph = container.querySelector('p.merged') as HTMLElement;
+    const positioned = container.querySelector('.positioned') as HTMLElement;
     const seam = container.querySelector('.page-seam') as HTMLElement;
     const marker = container.querySelector('.page-marker') as HTMLElement;
 
-    stubRects(paragraph, [{ top: 100, left: 0 }]);
+    stubRects(positioned, [{ top: 100, left: 0 }]);
     // Шов начинается на четвёртой строке абзаца и тянется на две строки.
     stubRects(seam, [
       { top: 172, left: 300 },

@@ -32,6 +32,7 @@ vi.mock('./services/api', () => ({
     queue: vi.fn(),
   },
   settingsApi: { get: vi.fn(), update: vi.fn() },
+  shelfApi: { get: vi.fn().mockResolvedValue({ data: { editions: [], loose_works: [] } }) },
 }));
 
 function ok<T>(data: T): Promise<AxiosResponse<T>> {

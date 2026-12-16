@@ -373,3 +373,22 @@
 .program-unassigned {
   margin-top: 1.25rem;
 }
+
+.program-question {
+  border-inline-start: 2px solid var(--color-border);
+  margin-block: 0.75rem;
+  padding-inline-start: 0.75rem;
+}
+
+.program-question textarea,
+.program-question select {
+  display: block;
+  width: 100%;
+  margin-block: 0.35rem 0.75rem;
+}
+
+.program-question-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}

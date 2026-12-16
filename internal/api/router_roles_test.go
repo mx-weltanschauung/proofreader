@@ -192,6 +192,7 @@ var routeAccess = map[string]access{
 	"PUT /api/works/{workId}/chapters/{id}/credits": accessStaff,
 	"GET /api/site/help-requests":                   accessPublic,
 	"GET /api/site":                                 accessPublic,
+	"GET /api/shelf/standalone":                     accessPublic,
 	"GET /api/shelf":                                accessPublic,
 	"GET /api/static-archive":                       accessPublic,
 	"GET /api/static-archive/download":              accessPublic,
@@ -347,13 +348,15 @@ var routeAccess = map[string]access{
 	// claims внутри CollectionHandler.Mine осталась страховкой на случай
 	// переезда маршрута; отдельный тест TestCollectionsMineRejectsAnonymous и
 	// TestCollectionsMineRouteNotSwallowedByGenericSlug проверяют оба слоя.
-	"GET /api/collections/mine":                                   accessReader,
-	"GET /api/collections/{slug}":                                 accessPublic,
-	"GET /api/collections/{slug}/items/{itemId}/pages":            accessPublic,
-	"GET /api/collections/{slug}/download":                        accessPublic,
-	"GET /api/collections/{nickname}/{slug}":                      accessPublic,
-	"GET /api/collections/{nickname}/{slug}/items/{itemId}/pages": accessPublic,
-	"GET /api/collections/{nickname}/{slug}/download":             accessPublic,
+	"GET /api/collections/mine":                                            accessReader,
+	"GET /api/collections/{slug}":                                          accessPublic,
+	"GET /api/collections/{slug}/items/{itemId}/pages":                     accessPublic,
+	"GET /api/collections/{slug}/download":                                 accessPublic,
+	"GET /api/collections/{nickname}/{slug}":                               accessPublic,
+	"GET /api/collections/{nickname}/{slug}/items/{itemId}/pages":          accessPublic,
+	"GET /api/collections/{nickname}/{slug}/download":                      accessPublic,
+	"GET /api/collections/{slug}/meetings/{meetingId}/download":            accessPublic,
+	"GET /api/collections/{nickname}/{slug}/meetings/{meetingId}/download": accessPublic,
 
 	// staff — editor/administrator
 	"POST /api/editions":                                 accessStaff,
@@ -470,6 +473,38 @@ func TestRouterClassifiesEveryRoute(t *testing.T) {
 	if len(unknown) > 0 {
 		t.Fatalf("маршруты без объявленного уровня доступа:\n%s",
 			strings.Join(unknown, "\n"))
+	}
+}
+
+func TestRemovedMeetingSessionRoutesReturnNotFound(t *testing.T) {
+	r := newTestRouter(t).Setup()
+	for _, route := range []struct {
+		method, path string
+	}{
+		{http.MethodGet, "/api/meeting-sessions"},
+		{http.MethodPost, "/api/meeting-sessions"},
+		{http.MethodGet, "/api/meeting-sessions/1"},
+		{http.MethodPatch, "/api/meeting-sessions/1"},
+		{http.MethodDelete, "/api/meeting-sessions/1"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			for _, user := range []struct{ name, token string }{
+				{"гость", ""},
+				{"читатель", readerToken(t)},
+				{"редактор", editorToken(t)},
+				{"администратор", adminToken(t)},
+			} {
+				t.Run(user.name, func(t *testing.T) {
+					req := httptest.NewRequest(route.method, route.path, nil)
+					if user.token != "" {
+						req.Header.Set("Authorization", "Bearer "+user.token)
+					}
+					if code := serveWithRecover(t, r, req); code != http.StatusNotFound {
+						t.Errorf("статус %d, ждали 404", code)
+					}
+				})
+			}
+		})
 	}
 }
 

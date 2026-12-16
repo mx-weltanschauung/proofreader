@@ -177,6 +177,13 @@
   border-radius: 0.45rem;
   background: var(--color-bg-primary);
 }
+.proof-helper-method--local {
+  grid-column: 1 / -1;
+}
+.proof-helper-method--local .proof-helper-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .proof-helper-method--claude {
   border-color: var(--color-accent);
   box-shadow: inset 3px 0 var(--color-accent);

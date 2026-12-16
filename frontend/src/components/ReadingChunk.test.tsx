@@ -102,6 +102,36 @@ describe('ReadingChunk', () => {
     expect(container.querySelectorAll('#chapter-page-44')).toHaveLength(1);
   });
 
+  it('при догрузке меняет только последний абзац пункта списка', () => {
+    const left = page(43, {
+      html: '<ol start="6"><li><p>Первый пункт.</p></li><li><p>Абзац.</p><p>Сказал</p></li></ol>',
+    });
+    const data = chunk([left]);
+    const right = page(44, { html: '<p>: «Да».</p>', paragraph_start: 'continue' });
+    const joined = appendReadingWindow(
+      appendReadingWindow(EMPTY_READING_LAYOUT, { from: 43, pages: [left] }, marker),
+      { from: 44, pages: [right] },
+      marker,
+    ).windows[0];
+    const view = (windowData: typeof data) => (
+      <MemoryRouter>
+        <ReadingChunk data={windowData} work={work} marker={marker} showPageInfo={false} />
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(view(data));
+    const firstItem = container.querySelector('li');
+    const earlierParagraph = screen.getByText('Абзац.');
+    rerender(view(joined));
+
+    expect(container.querySelector('ol')).toHaveAttribute('start', '6');
+    expect(container.querySelector('li')).toBe(firstItem);
+    expect(screen.getByText('Абзац.')).toBe(earlierParagraph);
+    expect(container.querySelector('ol > li:last-child > p:last-child')?.textContent).toBe(
+      'Сказал44: «Да».',
+    );
+    expect(container.querySelectorAll('#chapter-page-44')).toHaveLength(1);
+  });
+
   it('секции несут класс, по которому их находит useVisiblePage', () => {
     const { container } = renderChunk([page(43)]);
 

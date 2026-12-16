@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { downloadAttachment } from '../utils/downloadAttachment';
+import { meetingQuestions } from '../utils/meetingQuestions';
 import { collectionsApi } from '../services/api';
 import { useAuth, canEditCollection } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
+import { MeetingQuestions } from '../components/MeetingQuestions';
 import { MeetingHelp } from '../components/help/MeetingHelp';
+import { DownloadIcon, LinkIcon } from '../components/icons';
 import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import type { Collection, CollectionEntry, CollectionTocNode } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
@@ -14,6 +18,70 @@ import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
 import { chapterPath, collectionPath, collectionReadPath } from '../utils/paths';
 import './CollectionView.css';
+
+function MeetingDownload({
+  href,
+  missing,
+  empty,
+}: {
+  href: string;
+  missing: boolean;
+  empty: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    const notification = toast.loading('Собираем архив…');
+    try {
+      await downloadAttachment(href, 'zanyatie.zip', true);
+      toast.success('Распакуйте архив и откройте index.html в браузере', {
+        id: notification,
+        duration: 6000,
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error && !error.message.startsWith('HTTP')
+          ? error.message
+          : 'Не удалось скачать занятие',
+        { id: notification },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (empty) {
+    return <p className="collection-meeting-download-note">Скачивать пока нечего.</p>;
+  }
+  const label = 'Скачать занятие · ZIP';
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn-ghost collection-meeting-action"
+        title={label}
+        aria-label={label}
+        disabled={busy}
+        onClick={() => void download()}
+      >
+        <DownloadIcon size={18} />
+      </button>
+      {missing && (
+        <p className="collection-meeting-download-note">
+          В архиве будут только доступные источники.
+        </p>
+      )}
+    </>
+  );
+}
+
+async function copyMeetingLink(path: string) {
+  try {
+    await navigator.clipboard.writeText(window.location.origin + path);
+    toast.success('Ссылка скопирована');
+  } catch {
+    toast.error('Не удалось скопировать ссылку');
+  }
+}
 
 function TocNodes({
   nodes,
@@ -252,16 +320,40 @@ export const CollectionView: React.FC = () => {
               >
                 <summary>{meeting.title}</summary>
                 <div className="collection-meeting-content">
-                  {meeting.question && (
-                    <p className="collection-meeting-question">
-                      <strong>Вопрос для обсуждения</strong>
-                      {meeting.question}
-                    </p>
+                  {assigned.length > 0 && (
+                    <>
+                      <h3>Что прочитать</h3>
+                      <CollectionToc collection={collection} items={assigned} />
+                    </>
                   )}
-                  {assigned.length > 0 ? (
-                    <CollectionToc collection={collection} items={assigned} />
-                  ) : (
-                    <p>К этому занятию пока нет текстов.</p>
+                  <MeetingQuestions collection={collection} meeting={meeting} items={assigned} />
+                  {id && anchor && (
+                    <div className="collection-meeting-actions">
+                      {collection.published_at && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost collection-meeting-action"
+                          title="Скопировать ссылку"
+                          aria-label="Скопировать ссылку"
+                          onClick={() =>
+                            void copyMeetingLink(`${collectionPath(collection)}#${anchor}`)
+                          }
+                        >
+                          <LinkIcon size={18} />
+                        </button>
+                      )}
+                      <MeetingDownload
+                        href={`/api${collectionPath(collection)}/meetings/${id}/download`}
+                        missing={
+                          Boolean(meeting.download_missing) ||
+                          assigned.some((entry) => entry.unavailable || entry.broken)
+                        }
+                        empty={
+                          meetingQuestions(meeting).length === 0 &&
+                          !assigned.some((entry) => !entry.unavailable && !entry.broken)
+                        }
+                      />
+                    </div>
                   )}
                   {helpRequestsEnabled &&
                     id &&

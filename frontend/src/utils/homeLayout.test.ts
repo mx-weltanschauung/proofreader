@@ -108,7 +108,11 @@ describe('buildHomeLayout', () => {
       [],
       [],
     );
-    expect(layout.sections[0].shelves.map((s) => s.edition.title)).toEqual(['Много', 'Толще', 'Мало']);
+    expect(layout.sections[0].shelves.map((s) => s.edition.title)).toEqual([
+      'Много',
+      'Толще',
+      'Мало',
+    ]);
   });
 
   it('организация с полем — в своём разделе, без поля — в looseOrganizations', () => {
@@ -129,10 +133,42 @@ describe('buildHomeLayout', () => {
   });
 
   it('раздел без полок и организаций не появляется', () => {
-    const layout = buildHomeLayout([{ edition: edition(1, 'X', 'Раздел Б'), volumes: vols(1) }], [], [], []);
+    const layout = buildHomeLayout(
+      [{ edition: edition(1, 'X', 'Раздел Б'), volumes: vols(1) }],
+      [],
+      [],
+      [],
+    );
     expect(layout.sections.map((s) => s.name)).toEqual(['Раздел Б']);
     const empty = buildHomeLayout([], [], [], []);
     expect(empty.sections).toEqual([]);
+  });
+
+  it('показывает автора отдельных изданий в основном разделе', () => {
+    const person = { id: 1, slug: 'avtor', name: 'Автор' };
+    const loose = [{ id: 9, title: 'Недавнее издание' }];
+    const authors = [{ person, work_count: 2 }];
+    const standalone = buildHomeLayout([], [], [], loose, authors);
+    expect(standalone.sections[0]).toMatchObject({
+      name: DEFAULT_SECTION,
+      authors: [{ person, editions: [], standaloneCount: 2 }],
+    });
+    expect(standalone.looseWorks).toEqual(loose);
+
+    const collected = { ...edition(1, 'Сочинения'), authors: [person] };
+    const combined = buildHomeLayout(
+      [{ edition: collected, volumes: vols(2) }],
+      [],
+      [],
+      loose,
+      authors,
+    );
+    expect(combined.sections[0].authors).toHaveLength(1);
+    expect(combined.sections[0].authors[0]).toMatchObject({
+      person,
+      editions: [{ edition: collected }],
+      standaloneCount: 2,
+    });
   });
 
   it('полка несёт якорь и короткое заглавие своего раздела', () => {
@@ -167,7 +203,9 @@ describe('shortEditionTitle', () => {
     expect(shortEditionTitle('Раздел Бета. X', 'Раздел Б')).toBe('Раздел Бета. X');
   });
   it('раздел по умолчанию ничего не срезает', () => {
-    expect(shortEditionTitle(`${DEFAULT_SECTION}. X`, DEFAULT_SECTION)).toBe(`${DEFAULT_SECTION}. X`);
+    expect(shortEditionTitle(`${DEFAULT_SECTION}. X`, DEFAULT_SECTION)).toBe(
+      `${DEFAULT_SECTION}. X`,
+    );
   });
 });
 
@@ -185,7 +223,10 @@ describe('splitAuthor', () => {
     });
   });
   it('не делится — целиком автор', () => {
-    expect(splitAuthor('Стенографические отчёты')).toEqual({ author: 'Стенографические отчёты', rest: '' });
+    expect(splitAuthor('Стенографические отчёты')).toEqual({
+      author: 'Стенографические отчёты',
+      rest: '',
+    });
     expect(splitAuthor('Сочинения, 2-е изд.')).toEqual({ author: 'Сочинения, 2-е изд.', rest: '' });
   });
 });

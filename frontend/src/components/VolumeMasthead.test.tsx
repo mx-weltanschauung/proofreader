@@ -46,6 +46,14 @@ describe('VolumeMasthead', () => {
     expect(document.querySelector('a[href^="/editions"]')).toBeNull();
   });
 
+  it('показывает библиографическую подпись отдельного издания под заглавием', () => {
+    const title = 'История партии. Краткий курс';
+    setup({ work: { ...WORK, title, edition_id: undefined, author: 'Под редакцией комиссии' } });
+    expect(
+      screen.getByRole('heading', { name: title, level: 1 }).nextElementSibling,
+    ).toHaveTextContent('Под редакцией комиссии');
+  });
+
   it('у условной нумерации показывает год без номера и разделителя', () => {
     setup({ work: { ...WORK, volume_order_only: true, publication_year: 1960 } });
     expect(screen.getByText('1960')).toBeInTheDocument();

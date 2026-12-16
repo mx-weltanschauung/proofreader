@@ -28,3 +28,27 @@ def candidates(text, rows, source="model"):
                 item["scan_bbox"] = box
         found.setdefault(key, item)
     return list(found.values())
+
+
+def locate_candidates(text, rows, warn):
+    """Восстановить позиции только для однозначных дословных совпадений."""
+    located = []
+    for number, row in enumerate(rows, 1):
+        old = row.get("old") if isinstance(row, dict) else None
+        if not isinstance(old, str) or not old:
+            warn(f"Находка {number} пропущена. Нет исходного фрагмента.")
+            continue
+        start = text.find(old)
+        if start < 0:
+            warn(f"Находка {number} пропущена. Фрагмент не найден.")
+            continue
+        # Второе вхождение может перекрываться с первым.
+        if text.find(old, start + 1) != -1:
+            warn(f"Находка {number} пропущена. Фрагмент встречается несколько раз.")
+            continue
+        located.append(dict(row, start_rune=start, end_rune=start + len(old)))
+
+    validated = candidates(text, located)
+    if len(validated) < len(located):
+        warn(f"Повторных или некорректных находок пропущено: {len(located) - len(validated)}.")
+    return validated

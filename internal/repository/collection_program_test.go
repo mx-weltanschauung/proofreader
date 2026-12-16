@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -100,5 +102,97 @@ func TestCollectionProgramKeepsItemIDsAndReadingOrder(t *testing.T) {
 	assertOrder(ids[2], ids[1], ids[3], ids[0])
 	if item, err := repo.ItemByID(ctx, collection.ID, ids[0]); err != nil || item.ID != ids[0] {
 		t.Fatalf("элемент по прежнему адресу: %+v, %v", item, err)
+	}
+}
+
+func TestCollectionQuestionLinks(t *testing.T) {
+	ctx := context.Background()
+	pool := testPool(t)
+	repo := NewCollectionRepository(pool)
+	work := newVolume(t, NewWorkRepository(pool), "Текст")
+	c := &models.Collection{Title: "Программа", Slug: "questions"}
+	if err := repo.Create(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for range 2 {
+		item, err := repo.AddItem(ctx, c.ID, models.CollectionItemKindWork, nil, &work.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, item.ID)
+	}
+	read := func() CollectionComposition {
+		t.Helper()
+		value, err := repo.Composition(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	save := func(revision int64, body string) error {
+		t.Helper()
+		var meetings []models.CollectionMeetingInput
+		if err := json.Unmarshal([]byte(body), &meetings); err != nil {
+			t.Fatal(err)
+		}
+		return repo.SaveProgram(ctx, c.ID, revision, meetings, nil)
+	}
+	revision := read().Revision
+	if err := save(revision, fmt.Sprintf(`[{"title":"Встреча","item_ids":[%d,%d],"questions":[{"id":0,"text":"Первый?","item_ids":[%d]},{"id":0,"text":"Второй?","item_ids":[]}]}]`, ids[0], ids[1], ids[0])); err != nil {
+		t.Fatal(err)
+	}
+	current := read()
+	if current.Meetings[0].Question != "Первый?\n\nВторой?" {
+		t.Fatalf("вопросы: %+v", current.Meetings)
+	}
+	if err := repo.DeleteItem(ctx, c.ID, ids[0]); err == nil {
+		t.Fatal("удалена последняя связь")
+	}
+	if err := save(current.Revision, fmt.Sprintf(`[{"title":"Встреча","item_ids":[%d,%d],"question":"Старая форма"}]`, ids[0], ids[1])); err == nil {
+		t.Fatal("старая форма перезаписала вопросы")
+	}
+	if err := save(revision, "[]"); !errors.Is(err, ErrCollectionCompositionChanged) {
+		t.Fatalf("устаревшая версия: %v", err)
+	}
+}
+
+func TestCollectionQuestionIdentity(t *testing.T) {
+	ctx := context.Background()
+	repo := NewCollectionRepository(testPool(t))
+	c := &models.Collection{Title: "Пример", Slug: "question-identity"}
+	if err := repo.Create(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	read := func() CollectionComposition {
+		t.Helper()
+		value, err := repo.Composition(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	meetings := []models.CollectionMeetingInput{
+		{Title: "Первое", Questions: []models.CollectionQuestion{{Text: "Один?"}, {Text: "Два?"}}},
+		{Title: "Второе", Questions: []models.CollectionQuestion{}},
+	}
+	if err := repo.SaveProgram(ctx, c.ID, read().Revision, meetings, nil); err != nil {
+		t.Fatal(err)
+	}
+	old := read()
+	a, b := old.Meetings[0], old.Meetings[1]
+	a.Questions[0].Text = "Уточнение?"
+	meetings[0] = models.CollectionMeetingInput{ID: &b.ID, Title: b.Title, Questions: []models.CollectionQuestion{a.Questions[0]}}
+	meetings[1] = models.CollectionMeetingInput{ID: &a.ID, Title: a.Title, Questions: []models.CollectionQuestion{a.Questions[1], a.Questions[0]}}
+	if err := repo.SaveProgram(ctx, c.ID, old.Revision, meetings, nil); !errors.Is(err, ErrCollectionCompositionChanged) {
+		t.Fatalf("чужой ID: %v", err)
+	}
+	meetings[0].Questions = []models.CollectionQuestion{}
+	if err := repo.SaveProgram(ctx, c.ID, old.Revision, meetings, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := read().Meetings[1]
+	if got.ID != a.ID || got.Questions[0].ID != a.Questions[1].ID || got.Questions[1].ID != a.Questions[0].ID || got.Question != "Два?\n\nУточнение?" {
+		t.Fatalf("перестановка: %+v", got)
 	}
 }

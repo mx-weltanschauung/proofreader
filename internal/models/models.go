@@ -206,14 +206,21 @@ type VolumeSummary struct {
 	TopChapters []TopChapter `json:"top_chapters,omitempty"`
 }
 
-// ShelfWork — работа вне собраний, как её видит главная: имя да ссылка.
-// Агрегатов у неё нет и корешок из неё не нарисовать, поэтому полной строки
-// works тут не нужно.
+// ShelfWork — работа вне собраний с библиографической подписью и авторами
+// её открытых публикаций.
 type ShelfWork struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
+	ID     int64  `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author,omitempty"`
 	// Slug — хвост адреса; у работы вне собрания собирается из заголовка.
-	Slug string `json:"slug"`
+	Slug    string       `json:"slug"`
+	Authors []PersonLink `json:"authors,omitempty"`
+}
+
+// StandaloneAuthor — автор и число его открытых изданий вне собраний.
+type StandaloneAuthor struct {
+	Person    PersonLink `json:"person"`
+	WorkCount int        `json:"work_count"`
 }
 
 // ShelfEdition — одна полка: собрание со своими томами в порядке издания.
@@ -227,8 +234,10 @@ type ShelfEdition struct {
 // на собрание за томами, и вторая волна не могла начаться, пока не ответила
 // первая.
 type Shelf struct {
-	Editions   []ShelfEdition `json:"editions"`
-	LooseWorks []ShelfWork    `json:"loose_works"`
+	Editions []ShelfEdition `json:"editions"`
+	// LooseWorks — последние пять работ для главной, все работы для выбора источника.
+	LooseWorks        []ShelfWork        `json:"loose_works"`
+	StandaloneAuthors []StandaloneAuthor `json:"standalone_authors,omitempty"`
 	// Journals — журналы, у которых есть хоть один номер; всегда массив.
 	Journals []JournalSummary `json:"journals"`
 	// Organizations — организации, у которых виден хоть один съезд или
@@ -794,18 +803,28 @@ type CollectionProgramReviewEntry struct {
 // CollectionMeeting — занятие в программе. Position задаёт место в программе
 // и связывает занятие со строками состава.
 type CollectionMeeting struct {
-	ID       int64  `json:"id"`
-	Position int    `json:"position"`
-	Title    string `json:"title"`
-	Question string `json:"question"`
+	ID              int64                `json:"id"`
+	Position        int                  `json:"position"`
+	Title           string               `json:"title"`
+	Question        string               `json:"question"`
+	Questions       []CollectionQuestion `json:"questions"`
+	DownloadMissing bool                 `json:"download_missing,omitempty"`
+}
+
+type CollectionQuestion struct {
+	ID      int64   `json:"id"`
+	Text    string  `json:"text"`
+	ItemIDs []int64 `json:"item_ids"`
 }
 
 // CollectionMeetingInput содержит тексты занятия в порядке чтения.
+// Отсутствие questions означает запись в старом формате.
 type CollectionMeetingInput struct {
-	ID       *int64  `json:"id,omitempty"`
-	Title    string  `json:"title"`
-	Question string  `json:"question"`
-	ItemIDs  []int64 `json:"item_ids"`
+	ID        *int64               `json:"id,omitempty"`
+	Title     string               `json:"title"`
+	Question  string               `json:"question"`
+	ItemIDs   []int64              `json:"item_ids"`
+	Questions []CollectionQuestion `json:"questions"`
 }
 
 // CollectionItem — строка состава как она лежит в базе. Для чтения наружу

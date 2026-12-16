@@ -118,19 +118,9 @@
   color: var(--color-text-primary);
 }
 
-.loose-works {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.loose-works li + li {
-  margin-top: 0.4rem;
-}
-
-.loose-works a {
-  font-family: var(--reading-font-literata);
-  font-size: 0.95rem;
+.shelf-loose-all {
+  display: inline-block;
+  margin-top: 1rem;
 }
 
 .shelf-actions {
@@ -205,11 +195,6 @@
 /* Переход по ссылке оглавления: заголовок не уезжает под липкую шапку. */
 .shelf-page [id] {
   scroll-margin-top: calc(var(--site-header-height, 0px) + 0.75rem);
-}
-
-.loose-works .read-later-icon {
-  margin-inline-start: 0.5rem;
-  vertical-align: middle;
 }
 
 @media (max-width: 600px) {
