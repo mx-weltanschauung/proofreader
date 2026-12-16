@@ -500,7 +500,7 @@ export const Help: React.FC = () => {
           <div>
             <strong>Всю читальню без интернета</strong>
             <p>
-              Скачайте её <a href="#offline">одним архивом</a>.
+              <a href="#offline">Скачайте архив читальни</a>.
             </p>
           </div>
         </div>

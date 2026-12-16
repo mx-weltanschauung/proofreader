@@ -18,12 +18,20 @@ import (
 // справка (/help#offline). Служебное из манифеста (состав, md5, коммит,
 // предыдущая сборка) наружу не идёт.
 type StaticArchive struct {
+	File          string             `json:"file"`
+	URL           string             `json:"url"`
+	Size          int64              `json:"size"`
+	SHA256        string             `json:"sha256"`
+	Date          string             `json:"date"`
+	Works         int                `json:"works"`
+	WithoutSearch *staticArchiveFile `json:"without_search,omitempty"`
+}
+
+type staticArchiveFile struct {
 	File   string `json:"file"`
 	URL    string `json:"url"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
-	Date   string `json:"date"`
-	Works  int    `json:"works"`
 }
 
 const (
@@ -37,9 +45,9 @@ const (
 )
 
 var (
-	errStaticArchiveAbsent = errors.New("архив не выложен")
-	staticArchiveFile      = regexp.MustCompile(`^chitalnya-(\d{4}-\d{2}-\d{2})\.zip$`)
-	staticArchiveSHA       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	errStaticArchiveAbsent   = errors.New("архив не выложен")
+	staticArchiveFilePattern = regexp.MustCompile(`^chitalnya-(\d{4}-\d{2}-\d{2})\.zip$`)
+	staticArchiveSHA         = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // StaticArchiveHandler — GET /api/static-archive и /api/static-archive/download.
@@ -76,12 +84,25 @@ func (h *StaticArchiveHandler) Get(w http.ResponseWriter, r *http.Request) {
 // ссылкой, ради счёта скачиваний: канал download, вид archive
 // (StatsHandler.Channels).
 func (h *StaticArchiveHandler) Download(w http.ResponseWriter, r *http.Request) {
+	variant := r.URL.Query().Get("variant")
+	if variant != "" && variant != "without-search" {
+		writeError(w, http.StatusBadRequest, "Неизвестный вариант архива")
+		return
+	}
 	a, err := h.current(r.Context())
 	if err != nil {
 		staticArchiveFail(w, err)
 		return
 	}
-	http.Redirect(w, r, a.URL, http.StatusFound)
+	target := a.URL
+	if variant == "without-search" {
+		if a.WithoutSearch == nil {
+			staticArchiveFail(w, errStaticArchiveAbsent)
+			return
+		}
+		target = a.WithoutSearch.URL
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func staticArchiveFail(w http.ResponseWriter, err error) {
@@ -153,11 +174,12 @@ func parseStaticManifest(body []byte, base string) (*StaticArchive, error) {
 	var m struct {
 		Format  int `json:"format"`
 		Current *struct {
-			File   string `json:"file"`
-			Size   int64  `json:"size"`
-			SHA256 string `json:"sha256"`
-			Date   string `json:"date"`
-			Works  int    `json:"works"`
+			File          string             `json:"file"`
+			Size          int64              `json:"size"`
+			SHA256        string             `json:"sha256"`
+			Date          string             `json:"date"`
+			Works         int                `json:"works"`
+			WithoutSearch *staticArchiveFile `json:"without_search"`
 		} `json:"current"`
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
@@ -170,7 +192,7 @@ func parseStaticManifest(body []byte, base string) (*StaticArchive, error) {
 	if c == nil {
 		return nil, errStaticArchiveAbsent
 	}
-	name := staticArchiveFile.FindStringSubmatch(c.File)
+	name := staticArchiveFilePattern.FindStringSubmatch(c.File)
 	switch {
 	case name == nil:
 		return nil, fmt.Errorf("манифест архива: имя файла %q", c.File)
@@ -181,6 +203,15 @@ func parseStaticManifest(body []byte, base string) (*StaticArchive, error) {
 	case c.Size <= 0 || c.Works <= 0:
 		return nil, fmt.Errorf("манифест архива: размер %d, работ %d", c.Size, c.Works)
 	}
+	withoutSearch := c.WithoutSearch
+	if withoutSearch != nil {
+		expected := "chitalnya-" + c.Date + "-bez-poiska.zip"
+		if withoutSearch.File != expected || withoutSearch.Size <= 0 ||
+			!staticArchiveSHA.MatchString(withoutSearch.SHA256) {
+			return nil, errors.New("манифест архива: неверное описание варианта без поиска")
+		}
+		withoutSearch.URL = base + "/" + expected
+	}
 	return &StaticArchive{File: c.File, URL: base + "/" + c.File, Size: c.Size,
-		SHA256: c.SHA256, Date: c.Date, Works: c.Works}, nil
+		SHA256: c.SHA256, Date: c.Date, Works: c.Works, WithoutSearch: withoutSearch}, nil
 }
