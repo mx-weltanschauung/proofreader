@@ -29,7 +29,11 @@ func (g *Generator) writeSearch() error {
 	b.WriteString(`<form method="get"><input id="q" type="search" name="q" aria-label="Запрос"> <button type="submit">Искать</button></form>` + "\n")
 	b.WriteString(`<noscript><p class="hint">Поиск работает со включённым JavaScript.</p></noscript>` + "\n")
 	b.WriteString(`<section id="titles"></section>` + "\n")
-	b.WriteString(`<section><select id="edition" hidden><option value="">Все издания</option></select><div id="fulltext"></div></section>` + "\n")
+	b.WriteString("<section")
+	if g.ReaderAssets != "" {
+		b.WriteString(" data-offline-fulltext")
+	}
+	b.WriteString(`><select id="edition" hidden><option value="">Все издания</option></select><div id="fulltext"></div></section>` + "\n")
 	return g.write(SearchFile, g.page(shell{
 		path: SearchFile, title: "Поиск", body: b.String(), prod: "/search",
 		scripts: []string{assetTitles, assetSearch, assetSearchPage},

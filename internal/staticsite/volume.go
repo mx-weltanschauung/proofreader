@@ -254,13 +254,19 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 		b.WriteString(`<nav class="toc"><p>Содержание</p>` + "\n" + toc.String() + "</nav>\n")
 	}
 
+	top := topOf(res)
 	b.WriteString(`<div class="text" data-pagefind-body`)
 	if g.ReaderAssets != "" {
 		g.writeQuoteAttrs(&b, res, f.section, prod)
 		fmt.Fprintf(&b, ` data-offline-progress="%d"`, f.section.ChapterID)
+		fmt.Fprintf(&b, ` data-fulltext-work="%d" data-fulltext-volume="%s" data-fulltext-title="%s"`,
+			top.work.ID, Esc(OneLine(top.work.Title)), Esc(OneLine(f.section.Title)))
+		if top.edition != nil {
+			fmt.Fprintf(&b, ` data-fulltext-edition="%d" data-fulltext-edition-title="%s"`,
+				top.edition.ID, Esc(OneLine(top.edition.Title)))
+		}
 	}
 	b.WriteString(">\n")
-	top := topOf(res)
 	if top.edition != nil {
 		fmt.Fprintf(&b, `<span data-pagefind-filter="издание[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.edition.Title)))
 	}

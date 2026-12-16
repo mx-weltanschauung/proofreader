@@ -62,6 +62,7 @@ type checker struct {
 	sections    map[string]int64
 	lookup      *lookupCatalog
 	lookupForms []lookupForm
+	fulltext    bool
 }
 
 // Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
@@ -77,6 +78,7 @@ func Run(opt Options) ([]Problem, error) {
 	c.checkRefs()
 	c.checkLocations()
 	c.checkLookupCatalog()
+	c.checkFulltext()
 	c.checkCompleteness()
 	c.checkExcluded()
 	c.checkAllowed()
@@ -156,6 +158,9 @@ func (c *checker) parseHTML(file string, data []byte) error {
 			want := linkAttrs[n.Data]
 			var id string
 			for _, a := range n.Attr {
+				if file == "search/index.html" && a.Key == "data-offline-fulltext" {
+					c.fulltext = true
+				}
 				if a.Key == "data-offline-lookup" {
 					c.readLookupForm(file, n)
 				}

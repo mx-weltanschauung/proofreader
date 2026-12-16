@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"proofreader/internal/site"
+	"proofreader/internal/staticsite/fulltext"
 	"slices"
 	"strings"
 
@@ -223,6 +224,11 @@ func (g *Generator) Run(ctx context.Context) error {
 	}
 	if err := g.writeSearch(); err != nil {
 		return err
+	}
+	if g.ReaderAssets != "" {
+		if err := fulltext.Build(g.Out, g.writeBytes); err != nil {
+			return fmt.Errorf("индекс текста: %w", err)
+		}
 	}
 	return g.writeAssets(readerAssets)
 }
