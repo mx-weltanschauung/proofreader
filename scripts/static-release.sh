@@ -108,6 +108,81 @@ fetch_work_pages() {
   rm -f "$one" "$one".*
 }
 
+# fetch_prod_issues ФАЙЛ — отдельный список -only-issues. Номера берутся
+# с полки журналов, статьи и полосы — по публичным адресам каждой работы.
+fetch_prod_issues() (
+  local out="$1" base scratch journal slug issue work
+  base="$(prod_base)"
+  scratch="$(mktemp -d)" || die "не удалось создать каталог сверки журналов"
+  trap 'rm -rf -- "$scratch"' EXIT
+  : > "$scratch/records"
+  curl -q -fsS --max-time 60 -o "$scratch/journals" "$base/api/journals" ||
+    die "список журналов боевого недоступен"
+  jq -cs '
+    def positive: type == "number" and . > 0 and . == floor;
+    if length != 1 then error("список журналов") else .[0] end
+    | if type == "array" and all(.[];
+        (.id | positive) and (.slug | type == "string" and test("^[a-z0-9-]{1,64}$"))
+        and (.title | type == "string" and length > 0) and .closed != true
+        and (.issues_total | type == "number" and . >= 0 and . == floor))
+      and ((map(.id) | unique | length) == length)
+      and ((map(.slug) | unique | length) == length)
+    then .[] else error("список журналов") end' "$scratch/journals" > "$scratch/list" ||
+    die "список журналов боевого не разобран"
+  while IFS= read -r journal; do
+    slug="$(jq -r '.slug' <<< "$journal")"
+    curl -q -fsS --max-time 60 -o "$scratch/detail" "$base/api/journals/$slug" ||
+      die "журнал $slug недоступен"
+    jq -cs --argjson j "$journal" '
+      def positive: type == "number" and . > 0 and . == floor;
+      if length != 1 then error("данные журнала") else .[0] end
+      | if (.journal | .id == $j.id and .slug == $j.slug and .title == $j.title and .closed != true)
+        and (.years | type == "array" and all(.[];
+          (.year | positive) and (.issues | type == "array" and all(.[];
+            (.id | positive) and (.work_id | positive) and (.label | type == "string" and length > 0)))))
+        and ([.years[].issues[]] | length == $j.issues_total)
+      then .years[] | .year as $year | .issues[]
+        | {journal_id:$j.id,journal_slug:$j.slug,journal_title:$j.title,
+           year:$year,issue_id:.id,work_id,label}
+      else error("состав журнала изменился") end' "$scratch/detail" > "$scratch/issues" ||
+      die "данные журнала $slug расходятся со списком"
+    while IFS= read -r issue; do
+      work="$(jq -r '.work_id' <<< "$issue")"
+      curl -q -fsS --max-time 60 -o "$scratch/work" "$base/api/works/$work" ||
+        die "работа номера $work недоступна"
+      curl -q -fsS --max-time 60 -o "$scratch/chapters" "$base/api/works/$work/chapters" ||
+        die "статьи работы $work недоступны"
+      curl -q -fsS --max-time 60 -o "$scratch/pages" "$base/api/works/$work/page-map" ||
+        die "карта полос работы $work недоступна"
+      jq -cne --argjson i "$issue" --slurpfile work "$scratch/work" \
+        --slurpfile chapters "$scratch/chapters" --slurpfile pages "$scratch/pages" '
+        def positive: type == "number" and . > 0 and . == floor;
+        def chapter:
+          if type == "object" and .work_id == $i.work_id and .closed != true
+            and ((.closed_by // "") == "") and ((.children // []) | type == "array")
+          then ., ((.children // [])[] | chapter)
+          else error("глава номера") end;
+        if ($work | length) == 1 and ($chapters | length) == 1 and ($pages | length) == 1
+          and ($work[0] | .id == $i.work_id and .role == "journal_issue" and .closed != true
+            and ((.closed_by // "") == "") and (.title | type == "string" and length > 0)
+            and (.journal_issue | .issue_id == $i.issue_id and .journal_id == $i.journal_id
+              and .journal_slug == $i.journal_slug and .journal_title == $i.journal_title
+              and .year == $i.year and .label == $i.label))
+          and ($chapters[0] | type == "array") and ($pages[0] | type == "array")
+        then $i + {title:$work[0].title,
+          articles:[$chapters[0][] | chapter | select(.article_kind != null)
+            | if (.id | positive) and (.title | type == "string" and length > 0)
+                 and (.start_page | positive) and (.end_page | positive) and .end_page >= .start_page
+                 and (.order_number | type == "number" and . >= 0 and . == floor)
+              then {id,title,start_page,end_page,order_number} else error("статья номера") end],
+          page_ids:[$pages[0][] | .page_number | if positive then . else error("page_number") end]}
+        else error("неполные или несовпадающие данные номера") end' >> "$scratch/records" ||
+        die "работа номера $work: не разобраны заглавие, статьи или полосы"
+    done < "$scratch/issues"
+  done < "$scratch/list"
+  jq -cs . "$scratch/records" > "$out" || die "список номеров не записан"
+)
+
 # build_json <дата> <коммит> <zip> <число файлов> <состав> <исключения> —
 # сведения о сборке (chitalnya-<дата>.build.json). <состав> — файл -built
 # генератора, с полосами и их контрольными суммами. SHA-256 списка исключений, с которым
@@ -125,6 +200,7 @@ build_json() {
       sha256: $sha256, md5: $md5, files: $files,
       works: ($built[0].catalog_ids | length),
       catalog_ids: $built[0].catalog_ids, work_ids: $built[0].work_ids,
+      issue_ids: ($built[0].issue_ids // []), issues: ($built[0].issues // []),
       page_ids: $built[0].page_ids, page_ids_sha256: $built[0].page_ids_sha256,
       allowed_pages_sha256: $built[0].allowed_pages_sha256,
       exclude_sha256: $exclude_sha256}'
@@ -134,7 +210,7 @@ main() {
   load_config
   [[ -n "$PROD_API_URL" ]] || die "задайте PROD_API_URL — адрес живой читальни, с которой сверяется состав"
 
-  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES READER_ASSETS
+  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES ONLYISSUES READER_ASSETS
   DATE="$(date -u +%F)"
   NAME="chitalnya-$DATE"
   DEST="${1:-$REPO_ROOT/static}"
@@ -150,6 +226,7 @@ main() {
   READER_ASSETS="$REPO_ROOT/frontend/dist-offline"
   PRODPAGES="$DEST/$NAME.prod-pages.json"
   ONLYPAGES="$DEST/$NAME.only-pages.json"
+  ONLYISSUES="$DEST/$NAME.only-issues.json"
 
   command -v zip >/dev/null || die "zip не найден (apt install zip)"
   command -v jq >/dev/null || die "jq не найден (apt install jq)"
@@ -172,10 +249,11 @@ main() {
   fetch_apparatus_pages "$EXCLUDE" "$PRODPAGES"
   (cd "$REPO_ROOT" && go run ./cmd/staticsite children "$PROD") > "$ONLYPAGES.kids"
   fetch_work_pages "$PROD" "$ONLYPAGES" "$ONLYPAGES.kids"
+  fetch_prod_issues "$ONLYISSUES"
 
   log "генерация → $PARTIAL"
   (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" -exclude "$EXCLUDE" \
-    -only "$PROD" -only-pages "$ONLYPAGES" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
+    -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
 
   log "индекс поиска по тексту"
   (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$PARTIAL")
@@ -190,7 +268,7 @@ main() {
   done
 
   log "самопроверка"
-  (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" -exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES" -prod-pages "$PRODPAGES" "${edition_flag[@]}" "$PARTIAL")
+  (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" -exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -prod-pages "$PRODPAGES" "${edition_flag[@]}" "$PARTIAL")
 
   mv "$PARTIAL" "$OUT"
   log "архив"
@@ -199,7 +277,7 @@ main() {
     && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
   build_json "$DATE" "$(git -C "$REPO_ROOT" rev-parse --short HEAD)" "$DEST/$NAME.zip" \
     "$(find "$OUT" -type f | wc -l)" "$BUILT" "$EXCLUDE" > "$DEST/$NAME.build.json"
-  rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYPAGES.kids"
+  rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYISSUES" "$ONLYPAGES.kids"
   log "готово: $DEST/$NAME.zip ($(du -h "$DEST/$NAME.zip" | cut -f1)), файлов: $(find "$OUT" -type f | wc -l), работ каталога: $(jq .works "$DEST/$NAME.build.json")"
 }
 

@@ -19,6 +19,7 @@ import (
 // policy — что идёт в архив, сведённое из -exclude и -only. Одно на build и
 // check: самопроверка обязана судить ровно тот состав, что собран.
 type policy struct {
+	issues map[int64]issueApproval
 	// exclude — снятые работы вместе с их передними листами и закрытые.
 	exclude map[int64]bool
 	// only — каталог боевого вместе с передними листами; nil — все работы.
@@ -36,7 +37,7 @@ type policy struct {
 	prodPages   map[int64][]int
 }
 
-func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, onlyPagesFile string) (*policy, error) {
+func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, onlyPagesFile, onlyIssuesFile string) (*policy, error) {
 	list, err := readExclude(excludeFile)
 	if err != nil {
 		return nil, err
@@ -86,6 +87,10 @@ func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, 
 	// Закрытые главы локальной базы: контекст сборки без claims их полос не
 	// видит, но самопроверка должна знать, что их в архиве быть не может.
 	if err := p.addLocalClosedPages(ctx, pool); err != nil {
+		return nil, err
+	}
+
+	if err := p.loadIssues(ctx, pool, onlyIssuesFile); err != nil {
 		return nil, err
 	}
 
@@ -320,7 +325,7 @@ func childrenOf(ctx context.Context, pool *pgxpool.Pool, ids []int64) ([]int64, 
 
 // localTitles — заглавия работ локальной базы по номерам.
 func localTitles(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]string, error) {
-	rows, err := pool.Query(ctx, `SELECT id, title FROM works WHERE id = ANY($1)`, ids)
+	rows, err := pool.Query(ctx, `SELECT id, title FROM works WHERE id = ANY($1) AND role <> $2`, ids, models.WorkRoleJournalIssue)
 	if err != nil {
 		return nil, fmt.Errorf("заглавия работ: %w", err)
 	}
@@ -400,12 +405,18 @@ func writeBuilt(path string, g *staticsite.Generator, prod map[int64][]int) erro
 	catalog, all := g.Built()
 	pages := g.BuiltPages()
 	data := struct {
-		CatalogIDs        []int64          `json:"catalog_ids"`
-		WorkIDs           []int64          `json:"work_ids"`
+		CatalogIDs []int64 `json:"catalog_ids"`
+		WorkIDs    []int64 `json:"work_ids"`
+		// IssueIDs — ID работ номеров, входящих в WorkIDs, вне CatalogIDs.
+		IssueIDs          []int64          `json:"issue_ids"`
+		Issues            []issueApproval  `json:"issues"`
 		PageIDs           map[int64][]int  `json:"page_ids"`
 		PageIDsSHA256     map[int64]string `json:"page_ids_sha256"`
 		AllowedPageSHA256 map[int64]string `json:"allowed_pages_sha256"`
-	}{catalog, all, pages, make(map[int64]string, len(all)), make(map[int64]string, len(all))}
+	}{
+		CatalogIDs: catalog, WorkIDs: all, IssueIDs: []int64{}, Issues: []issueApproval{},
+		PageIDs: pages, PageIDsSHA256: make(map[int64]string, len(all)), AllowedPageSHA256: make(map[int64]string, len(all)),
+	}
 	for _, id := range all {
 		data.PageIDsSHA256[id] = pageListSHA256(pages[id])
 		if prod != nil {

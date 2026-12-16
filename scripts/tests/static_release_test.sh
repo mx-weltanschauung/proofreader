@@ -154,4 +154,66 @@ test_reader_assets_failure_stops_release() {
   [[ ! -e "$TMPROOT/fetched" && ! -e "$dest" ]] || fail "после сбоя Vite выпуск начал собирать архив"
 }
 
+stub_issue_routes() {
+  STUB_JOURNALS='[{"id":2,"slug":"vestnik","title":"Вестник","issues_total":1,"closed":false}]'
+  STUB_JOURNAL='{"journal":{"id":2,"slug":"vestnik","title":"Вестник","closed":false},
+    "years":[{"year":1924,"issues":[{"id":7,"work_id":80,"label":"1—2"}]}]}'
+  STUB_ISSUE_WORK='{"id":80,"role":"journal_issue","title":"Вестник, 1924, № 1—2","closed":false,
+    "journal_issue":{"issue_id":7,"journal_id":2,"journal_slug":"vestnik","journal_title":"Вестник","year":1924,"label":"1—2"}}'
+  STUB_ARTICLES='[{"id":10,"work_id":80,"title":"Раздел","children":[
+    {"id":11,"work_id":80,"title":"Доклад","article_kind":"статья","start_page":1,"end_page":2,"order_number":1}]}]'
+  STUB_ISSUE_PAGES='[{"page_number":1}]'
+  STUB_MAP_RC=0
+  curl() {
+    local out="" prev="" a
+    for a in "$@"; do
+      [[ "$prev" == -o ]] && out="$a"
+      prev="$a"
+    done
+    case "$prev" in
+      */api/journals) printf '%s' "$STUB_JOURNALS" > "$out" ;;
+      */api/journals/vestnik) printf '%s' "$STUB_JOURNAL" > "$out" ;;
+      */api/works/80) printf '%s' "$STUB_ISSUE_WORK" > "$out" ;;
+      */api/works/80/chapters) printf '%s' "$STUB_ARTICLES" > "$out" ;;
+      */api/works/80/page-map)
+        printf '%s' "$STUB_ISSUE_PAGES" > "$out"
+        return "$STUB_MAP_RC" ;;
+      *) return 1 ;;
+    esac
+  }
+}
+
+test_issue_release_collects_public_rows_and_strips() (
+  stub_issue_routes
+  ( PROD_API_URL=https://lib.example/ fetch_prod_issues "$TMPROOT/issues.json" ) ||
+    { fail "открытый номер не получен"; exit 1; }
+  jq -e 'length == 1 and (.[0] | .journal_id == 2 and .journal_slug == "vestnik"
+    and .year == 1924 and .issue_id == 7 and .work_id == 80 and .label == "1—2"
+    and .articles == [{id:11,title:"Доклад",start_page:1,end_page:2,order_number:1}]
+    and .page_ids == [1])' "$TMPROOT/issues.json" >/dev/null ||
+    fail "неверный список номеров, статей или полос"
+)
+
+test_issue_release_refuses_failed_incomplete_and_inconsistent_responses() (
+  stub_issue_routes
+  STUB_MAP_RC=22
+  if ( fetch_prod_issues "$TMPROOT/issues.json" ) 2>/dev/null; then fail "HTTP-ошибка принята"; exit 1; fi
+  STUB_MAP_RC=0
+  STUB_ISSUE_PAGES='[{"status":"вычитана"}]'
+  if ( fetch_prod_issues "$TMPROOT/issues.json" ) 2>/dev/null; then fail "неполная карта принята"; exit 1; fi
+  STUB_ISSUE_PAGES='[{"page_number":1}]'
+  STUB_ISSUE_WORK="$(jq '.id=81' <<< "$STUB_ISSUE_WORK")"
+  if ( fetch_prod_issues "$TMPROOT/issues.json" ) 2>/dev/null; then fail "чужой ID работы принят"; exit 1; fi
+  STUB_JOURNAL="$(jq '.years=[]' <<< "$STUB_JOURNAL")"
+  if ( fetch_prod_issues "$TMPROOT/issues.json" ) 2>/dev/null; then fail "неполный список номеров принят"; exit 1; fi
+)
+
+test_issue_release_preserves_build_metadata() {
+  printf 'zip' > "$TMPROOT/archive.zip"
+  printf '{"catalog_ids":[49],"work_ids":[49,80],"issue_ids":[80],"issues":[{"work_id":80,"articles":[]}]}' > "$TMPROOT/built.json"
+  build_json 2026-10-07 abc "$TMPROOT/archive.zip" 3 "$TMPROOT/built.json" /dev/null |
+    jq -e '.catalog_ids == [49] and .issue_ids == [80] and .issues == [{work_id:80,articles:[]}]' >/dev/null ||
+    fail "в build.json потерян состав журнальных номеров"
+}
+
 run_tests

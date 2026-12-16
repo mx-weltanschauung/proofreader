@@ -2,7 +2,7 @@
 // Спека: docs/superpowers/specs/2026-10-06-static-reading-room-design.md.
 //
 //	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial [-edition 7] [-date 2026-10-06]
-//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-built built.json] [-reader-assets DIR]
+//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-built built.json] [-reader-assets DIR]
 //	go run ./cmd/staticsite check [-edition 7] [-exclude …] [-only …] static/chitalnya-2026-10-06.partial
 //
 // -only — ответ GET /api/works боевого: в архив идут только его работы
@@ -11,6 +11,8 @@
 // -only-pages — карты полос боевого (GET /api/works/{id}/page-map) по
 // работам из -only: полоса, которой там нет (закрыта на боевом), в архив не
 // идёт. Без флага — как раньше, плюс закрытое в локальной базе.
+//
+// -only-issues — отдельный список номеров, статей и полос для сверки.
 //
 // Целиком (pagefind, serve, zip) — scripts/static-release.sh.
 package main
@@ -37,9 +39,9 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-built FILE] [-reader-assets DIR]")
+	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-built FILE] [-reader-assets DIR]")
 	fmt.Fprintln(os.Stderr, "       staticsite children ONLY_FILE")
-	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] DIR")
+	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] DIR")
 	os.Exit(2)
 }
 
@@ -90,13 +92,14 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	excludeFile := fs.String("exclude", "", "список работ, не идущих в архив (scripts/static-exclude.txt)")
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого: в архив идут только его работы")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only: {\"id\": [номера]} (GET /api/works/{id}/page-map); полос, которых там нет, в архиве нет")
+	onlyIssuesFile := fs.String("only-issues", "", "отдельный список номеров, статей и полос, видимых на боевом")
 	readerAssets := fs.String("reader-assets", "", "каталог ресурсов офлайн-читалки (результат npm run build:offline)")
 	builtFile := fs.String("built", "", "куда записать состав сборки и контрольные суммы списков полос")
 	_ = fs.Parse(args)
 	if *out == "" {
 		return errors.New("нужен -out")
 	}
-	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile)
+	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {
 		return err
 	}
@@ -160,12 +163,13 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	excludeFile := fs.String("exclude", "", "список работ, не идущих в архив (как у build)")
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого (как у build)")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only (как у build)")
+	onlyIssuesFile := fs.String("only-issues", "", "отдельный список номеров, статей и полос, видимых на боевом")
 	prodPagesFile := fs.String("prod-pages", "", "полосы боевого у работ со снятым аппаратом: {\"id\": [номера]}")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
 		return errors.New("нужен каталог сборки")
 	}
-	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile)
+	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {
 		return err
 	}
