@@ -5,7 +5,7 @@
   'use strict';
   var S = window.ChitalnyaSearch;
   var root = '../';
-  var KIND = { author: 'Автор', work: 'Том', chapter: 'Глава', concept: 'Понятие', collection: 'Подборка', document: 'Разбор' };
+  var KIND = { author: 'Автор', work: 'Том', chapter: 'Глава', concept: 'Понятие', collection: 'Подборка', document: 'Разбор', event: 'Событие' };
   var q = (new URLSearchParams(location.search).get('q') || '').trim();
   var titlesOut = document.getElementById('titles');
   var fullOut = document.getElementById('fulltext');

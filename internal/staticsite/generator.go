@@ -240,7 +240,11 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeRelated(related); err != nil {
 		return err
 	}
-	if err := g.writeHome(shelves, loose, authors); err != nil {
+	organizations, err := g.writeEvents(ctx)
+	if err != nil {
+		return err
+	}
+	if err := g.writeHome(shelves, loose, authors, organizations); err != nil {
 		return err
 	}
 	if err := g.writeSearch(); err != nil {

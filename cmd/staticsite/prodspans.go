@@ -73,9 +73,10 @@ func (c *prodClosed) ClosedIDs(ctx context.Context) (map[int64]bool, error) {
 	return out, nil
 }
 
-// closedBase — то, что указателю нужно от настоящего хранилища закрытого
+// closedBase — чтение из настоящего хранилища закрытого
 // (*repository.ClosedRepository).
 type closedBase interface {
+	AllClosedChapterIDs(ctx context.Context) (map[int64]bool, error)
 	api.ClosedStore
 	api.ClosedSpansStore
 	WorksWithClosedChapters(ctx context.Context) (map[int64]bool, error)

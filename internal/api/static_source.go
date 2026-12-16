@@ -77,9 +77,16 @@ type StaticTranslations interface {
 	CorpusAlignments(ctx context.Context, id int64) ([]models.TranslationAlignment, error)
 }
 
+type StaticEvents interface {
+	Organizations(ctx context.Context) ([]models.EventOrganizationDetail, error)
+	EventDetail(ctx context.Context, slug string) (*models.EventDetail, error)
+}
+
 type StaticSource struct {
-	versions     StaticVersionPublications
-	translations StaticTranslations
+	events        StaticEvents
+	eventChapters closedChapterLister
+	versions      StaticVersionPublications
+	translations  StaticTranslations
 
 	authors     StaticAuthors
 	editions    StaticEditions

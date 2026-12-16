@@ -23,6 +23,7 @@ nav.crumbs { margin-top: 0.75rem; color: var(--muted); font-size: 0.9rem; }
 main { padding-top: 1rem; padding-bottom: 2rem; overflow-wrap: break-word; hyphens: auto; }
 footer.site { padding-bottom: 2rem; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--rule); }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; }
+.event-heading { font-size: clamp(1.5em, 6vw, 2em); }
 .work-line, .pages, .author, .proofread, .note { color: var(--muted); }
 .toc ul, .shelf ul { list-style: none; padding-left: 1rem; }
 .toc > ul, .shelf > ul { padding-left: 0; }

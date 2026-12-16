@@ -5,7 +5,7 @@
   'use strict';
   // Тот же порог, что minQueryRunes в internal/models/search.go.
   var MIN = 2;
-  var ORDER = { author: 0, work: 1, concept: 2, chapter: 3, collection: 4, document: 5 };
+  var ORDER = { author: 0, work: 1, concept: 2, chapter: 3, collection: 4, document: 5, event: 6 };
 
   function normalize(s) {
     return String(s).toLowerCase().replace(/ё/g, 'е');

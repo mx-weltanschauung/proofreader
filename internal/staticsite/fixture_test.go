@@ -12,8 +12,9 @@ import (
 )
 
 type fakeSource struct {
-	versions     []VersionLink
-	translations []VersionTranslation
+	organizations []Organization
+	versions      []VersionLink
+	translations  []VersionTranslation
 
 	authors     []Author
 	shelf       *models.Shelf
@@ -27,6 +28,10 @@ type fakeSource struct {
 	hiddenConcepts map[string]bool
 	collections    []Collection
 	documents      []Document
+}
+
+func (f *fakeSource) Organizations(context.Context) ([]Organization, error) {
+	return f.organizations, nil
 }
 
 func (f *fakeSource) Versions(context.Context) ([]VersionLink, error) { return f.versions, nil }

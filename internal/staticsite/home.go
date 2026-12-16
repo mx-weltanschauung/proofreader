@@ -13,7 +13,11 @@ import (
 	"proofreader/internal/models"
 )
 
-const defaultShelfGroup = "Собрания сочинений"
+const (
+	defaultShelfGroup = "Собрания сочинений"
+	congressesTitle   = "Съезды и конгрессы"
+	congressesAnchor  = "congresses"
+)
 
 type homeShelf struct {
 	editionShelf
@@ -27,10 +31,11 @@ type homeAuthor struct {
 }
 
 type homeSection struct {
-	name, anchor string
-	shelves      []*homeShelf
-	authors      []*homeAuthor
-	books        int
+	name, anchor  string
+	shelves       []*homeShelf
+	authors       []*homeAuthor
+	books         int
+	organizations []models.EventOrganization
 }
 
 func (s homeSection) heading() string {
@@ -41,20 +46,24 @@ func (s homeSection) heading() string {
 }
 
 // homeSections повторяет порядок homeLayout.ts на полках, вошедших в сборку.
-func homeSections(shelves []editionShelf) []*homeSection {
+func homeSections(shelves []editionShelf, organizations []models.EventOrganization) ([]*homeSection, []models.EventOrganization) {
 	var sections []*homeSection
 	byName := map[string]*homeSection{}
-	for _, shelf := range shelves {
-		name := strings.TrimSpace(shelf.edition.ShelfGroup)
-		if name == "" {
-			name = defaultShelfGroup
-		}
+	sectionFor := func(name string) *homeSection {
 		section := byName[name]
 		if section == nil {
 			section = &homeSection{name: name}
 			byName[name] = section
 			sections = append(sections, section)
 		}
+		return section
+	}
+	for _, shelf := range shelves {
+		name := strings.TrimSpace(shelf.edition.ShelfGroup)
+		if name == "" {
+			name = defaultShelfGroup
+		}
+		section := sectionFor(name)
 		title := shelf.edition.Title
 		if rest, ok := strings.CutPrefix(title, name+". "); name != defaultShelfGroup && ok {
 			if short := strings.TrimSpace(rest); short != "" {
@@ -66,6 +75,16 @@ func homeSections(shelves []editionShelf) []*homeSection {
 			stats: countShelf(shelf.volumes),
 		})
 		section.books += len(shelf.volumes)
+	}
+
+	var looseOrganizations []models.EventOrganization
+	for _, org := range organizations {
+		if name := strings.TrimSpace(org.ShelfGroup); name != "" {
+			section := sectionFor(name)
+			section.organizations = append(section.organizations, org)
+		} else {
+			looseOrganizations = append(looseOrganizations, org)
+		}
 	}
 
 	russian := collate.New(language.Russian)
@@ -115,7 +134,7 @@ func homeSections(shelves []editionShelf) []*homeSection {
 			return cmp.Compare(a.person.ID, b.person.ID)
 		})
 	}
-	return sections
+	return sections, looseOrganizations
 }
 
 type shelfStats struct{ volumes, books, pages int }
@@ -176,8 +195,8 @@ func writeShelf(b *strings.Builder, p string, shelf editionShelf) {
 	b.WriteString("</ul></div>\n")
 }
 
-func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, authors []models.PersonLink) error {
-	sections := homeSections(shelves)
+func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, authors []models.PersonLink, organizations []models.EventOrganization) error {
+	sections, looseOrganizations := homeSections(shelves, organizations)
 	hasCard := make(map[int64]bool)
 	for _, section := range sections {
 		for _, author := range section.authors {
@@ -194,10 +213,13 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, autho
 	}
 	var b strings.Builder
 	b.WriteString("<h1>Каталог</h1>\n")
-	if len(sections)+len(loose)+len(otherAuthors) > 0 {
+	if len(sections)+len(loose)+len(otherAuthors)+len(looseOrganizations) > 0 {
 		b.WriteString(`<nav class="home-toc" aria-label="Оглавление читальни"><ul>` + "\n")
 		for _, section := range sections {
 			writeCatalogLink(&b, "#"+section.anchor, section.heading())
+		}
+		if len(looseOrganizations) > 0 {
+			writeCatalogLink(&b, "#"+congressesAnchor, congressesTitle)
 		}
 		if len(otherAuthors) > 0 {
 			writeCatalogLink(&b, "#publication-authors", "Авторы публикаций")
@@ -251,6 +273,12 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, autho
 			}
 			b.WriteString("</section>\n")
 		}
+		writeOrganizationLinks(&b, section.organizations)
+		b.WriteString("</section>\n")
+	}
+	if len(looseOrganizations) > 0 {
+		fmt.Fprintf(&b, `<section class="home-section" id="%s"><h2>%s</h2>`+"\n", congressesAnchor, congressesTitle)
+		writeOrganizationLinks(&b, looseOrganizations)
 		b.WriteString("</section>\n")
 	}
 	if len(otherAuthors) > 0 {
@@ -269,4 +297,15 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, autho
 	}
 	g.writeHomeExtras(&b)
 	return g.write(HomeFile, g.page(shell{path: HomeFile, body: b.String(), prod: "/", catalog: true}))
+}
+
+func writeOrganizationLinks(b *strings.Builder, organizations []models.EventOrganization) {
+	if len(organizations) == 0 {
+		return
+	}
+	b.WriteString("<ul>\n")
+	for _, org := range organizations {
+		writeCatalogLink(b, OrganizationFile(org.ID), org.Title)
+	}
+	b.WriteString("</ul>\n")
 }

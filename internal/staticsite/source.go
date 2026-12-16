@@ -18,6 +18,8 @@ var ErrConceptHidden = errors.New("понятие скрыто закрытым"
 // Настоящий — *api.StaticSource (internal/api/static_source.go); импортировать
 // internal/api сюда нельзя — он сам импортирует этот пакет.
 type Source interface {
+	// Organizations — организации и повестки, видимые анонимному читателю.
+	Organizations(ctx context.Context) ([]Organization, error)
 	Versions(ctx context.Context) ([]VersionLink, error)
 	Translations(ctx context.Context) ([]VersionTranslation, error)
 	// Authors — связи из анонимного каталога. Генератор оставляет цели из сборки.
@@ -109,4 +111,14 @@ type Document struct {
 	// Author — ник читателя; пусто — сотруднический разбор.
 	Author   string
 	BodyHTML string
+}
+
+type Organization struct {
+	models.EventOrganization
+	Kinds []EventKind
+}
+
+type EventKind struct {
+	Title  string
+	Events []models.EventDetail
 }
