@@ -87,8 +87,8 @@ func TestOfflineJournalPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.exclude[20] || !p.exclude[10] || !p.exclude[21] {
-			t.Errorf("состав тома, номера и его передних листов на этапе 18: %v", p.exclude)
+		if p.exclude[20] || p.exclude[10] != (input == "") || !p.exclude[21] {
+			t.Errorf("состав тома, номера и его передних листов: %v", p.exclude)
 		}
 		if (p.issues[10].WorkID == 10) != (input != "") {
 			t.Errorf("допуск номера при файле %q: %v", input, p.issues)

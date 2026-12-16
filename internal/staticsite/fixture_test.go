@@ -12,6 +12,7 @@ import (
 )
 
 type fakeSource struct {
+	journals      []JournalIssue
 	organizations []Organization
 	versions      []VersionLink
 	translations  []VersionTranslation
@@ -28,6 +29,11 @@ type fakeSource struct {
 	hiddenConcepts map[string]bool
 	collections    []Collection
 	documents      []Document
+}
+
+func (f *fakeSource) JournalIssues(context.Context) ([]JournalIssue, error) { return f.journals, nil }
+func (f *fakeSource) JournalVolume(_ context.Context, issue JournalIssue) (*book.Book, error) {
+	return f.volumes[issue.WorkID], nil
 }
 
 func (f *fakeSource) Organizations(context.Context) ([]Organization, error) {

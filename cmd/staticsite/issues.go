@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"proofreader/internal/models"
+	"proofreader/internal/staticsite"
 )
 
 var issueJournalSlug = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
@@ -51,6 +52,7 @@ type issueApproval struct {
 	// При публикации главы получают новые ID. Здесь публичные ID статей
 	// разрешены в локальные ID для сборки.
 	localArticleIDs map[int64]int64
+	numberFrom      int
 }
 
 func parseIssues(r io.Reader) ([]issueApproval, error) {
@@ -119,8 +121,8 @@ func (p *policy) loadIssues(ctx context.Context, pool *pgxpool.Pool, file string
 		}
 	}
 
-	// До этапа вывода журналов номера с передними листами исключены из
-	// архива, включая вклейки. Допуск хранится отдельно от обычного каталога.
+	// Номера вне отдельного списка и передние листы номеров исключены
+	// из архива, включая вклейки.
 	rows, err := pool.Query(ctx, `
 		SELECT id FROM works
 		WHERE role = $1 OR parent_work_id IN (SELECT id FROM works WHERE role = $1)`,
@@ -134,21 +136,42 @@ func (p *policy) loadIssues(ctx context.Context, pool *pgxpool.Pool, file string
 		if err := rows.Scan(&id); err != nil {
 			return err
 		}
-		p.exclude[id] = true
+		if _, approved := p.issues[id]; !approved {
+			p.exclude[id] = true
+		}
 	}
 	return rows.Err()
+}
+
+func (p *policy) journalIssues() []staticsite.JournalIssue {
+	issues := make([]staticsite.JournalIssue, 0, len(p.issues))
+	for _, id := range sortedKeys(p.issues) {
+		approved := p.issues[id]
+		issue := staticsite.JournalIssue{
+			JournalID: approved.JournalID, JournalSlug: approved.JournalSlug, JournalTitle: approved.JournalTitle,
+			WorkID: id, Year: approved.Year, NumberFrom: approved.numberFrom, Label: approved.Label, Pages: approved.Pages,
+		}
+		for _, article := range approved.Articles {
+			issue.Articles = append(issue.Articles, staticsite.JournalArticle{
+				ChapterID: approved.localArticleIDs[article.ID], PublicID: article.ID,
+				Title: article.Title, Start: article.Start, End: article.End,
+			})
+		}
+		issues = append(issues, issue)
+	}
+	return issues
 }
 
 func (p *policy) checkIssue(ctx context.Context, pool *pgxpool.Pool, issue *issueApproval) error {
 	var local issueIdentity
 	err := pool.QueryRow(ctx, `
-		SELECT j.id, j.slug, j.title, i.year, i.id, w.id, i.label, w.title
+		SELECT j.id, j.slug, j.title, i.year, i.id, w.id, i.label, w.title, i.number_from
 		FROM journal_issues i
 		JOIN journals j ON j.id = i.journal_id
 		JOIN works w ON w.id = i.work_id AND w.role = $2
 		WHERE i.id = $1`, issue.IssueID, models.WorkRoleJournalIssue).
 		Scan(&local.JournalID, &local.JournalSlug, &local.JournalTitle, &local.Year,
-			&local.IssueID, &local.WorkID, &local.Label, &local.Title)
+			&local.IssueID, &local.WorkID, &local.Label, &local.Title, &issue.numberFrom)
 	if err != nil {
 		return fmt.Errorf("работа номера не прочитана: %w", err)
 	}
@@ -172,8 +195,7 @@ func (p *policy) checkIssue(ctx context.Context, pool *pgxpool.Pool, issue *issu
 		}
 	}
 	rows, err := pool.Query(ctx, `
-		SELECT page_number FROM pages WHERE work_id = $1 AND page_number = ANY($2) ORDER BY page_number`,
-		local.WorkID, issue.Pages)
+		SELECT page_number FROM pages WHERE work_id = $1 ORDER BY page_number`, local.WorkID)
 	if err != nil {
 		return fmt.Errorf("полосы работы %d: %w", local.WorkID, err)
 	}
@@ -192,6 +214,14 @@ func (p *policy) checkIssue(ctx context.Context, pool *pgxpool.Pool, issue *issu
 	for _, page := range issue.Pages {
 		if _, ok := slices.BinarySearch(found, page); !ok {
 			return fmt.Errorf("полоса %d отсутствует в локальной базе", page)
+		}
+	}
+	for _, page := range found {
+		if _, allowed := slices.BinarySearch(issue.Pages, page); !allowed {
+			if p.closedPages[local.WorkID] == nil {
+				p.closedPages[local.WorkID] = make(map[int]bool)
+			}
+			p.closedPages[local.WorkID][page] = true
 		}
 	}
 	return nil

@@ -57,6 +57,7 @@ type Generator struct {
 	collections []Collection
 	documents   []Document
 	catalog     []int64
+	builtIssues map[int64][]int64
 	lookupHome  bool
 	buildID     string
 }
@@ -128,6 +129,7 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.concepts = map[string]bool{}
 	g.titles = nil
 	g.catalog = nil
+	g.builtIssues = make(map[int64][]int64)
 	g.lookupHome = false
 	if g.ReaderAssets != "" {
 		g.buildID = rand.Text()
@@ -216,9 +218,6 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeDocuments(); err != nil {
 		return err
 	}
-	if err := g.writeLookupCatalog(shelves, loose); err != nil {
-		return err
-	}
 	versionRows, err := g.Src.Versions(ctx)
 	if err != nil {
 		return fmt.Errorf("версии произведений: %w", err)
@@ -244,7 +243,14 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := g.writeHome(shelves, loose, authors, organizations); err != nil {
+	journals, journalWorks, err := g.writeJournals(ctx)
+	if err != nil {
+		return err
+	}
+	if err := g.writeLookupCatalog(shelves, loose, journalWorks); err != nil {
+		return err
+	}
+	if err := g.writeHome(shelves, loose, authors, organizations, journals); err != nil {
 		return err
 	}
 	if err := g.writeSearch(); err != nil {

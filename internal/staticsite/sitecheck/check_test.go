@@ -205,3 +205,15 @@ func TestLinkToClosedPageFromOutsideWorksIsFlagged(t *testing.T) {
 		t.Errorf("ссылка из указателя на закрытую полосу: %v", hits)
 	}
 }
+
+func TestJournalIndexAndAnchorsUseApprovedMaterial(t *testing.T) {
+	files := good()
+	files["assets/titles.js"] = `window.TITLES=[["article","Статья","Автор","works/1-a/2-b.html#ch-99","Автор"]];`
+	problems, err := Run(Options{Dir: writeTree(t, files), AllowedExternal: "https://lib.example.org/",
+		IssueArticles: map[int64]map[int64]bool{1: {3: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectProblem(t, problems, "статья 2 вне списка допуска")
+	expectProblem(t, problems, "нет якоря #ch-99")
+}

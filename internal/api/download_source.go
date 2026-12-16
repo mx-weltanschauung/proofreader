@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -70,6 +71,25 @@ func (s *DownloadSource) WithChapterAnchors() *DownloadSource {
 // Служебные работы (role = front_matter) сюда не входят: у них своя карточка и
 // своя кнопка, а куда вставлять их в томе — вопрос без единственного ответа.
 func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, error) {
+	return s.work(ctx, workID, nil)
+}
+
+type journalSelection struct {
+	pages    map[int]bool
+	chapters map[int64]bool
+}
+
+// JournalIssue ограничивает текст и оглавление номера до рендеринга, в том
+// числе до сбора сносок. Статьи внутри рубрики без допуска поднимаются выше.
+func (s *DownloadSource) JournalIssue(ctx context.Context, workID int64, pages []int, chapters map[int64]bool) (*book.Book, error) {
+	allowed := journalSelection{pages: make(map[int]bool, len(pages)), chapters: chapters}
+	for _, n := range pages {
+		allowed.pages[n] = true
+	}
+	return s.work(ctx, workID, &allowed)
+}
+
+func (s *DownloadSource) work(ctx context.Context, workID int64, journal *journalSelection) (*book.Book, error) {
 	work, err := s.works.GetByID(ctx, workID)
 	if err != nil || work == nil {
 		return nil, fmt.Errorf("%w: работа %d", ErrNotFound, workID)
@@ -79,6 +99,11 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 	if err != nil {
 		return nil, fmt.Errorf("страницы работы %d: %w", workID, err)
 	}
+	if journal != nil {
+		pages = slices.DeleteFunc(slices.Clone(pages), func(p *models.Page) bool {
+			return !journal.pages[p.PageNumber]
+		})
+	}
 	if len(pages) == 0 {
 		return nil, fmt.Errorf("%w: в работе %d нет страниц", ErrNotFound, workID)
 	}
@@ -86,6 +111,10 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 	chapters, err := s.chapters.ListByWorkHierarchical(ctx, workID)
 	if err != nil {
 		return nil, fmt.Errorf("главы работы %d: %w", workID, err)
+	}
+
+	if journal != nil {
+		chapters = selectJournalChapters(chapters, journal.chapters)
 	}
 
 	first, last := pages[0].PageNumber, pages[len(pages)-1].PageNumber
@@ -121,6 +150,21 @@ func (s *DownloadSource) Work(ctx context.Context, workID int64) (*book.Book, er
 		collectChapterSpans(b.ChapterSpans, chapters)
 	}
 	return b, nil
+}
+
+func selectJournalChapters(chapters []*models.Chapter, allowed map[int64]bool) []*models.Chapter {
+	var out []*models.Chapter
+	for _, chapter := range chapters {
+		children := selectJournalChapters(chapter.Children, allowed)
+		if allowed[chapter.ID] {
+			copy := *chapter
+			copy.Children = children
+			out = append(out, &copy)
+		} else {
+			out = append(out, children...)
+		}
+	}
+	return out
 }
 
 // closedFingerprint — отпечаток закрытых диапазонов работы для не-сотрудника:

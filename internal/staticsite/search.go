@@ -7,10 +7,19 @@ import (
 
 // titleEntry — строка поиска по заглавиям: вид, заглавие, подпись, путь от
 // корня. Массив, а не объект: на 30 тысяч записей имена полей удвоили бы файл.
-type titleEntry [4]string
+type titleEntry []string
 
 func (g *Generator) addTitle(kind, title, sub, path string) {
 	g.titles = append(g.titles, titleEntry{kind, OneLine(title), OneLine(sub), path})
+}
+
+func (g *Generator) addArticle(title, author, issue, target string) {
+	author = OneLine(author)
+	sub := OneLine(issue)
+	if author != "" {
+		sub = author + " · " + sub
+	}
+	g.titles = append(g.titles, titleEntry{"article", OneLine(title), sub, target, author})
 }
 
 // writeSearch пишет индекс авторов и заглавий и страницу поиска. Индекс —

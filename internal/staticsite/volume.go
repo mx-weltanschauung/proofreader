@@ -13,14 +13,16 @@ import (
 
 // workResult — отрисованная работа: её файлы и передние листы.
 type workResult struct {
-	work    *models.Work
-	edition *models.Edition
-	parent  *workResult // у передних листов — их том
-	summary *models.VolumeSummary
-	index   string
-	pages   int
-	files   []textFile
-	front   []*workResult
+	issue    *JournalIssue
+	articles []readableArticle
+	work     *models.Work
+	edition  *models.Edition
+	parent   *workResult // у передних листов — их том
+	summary  *models.VolumeSummary
+	index    string
+	pages    int
+	files    []textFile
+	front    []*workResult
 }
 
 // textFile — файл с текстом: глава верхнего уровня или полосы вне глав.
@@ -61,7 +63,7 @@ func (g *Generator) workWithFrontMatter(ctx context.Context, w *models.Work, ed 
 // renderWork режет книгу работы на файлы — по секции верхнего уровня на файл
 // — и пишет их. nil без ошибки — у работы нет ни одной полосы.
 func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.Edition, parent *workResult) (*workResult, error) {
-	if g.Exclude[w.ID] {
+	if g.Exclude[w.ID] || w.Role == models.WorkRoleJournalIssue {
 		g.logf("работа %d исключена из архива", w.ID)
 		return nil, nil
 	}
@@ -77,6 +79,12 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 	if err != nil {
 		return nil, fmt.Errorf("работа %d: %w", w.ID, err)
 	}
+	return g.renderBook(&workResult{work: w, edition: ed, parent: parent}, b)
+}
+
+func (g *Generator) renderBook(res *workResult, b *book.Book) (*workResult, error) {
+	w := res.work
+	var err error
 	if b == nil {
 		return nil, nil
 	}
@@ -85,7 +93,7 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 			return nil, fmt.Errorf("работа %d: %w", w.ID, err)
 		}
 	}
-	res := &workResult{work: w, edition: ed, parent: parent, index: WorkIndex(w.ID, w.Slug)}
+	res.index = WorkIndex(w.ID, w.Slug)
 	for _, s := range b.Sections {
 		s = withoutEmptyChapters(s)
 		first, _, ok := sectionBounds(s)
@@ -103,9 +111,9 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 	}
 
 	g.works[w.ID] = res.index
-	if parent == nil {
+	if res.parent == nil && res.issue == nil {
 		g.catalog = append(g.catalog, w.ID)
-		g.addTitle("work", w.Title, editionTitle(ed), res.index)
+		g.addTitle("work", w.Title, editionTitle(res.edition), res.index)
 	}
 	for _, f := range res.files {
 		res.pages += g.register(w, f.path, f.section, true)
@@ -181,7 +189,9 @@ func (g *Generator) register(w *models.Work, file string, s book.Section, top bo
 		g.chapters[s.ChapterID] = target
 		// Переход из поиска обозначает начало главы явно.
 		searchTarget := file + "#" + book.ChapterAnchor(s.ChapterID)
-		g.addTitle("chapter", s.Title, w.Title, searchTarget)
+		if w.Role != models.WorkRoleJournalIssue {
+			g.addTitle("chapter", s.Title, w.Title, searchTarget)
+		}
 	}
 	for _, b := range s.Blocks {
 		if b.Child != nil {
@@ -209,6 +219,9 @@ func topOf(res *workResult) *workResult {
 
 func workCrumbs(res *workResult, leaf bool) []crumb {
 	var cs []crumb
+	if issue := res.issue; issue != nil {
+		cs = append(cs, crumb{issue.JournalTitle, JournalFile(issue.JournalID)})
+	}
 	if ed := topOf(res).edition; ed != nil {
 		cs = append(cs, crumb{ed.Title, EditionIndex(editionSlug(ed))})
 	}
@@ -226,7 +239,16 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	w := res.work
 	prod := seo.PagePath(w.ID, w.Slug, firstInternal(f.section))
 	if f.section.ChapterID != 0 {
-		prod = seo.ChapterPath(w.ID, w.Slug, f.section.ChapterID, slug.Chapter(f.section.Title))
+		chapterID := f.section.ChapterID
+		if res.issue != nil {
+			for _, article := range res.issue.Articles {
+				if article.ChapterID == chapterID && article.PublicID != 0 {
+					chapterID = article.PublicID
+					break
+				}
+			}
+		}
+		prod = seo.ChapterPath(w.ID, w.Slug, chapterID, slug.Chapter(f.section.Title))
 	}
 	var b strings.Builder
 	if g.ReaderAssets != "" {
@@ -409,7 +431,12 @@ func (g *Generator) writeWorkIndex(res *workResult) error {
 		if f.section.ChapterID == 0 {
 			list = &gaps
 		}
-		writeTocRow(list, target, f.folios, f.section, target)
+		if res.issue == nil || f.section.ChapterID == 0 {
+			writeTocRow(list, target, f.folios, f.section, target)
+		}
+	}
+	for _, article := range res.articles {
+		writeArticleLink(&chapters, res.index, article)
 	}
 	if chapters.Len() > 0 {
 		b.WriteString(`<nav class="toc" aria-labelledby="contents"><h2 id="contents">Содержание</h2><ul>` +

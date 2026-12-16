@@ -6,6 +6,7 @@ package sitecheck
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -44,6 +45,8 @@ type Options struct {
 	// расхождение: Forbidden считается по локальной разметке is_apparatus, а
 	// она бывает другой, чем та, по которой снимали на боевом.
 	OnProd map[int64][]int
+	// IssueArticles — локальные ID статей, разрешённых для каждого номера.
+	IssueArticles map[int64]map[int64]bool
 }
 
 type Problem struct{ File, Message string }
@@ -133,6 +136,8 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 	case ".js":
 		if relPath == editionCatalogFile {
 			c.readLookupCatalog(string(data))
+		} else if relPath == "assets/titles.js" {
+			c.readTitles(relPath, string(data))
 		} else if strings.HasPrefix(relPath, "assets/locations/") {
 			c.readLocations(relPath, string(data))
 		}
@@ -176,6 +181,14 @@ func (c *checker) parseHTML(file string, data []byte) error {
 				}
 			}
 			if inWork {
+				if articles, ok := c.opt.IssueArticles[work]; ok {
+					if chapter, ok := strings.CutPrefix(id, "ch-"); ok {
+						chapterID, err := strconv.ParseInt(chapter, 10, 64)
+						if err != nil || !articles[chapterID] {
+							c.problem(file, "статья %s вне списка допуска", chapter)
+						}
+					}
+				}
 				if printed, ok := printedOf(id); ok {
 					c.readLocationMarker(file, id, work, printed, n)
 				}
@@ -209,6 +222,33 @@ func (c *checker) checkCSS(file, css string) {
 			continue
 		}
 		c.checkRelative(ref{file: file, tag: "css", value: v})
+	}
+}
+
+func (c *checker) readTitles(file, data string) {
+	body, prefix := strings.CutPrefix(strings.TrimSpace(data), "window.TITLES=")
+	body, suffix := strings.CutSuffix(body, ";")
+	var rows [][]string
+	if !prefix || !suffix || json.Unmarshal([]byte(body), &rows) != nil {
+		c.problem(file, "индекс заглавий не разобран")
+		return
+	}
+	for i, row := range rows {
+		if len(row) < 4 || strings.TrimSpace(row[3]) == "" || strings.HasPrefix(row[3], "/") || hasScheme(row[3]) {
+			c.problem(file, "неверный адрес в записи %d", i+1)
+			continue
+		}
+		c.refs = append(c.refs, ref{file: file, tag: "title", value: "../" + row[3]})
+		target, frag, _ := strings.Cut(row[3], "#")
+		work, inWork := workOfFile(target)
+		_, journal := c.opt.IssueArticles[work]
+		if row[0] == "article" {
+			if len(row) != 5 || !inWork || frag == "" || c.opt.IssueArticles != nil && !journal {
+				c.problem(file, "неверная ссылка на статью в записи %d", i+1)
+			}
+		} else if journal && (row[0] == "work" || row[0] == "chapter") {
+			c.problem(file, "журнальная работа %d в индексе обычных томов", work)
+		}
 	}
 }
 

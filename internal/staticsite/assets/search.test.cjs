@@ -76,3 +76,11 @@ test('тёзки сохраняют разные адреса и находят�
   assert.deepEqual(S.match(e, 'северин', 10).items.map((x) => x[3]),
     ['authors/7/index.html', 'authors/9/index.html', 'chapter.html']);
 });
+
+test('статья находится один раз по заглавию и авторской подписи', () => {
+  const article = ['article', 'Открытый доклад', 'А. Уваров · Вестник, 1924', 'works/80/11.html#ch-11', 'А. Уваров'];
+  const entries = [article, ['chapter', 'Открытый опыт', 'А. Уваров', 'works/20/5.html']];
+  assert.deepEqual(S.match(entries, 'Уваров доклад', 20).items, [article]);
+  assert.deepEqual(S.match(entries, 'Уваров', 20).items, [article]);
+  assert.equal(S.match(entries, 'Вестник', 20).total, 0);
+});

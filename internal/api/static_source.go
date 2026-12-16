@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"proofreader/internal/models"
@@ -34,6 +35,10 @@ type StaticWorks interface {
 // StaticBooks — DownloadSource.WithChapterAnchors().
 type StaticBooks interface {
 	Work(ctx context.Context, workID int64) (*book.Book, error)
+}
+
+type StaticJournalBooks interface {
+	JournalIssue(ctx context.Context, workID int64, pages []int, chapters map[int64]bool) (*book.Book, error)
 }
 
 type StaticPages interface {
@@ -83,6 +88,10 @@ type StaticEvents interface {
 }
 
 type StaticSource struct {
+	journalIssues  []staticsite.JournalIssue
+	journalBooks   StaticJournalBooks
+	journalCredits CreditLister
+
 	events        StaticEvents
 	eventChapters closedChapterLister
 	versions      StaticVersionPublications
@@ -130,6 +139,45 @@ func NewStaticSource(
 		concepts: concepts, collections: collections, documents: documents, renderer: renderer,
 		volumeMaps: map[int64]map[volumeKey]models.VolumeLocation{},
 	}
+}
+
+func (s *StaticSource) WithJournals(issues []staticsite.JournalIssue, books StaticJournalBooks, credits CreditLister) *StaticSource {
+	s.journalIssues, s.journalBooks, s.journalCredits = issues, books, credits
+	return s
+}
+
+func (s *StaticSource) JournalIssues(ctx context.Context) ([]staticsite.JournalIssue, error) {
+	issues := slices.Clone(s.journalIssues)
+	for i := range issues {
+		issue := &issues[i]
+		if len(issue.Articles) == 0 || s.journalCredits == nil {
+			continue
+		}
+		credits, err := s.journalCredits.ListCreditsByWork(ctx, issue.WorkID)
+		if err != nil {
+			return nil, fmt.Errorf("подписи статей работы %d: %w", issue.WorkID, err)
+		}
+		issue.Articles = slices.Clone(issue.Articles)
+		for i := range issue.Articles {
+			article := &issue.Articles[i]
+			var names []string
+			for _, credit := range credits[article.ChapterID] {
+				if name := strings.TrimSpace(credit.Printed); credit.Role == models.CreditRoleAuthor && name != "" {
+					names = append(names, name)
+				}
+			}
+			article.Authors = strings.Join(names, ", ")
+		}
+	}
+	return issues, nil
+}
+
+func (s *StaticSource) JournalVolume(ctx context.Context, issue staticsite.JournalIssue) (*book.Book, error) {
+	chapters := make(map[int64]bool, len(issue.Articles))
+	for _, article := range issue.Articles {
+		chapters[article.ChapterID] = true
+	}
+	return s.journalBooks.JournalIssue(ctx, issue.WorkID, issue.Pages, chapters)
 }
 
 func (s *StaticSource) WithAuthors(authors StaticAuthors) *StaticSource {

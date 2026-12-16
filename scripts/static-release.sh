@@ -7,8 +7,8 @@
 #   scripts/static-release.sh [каталог]          # весь корпус → static/
 #   STATIC_EDITION=7 scripts/static-release.sh   # одно издание (замер)
 #
-# В архив идут только работы, которые уже есть на боевом (GET /api/works с
-# PROD_API_URL): архив не должен опережать сайт. Рядом с zip пишется
+# Состав томов сверяется по GET /api/works, журнальных номеров — отдельно
+# по GET /api/journals и картам работ. Рядом с zip пишется
 # chitalnya-<дата>.build.json — состав сборки для static-publish.sh.
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -278,7 +278,7 @@ main() {
   build_json "$DATE" "$(git -C "$REPO_ROOT" rev-parse --short HEAD)" "$DEST/$NAME.zip" \
     "$(find "$OUT" -type f | wc -l)" "$BUILT" "$EXCLUDE" > "$DEST/$NAME.build.json"
   rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYISSUES" "$ONLYPAGES.kids"
-  log "готово: $DEST/$NAME.zip ($(du -h "$DEST/$NAME.zip" | cut -f1)), файлов: $(find "$OUT" -type f | wc -l), работ каталога: $(jq .works "$DEST/$NAME.build.json")"
+  log "готово: $DEST/$NAME.zip ($(du -h "$DEST/$NAME.zip" | cut -f1)), файлов: $(find "$OUT" -type f | wc -l), работ каталога: $(jq .works "$DEST/$NAME.build.json"), журнальных номеров: $(jq '.issue_ids | length' "$DEST/$NAME.build.json")"
 }
 
 # Источается тестом — тогда main не запускается.

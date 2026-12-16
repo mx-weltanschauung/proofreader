@@ -18,6 +18,8 @@ var ErrConceptHidden = errors.New("понятие скрыто закрытым"
 // Настоящий — *api.StaticSource (internal/api/static_source.go); импортировать
 // internal/api сюда нельзя — он сам импортирует этот пакет.
 type Source interface {
+	JournalIssues(ctx context.Context) ([]JournalIssue, error)
+	JournalVolume(ctx context.Context, issue JournalIssue) (*book.Book, error)
 	// Organizations — организации и повестки, видимые анонимному читателю.
 	Organizations(ctx context.Context) ([]Organization, error)
 	Versions(ctx context.Context) ([]VersionLink, error)
@@ -121,4 +123,22 @@ type Organization struct {
 type EventKind struct {
 	Title  string
 	Events []models.EventDetail
+}
+
+// JournalIssue — проверенные координаты номера и разрешённые для него материалы.
+// ChapterID и Pages адресуются в локальной базе.
+type JournalIssue struct {
+	JournalID                 int64
+	JournalSlug, JournalTitle string
+	WorkID                    int64
+	Year, NumberFrom          int
+	Label                     string
+	Pages                     []int
+	Articles                  []JournalArticle
+}
+
+type JournalArticle struct {
+	ChapterID, PublicID int64
+	Title, Authors      string
+	Start, End          int
 }

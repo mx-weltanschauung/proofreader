@@ -5,6 +5,7 @@ import (
 
 	"proofreader/internal/api"
 	"proofreader/internal/models"
+	"proofreader/internal/staticsite"
 	"proofreader/pkg/markdown"
 )
 
@@ -42,6 +43,9 @@ type collectionSource interface {
 
 // archiveInputs — хранилища, из которых строятся источники архива.
 type archiveInputs struct {
+	JournalIssues  []staticsite.JournalIssue
+	JournalCredits api.CreditLister
+
 	Events       api.StaticEvents
 	Versions     api.StaticVersionPublications
 	Translations api.StaticTranslations
@@ -89,6 +93,7 @@ func newArchive(in archiveInputs, spans *prodSpans, whole map[int64]bool, base s
 		WithClosed(closed).WithClosedSpans(spans)
 	static := api.NewStaticSource(openEditions, openWorks, books, viewPages, index, in.Concepts,
 		in.Collections, documents, renderer).WithClosed(closed).WithClosedSpans(spans).WithAuthors(in.Authors).
-		WithVersions(in.Versions, in.Translations).WithEvents(in.Events, in.Closed)
+		WithVersions(in.Versions, in.Translations).WithEvents(in.Events, in.Closed).
+		WithJournals(in.JournalIssues, books, in.JournalCredits)
 	return &archive{Static: static, Documents: documents, Index: index, Closed: closed}
 }

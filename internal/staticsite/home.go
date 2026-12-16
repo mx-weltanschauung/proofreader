@@ -195,7 +195,7 @@ func writeShelf(b *strings.Builder, p string, shelf editionShelf) {
 	b.WriteString("</ul></div>\n")
 }
 
-func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, authors []models.PersonLink, organizations []models.EventOrganization) error {
+func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, authors []models.PersonLink, organizations []models.EventOrganization, journals []journalShelf) error {
 	sections, looseOrganizations := homeSections(shelves, organizations)
 	hasCard := make(map[int64]bool)
 	for _, section := range sections {
@@ -213,10 +213,13 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, autho
 	}
 	var b strings.Builder
 	b.WriteString("<h1>Каталог</h1>\n")
-	if len(sections)+len(loose)+len(otherAuthors)+len(looseOrganizations) > 0 {
+	if len(sections)+len(loose)+len(otherAuthors)+len(looseOrganizations)+len(journals) > 0 {
 		b.WriteString(`<nav class="home-toc" aria-label="Оглавление читальни"><ul>` + "\n")
 		for _, section := range sections {
 			writeCatalogLink(&b, "#"+section.anchor, section.heading())
+		}
+		if len(journals) > 0 {
+			writeCatalogLink(&b, "#journals", "Журналы")
 		}
 		if len(looseOrganizations) > 0 {
 			writeCatalogLink(&b, "#"+congressesAnchor, congressesTitle)
@@ -275,6 +278,13 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, autho
 		}
 		writeOrganizationLinks(&b, section.organizations)
 		b.WriteString("</section>\n")
+	}
+	if len(journals) > 0 {
+		b.WriteString(`<section class="home-section" id="journals"><h2>Журналы</h2><ul>` + "\n")
+		for _, journal := range journals {
+			writeCatalogLink(&b, JournalFile(journal.id), journal.title)
+		}
+		b.WriteString("</ul></section>\n")
 	}
 	if len(looseOrganizations) > 0 {
 		fmt.Fprintf(&b, `<section class="home-section" id="%s"><h2>%s</h2>`+"\n", congressesAnchor, congressesTitle)

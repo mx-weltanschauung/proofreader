@@ -276,14 +276,6 @@ func (p *policy) excludedIDs() []int64 {
 	return append(sortedKeys(p.exclude), p.apparatusFront...)
 }
 
-// onlyIDs — каталог боевого с передними листами; nil — без ограничения.
-func (p *policy) onlyIDs() []int64 {
-	if p.only == nil {
-		return nil
-	}
-	return sortedKeys(p.only)
-}
-
 // closedWorks — работы, закрытые любым путём.
 func closedWorks(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
 	rows, err := pool.Query(ctx, `SELECT id FROM closed_works ORDER BY id`)
@@ -401,9 +393,10 @@ func prodPrinted(ctx context.Context, pool *pgxpool.Pool, file string, apparatus
 
 // writeBuilt пишет состав сборки (-built): из него static-release.sh
 // собирает chitalnya-<дата>.build.json.
-func writeBuilt(path string, g *staticsite.Generator, prod map[int64][]int) error {
+func writeBuilt(path string, g *staticsite.Generator, pol *policy) error {
 	catalog, all := g.Built()
 	pages := g.BuiltPages()
+	issues := g.BuiltIssues()
 	data := struct {
 		CatalogIDs []int64 `json:"catalog_ids"`
 		WorkIDs    []int64 `json:"work_ids"`
@@ -419,8 +412,21 @@ func writeBuilt(path string, g *staticsite.Generator, prod map[int64][]int) erro
 	}
 	for _, id := range all {
 		data.PageIDsSHA256[id] = pageListSHA256(pages[id])
-		if prod != nil {
-			allowed, ok := prod[id]
+		if built, ok := issues[id]; ok {
+			approved := pol.issues[id]
+			data.IssueIDs = append(data.IssueIDs, id)
+			data.AllowedPageSHA256[id] = pageListSHA256(approved.Pages)
+			packed := approved
+			packed.Pages = pages[id]
+			packed.Articles = []issueArticle{}
+			for _, article := range approved.Articles {
+				if slices.Contains(built, approved.localArticleIDs[article.ID]) {
+					packed.Articles = append(packed.Articles, article)
+				}
+			}
+			data.Issues = append(data.Issues, packed)
+		} else if pol.prodPages != nil {
+			allowed, ok := pol.prodPages[id]
 			if !ok {
 				return fmt.Errorf("работа %d: не записать состав сборки без карты боевого", id)
 			}
@@ -485,6 +491,11 @@ func printChildren(ctx context.Context, pool *pgxpool.Pool, onlyFile string) err
 func (p *policy) wholeWorksOut(ctx context.Context, pool *pgxpool.Pool) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	for _, id := range p.excludedIDs() {
+		out[id] = true
+	}
+	// Номера идут на журнальную полку через отдельный источник. Вклейки
+	// и указатель не должны подхватывать их несверенную разметку.
+	for id := range p.issues {
 		out[id] = true
 	}
 	if p.only == nil {

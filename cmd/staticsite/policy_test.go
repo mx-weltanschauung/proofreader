@@ -281,11 +281,6 @@ func TestPolicyFrontMatterMissingOnProdIsLeftOut(t *testing.T) {
 	if p.only[hidden] || !p.exclude[hidden] {
 		t.Errorf("служебная работа без карты боевого осталась в составе: only=%v exclude=%v", p.only[hidden], p.exclude[hidden])
 	}
-	for _, x := range p.onlyIDs() {
-		if x == hidden {
-			t.Error("она же в onlyIDs (Allowed самопроверки)")
-		}
-	}
 	if want := (map[int]bool{2: true}); !reflect.DeepEqual(p.closedPages[shown], want) {
 		t.Errorf("полосы служебной работы: %v, хотел %v", p.closedPages[shown], want)
 	}

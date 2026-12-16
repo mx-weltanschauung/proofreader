@@ -5,7 +5,7 @@
   'use strict';
   // Тот же порог, что minQueryRunes в internal/models/search.go.
   var MIN = 2;
-  var ORDER = { author: 0, work: 1, concept: 2, chapter: 3, collection: 4, document: 5, event: 6 };
+  var ORDER = { author: 0, work: 1, concept: 2, chapter: 3, collection: 4, document: 5, event: 6, article: 3 };
 
   function normalize(s) {
     return String(s).toLowerCase().replace(/ё/g, 'е');
@@ -24,7 +24,7 @@
   }
 
   // match — записи [вид, заглавие, подпись, путь], у которых каждое слово
-  // запроса — начало какого-нибудь слова заглавия. Стеммера нет: начало
+  // запроса — начало слова заглавия или авторской подписи статьи. Стеммера нет: начало
   // слова ловит падежи так же, как подсветка читальни.
   function match(entries, query, limit) {
     var q = words(query);
@@ -32,7 +32,7 @@
     var hits = [];
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
-      var w = e._w || (e._w = words(e[1]));
+      var w = e._w || (e._w = words(e[1] + (e[0] === 'article' && e[4] ? ' ' + e[4] : '')));
       var ok = q.every(function (qw) {
         return w.some(function (tw) { return tw.lastIndexOf(qw, 0) === 0; });
       });

@@ -40,7 +40,7 @@ type lookupWork struct {
 
 // writeLookupCatalog использует только результаты сборки: состав полок
 // и передних листов уже прошёл фильтры доступа и наличия полос.
-func (g *Generator) writeLookupCatalog(shelves []editionShelf, loose []*workResult) error {
+func (g *Generator) writeLookupCatalog(shelves []editionShelf, loose, issues []*workResult) error {
 	catalog := lookupCatalog{Editions: []lookupEdition{}, Works: []lookupWork{}}
 	var addWork func(*workResult)
 	addWork = func(res *workResult) {
@@ -79,6 +79,9 @@ func (g *Generator) writeLookupCatalog(shelves []editionShelf, loose []*workResu
 	}
 	for _, work := range loose {
 		addWork(work)
+	}
+	for _, issue := range issues {
+		addWork(issue)
 	}
 	g.lookupHome = len(catalog.Editions) > 0
 	data, err := json.Marshal(catalog)

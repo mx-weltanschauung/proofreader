@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"proofreader/internal/site"
 	"strings"
@@ -111,9 +112,11 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		return err
 	}
 	arch := newArchive(archiveInputs{
-		Events:       repository.NewEventRepository(pool),
-		Versions:     repository.NewSearchRepository(pool),
-		Translations: repository.NewTranslationRepository(pool),
+		JournalIssues:  pol.journalIssues(),
+		JournalCredits: repository.NewPersonRepository(pool),
+		Events:         repository.NewEventRepository(pool),
+		Versions:       repository.NewSearchRepository(pool),
+		Translations:   repository.NewTranslationRepository(pool),
 
 		Authors:     repository.NewPersonRepository(pool),
 		Works:       repository.NewWorkRepository(pool),
@@ -137,7 +140,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	}
 	log.Printf("сборка готова за %s: %s", time.Since(start).Round(time.Second), *out)
 	if *builtFile != "" {
-		return writeBuilt(*builtFile, g, pol.prodPages)
+		return writeBuilt(*builtFile, g, pol)
 	}
 	return nil
 }
@@ -174,8 +177,20 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		return err
 	}
 	excluded := pol.excludedIDs()
+	allowed := maps.Clone(pol.only)
+	if *edition != 0 {
+		excluded = append(excluded, sortedKeys(pol.issues)...)
+	} else if allowed != nil {
+		for id := range pol.issues {
+			allowed[id] = true
+		}
+	}
+	var onlyIDs []int64
+	if allowed != nil {
+		onlyIDs = sortedKeys(allowed)
+	}
 
-	rows, err := pool.Query(ctx, expectedPagesQuery, *edition, excluded, pol.onlyIDs())
+	rows, err := pool.Query(ctx, expectedPagesQuery, *edition, excluded, onlyIDs)
 	if err != nil {
 		return fmt.Errorf("полосы базы: %w", err)
 	}
@@ -226,8 +241,32 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		return err
 	}
 
+	issueArticles := make(map[int64]map[int64]bool)
+	if *edition == 0 && len(pol.issues) > 0 {
+		issuePages := make(map[int64]map[int]bool)
+		for id, issue := range pol.issues {
+			issueArticles[id] = make(map[int64]bool, len(issue.localArticleIDs))
+			for _, local := range issue.localArticleIDs {
+				issueArticles[id][local] = true
+			}
+			issuePages[id] = make(map[int]bool, len(issue.Pages))
+			for _, n := range issue.Pages {
+				issuePages[id][n] = true
+			}
+		}
+		printed, err := apparatusPrinted(ctx, pool, issuePages)
+		if err != nil {
+			return err
+		}
+		if onProd == nil {
+			onProd = make(map[int64][]int)
+		}
+		for id := range issuePages {
+			onProd[id] = printed[id]
+		}
+	}
 	problems, err := sitecheck.Run(sitecheck.Options{Dir: fs.Arg(0), AllowedExternal: *allow, Expected: expected,
-		Excluded: excluded, Allowed: pol.only, Forbidden: forbidden, OnProd: onProd})
+		Excluded: excluded, Allowed: allowed, Forbidden: forbidden, OnProd: onProd, IssueArticles: issueArticles})
 	if err != nil {
 		return err
 	}
