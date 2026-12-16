@@ -31,6 +31,8 @@ type Generator struct {
 	ReaderAssets string
 	// BaseURL — читальня онлайн, для ссылки «эта страница в читальне онлайн».
 	BaseURL string
+	// PublicChapters — снимок анонимных оглавлений по ID работы.
+	PublicChapters map[int64][]*models.Chapter
 	// BuildDate — дата в подвале страниц и в PROCHTI.txt.
 	BuildDate string
 	// EditionID — только это издание (замер); 0 — весь корпус.

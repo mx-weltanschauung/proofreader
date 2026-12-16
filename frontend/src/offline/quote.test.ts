@@ -4,9 +4,9 @@ import { initQuote } from './quote';
 
 const base = 'https://lib.example.org/works/100-work/chapters/10-chapter';
 
-function setup(url = base, electronic = false) {
+function setup(url = base, electronic = false, pageLink = false) {
   document.body.innerHTML = `
-    <div data-offline-quote data-quote-url="${url}" data-quote-electronic="${electronic}"
+    <div data-offline-quote data-quote-url="${url}" data-quote-electronic="${electronic}" data-quote-page="${pageLink}"
          data-quote-author="Автор" data-quote-work="${electronic ? 'Книга' : 'Глава'}"
          data-quote-section="Глава" data-quote-volume="Книга" data-quote-number="1">
       <section id="ch-10"><h1>Глава</h1>
@@ -23,9 +23,10 @@ function setup(url = base, electronic = false) {
   const b = document.querySelector('#last')!.firstChild!;
   return {
     writeText,
-    async copy(backwards = false, across = true) {
+    async copy(backwards = false, across = true, secondPage = false) {
       const selection = window.getSelection()!;
       if (backwards) selection.setBaseAndExtent(b, 6, a, 0);
+      else if (secondPage) selection.setBaseAndExtent(b, 0, b, 6);
       else selection.setBaseAndExtent(a, 0, across ? b : a, 6);
       document.dispatchEvent(new Event('selectionchange'));
       document.querySelector<HTMLButtonElement>('[data-copy-offline-quote]')!.click();
@@ -52,6 +53,34 @@ describe('offline quote', () => {
       expect(copied).not.toMatch(/17|file:|[?&]rr=/);
     },
   );
+
+  it('links to the first selected internal page and keeps the chapter title in both formats', async () => {
+    const pageURL = 'https://lib.example.org/works/100-work/pages/';
+    const { copy } = setup(pageURL + '3', false, true);
+    class TestClipboardItem {
+      constructor(readonly data: Record<string, Blob>) {}
+    }
+    const write = vi
+      .fn<(items: TestClipboardItem[]) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    vi.stubGlobal('ClipboardItem', TestClipboardItem);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } });
+    await copy(false, false, true);
+    const { data } = write.mock.calls[0][0][0];
+    const read = (blob: Blob) =>
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsText(blob);
+      });
+    const markdown = await read(data['text/plain']);
+    const html = await read(data['text/html']);
+    expect(markdown).toContain(`Автор. Глава // Книга, т. 1, с. 2.\n${pageURL}4`);
+    expect(html).toContain(
+      `Автор. Глава // Книга, т. 1, с. 2.<br><a href="${pageURL}4">${pageURL}4</a>`,
+    );
+  });
 
   it('uses the electronic section title without a folio', async () => {
     const { copy, writeText } = setup(base, true);

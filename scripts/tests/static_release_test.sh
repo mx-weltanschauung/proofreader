@@ -86,6 +86,36 @@ test_fetch_apparatus_pages_refuses_failure() {
   fi
 }
 
+test_fetch_public_chapters_keeps_verified_outlines() (
+  local asked="$TMPROOT/asked"
+  printf '{"49":[4],"51":[1],"52":[1],"53":[1]}\n' > "$TMPROOT/pages"
+  PROD_API_URL=https://lib.example.org/
+  curl() {
+    local out="" prev=""
+    for a in "$@"; do
+      [[ "$prev" == -o ]] && out="$a"
+      prev="$a"
+    done
+    [[ "$1" == -q ]] || fail "настройки curl могут добавить авторизацию"
+    printf '%s\n' "$prev" >> "$asked"
+    local chapter='{"id":37,"work_id":49,"title":"Глава","slug":"glava","start_page":4,"end_page":5,"order_number":2}'
+    case "$prev" in
+      */49/chapters)
+        jq -n --argjson chapter "$chapter" '[$chapter + {children:[{id:38}]}]' > "$out" ;;
+      */51/chapters) return 22 ;;
+      */52/chapters) printf '[%s]\n' "$chapter" > "$out" ;;
+      */53/chapters)
+        jq -n --argjson chapter "$chapter" '[$chapter, $chapter] | map(.work_id = 53)' > "$out" ;;
+      *) return 1 ;;
+    esac
+  }
+  fetch_public_chapters "$TMPROOT/pages" "$TMPROOT/toc"
+  assert_eq '49' "$(jq -r 'keys[]' "$TMPROOT/toc")" "подтверждённые оглавления"
+  assert_eq '37 49 Глава glava 4 5 2' "$(jq -r '.["49"][] | [.id,.work_id,.title,.slug,.start_page,.end_page,.order_number] | join(" ")' "$TMPROOT/toc")" "данные главы"
+  assert_eq '4' "$(wc -l < "$asked")" "оглавления всех работ с картой полос"
+  [[ "$(jq '.["49"][0] | has("children")' "$TMPROOT/toc")" == false ]] || fail "в снимке лишние поля"
+)
+
 test_build_json_describes_archive() {
   printf 'zip-данные' > "$TMPROOT/chitalnya-2026-10-07.zip"
   printf '{"catalog_ids":[49,50],"work_ids":[49,50,51]}\n' > "$TMPROOT/built.json"

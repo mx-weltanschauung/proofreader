@@ -32,6 +32,9 @@ func TestOfflineFixture(t *testing.T) {
 	src := conceptFixture()
 	volume := src.volumes[100]
 	volume.Sections = append(volume.Sections, offlineLongChapter())
+	chapter := quoteChapter(100, 14, "Наблюдения", 4, offlineFirstPage, offlineLastPage)
+	chapter.Slug = "nablyudeniya"
+	volume.ChapterOutline = []*models.Chapter{chapter}
 	src.shelf.Editions[0].Volumes[0].PagesTotal = offlineLastPage
 	catalogFixture(src)
 	pageLocationsFixture(src)
@@ -43,7 +46,7 @@ func TestOfflineFixture(t *testing.T) {
 	front := &src.volumes[103].Sections[0].Blocks[0]
 	front.Pages = append(front.Pages[:2:2], page(4, 3, "Третий передний лист."), front.Pages[2])
 	g := &Generator{Src: src, Out: out, BaseURL: baseURL, BuildDate: "2026-10-06",
-		ReaderAssets: os.Getenv("OFFLINE_ASSETS")}
+		ReaderAssets: os.Getenv("OFFLINE_ASSETS"), PublicChapters: map[int64][]*models.Chapter{100: {chapter}}}
 	if err := g.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}

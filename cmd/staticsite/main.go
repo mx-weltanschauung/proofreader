@@ -2,7 +2,7 @@
 // Спека: docs/superpowers/specs/2026-10-06-static-reading-room-design.md.
 //
 //	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial [-edition 7] [-date 2026-10-06]
-//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-built built.json] [-reader-assets DIR]
+//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-public-chapters chapters.json] [-built built.json] [-reader-assets DIR]
 //	go run ./cmd/staticsite check [-edition 7] [-exclude …] [-only …] static/chitalnya-2026-10-06.partial
 //
 // -only — ответ GET /api/works боевого: в архив идут только его работы
@@ -13,19 +13,20 @@
 // идёт. Без флага — как раньше, плюс закрытое в локальной базе.
 //
 // -only-issues — отдельный список номеров, статей и полос для сверки.
+// -public-chapters — анонимные оглавления для подтверждения ссылок на главы.
 //
 // Целиком (pagefind, serve, zip) — scripts/static-release.sh.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"maps"
 	"os"
-	"proofreader/internal/site"
 	"strings"
 	"time"
 
@@ -34,13 +35,15 @@ import (
 
 	"proofreader/internal/config"
 	"proofreader/internal/database"
+	"proofreader/internal/models"
 	"proofreader/internal/repository"
+	"proofreader/internal/site"
 	"proofreader/internal/staticsite"
 	"proofreader/internal/staticsite/sitecheck"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-built FILE] [-reader-assets DIR]")
+	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-public-chapters FILE] [-built FILE] [-reader-assets DIR]")
 	fmt.Fprintln(os.Stderr, "       staticsite children ONLY_FILE")
 	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] DIR")
 	os.Exit(2)
@@ -94,6 +97,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	onlyFile := fs.String("only", "", "ответ GET /api/works боевого: в архив идут только его работы")
 	onlyPagesFile := fs.String("only-pages", "", "полосы боевого у работ из -only: {\"id\": [номера]} (GET /api/works/{id}/page-map); полос, которых там нет, в архиве нет")
 	onlyIssuesFile := fs.String("only-issues", "", "отдельный список номеров, статей и полос, видимых на боевом")
+	publicChaptersFile := fs.String("public-chapters", "", "снимок анонимных оглавлений по ID работы для ссылок на сайт")
 	readerAssets := fs.String("reader-assets", "", "каталог ресурсов офлайн-читалки (результат npm run build:offline)")
 	builtFile := fs.String("built", "", "куда записать состав сборки и контрольные суммы списков полос")
 	_ = fs.Parse(args)
@@ -103,6 +107,17 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {
 		return err
+	}
+
+	var publicChapters map[int64][]*models.Chapter
+	if *publicChaptersFile != "" {
+		data, err := os.ReadFile(*publicChaptersFile)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, &publicChapters); err != nil {
+			return fmt.Errorf("снимок оглавлений %s: %w", *publicChaptersFile, err)
+		}
 	}
 
 	closedRepo := repository.NewClosedRepository(pool)
@@ -133,7 +148,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	src := arch.Static
 
 	g := &staticsite.Generator{Src: src, Out: *out, BaseURL: *base, BuildDate: *date, EditionID: *edition,
-		ReaderAssets: *readerAssets, Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
+		ReaderAssets: *readerAssets, PublicChapters: publicChapters, Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
 	start := time.Now()
 	if err := g.Run(ctx); err != nil {
 		return err

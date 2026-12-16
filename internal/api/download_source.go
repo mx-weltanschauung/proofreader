@@ -146,6 +146,7 @@ func (s *DownloadSource) work(ctx context.Context, workID int64, journal *journa
 	b := &book.Book{Meta: meta}
 	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
 	if s.chapterAnchors {
+		b.ChapterOutline = chapters
 		b.ChapterSpans = make(map[int64]models.PageSpan)
 		collectChapterSpans(b.ChapterSpans, chapters)
 	}

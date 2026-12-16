@@ -132,6 +132,19 @@ func TestOfflineJournalPolicy(t *testing.T) {
 			t.Fatalf("неоднозначное соответствие принято: %v", err)
 		}
 	})
+	t.Run("локально закрытый номер", func(t *testing.T) {
+		if _, err := pool.Exec(ctx, `UPDATE works SET closed=true WHERE id=10`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := pool.Exec(ctx, `UPDATE works SET closed=false WHERE id=10`); err != nil {
+				t.Error(err)
+			}
+		})
+		if _, err := loadPolicy(ctx, pool, "", "", "", f); err == nil || !strings.Contains(err.Error(), "работа 10 снята") {
+			t.Fatalf("ожидался отказ для локально закрытого номера, получили %v", err)
+		}
+	})
 	if _, err := pool.Exec(ctx, `UPDATE journals SET closed=true WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}

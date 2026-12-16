@@ -118,8 +118,9 @@ func (g *Generator) renderBook(res *workResult, b *book.Book) (*workResult, erro
 	for _, f := range res.files {
 		res.pages += g.register(w, f.path, f.section, true)
 	}
-	for i := range res.files {
-		if err := g.writeTextFile(res, i); err != nil {
+	publicChapters := matchPublicChapters(w.ID, b.ChapterOutline, g.PublicChapters[w.ID])
+	for i, f := range res.files {
+		if err := g.writeTextFile(res, i, publicChapters[f.section.ChapterID]); err != nil {
 			return nil, err
 		}
 	}
@@ -234,21 +235,26 @@ func workCrumbs(res *workResult, leaf bool) []crumb {
 	return cs
 }
 
-func (g *Generator) writeTextFile(res *workResult, i int) error {
+func (g *Generator) writeTextFile(res *workResult, i int, publicChapter *models.Chapter) error {
 	f := res.files[i]
 	w := res.work
-	prod := seo.PagePath(w.ID, w.Slug, firstInternal(f.section))
-	if f.section.ChapterID != 0 {
+	first := firstInternal(f.section)
+	prod := seo.PagePath(w.ID, w.Slug, first)
+	pageLink := true
+	switch {
+	case res.issue != nil && f.section.ChapterID != 0:
 		chapterID := f.section.ChapterID
-		if res.issue != nil {
-			for _, article := range res.issue.Articles {
-				if article.ChapterID == chapterID && article.PublicID != 0 {
-					chapterID = article.PublicID
-					break
-				}
+		for _, article := range res.issue.Articles {
+			if article.ChapterID == chapterID && article.PublicID != 0 {
+				chapterID = article.PublicID
+				break
 			}
 		}
 		prod = seo.ChapterPath(w.ID, w.Slug, chapterID, slug.Chapter(f.section.Title))
+		pageLink = false
+	case publicChapter != nil:
+		prod = seo.ChapterPath(w.ID, w.Slug, publicChapter.ID, publicChapter.Slug)
+		pageLink = false
 	}
 	var b strings.Builder
 	if g.ReaderAssets != "" {
@@ -279,7 +285,7 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	top := topOf(res)
 	b.WriteString(`<div class="text" data-pagefind-body`)
 	if g.ReaderAssets != "" {
-		g.writeQuoteAttrs(&b, res, f.section, prod)
+		g.writeQuoteAttrs(&b, res, f.section, prod, pageLink)
 		fmt.Fprintf(&b, ` data-offline-progress="%d"`, f.section.ChapterID)
 		fmt.Fprintf(&b, ` data-fulltext-work="%d" data-fulltext-volume="%s" data-fulltext-title="%s"`,
 			top.work.ID, Esc(OneLine(top.work.Title)), Esc(OneLine(f.section.Title)))
@@ -335,7 +341,7 @@ func (g *Generator) writeTextFile(res *workResult, i int) error {
 	}))
 }
 
-func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section book.Section, prod string) {
+func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section book.Section, prod string, pageLink bool) {
 	w := res.work
 	volume := topOf(res).work
 	url := ""
@@ -348,10 +354,10 @@ func (g *Generator) writeQuoteAttrs(b *strings.Builder, res *workResult, section
 	} else if section.ChapterID != 0 {
 		title = section.Title
 	}
-	fmt.Fprintf(b, ` data-offline-quote data-quote-url="%s" data-quote-gap="%t" data-quote-electronic="%t"`,
-		Esc(url), section.ChapterID == 0, w.Electronic)
+	fmt.Fprintf(b, ` data-offline-quote data-quote-url="%s" data-quote-page="%t" data-quote-electronic="%t"`,
+		Esc(url), pageLink, w.Electronic)
 	fmt.Fprintf(b, ` data-quote-author="%s" data-quote-work="%s" data-quote-volume="%s" data-quote-edition="%s"`,
-		Esc(OneLine(w.Author)), Esc(OneLine(title)), Esc(OneLine(w.Title)), Esc(OneLine(editionTitle(res.edition))))
+		Esc(OneLine(w.Author)), Esc(OneLine(title)), Esc(OneLine(volume.Title)), Esc(OneLine(editionTitle(res.edition))))
 	if n := volume.ShownVolumeNumber(); n != nil {
 		fmt.Fprintf(b, ` data-quote-number="%d"`, *n)
 	}

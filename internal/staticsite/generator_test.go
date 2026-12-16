@@ -93,7 +93,16 @@ const (
 )
 
 func TestVolumeSplitsIntoFiles(t *testing.T) {
-	out := build(t, fixture())
+	src := fixture()
+	chapter := quoteChapter(100, 10, "Анархизм или социализм?", 1, 2, 3)
+	chapter.Slug = "anarhizm-ili-socializm"
+	src.volumes[100].ChapterOutline = []*models.Chapter{chapter}
+	out := t.TempDir()
+	g := &Generator{Src: src, Out: out, BaseURL: "https://lib.example.org",
+		PublicChapters: map[int64][]*models.Chapter{100: {chapter}}}
+	if err := g.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	text := read(t, out, ch10)
 	mustContain(t, "глава 10", text,
 		`<h1 id="ch-10">Анархизм или социализм?</h1>`,

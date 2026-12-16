@@ -108,6 +108,35 @@ fetch_work_pages() {
   rm -f "$one" "$one".*
 }
 
+# Снимок оглавлений только для ссылок на сайт. Недоступное или неполное
+# оглавление оставляет работу без подтверждённых адресов глав.
+fetch_public_chapters() (
+  local pages="$1" out="$2" id scratch ids base
+  base="$(prod_base)"
+  scratch="$(mktemp -d)" || die "не удалось создать временный каталог для оглавлений"
+  trap 'rm -rf -- "$scratch"' EXIT
+  ids="$(jq -r 'keys[] | select(test("^[1-9][0-9]*$"))' "$pages")" || die "не удалось прочитать список работ для оглавлений"
+  : > "$scratch/records"
+  for id in $ids; do
+    if curl -q -fsS --max-time 60 -o "$scratch/toc" "$base/api/works/$id/chapters" &&
+      jq -cse --arg id "$id" '
+        def whole: type == "number" and . == floor;
+        def chapter: .work_id == ($id | tonumber) and .parent_id == null
+          and (.id | whole and . > 0) and (.start_page | whole and . > 0)
+          and (.end_page | whole) and .end_page >= .start_page
+          and (.order_number | whole) and (.title | type == "string" and length > 0)
+          and (.slug | type == "string") and .closed != true and (.closed_by // "") == "";
+        if length == 1 and (.[0] | type == "array" and all(.[]; chapter)
+          and (map(.id) | length == (unique | length)))
+        then {($id): [.[0][] | {id, work_id, title, slug, start_page, end_page, order_number}]}
+        else error("оглавление не разобрано") end' "$scratch/toc" >> "$scratch/records"; then
+      continue
+    fi
+    log "оглавление работы $id недоступно: используем ссылки на полосы"
+  done
+  jq -cs 'add // {}' "$scratch/records" > "$out" || die "снимок оглавлений не записан"
+)
+
 # fetch_prod_issues ФАЙЛ — отдельный список -only-issues. Номера берутся
 # с полки журналов, статьи и полосы — по публичным адресам каждой работы.
 fetch_prod_issues() (
@@ -210,7 +239,7 @@ main() {
   load_config
   [[ -n "$PROD_API_URL" ]] || die "задайте PROD_API_URL — адрес живой читальни, с которой сверяется состав"
 
-  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES ONLYISSUES READER_ASSETS
+  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES ONLYISSUES PUBLICCHAPTERS READER_ASSETS
   DATE="$(date -u +%F)"
   NAME="chitalnya-$DATE"
   DEST="${1:-$REPO_ROOT/static}"
@@ -227,6 +256,7 @@ main() {
   PRODPAGES="$DEST/$NAME.prod-pages.json"
   ONLYPAGES="$DEST/$NAME.only-pages.json"
   ONLYISSUES="$DEST/$NAME.only-issues.json"
+  PUBLICCHAPTERS="$DEST/$NAME.public-chapters.json"
 
   command -v zip >/dev/null || die "zip не найден (apt install zip)"
   command -v jq >/dev/null || die "jq не найден (apt install jq)"
@@ -249,11 +279,12 @@ main() {
   fetch_apparatus_pages "$EXCLUDE" "$PRODPAGES"
   (cd "$REPO_ROOT" && go run ./cmd/staticsite children "$PROD") > "$ONLYPAGES.kids"
   fetch_work_pages "$PROD" "$ONLYPAGES" "$ONLYPAGES.kids"
+  fetch_public_chapters "$ONLYPAGES" "$PUBLICCHAPTERS"
   fetch_prod_issues "$ONLYISSUES"
 
   log "генерация → $PARTIAL"
   (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" -exclude "$EXCLUDE" \
-    -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
+    -only "$PROD" -only-pages "$ONLYPAGES" -only-issues "$ONLYISSUES" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS" "${edition_flag[@]}")
 
   log "индекс поиска по тексту"
   (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$PARTIAL")
@@ -277,7 +308,7 @@ main() {
     && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
   build_json "$DATE" "$(git -C "$REPO_ROOT" rev-parse --short HEAD)" "$DEST/$NAME.zip" \
     "$(find "$OUT" -type f | wc -l)" "$BUILT" "$EXCLUDE" > "$DEST/$NAME.build.json"
-  rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYISSUES" "$ONLYPAGES.kids"
+  rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYISSUES" "$PUBLICCHAPTERS" "$ONLYPAGES.kids"
   log "готово: $DEST/$NAME.zip ($(du -h "$DEST/$NAME.zip" | cut -f1)), файлов: $(find "$OUT" -type f | wc -l), работ каталога: $(jq .works "$DEST/$NAME.build.json"), журнальных номеров: $(jq '.issue_ids | length' "$DEST/$NAME.build.json")"
 }
 

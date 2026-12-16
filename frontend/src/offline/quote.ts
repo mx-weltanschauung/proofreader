@@ -17,7 +17,7 @@ function publicAddress(data: DOMStringMap, first: number): string {
       url.hash
     )
       return '';
-    if (data.quoteGap === 'true') url.pathname = url.pathname.replace(/\/\d+$/, '/' + first);
+    if (data.quotePage === 'true') url.pathname = url.pathname.replace(/\/\d+$/, '/' + first);
     else url.hash = pageAnchorId(first);
     return url.href;
   } catch {
