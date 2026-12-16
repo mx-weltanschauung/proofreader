@@ -37,7 +37,7 @@ func TestMeetingZIP(t *testing.T) {
 	}
 	docs := map[string]map[string]bool{}
 	links := map[string][]string{}
-	var leader meetingLeaderSheet
+	sheets := map[string]meetingLeaderSheet{}
 	for i, file := range z.File {
 		reader, err := file.Open()
 		if err != nil {
@@ -77,13 +77,15 @@ func TestMeetingZIP(t *testing.T) {
 						t.Fatalf("%s: повтор id=%s", file.Name, attr.Val)
 					}
 					ids[attr.Val] = true
-					if i == 1 && attr.Val == "lesson-data" {
+					if attr.Val == "lesson-data" {
 						if n.Data != "script" || n.FirstChild == nil {
 							t.Fatal("нет данных занятия в листе ведущего")
 						}
-						if err := json.Unmarshal([]byte(n.FirstChild.Data), &leader); err != nil {
+						var sheet meetingLeaderSheet
+						if err := json.Unmarshal([]byte(n.FirstChild.Data), &sheet); err != nil {
 							t.Fatalf("вопросы в листе: %v", err)
 						}
+						sheets[file.Name] = sheet
 					}
 				case "href":
 					links[file.Name] = append(links[file.Name], attr.Val)
@@ -97,8 +99,16 @@ func TestMeetingZIP(t *testing.T) {
 		}
 		walk(node)
 	}
-	if !slices.Contains(links["index.html"], "vedushchiy.html") || !slices.Contains(links["vedushchiy.html"], "index.html") {
+	if !slices.Contains(links["index.html"], "#vedushchiy") || !slices.Contains(links["vedushchiy.html"], "index.html") {
 		t.Fatal("нет переходов между оглавлением и листом ведущего")
+	}
+	leader := sheets["vedushchiy.html"]
+	embedded := sheets["index.html"]
+	if !embedded.Embedded || leader.Embedded || embedded.Archive != leader.Archive ||
+		!slices.EqualFunc(embedded.Questions, leader.Questions, func(a, b meetingZIPQuestion) bool {
+			return a.Number == b.Number && a.Text == b.Text && slices.Equal(a.Sources, b.Sources)
+		}) {
+		t.Fatal("лист в оглавлении отличается от отдельного листа")
 	}
 	if leader.Title != "Занятие" || leader.Program != "Программа" || len(leader.Questions) != 3 {
 		t.Fatalf("неверные данные листа: %+v", leader)
@@ -118,6 +128,17 @@ func TestMeetingZIP(t *testing.T) {
 		if !slices.Contains(links[file.Name], other) {
 			t.Fatalf("%s: нет перехода к %s", file.Name, other)
 		}
+		anchor := strings.TrimSuffix(file.Name, ".html")
+		for _, suffix := range []string{"", "-p5", "-fn:1", "-fnref:1"} {
+			if !docs["index.html"][anchor+suffix] {
+				t.Fatalf("в оглавлении нет якоря %s%s", anchor, suffix)
+			}
+		}
+		for _, suffix := range []string{"", "-fn:1", "-fnref:1"} {
+			if !slices.Contains(links["index.html"], "#"+anchor+suffix) {
+				t.Fatalf("в оглавлении нет ссылки на %s%s", anchor, suffix)
+			}
+		}
 	}
 
 	for file, hrefs := range links {
@@ -125,6 +146,9 @@ func TestMeetingZIP(t *testing.T) {
 			u, err := url.Parse(href)
 			if err != nil || u.IsAbs() || u.Host != "" {
 				t.Fatalf("не локальный адрес %q", href)
+			}
+			if file == "index.html" && (u.Path != "" || u.Fragment == "") {
+				t.Fatalf("оглавление ссылается на другой файл: %s", href)
 			}
 			target := u.Path
 			if target == "" {
