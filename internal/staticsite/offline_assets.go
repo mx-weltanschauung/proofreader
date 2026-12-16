@@ -1,6 +1,7 @@
 package staticsite
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -68,10 +69,13 @@ func readReaderAssets(dir string) ([]readerAsset, error) {
 		if err != nil {
 			return err
 		}
-		assets = append(assets, readerAsset{name: name, data: data})
 		if needed {
+			if len(bytes.TrimSpace(data)) == 0 {
+				return fmt.Errorf("%s: обязательный файл пуст", name)
+			}
 			required[name] = true
 		}
+		assets = append(assets, readerAsset{name: name, data: data})
 		return nil
 	})
 	if err != nil {

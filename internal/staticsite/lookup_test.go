@@ -2,7 +2,6 @@ package staticsite
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,11 +15,8 @@ func TestOfflineLookup(t *testing.T) {
 	pageLocationsFixture(src)
 	out := filepath.Join(t.TempDir(), "out")
 	assets := t.TempDir()
-	for _, name := range []string{"reader.js", "reader.css"} {
-		if err := os.WriteFile(filepath.Join(assets, name), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	putReaderAsset(t, assets, "reader.js", "void 0;")
+	putReaderAsset(t, assets, "reader.css", "body {}")
 	g := Generator{Src: src, Out: out, ReaderAssets: assets, Exclude: map[int64]bool{112: true}}
 	if err := g.Run(context.Background()); err != nil {
 		t.Fatal(err)

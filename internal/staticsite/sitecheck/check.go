@@ -128,6 +128,10 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 	if err != nil {
 		return err
 	}
+	if (relPath == "assets/reader/reader.js" || relPath == "assets/reader/reader.css") &&
+		len(bytes.TrimSpace(data)) == 0 {
+		c.problem(relPath, "обязательный файл пуст")
+	}
 	for _, l := range leaks {
 		if bytes.Contains(data, []byte(l)) {
 			c.problem(relPath, "утечка: в файле есть %q", l)

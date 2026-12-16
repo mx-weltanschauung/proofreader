@@ -94,6 +94,41 @@ func TestOfflineAssetsRefuseIncompleteOrLinkedInput(t *testing.T) {
 	}
 }
 
+func TestOfflineAssetsRejectEmptyFiles(t *testing.T) {
+	for _, name := range []string{"reader.js", "reader.css"} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			putReaderAsset(t, src, "reader.js", "void 0;")
+			putReaderAsset(t, src, "reader.css", "body {}")
+			out := filepath.Join(t.TempDir(), "out")
+			g := &Generator{Src: fixture(), Out: out, ReaderAssets: src}
+			if err := g.Run(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			putReaderAsset(t, out, "assets/reader/"+name, "")
+			problems, err := sitecheck.Run(sitecheck.Options{Dir: out})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, problem := range problems {
+				found = found || problem.File == "assets/reader/"+name && strings.Contains(problem.Message, "пуст")
+			}
+			if !found {
+				t.Errorf("самопроверка пропустила пустой %s: %v", name, problems)
+			}
+			putReaderAsset(t, src, name, "")
+			g.Out = filepath.Join(t.TempDir(), "rejected")
+			if err := g.Run(context.Background()); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("генератор пропустил пустой %s: %v", name, err)
+			}
+			if exists(g.Out, ch10) || exists(g.Out, HomeFile) {
+				t.Error("генератор записал страницы до проверки комплекта")
+			}
+		})
+	}
+}
+
 func TestOfflineAssetsOptional(t *testing.T) {
 	out := build(t, fixture())
 	html := read(t, out, ch10)

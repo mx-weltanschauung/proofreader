@@ -19,8 +19,8 @@ func TestOfflineParagraphs(t *testing.T) {
 	b.Sections[1].NotesHTML = `<div class="footnotes"><p id="fn:test">Примечание.</p></div>`
 	b.Sections[0].Blocks[0].Pages[1].ParagraphStart = models.ParagraphStartNew
 	assets := t.TempDir()
-	putReaderAsset(t, assets, "reader.js", "")
-	putReaderAsset(t, assets, "reader.css", "")
+	putReaderAsset(t, assets, "reader.js", "void 0;")
+	putReaderAsset(t, assets, "reader.css", "body {}")
 	out := filepath.Join(t.TempDir(), "out")
 	g := Generator{Src: src, Out: out, ReaderAssets: assets}
 	if err := g.Run(context.Background()); err != nil {
