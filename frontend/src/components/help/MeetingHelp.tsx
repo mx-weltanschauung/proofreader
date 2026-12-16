@@ -39,6 +39,7 @@ export function MeetingHelp({
   const listPath = `/help-meetings/${meetingId}/outcomes`;
   const [outcomes, setOutcomes] = useState<MeetingOutcome[]>([]);
   const [link, setLink] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -52,7 +53,7 @@ export function MeetingHelp({
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
-          setError(apiErrorMessage(err, 'Не удалось загрузить итоги занятия'));
+          setLoadError(apiErrorMessage(err, 'Не удалось загрузить итоги занятия'));
         }
       })
       .finally(() => {
@@ -74,6 +75,7 @@ export function MeetingHelp({
       await api.put(`${listPath}/${id}`);
       const { data } = await api.get<MeetingOutcome[]>(listPath);
       setOutcomes(data);
+      setLoadError('');
       setLink('');
     } catch (err) {
       setError(
@@ -88,7 +90,6 @@ export function MeetingHelp({
 
   return (
     <>
-      <HelpContext material={material} />
       {outcomes.length > 0 && (
         <section aria-label="Итоги работы к занятию">
           <h3>Итоги работы</h3>
@@ -106,25 +107,36 @@ export function MeetingHelp({
           </ul>
         </section>
       )}
-      {editable && (
-        <form className="help-form" onSubmit={(event) => void attach(event)}>
-          <label>
-            Ссылка на завершённое дело
-            <input
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-              placeholder="/help-requests/123"
-              required
-            />
-          </label>
-          <div>
-            <button type="submit" className="btn btn-secondary btn-sm" disabled={loading || saving}>
-              Приложить итог
-            </button>
-          </div>
-        </form>
-      )}
-      {error && <p role="alert">{error}</p>}
+      {loadError && <p role="alert">{loadError}</p>}
+      <details className="meeting-help-actions">
+        <summary>Помощь и итоги</summary>
+        <div className="meeting-help-actions-content">
+          <HelpContext material={material} />
+          {editable && (
+            <form className="help-form" onSubmit={(event) => void attach(event)}>
+              <label>
+                Ссылка на завершённое дело
+                <input
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                  placeholder="/help-requests/123"
+                  required
+                />
+              </label>
+              <div>
+                <button
+                  type="submit"
+                  className="btn btn-secondary btn-sm"
+                  disabled={loading || saving}
+                >
+                  Приложить итог
+                </button>
+              </div>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </div>
+      </details>
     </>
   );
 }
