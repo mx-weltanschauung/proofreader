@@ -83,10 +83,8 @@ export function initTextSearch(root: Document, archive: URL): void {
     return;
   }
 
-  const scope = {
-    edition: positive(url.searchParams.get('edition')),
-    work: positive(url.searchParams.get('work')),
-  };
+  const editionParam = url.searchParams.get('edition');
+  const workParam = url.searchParams.get('work');
   const page = positive(url.searchParams.get('page')) ?? 1;
   let active: AbortController | undefined;
   let rendered = false;
@@ -109,11 +107,31 @@ export function initTextSearch(root: Document, archive: URL): void {
           current,
         );
       };
-      renderOptions(root, edition, manifest.editions, scope.edition);
-      populateWorks(scope.work);
+      const editionID = positive(editionParam);
+      const workID = positive(workParam);
+      const selectedEdition = manifest.editions.find(({ id }) => id === editionID);
+      const selectedWork = grouped.find(
+        ({ id, edition }) => id === workID && (!selectedEdition || edition === selectedEdition.id),
+      );
+      renderOptions(root, edition, manifest.editions, selectedEdition?.id);
+      populateWorks(selectedWork?.id);
       edition.addEventListener('change', () => populateWorks(positive(work.value)), { signal });
       filters.hidden = false;
 
+      const staleEdition = editionParam && !selectedEdition;
+      const staleWork = workParam && !selectedWork;
+      if (staleEdition || staleWork) {
+        const target = searchURL(url, 1);
+        if (staleEdition) target.searchParams.delete('edition');
+        if (staleWork) target.searchParams.delete('work');
+        const link = element(root, 'a', 'Снять недоступный фильтр');
+        link.href = target.href;
+        status.replaceChildren('Выбранная область поиска недоступна. ', link);
+        rendered = true;
+        return;
+      }
+
+      const scope = { edition: selectedEdition?.id, work: selectedWork?.id };
       const { hits, total, current, pages } = await search.searchPage(q, scope, page, signal);
       signal.throwIfAborted();
       const heading = element(root, 'h2', `В тексте\u00a0— ${format.format(total)}`);
