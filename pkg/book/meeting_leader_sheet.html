@@ -1,16 +1,30 @@
-<!doctype html>
+{{define "leader-document"}}<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>{{.Title}} · Лист ведущего</title>
+  {{template "leader-style"}}
+</head>
+<body>
+  {{template "leader-content" .}}
+</body>
+</html>
+{{end}}
+
+{{define "leader-style"}}
   <style>
-    * { box-sizing: border-box }
-    body {
+    body:has(#vedushchiy:not([hidden])) {
+      max-width: none;
       margin: 0;
-      color: #242c27;
+      padding: 0;
+      hyphens: manual;
       background: #f6f3eb;
+    }
+    .leader-sheet, .leader-sheet * { box-sizing: border-box }
+    .leader-sheet {
+      color: #242c27;
       font: 16px/1.48 system-ui, sans-serif;
       --paper: #fffefa;
       --accent: #155b51;
@@ -18,25 +32,25 @@
       --line: #d6d3c8;
       --muted: #545c55;
     }
-    main { width: min(1060px, 92%); margin: 24px auto 64px }
-    h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; font-weight: normal }
-    h1 { font-size: clamp(32px, 4.2vw, 46px); margin: 0 0 8px }
-    h2 { font-size: 25px; margin: 0 }
-    h3 { margin: 0 }
-    p { margin: 0 }
-    .top, .row, .actions, .question-status {
+    .leader-sheet main { width: min(1060px, 92%); margin: 24px auto 64px }
+    .leader-sheet h1, .leader-sheet h2, .leader-sheet h3 { font-family: Georgia, serif; line-height: 1.2; font-weight: normal }
+    .leader-sheet h1 { font-size: clamp(32px, 4.2vw, 46px); margin: 0 0 8px }
+    .leader-sheet h2 { font-size: 25px; margin: 0 }
+    .leader-sheet h3 { margin: 0 }
+    .leader-sheet p { margin: 0 }
+    .leader-sheet .top, .leader-sheet .row, .leader-sheet .actions, .leader-sheet .question-status {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
-    .top { justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 16px }
-    .top p, .muted, label { color: var(--muted); font-size: 14px }
-    a { color: var(--accent) }
-    .archive-nav { margin-bottom: 14px; font-size: 14px }
-    #program { margin-bottom: 5px }
-    .eyebrow { color: var(--warm); font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase }
-    .meeting, article, .panel {
+    .leader-sheet .top { justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 16px }
+    .leader-sheet .top p, .leader-sheet .muted, .leader-sheet label { color: var(--muted); font-size: 14px }
+    .leader-sheet a { color: var(--accent) }
+    .leader-sheet .archive-nav { margin-bottom: 14px; font-size: 14px }
+    .leader-sheet #program { margin-bottom: 5px }
+    .leader-sheet .eyebrow { color: var(--warm); font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase }
+    .leader-sheet .meeting, .leader-sheet article, .leader-sheet .panel {
       min-width: 0;
       padding: 18px;
       background: var(--paper);
@@ -44,14 +58,14 @@
       border-radius: 11px;
       overflow-wrap: anywhere;
     }
-    .meeting {
+    .leader-sheet .meeting {
       margin: 16px 0 20px;
       display: grid;
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr);
       gap: 12px;
     }
-    label { display: block }
-    input, textarea, select, button {
+    .leader-sheet label { display: block }
+    .leader-sheet input, .leader-sheet textarea, .leader-sheet select, .leader-sheet button {
       font: inherit;
       color: #242c27;
       background: var(--paper);
@@ -60,78 +74,84 @@
       padding: 9px 11px;
       min-height: 44px;
     }
-    button, select { font-size: 15px; cursor: pointer }
-    button:hover, select:hover { border-color: var(--accent) }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
-    .primary, button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white }
-    input, textarea { display: block; width: 100%; margin-top: 5px }
-    textarea { field-sizing: content; resize: vertical; min-height: 66px }
-    #title { min-height: 44px }
-    .grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); gap: 22px }
-    .section-heading { justify-content: space-between; margin-bottom: 10px }
-    .progress { margin-bottom: 13px }
-    progress { display: block; width: 100%; height: 7px; margin-top: 7px; accent-color: var(--accent) }
-    article { border-left: 4px solid #cecabe; margin-bottom: 12px }
-    article[data-status="answered"] { border-left-color: var(--accent) }
-    article[data-status="revisit"] { border-left-color: #b15d2a }
-    article[data-status="answered"] select { background: #e2efe8; color: #135248 }
-    article[data-status="revisit"] select { background: #f9ecd4; color: #733510 }
-    .question-head { justify-content: space-between; margin-bottom: 10px }
-    .question-body { color: #242c27; font-family: Georgia, serif; font-size: 18px }
-    .relation { margin: 0 0 8px }
-    .sources { margin: 8px 0; padding-left: 20px; white-space: pre-wrap }
-    details { margin: 10px 0 4px }
-    summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 10px 0 }
-    .notes { display: grid; gap: 9px; margin-bottom: 10px }
-    .panel { margin-bottom: 12px }
-    .panel h2 { margin-bottom: 12px }
-    .empty { margin: 12px 0 }
-    .footer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px }
-    #file-status:empty { display: none }
-    #file-status { margin-top: 8px }
-    #file-status.error { color: #8d291c }
-    [hidden], #print-sheet { display: none !important }
+    .leader-sheet button, .leader-sheet select { font-size: 15px; cursor: pointer }
+    .leader-sheet button:hover, .leader-sheet select:hover { border-color: var(--accent) }
+    .leader-sheet :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+    .leader-sheet .primary, .leader-sheet button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white }
+    .leader-sheet input, .leader-sheet textarea { display: block; width: 100%; margin-top: 5px }
+    .leader-sheet textarea { field-sizing: content; resize: vertical; min-height: 66px }
+    .leader-sheet #title { min-height: 44px }
+    .leader-sheet .grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr); gap: 22px }
+    .leader-sheet .section-heading { justify-content: space-between; margin-bottom: 10px }
+    .leader-sheet .progress { margin-bottom: 13px }
+    .leader-sheet progress { display: block; width: 100%; height: 7px; margin-top: 7px; accent-color: var(--accent) }
+    .leader-sheet article { border-left: 4px solid #cecabe; margin-bottom: 12px }
+    .leader-sheet article[data-status="answered"] { border-left-color: var(--accent) }
+    .leader-sheet article[data-status="revisit"] { border-left-color: #b15d2a }
+    .leader-sheet article[data-status="answered"] select { background: #e2efe8; color: #135248 }
+    .leader-sheet article[data-status="revisit"] select { background: #f9ecd4; color: #733510 }
+    .leader-sheet .question-head { justify-content: space-between; margin-bottom: 10px }
+    .leader-sheet .question-body { color: #242c27; font-family: Georgia, serif; font-size: 18px }
+    .leader-sheet .relation { margin: 0 0 8px }
+    .leader-sheet .sources { margin: 8px 0; padding-left: 20px; white-space: pre-wrap }
+    .leader-sheet details { margin: 10px 0 4px }
+    .leader-sheet summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 10px 0 }
+    .leader-sheet .notes { display: grid; gap: 9px; margin-bottom: 10px }
+    .leader-sheet .panel { margin-bottom: 12px }
+    .leader-sheet .panel h2 { margin-bottom: 12px }
+    .leader-sheet .empty { margin: 12px 0 }
+    .leader-sheet .footer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px }
+    .leader-sheet #file-status:empty { display: none }
+    .leader-sheet #file-status { margin-top: 8px }
+    .leader-sheet #file-status.error { color: #8d291c }
+    [data-lesson-panel][hidden], .leader-sheet [hidden], .leader-sheet #print-sheet { display: none !important }
     @media (max-width: 760px) {
-      main { margin-top: 16px }
-      .grid { display: block }
-      .meeting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px }
-      .meeting label:first-child { grid-column: 1 / -1 }
-      .meeting, article, .panel { padding: 14px }
-      .section-heading { justify-content: flex-start }
-      .grid > div { margin-top: 20px }
+      .leader-sheet main { margin-top: 16px }
+      .leader-sheet .grid { display: block }
+      .leader-sheet .meeting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px }
+      .leader-sheet .meeting label:first-child { grid-column: 1 / -1 }
+      .leader-sheet .meeting, .leader-sheet article, .leader-sheet .panel { padding: 14px }
+      .leader-sheet .section-heading { justify-content: flex-start }
+      .leader-sheet .grid > div { margin-top: 20px }
     }
     @media (max-width: 420px) {
-      .meeting { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) }
-      .question-head { align-items: flex-start }
-      .question-status { margin-left: auto }
-      .top .actions { margin-top: 4px }
+      .leader-sheet .meeting { grid-template-columns: minmax(0, 130px) minmax(0, 1fr) }
+      .leader-sheet .question-head { align-items: flex-start }
+      .leader-sheet .question-status { margin-left: auto }
+      .leader-sheet .top .actions { margin-top: 4px }
     }
     @page { size: A4; margin: 16mm 18mm }
     @media print {
-      body { background: white; font-size: 10pt }
-      main { display: none }
-      #print-sheet { display: block !important }
-      #print-sheet h1 { margin: 2mm 0 4mm; font-size: 23pt; white-space: pre-wrap; overflow-wrap: anywhere }
-      #print-sheet article {
+      body:has(#vedushchiy:not([hidden])) { background: white }
+      .leader-sheet { font-size: 10pt }
+      .leader-sheet main { display: none }
+      .leader-sheet #print-sheet { display: block !important }
+      .leader-sheet #print-sheet h1 { margin: 2mm 0 4mm; font-size: 23pt; white-space: pre-wrap; overflow-wrap: anywhere }
+      .leader-sheet #print-sheet article {
         margin: 0 0 3mm;
         padding: 3mm;
         border: 1px solid #bfbfb4;
         background: white;
         break-inside: avoid;
       }
-      #print-sheet h3 { margin: 2mm 0; font-size: 13pt; white-space: pre-wrap }
-      .print-meta, .print-marks { color: #444; white-space: pre-wrap; overflow-wrap: anywhere }
-      .print-marks { margin-top: 2mm }
-      .writing-space { height: 22mm; border-bottom: 1px solid #aaa }
-      .print-footer { break-inside: avoid }
-      .print-footer h2 { font: 12pt system-ui, sans-serif }
-      .print-footer .writing-space { height: 23mm }
+      .leader-sheet #print-sheet h3 { margin: 2mm 0; font-size: 13pt; white-space: pre-wrap }
+      .leader-sheet .print-meta, .leader-sheet .print-marks { color: #444; white-space: pre-wrap; overflow-wrap: anywhere }
+      .leader-sheet .print-marks { margin-top: 2mm }
+      .leader-sheet .writing-space { height: 22mm; border-bottom: 1px solid #aaa }
+      .leader-sheet .print-footer { break-inside: avoid }
+      .leader-sheet .print-footer h2 { font: 12pt system-ui, sans-serif }
+      .leader-sheet .print-footer .writing-space { height: 23mm }
     }
   </style>
-</head>
-<body>
+{{end}}
+
+{{define "leader-content"}}
+<section id="vedushchiy" class="leader-sheet" tabindex="-1"{{if .Embedded}} data-lesson-panel hidden{{end}}>
   <main>
-    <nav class="archive-nav" aria-label="Занятие"><a href="index.html" target="_blank" rel="noopener">Оглавление занятия</a></nav>
+    <nav class="archive-nav" aria-label="Занятие">
+      {{if .Embedded}}<a href="#index">Оглавление занятия</a>
+      {{else}}<a href="index.html" target="_blank" rel="noopener">Оглавление занятия</a>{{end}}
+    </nav>
     <header class="top">
       <div>
         <p id="program" hidden></p>
@@ -262,7 +282,7 @@
 
   <script id="lesson-data" type="application/json">{{.}}</script>
   <script>
-    const $ = (selector) => document.querySelector(selector);
+    const $ = (selector) => document.querySelector('#vedushchiy ' + selector);
     const questionFields = ['body', 'answer', 'references', 'difficulty'];
     const noteFields = [
       ['answer', 'Краткий ответ'],
@@ -343,9 +363,13 @@
         const item = appendText(sources, 'li', '');
         if (source.file && sheet.archive === lesson.Archive) {
           const link = appendText(item, 'a', source.title);
-          link.href = source.file;
-          link.target = '_blank';
-          link.rel = 'noopener';
+          if (lesson.Embedded) {
+            link.href = '#' + source.file.replace(/\.html$/, '');
+          } else {
+            link.href = source.file;
+            link.target = '_blank';
+            link.rel = 'noopener';
+          }
         } else {
           item.textContent = sourceTitle(source);
         }
@@ -603,5 +627,5 @@
     }));
     restoreSheet({ ...sheet, archive: lesson.Archive, program: lesson.Program, title: lesson.Title, questions });
   </script>
-</body>
-</html>
+</section>
+{{end}}
