@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# static-release.sh — статическая читальня: сборка из локальной базы, индекс
-# поиска по тексту, сервер для архива, самопроверка, zip.
+# static-release.sh — статическая читальня: сборка из локальной базы,
+# самопроверка и два ZIP из одного состава.
 # Спека: docs/superpowers/specs/2026-10-06-static-reading-room-design.md,
 # выкладка — docs/superpowers/specs/2026-10-07-static-reading-room-publish-design.md
 #
@@ -8,8 +8,9 @@
 #   STATIC_EDITION=7 scripts/static-release.sh   # одно издание (замер)
 #
 # Состав томов сверяется по GET /api/works, журнальных номеров — отдельно
-# по GET /api/journals и картам работ. Рядом с zip пишется
-# chitalnya-<дата>.build.json — состав сборки для static-publish.sh.
+# по GET /api/journals и картам работ. Результат — chitalnya-<дата>.zip
+# с поиском и chitalnya-<дата>-bez-poiska.zip для чтения. У каждого ZIP
+# свой файл суммы и build.json с составом.
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -235,33 +236,30 @@ build_json() {
       exclude_sha256: $exclude_sha256}'
 }
 
-main() {
+main() (
   load_config
   [[ -n "$PROD_API_URL" ]] || die "задайте PROD_API_URL — адрес живой читальни, с которой сверяется состав"
 
-  local DATE NAME DEST OUT PARTIAL EXCLUDE PROD BUILT PRODPAGES ONLYPAGES ONLYISSUES PUBLICCHAPTERS READER_ASSETS
+  local DATE NAME DEST EXCLUDE PROD BUILT PRODPAGES ONLYPAGES ONLYISSUES PUBLICCHAPTERS READER_ASSETS
   DATE="$(date -u +%F)"
   NAME="chitalnya-$DATE"
   DEST="${1:-$REPO_ROOT/static}"
-  DEST="${DEST%/}"
-  OUT="$DEST/$NAME"
-  PARTIAL="$OUT.partial"
-  # Снятые по жалобе тома в архив не идут — см. комментарий в самом файле.
-  # Список — файл экземпляра; его нет — снятых нет.
   EXCLUDE="${STATIC_EXCLUDE:-$REPO_ROOT/instance/static-exclude.txt}"
   [[ -f "$EXCLUDE" ]] || EXCLUDE=/dev/null
-  PROD="$DEST/$NAME.prod-works.json"
-  BUILT="$DEST/$NAME.built.json"
   READER_ASSETS="$REPO_ROOT/frontend/dist-offline"
-  PRODPAGES="$DEST/$NAME.prod-pages.json"
-  ONLYPAGES="$DEST/$NAME.only-pages.json"
-  ONLYISSUES="$DEST/$NAME.only-issues.json"
-  PUBLICCHAPTERS="$DEST/$NAME.public-chapters.json"
 
   command -v zip >/dev/null || die "zip не найден (apt install zip)"
   command -v jq >/dev/null || die "jq не найден (apt install jq)"
   [[ -x "$REPO_ROOT/frontend/node_modules/.bin/pagefind" ]] || die "pagefind не установлен: cd frontend && npm install"
-  [[ ! -e "$OUT" ]] || die "$OUT уже есть — удалите его или соберите в другой каталог"
+
+  local -a archives=("$NAME" "$NAME-bez-poiska")
+  local archive suffix
+  for archive in "${archives[@]}"; do
+    for suffix in '' .zip .zip.sha256 .build.json; do
+      [[ ! -e "$DEST/$archive$suffix" && ! -L "$DEST/$archive$suffix" ]] ||
+        die "$DEST/$archive$suffix уже есть — соберите в другой каталог"
+    done
+  done
 
   local edition="${STATIC_EDITION:-0}"
   [[ "$edition" =~ ^[0-9]+$ ]] || die "STATIC_EDITION должен быть целым числом от 0 до 9223372036854775807"
@@ -270,13 +268,20 @@ main() {
   edition="${edition:-0}"
   [[ ${#edition} -lt 19 || ( ${#edition} -eq 19 && "$edition" < 9223372036854775808 ) ]] ||
     die "STATIC_EDITION должен быть целым числом от 0 до 9223372036854775807"
-  local -a scope_args=(-exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES")
-
   log "ресурсы офлайн-читалки"
   (cd "$REPO_ROOT/frontend" && npm run build:offline) || die "сборка ресурсов офлайн-читалки не удалась"
 
-  rm -rf "$PARTIAL"
   mkdir -p "$DEST"
+  DEST="$(cd "$DEST" && pwd)"
+  stage="$(mktemp -d "$DEST/.static-release.XXXXXXXX")"
+  trap 'rm -rf -- "$stage"' EXIT
+
+  PROD="$stage/$NAME.prod-works.json"
+  PRODPAGES="$stage/$NAME.prod-pages.json"
+  ONLYPAGES="$stage/$NAME.only-pages.json"
+  ONLYISSUES="$stage/$NAME.only-issues.json"
+  PUBLICCHAPTERS="$stage/$NAME.public-chapters.json"
+  local -a scope_args=(-exclude "$EXCLUDE" -only "$PROD" -only-pages "$ONLYPAGES")
 
   log "состав боевого: $PROD_API_URL"
   fetch_prod_works "$PROD"
@@ -291,35 +296,54 @@ main() {
     scope_args+=(-edition "$edition")
   fi
 
-  log "генерация → $PARTIAL"
-  (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$PARTIAL" -date "$DATE" -base "$(prod_base)" \
-    "${scope_args[@]}" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS")
+  local OUT target platform serve commit
+  local -a search_args
+  commit="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+  for archive in "${archives[@]}"; do
+    OUT="$stage/$archive"
+    BUILT="$stage/$archive.built.json"
+    search_args=()
+    if [[ "$archive" != "$NAME" ]]; then
+      search_args=(-no-search)
+    fi
 
-  log "индекс поиска по тексту"
-  (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$PARTIAL")
+    log "генерация $archive"
+    (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$OUT" -date "$DATE" -base "$(prod_base)" \
+      "${scope_args[@]}" "${search_args[@]}" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS")
 
-  log "сервер для архива"
-  local target platform name
-  for target in linux/amd64:serve-linux windows/amd64:serve-windows.exe darwin/arm64:serve-macos darwin/amd64:serve-macos-intel; do
-    platform="${target%%:*}"
-    name="${target#*:}"
-    (cd "$REPO_ROOT" && CGO_ENABLED=0 GOOS="${platform%/*}" GOARCH="${platform#*/}" \
-      go build -trimpath -ldflags='-s -w' -o "$PARTIAL/$name" ./cmd/staticserve)
+    if [[ "$archive" == "$NAME" ]]; then
+      log "индекс поиска по тексту"
+      (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$OUT")
+
+      log "сервер для архива"
+      for target in linux/amd64:serve-linux windows/amd64:serve-windows.exe darwin/arm64:serve-macos darwin/amd64:serve-macos-intel; do
+        platform="${target%%:*}"
+        serve="${target#*:}"
+        (cd "$REPO_ROOT" && CGO_ENABLED=0 GOOS="${platform%/*}" GOARCH="${platform#*/}" \
+          go build -trimpath -ldflags='-s -w' -o "$OUT/$serve" ./cmd/staticserve)
+      done
+    fi
+
+    log "самопроверка $archive"
+    (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" \
+      "${scope_args[@]}" "${search_args[@]}" -prod-pages "$PRODPAGES" "$OUT")
+
+    (cd "$stage" && zip -qr -X "$archive.zip" "$archive" \
+      && sha256sum "$archive.zip" > "$archive.zip.sha256")
+    build_json "$DATE" "$commit" "$stage/$archive.zip" \
+      "$(find "$OUT" -type f | wc -l)" "$BUILT" "$EXCLUDE" > "$stage/$archive.build.json"
   done
 
-  log "самопроверка"
-  (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" "${scope_args[@]}" -prod-pages "$PRODPAGES" "$PARTIAL")
-
-  mv "$PARTIAL" "$OUT"
-  log "архив"
-  (cd "$DEST" && rm -f "$NAME.zip" "$NAME.zip.sha256" \
-    && zip -qr -X "$NAME.zip" "$NAME" \
-    && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
-  build_json "$DATE" "$(git -C "$REPO_ROOT" rev-parse --short HEAD)" "$DEST/$NAME.zip" \
-    "$(find "$OUT" -type f | wc -l)" "$BUILT" "$EXCLUDE" > "$DEST/$NAME.build.json"
-  rm -f "$PROD" "$BUILT" "$PRODPAGES" "$ONLYPAGES" "$ONLYISSUES" "$PUBLICCHAPTERS" "$ONLYPAGES.kids"
-  log "готово: $DEST/$NAME.zip ($(du -h "$DEST/$NAME.zip" | cut -f1)), файлов: $(find "$OUT" -type f | wc -l), работ каталога: $(jq .works "$DEST/$NAME.build.json"), журнальных номеров: $(jq '.issue_ids | length' "$DEST/$NAME.build.json")"
-}
+  cmp -s "$stage/$NAME/composition.json" "$stage/$NAME-bez-poiska/composition.json" ||
+    die "составы двух архивов различаются — повторите сборку"
+  for archive in "${archives[@]}"; do
+    for suffix in '' .zip .zip.sha256 .build.json; do
+      mv -T -n "$stage/$archive$suffix" "$DEST/$archive$suffix"
+      [[ ! -e "$stage/$archive$suffix" ]] || die "$DEST/$archive$suffix уже есть"
+    done
+    log "готово: $DEST/$archive.zip ($(du -h "$DEST/$archive.zip" | cut -f1)), файлов: $(jq '.files' "$DEST/$archive.build.json"), работ каталога: $(jq '.works' "$DEST/$archive.build.json"), журнальных номеров: $(jq '.issue_ids | length' "$DEST/$archive.build.json")"
+  done
+)
 
 # Источается тестом — тогда main не запускается.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

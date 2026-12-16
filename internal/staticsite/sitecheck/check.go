@@ -50,6 +50,8 @@ type Options struct {
 	// ExpectedArticles — строки, рассчитанные по разрешённому оглавлению и
 	// выведенным полосам. nil отключает сверку состава индекса.
 	ExpectedArticles [][]string
+	// NoSearch forbids the archive-wide search UI and its files.
+	NoSearch bool
 }
 
 type Problem struct{ File, Message string }
@@ -114,6 +116,16 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		return err
 	}
 	relPath = filepath.ToSlash(relPath)
+	if c.opt.NoSearch {
+		switch relPath {
+		case "search", "pagefind", "assets/fulltext", "assets/titles.js", "assets/search.js", "assets/search-page.js":
+			c.problem(relPath, "файл или каталог поиска в сборке без поиска")
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+	}
 	if d.IsDir() {
 		if relPath == pagefindDir {
 			return filepath.SkipDir
@@ -172,6 +184,9 @@ func (c *checker) parseHTML(file string, data []byte) error {
 			want := linkAttrs[n.Data]
 			var id string
 			for _, a := range n.Attr {
+				if c.opt.NoSearch && n.Data == "input" && a.Key == "type" && a.Val == "search" {
+					c.problem(file, "поле поиска в сборке без поиска")
+				}
 				if file == "search/index.html" && a.Key == "data-offline-fulltext" {
 					c.fulltext = true
 				}
@@ -265,7 +280,7 @@ func (c *checker) readTitles(file, data string) {
 }
 
 func (c *checker) checkArticleTitles() {
-	if c.opt.ExpectedArticles == nil {
+	if c.opt.NoSearch || c.opt.ExpectedArticles == nil {
 		return
 	}
 	const file = "assets/titles.js"

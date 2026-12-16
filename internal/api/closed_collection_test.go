@@ -368,7 +368,7 @@ func TestStaticCollectionsSkipClosedItems(t *testing.T) {
 		list: []*models.Collection{{ID: 1, Slug: "s", Title: "Подборка", PublishedAt: ptrTime(time.Now())}},
 		rows: []repository.ItemRow{closedItemRow(), chapterRow(12, 2, 101, 42)},
 	}
-	s := newStaticSourceForTest(nil, nil, nil, cols, nil).WithClosed(closedWorks41())
+	s := newStaticSourceForTest(nil, nil, cols, nil).WithClosed(closedWorks41())
 	got, err := s.Collections(context.Background())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("err=%v got=%v", err, got)

@@ -126,7 +126,7 @@ func TestOfflineCatalog(t *testing.T) {
 			`href="../../index.html#documents"`, `href="../../PROCHTI.txt">Как читать</a>`)
 		mustContain(t, "главная", home, `id="collections"`, `id="documents"`)
 		empty := read(t, build(t, fixture()), ch10)
-		for _, link := range []string{"#collections", "#documents", ConceptsIndex} {
+		for _, link := range []string{"#collections", "#documents"} {
 			if strings.Contains(empty, link) {
 				t.Errorf("есть ссылка на пустой раздел %s", link)
 			}

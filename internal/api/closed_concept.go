@@ -254,9 +254,8 @@ func (v closedView) hiddenSlugs(ctx context.Context, idx hiddenStore, slugs []st
 }
 
 // TokenlessIndex — указатель для каналов без токена: текст понятия по .md и
-// MCP, страницы и карточки краулера, статическая копия. Сотрудника на них нет,
-// поэтому закрытое скрывается всегда, целиком. Удовлетворяет ConceptIndex,
-// StaticIndex и seo.ConceptSource.
+// MCP, страницы и карточки краулера. Закрытое скрывается всегда.
+// Удовлетворяет ConceptIndex и seo.ConceptSource.
 type TokenlessIndex struct {
 	index  tokenlessInner
 	closed ClosedStore

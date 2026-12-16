@@ -29,7 +29,7 @@ func TestOfflineFixture(t *testing.T) {
 		out = filepath.Join(t.TempDir(), "Копия читальни")
 	}
 	const baseURL = "https://lib.example.org"
-	src := conceptFixture()
+	src := fixture()
 	volume := src.volumes[100]
 	volume.Sections = append(volume.Sections, offlineLongChapter())
 	chapter := quoteChapter(100, 14, "Наблюдения", 4, offlineFirstPage, offlineLastPage)

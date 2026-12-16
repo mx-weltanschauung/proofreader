@@ -5,8 +5,6 @@
 package staticsite
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -18,9 +16,8 @@ import (
 // файл, а не на каталог: через file:// браузер не подставляет index.html.
 
 const (
-	HomeFile      = "index.html"
-	ConceptsIndex = "concepts/index.html"
-	SearchFile    = "search/index.html"
+	HomeFile   = "index.html"
+	SearchFile = "search/index.html"
 )
 
 func idSegment(id int64, s string) string {
@@ -58,14 +55,6 @@ func OrganizationFile(id int64) string {
 }
 
 func EditionIndex(s string) string { return "editions/" + slug.Text(s) + "/index.html" }
-
-// ConceptFile — слаг понятия бывает до 252 знаков, а Windows не открывает
-// путь длиннее 260. Читаемая часть режется до slug.MaxLen, а различает
-// понятия хвост из sha256 полного слага.
-func ConceptFile(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return "concepts/" + slug.Text(s) + "-" + hex.EncodeToString(sum[:4]) + ".html"
-}
 
 func CollectionFile(id int64, s string) string {
 	return "collections/" + idSegment(id, slug.Text(s)) + ".html"

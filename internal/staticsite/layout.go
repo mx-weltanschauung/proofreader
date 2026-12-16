@@ -63,26 +63,28 @@ func (g *Generator) page(s shell) string {
 
 	b.WriteString(`<header class="site"><a class="brand" href="` + href(HomeFile) + `">` + Esc(site.Name()) + `</a>`)
 	b.WriteString(`<nav aria-label="Разделы читальни">`)
-	if len(g.concepts) > 0 {
-		b.WriteString(`<a href="` + href(ConceptsIndex) + `">Указатель</a>`)
-	}
 	if len(g.collections) > 0 {
 		b.WriteString(`<a href="` + href(HomeFile+"#collections") + `">Подборки</a>`)
 	}
 	if len(g.documents) > 0 {
 		b.WriteString(`<a href="` + href(HomeFile+"#documents") + `">Разборы</a>`)
 	}
-	b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a><a data-offline-help href="` + href("PROCHTI.txt") + `">Как читать</a>`)
+	if !g.NoSearch {
+		b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a>`)
+	}
+	b.WriteString(`<a data-offline-help href="` + href("PROCHTI.txt") + `">Как читать</a>`)
 	if g.ReaderAssets != "" {
 		b.WriteString(`<button type="button" data-open-preferences aria-haspopup="dialog" hidden>Как читать</button>`)
 	}
 	b.WriteString("</nav>")
-	b.WriteString(`<form class="site-search" action="` + href(SearchFile) + `" method="get">`)
-	searchLabel := "Поиск по заглавиям"
-	if g.ReaderAssets != "" {
-		searchLabel = "Поиск по заглавиям и тексту"
+	if !g.NoSearch {
+		b.WriteString(`<form class="site-search" action="` + href(SearchFile) + `" method="get">`)
+		searchLabel := "Поиск по заглавиям"
+		if g.ReaderAssets != "" {
+			searchLabel = "Поиск по заглавиям и тексту"
+		}
+		fmt.Fprintf(&b, `<input type="search" name="q" placeholder="%s" aria-label="%s"></form>`, searchLabel, searchLabel)
 	}
-	fmt.Fprintf(&b, `<input type="search" name="q" placeholder="%s" aria-label="%s"></form>`, searchLabel, searchLabel)
 	b.WriteString("</header>\n")
 
 	if len(s.crumbs) > 0 {

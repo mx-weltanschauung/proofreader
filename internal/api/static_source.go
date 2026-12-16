@@ -12,14 +12,12 @@ import (
 	"proofreader/internal/seo"
 	"proofreader/internal/staticsite"
 	"proofreader/pkg/book"
-	"proofreader/pkg/markdown"
 )
 
 // StaticSource — источник статической читальни (internal/staticsite): те же
 // репозитории и сборщики, что у выгрузок и краулера, сведённые к типам
-// генератора. Живёт здесь, а не в staticsite: резолв адресов указателя,
-// подписи пунктов подборки и одобренная редакция разбора — внутренности
-// этого пакета, и вторая их копия разошлась бы с первой.
+// генератора. Подписи пунктов подборки и одобренную редакцию разбора
+// подготавливают общие функции этого пакета.
 
 type StaticEditions interface {
 	ShelfEditions
@@ -43,15 +41,6 @@ type StaticJournalBooks interface {
 
 type StaticPages interface {
 	ListPageMap(ctx context.Context, workID int64) ([]models.PageMapEntry, error)
-}
-
-type StaticIndex interface {
-	ConceptIndex
-	ArticleLinks(ctx context.Context, articleID int64) ([]repository.LinkWithTarget, error)
-}
-
-type StaticConceptShelf interface {
-	ConceptShelf(ctx context.Context) ([]repository.ConceptShelfRow, error)
 }
 
 type StaticCollections interface {
@@ -102,12 +91,8 @@ type StaticSource struct {
 	works       StaticWorks
 	books       StaticBooks
 	pages       StaticPages
-	index       StaticIndex
-	concepts    StaticConceptShelf
 	collections StaticCollections
 	documents   StaticDocuments
-	renderer    *markdown.Renderer
-	volumeMaps  map[int64]map[volumeKey]models.VolumeLocation
 	closed      ClosedStore
 	spans       ClosedSpansStore
 }
@@ -131,13 +116,11 @@ func (s *StaticSource) WithClosed(c ClosedStore) *StaticSource {
 
 func NewStaticSource(
 	editions StaticEditions, works StaticWorks, books StaticBooks, pages StaticPages,
-	index StaticIndex, concepts StaticConceptShelf, collections StaticCollections,
-	documents StaticDocuments, renderer *markdown.Renderer,
+	collections StaticCollections, documents StaticDocuments,
 ) *StaticSource {
 	return &StaticSource{
-		editions: editions, works: works, books: books, pages: pages, index: index,
-		concepts: concepts, collections: collections, documents: documents, renderer: renderer,
-		volumeMaps: map[int64]map[volumeKey]models.VolumeLocation{},
+		editions: editions, works: works, books: books, pages: pages,
+		collections: collections, documents: documents,
 	}
 }
 
@@ -261,82 +244,6 @@ func (s *StaticSource) Volume(ctx context.Context, workID int64) (*book.Book, er
 		return nil, nil
 	}
 	return nil, err
-}
-
-func (s *StaticSource) ConceptList(ctx context.Context) ([]staticsite.ConceptEntry, error) {
-	rows, err := s.concepts.ConceptShelf(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]staticsite.ConceptEntry, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, staticsite.ConceptEntry{Slug: r.Slug, Title: r.Title, Places: r.Places})
-	}
-	return out, nil
-}
-
-func (s *StaticSource) volumeMap(ctx context.Context, editionID int64) (map[volumeKey]models.VolumeLocation, error) {
-	if m, ok := s.volumeMaps[editionID]; ok {
-		return m, nil
-	}
-	locs, err := s.index.VolumeMap(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	m := buildVolumeMap(locs)
-	s.volumeMaps[editionID] = m
-	return m, nil
-}
-
-func (s *StaticSource) Concept(ctx context.Context, slug string) (*staticsite.Concept, error) {
-	c, err := s.index.GetConceptBySlug(ctx, slug)
-	if errors.Is(err, errConceptHidden) {
-		return nil, fmt.Errorf("%w: %q", staticsite.ErrConceptHidden, slug)
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := &staticsite.Concept{Title: c.Title}
-	for _, a := range c.Articles {
-		vols, err := s.volumeMap(ctx, a.EditionID)
-		if err != nil {
-			return nil, fmt.Errorf("карта томов издания %d: %w", a.EditionID, err)
-		}
-		art := staticsite.ConceptArticle{Edition: a.EditionTitle}
-		if a.WorkID != nil {
-			art.WorkID = *a.WorkID
-		}
-		if strings.TrimSpace(a.ArticleMarkdown) != "" {
-			art.HTML = s.renderer.Render(a.ArticleMarkdown)
-		}
-		for _, ref := range a.References {
-			path := ref.RubricPath
-			if len(path) == 0 && ref.Rubric != "" {
-				// Марксов разборщик вложенности не знает и шлёт только Rubric
-				// (см. комментарий у models.IndexReference.RubricPath).
-				path = []string{ref.Rubric}
-			}
-			r := staticsite.ConceptRef{
-				Path:      path,
-				Label:     referenceVolume(ref) + ", с. " + printedSpan(ref.PageStart, ref.PageEnd),
-				Uncertain: ref.IsUncertain,
-				Note:      ref.Note,
-			}
-			if workID, page, ok := resolveReference(ref, vols); ok {
-				r.WorkID, r.Page = workID, page
-			}
-			art.Refs = append(art.Refs, r)
-		}
-		links, err := s.index.ArticleLinks(ctx, a.ID)
-		if err != nil {
-			return nil, fmt.Errorf("отсылки статьи %d: %w", a.ID, err)
-		}
-		for _, l := range links {
-			art.Links = append(art.Links, staticsite.ConceptLink{Kind: l.Kind, Title: l.TargetTitle, Slug: l.TargetSlug})
-		}
-		out.Articles = append(out.Articles, art)
-	}
-	return out, nil
 }
 
 // Collections — витрина. CollectionRepository.List уже отбирает только

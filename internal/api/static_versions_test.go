@@ -29,7 +29,7 @@ func (f staticTranslationsFake) CorpusAlignments(context.Context, int64) ([]mode
 }
 
 func TestStaticSourceVersions(t *testing.T) {
-	s := newStaticSourceForTest(nil, nil, nil, nil, nil).WithVersions(staticVersionsFake{{
+	s := newStaticSourceForTest(nil, nil, nil, nil).WithVersions(staticVersionsFake{{
 		CompositionID: 1, VersionID: 2, WorkID: 10, ChapterID: 11,
 		CardTitle: "Очерк", Description: "Описание", Electronic: true, AuthorIDs: []int64{7},
 	}}, nil)
@@ -48,7 +48,7 @@ func TestStaticSourceTranslationSpans(t *testing.T) {
 	p := func(from, to int) models.TranslationPlace {
 		return models.TranslationPlace{From: &from, To: &to}
 	}
-	src := newStaticSourceForTest(nil, nil, nil, nil, nil).WithClosedSpans(spanStore{
+	src := newStaticSourceForTest(nil, nil, nil, nil).WithClosedSpans(spanStore{
 		10: {{Start: 5, End: 5}}, 20: {{Start: 7, End: 7}},
 	})
 	src.WithVersions(nil, staticTranslationsFake{alignments: []models.TranslationAlignment{

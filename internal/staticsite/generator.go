@@ -29,6 +29,8 @@ type Generator struct {
 	Out string
 	// ReaderAssets — каталог ресурсов офлайн-читалки; пустой оставляет встроенное оформление.
 	ReaderAssets string
+	// NoSearch omits the archive-wide search page and its indexes.
+	NoSearch bool
 	// BaseURL — читальня онлайн, для ссылки «эта страница в читальне онлайн».
 	BaseURL string
 	// PublicChapters — снимок анонимных оглавлений по ID работы.
@@ -54,7 +56,6 @@ type Generator struct {
 	pages       map[pageKey]pageLoc
 	chapters    map[int64]string // id главы → путь (у подглавы — с #ch-<id>)
 	works       map[int64]string // id работы → её index.html
-	concepts    map[string]bool
 	titles      []titleEntry
 	collections []Collection
 	documents   []Document
@@ -128,7 +129,6 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.pages = map[pageKey]pageLoc{}
 	g.chapters = map[int64]string{}
 	g.works = map[int64]string{}
-	g.concepts = map[string]bool{}
 	g.titles = nil
 	g.catalog = nil
 	g.builtIssues = make(map[int64][]int64)
@@ -154,10 +154,6 @@ func (g *Generator) Run(ctx context.Context) error {
 	g.documents, err = g.Src.Documents(ctx)
 	if err != nil {
 		return fmt.Errorf("разборы: %w", err)
-	}
-	conceptList, concepts, err := g.loadConcepts(ctx)
-	if err != nil {
-		return err
 	}
 
 	var shelves []editionShelf
@@ -211,9 +207,6 @@ func (g *Generator) Run(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := g.writeConcepts(conceptList, concepts); err != nil {
-		return err
-	}
 	if err := g.writeCollections(); err != nil {
 		return err
 	}
@@ -255,12 +248,14 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeHome(shelves, loose, authors, organizations, journals); err != nil {
 		return err
 	}
-	if err := g.writeSearch(); err != nil {
-		return err
-	}
-	if g.ReaderAssets != "" {
-		if err := fulltext.Build(g.Out, g.writeBytes); err != nil {
-			return fmt.Errorf("индекс текста: %w", err)
+	if !g.NoSearch {
+		if err := g.writeSearch(); err != nil {
+			return err
+		}
+		if g.ReaderAssets != "" {
+			if err := fulltext.Build(g.Out, g.writeBytes); err != nil {
+				return fmt.Errorf("индекс текста: %w", err)
+			}
 		}
 	}
 	if err := g.writeAssets(readerAssets); err != nil {
@@ -359,7 +354,11 @@ func (g *Generator) writeAssets(readerAssets []readerAsset) error {
 			return err
 		}
 	}
-	for _, name := range []string{assetCSS, assetSearch, assetSearchPage} {
+	names := []string{assetCSS}
+	if !g.NoSearch {
+		names = append(names, assetSearch, assetSearchPage)
+	}
+	for _, name := range names {
 		data, err := assetFS.ReadFile(name)
 		if err != nil {
 			return err
@@ -387,29 +386,46 @@ func (g *Generator) writeAssets(readerAssets []readerAsset) error {
 func (g *Generator) readme() string {
 	text := strings.ReplaceAll(readmeTemplate, "{date}", g.BuildDate)
 	text = strings.ReplaceAll(text, "{name}", site.Name())
-	help := mirrorSearchHelp
-	if g.ReaderAssets != "" {
-		help = offlineReaderHelp
+	var help []string
+	if !g.NoSearch {
+		if g.ReaderAssets != "" {
+			help = append(help, offlineSearchHelp)
+		} else {
+			help = append(help, mirrorSearchHelp)
+		}
 	}
-	text = strings.ReplaceAll(text, "{help}", help)
+	if g.ReaderAssets != "" {
+		help = append(help, offlineReaderHelp)
+	}
+	if len(help) > 0 {
+		help = append(help, "")
+	}
+	text = strings.ReplaceAll(text, "{help}", strings.Join(help, "\n"))
 	return strings.ReplaceAll(text, "{base}", g.BaseURL)
 }
 
-const offlineReaderHelp = `2. В разделе «Поиск» доступны заглавия и текст этого архива. Результат
-   поиска по тексту открывает полосу с подсветкой. Можно выбрать собрание
-   или том. Вводите нужную форму слова, а для поиска фразы возьмите её
-   в кавычки. Написания через «е» и «ё» дают одну выдачу.
+const offlineSearchHelp = `Поиск
 
-3. Оформление меняется в меню «Как читать». Чтобы перейти к печатной
-   странице, воспользуйтесь полем номера. Выделите текст и нажмите
-   «Цитировать», чтобы скопировать его с источником.
-
-   «Продолжить» показывает места, сохранённые в этой папке после минуты
-   чтения. Если браузер хранит данные отдельно для каждого файла,
-   добавьте в закладки «Ссылку на текущую полосу» в панели чтения.
+В разделе «Поиск» доступны заглавия и текст этого архива. Результат
+поиска по тексту открывает полосу с подсветкой. Можно выбрать собрание
+или том. Вводите нужную форму слова, а для поиска фразы возьмите её
+в кавычки. Написания через «е» и «ё» дают одну выдачу.
 `
 
-const mirrorSearchHelp = `2. Для поиска по тексту в этой сборке запустите программу в распакованной папке:
+const offlineReaderHelp = `Чтение
+
+Оформление меняется в меню «Как читать». Чтобы перейти к печатной
+странице, воспользуйтесь полем номера. Выделите текст и нажмите
+«Цитировать», чтобы скопировать его с источником.
+
+«Продолжить» показывает места, сохранённые в этой папке после минуты
+чтения. Если браузер хранит данные отдельно для каждого файла,
+добавьте в закладки «Ссылку на текущую полосу» в панели чтения.
+`
+
+const mirrorSearchHelp = `Поиск
+
+Для поиска по тексту запустите программу в распакованной папке:
    — Windows: запустите serve-windows.exe;
    — macOS: serve-macos (Apple M1 и новее) или serve-macos-intel;
      при первом запуске macOS спросит разрешения: правый щелчок → «Открыть»;
@@ -423,15 +439,13 @@ const readmeTemplate = `{name} — статическая копия от {date}
 
 Это архив открытых текстов читальни {base}. В нём есть страницы
 авторов, издания, тома, главы со сносками и номерами страниц,
-предметный указатель, подборки и разборы. Сканы и озвучка доступны на сайте.
+подборки и разборы. Сканы и озвучка доступны на сайте.
 
 Как открыть
 
-1. Дважды щёлкните index.html. Читать, переходить по оглавлению и
-   указателю, искать авторов и заглавия можно сразу, без интернета.
+Дважды щёлкните index.html. Тексты и оглавления открываются без интернета.
 
-{help}
-Зеркало
+{help}Зеркало
 
 Папку можно выложить на хостинг как есть. Ссылки относительные.
 

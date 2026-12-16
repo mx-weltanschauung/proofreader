@@ -1,15 +1,14 @@
 package staticsite
 
 import (
-	"strings"
 	"testing"
 )
 
 func TestRel(t *testing.T) {
 	cases := []struct{ from, to, want string }{
 		{"index.html", "works/1/index.html", "works/1/index.html"},
-		{"works/1-a/2-b.html", "concepts/x.html#p3", "../../concepts/x.html#p3"},
-		{"concepts/x.html", "index.html", "../index.html"},
+		{"works/1-a/2-b.html", "collections/x.html#p3", "../../collections/x.html#p3"},
+		{"collections/x.html", "index.html", "../index.html"},
 		{"works/1/2.html", "works/1/2.html#ch-5", "#ch-5"},
 		{"works/1/2.html", "works/1/3.html", "../../works/1/3.html"},
 	}
@@ -35,20 +34,5 @@ func TestPaths(t *testing.T) {
 		if got != want {
 			t.Errorf("путь %q, хотел %q", got, want)
 		}
-	}
-}
-
-func TestConceptFileIsShortAndDistinct(t *testing.T) {
-	long := strings.Repeat("dva-puti-razvitiya-kapitalizma-", 8) + "a"
-	a, b := ConceptFile(long), ConceptFile(long+"b")
-	if a == b {
-		t.Fatalf("разные слаги дали один файл %q", a)
-	}
-	name := strings.TrimSuffix(strings.TrimPrefix(a, "concepts/"), ".html")
-	if len(name) > 60+1+8 {
-		t.Errorf("имя файла понятия %d знаков (%q) — Windows не откроет длинный путь", len(name), name)
-	}
-	if got := ConceptFile("dialektika"); !strings.HasPrefix(got, "concepts/dialektika-") {
-		t.Errorf("короткий слаг потерял читаемую часть: %q", got)
 	}
 }

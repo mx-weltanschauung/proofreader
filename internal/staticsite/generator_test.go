@@ -169,10 +169,23 @@ func TestEmptyVolumeLeavesNoTrace(t *testing.T) {
 	}
 }
 
+func TestSubjectIndexIsAbsent(t *testing.T) {
+	out := build(t, extrasFixture())
+	if exists(out, "concepts") {
+		t.Error("предметный указатель попал в архив")
+	}
+	for _, file := range []string{HomeFile, ch10, assetTitles, "PROCHTI.txt"} {
+		body := read(t, out, file)
+		for _, marker := range []string{"concepts/", `"concept"`, "предметный указатель", ">Указатель<"} {
+			if strings.Contains(body, marker) {
+				t.Errorf("%s содержит %q", file, marker)
+			}
+		}
+	}
+}
+
 func TestFixtureBuildPassesSiteCheck(t *testing.T) {
 	src := extrasFixture()
-	c := conceptFixture()
-	src.conceptList, src.concepts = c.conceptList, c.concepts
 	out := build(t, src)
 	problems, err := sitecheck.Run(sitecheck.Options{
 		Dir: out, AllowedExternal: "https://lib.example.org/",

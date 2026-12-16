@@ -256,22 +256,36 @@ run_edition_release() (
   chmod +x "$REPO_ROOT/frontend/node_modules/.bin/pagefind"
   load_config() { :; }
   npm() { :; }
-  npx() { :; }
+  npx() {
+    mkdir -p "${!#}/pagefind"
+    printf 'pagefind' > "${!#}/pagefind/pagefind.js"
+  }
   git() { printf 'abcd\n'; }
   go() {
     printf '%s\n' "$*" >> "$TMPROOT/go"
+    if [[ "$1" == build ]]; then
+      while [[ "$1" != -o ]]; do shift; done
+      printf 'serve' > "$2"
+      return
+    fi
     case "$3" in
       children) : ;;
       build)
-        local out="" built="" prev="" arg
+        local out="" built="" prev="" arg no_search=false
         for arg in "$@"; do
           [[ "$prev" != -out ]] || out="$arg"
           [[ "$prev" != -built ]] || built="$arg"
+          [[ "$arg" != -no-search ]] || no_search=true
           prev="$arg"
         done
         mkdir -p "$out/works/49"
         printf 'Текст тома' > "$out/works/49/index.html"
-        printf '{"catalog_ids":[49],"work_ids":[49]}' > "$built" ;;
+        if [[ "$no_search" == false ]]; then
+          mkdir -p "$out/search"
+          printf 'Поиск' > "$out/search/index.html"
+        fi
+        printf '{"catalog_ids":[49],"work_ids":[49]}' > "$built"
+        cp "$built" "$out/composition.json" ;;
       check) [[ -s "${!#}/works/49/index.html" ]] ;;
     esac
   }
@@ -302,6 +316,30 @@ run_edition_release() (
     esac
   }
   main "$TMPROOT/archive"
+)
+
+test_release_creates_two_zip_files_from_the_same_corpus() (
+  STATIC_EDITION=7 run_edition_release > "$TMPROOT/log" 2>&1 || { cat "$TMPROOT/log"; exit 1; }
+  local name="chitalnya-$(date -u +%F)" variant files
+  cd "$TMPROOT/archive"
+  for variant in "$name" "$name-bez-poiska"; do
+    [[ -s "$variant.zip" && -s "$variant.build.json" && -s "$variant.zip.sha256" ]] ||
+      { fail "неполный комплект $variant"; exit 1; }
+    sha256sum --status -c "$variant.zip.sha256" || { fail "неверная сумма $variant"; exit 1; }
+    files="$(unzip -Z1 "$variant.zip")"
+    [[ "$files" == *"$variant/works/49/index.html"* ]] ||
+      { fail "в $variant нет тома"; exit 1; }
+    if [[ "$variant" == "$name-bez-poiska" ]]; then
+      [[ "$files" != *'/search/'* && "$files" != *'/pagefind/'* && "$files" != *'/serve-'* ]] ||
+        { fail "в $variant остались файлы поиска"; exit 1; }
+    else
+      [[ "$files" == *'/search/index.html'* && "$files" == *'/pagefind/pagefind.js'* && "$files" == *'/serve-linux'* ]] ||
+        { fail "в $variant не собрался комплект поиска"; exit 1; }
+    fi
+    jq -e --arg file "$variant.zip" '.file == $file and .work_ids == [49]' "$variant.build.json" >/dev/null ||
+      { fail "неверный состав $variant"; exit 1; }
+  done
+  assert_eq 1 "$(grep -c '/api/works?' "$TMPROOT/requests")" "число запросов списка работ"
 )
 
 test_edition_release_skips_journal_requests_and_keeps_book_filters() (

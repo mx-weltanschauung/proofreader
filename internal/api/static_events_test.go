@@ -32,7 +32,7 @@ func TestStaticSourceOrganizationsUseAnonymousVisibility(t *testing.T) {
 			{Slug: "closed-event", TargetWorkIDs: []int64{10}, TargetChapterIDs: []int64{20}},
 		}}},
 	})
-	source := newStaticSourceForTest(nil, nil, nil, nil, nil).
+	source := newStaticSourceForTest(nil, nil, nil, nil).
 		WithClosed(&fakeClosedStore{works: map[int64]string{9: models.ClosedByWork}}).
 		WithEvents(&fakeEventStore{orgs: orgs, detail: event}, chapterSet{chapters: map[int64]bool{20: true}})
 	got, err := source.Organizations(context.Background())

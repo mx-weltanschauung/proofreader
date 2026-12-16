@@ -66,7 +66,9 @@ func (g *Generator) writeJournals(ctx context.Context) ([]journalShelf, []*workR
 		g.builtIssues[res.work.ID] = []int64{}
 		for _, article := range res.articles {
 			g.builtIssues[res.work.ID] = append(g.builtIssues[res.work.ID], article.PublicID)
-			g.titles = append(g.titles, articleTitleEntry(res.work.Title, article))
+			if !g.NoSearch {
+				g.titles = append(g.titles, articleTitleEntry(res.work.Title, article))
+			}
 		}
 		if err := g.writeWorkIndex(res); err != nil {
 			return nil, nil, err

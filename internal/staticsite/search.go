@@ -10,7 +10,9 @@ import (
 type titleEntry []string
 
 func (g *Generator) addTitle(kind, title, sub, path string) {
-	g.titles = append(g.titles, titleEntry{kind, OneLine(title), OneLine(sub), path})
+	if !g.NoSearch {
+		g.titles = append(g.titles, titleEntry{kind, OneLine(title), OneLine(sub), path})
+	}
 }
 
 func articleTitleEntry(issue string, article readableArticle) titleEntry {
