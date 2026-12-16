@@ -1,11 +1,11 @@
-// Поиск по заглавиям статической читальни. Обычный скрипт, не модуль:
+// Поиск по авторам и заглавиям статической читальни. Обычный скрипт, не модуль:
 // модули через file:// браузер не грузит. В Node (тест) отдаётся через
 // module.exports, в браузере — window.ChitalnyaSearch.
 (function (root) {
   'use strict';
   // Тот же порог, что minQueryRunes в internal/models/search.go.
   var MIN = 2;
-  var ORDER = { work: 0, concept: 1, chapter: 2, collection: 3, document: 4 };
+  var ORDER = { author: 0, work: 1, concept: 2, chapter: 3, collection: 4, document: 5 };
 
   function normalize(s) {
     return String(s).toLowerCase().replace(/ё/g, 'е');

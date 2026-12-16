@@ -176,14 +176,31 @@ func writeShelf(b *strings.Builder, p string, shelf editionShelf) {
 	b.WriteString("</ul></div>\n")
 }
 
-func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult) error {
+func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult, authors []models.PersonLink) error {
 	sections := homeSections(shelves)
+	hasCard := make(map[int64]bool)
+	for _, section := range sections {
+		for _, author := range section.authors {
+			hasCard[author.person.ID] = true
+		}
+	}
+	pages := make(map[int64]string, len(authors))
+	var otherAuthors []models.PersonLink
+	for _, author := range authors {
+		pages[author.ID] = AuthorFile(author.ID)
+		if !hasCard[author.ID] {
+			otherAuthors = append(otherAuthors, author)
+		}
+	}
 	var b strings.Builder
 	b.WriteString("<h1>Каталог</h1>\n")
-	if len(sections) > 0 || len(loose) > 0 {
+	if len(sections)+len(loose)+len(otherAuthors) > 0 {
 		b.WriteString(`<nav class="home-toc" aria-label="Оглавление читальни"><ul>` + "\n")
 		for _, section := range sections {
 			writeCatalogLink(&b, "#"+section.anchor, section.heading())
+		}
+		if len(otherAuthors) > 0 {
+			writeCatalogLink(&b, "#publication-authors", "Авторы публикаций")
 		}
 		if len(loose) > 0 {
 			writeCatalogLink(&b, "#vne-sobraniy", "Вне собраний")
@@ -197,11 +214,26 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult) error
 			for _, author := range section.authors {
 				name := Esc(OneLine(author.person.Name))
 				b.WriteString(`<article class="home-author">` + "\n")
-				if len(author.shelves) == 1 {
-					fmt.Fprintf(&b, `<h3><a href="#%s">%s</a></h3>`+"\n", Esc(author.shelves[0].anchor), name)
-					fmt.Fprintf(&b, "<p>%s</p>\n", Esc(OneLine(author.shelves[0].title)))
+				authorPage := pages[author.person.ID]
+				target := authorPage
+				if target == "" && len(author.shelves) == 1 {
+					target = "#" + author.shelves[0].anchor
+				}
+				if target != "" {
+					fmt.Fprintf(&b, `<h3><a href="%s">%s</a></h3>`+"\n", Esc(target), name)
 				} else {
-					fmt.Fprintf(&b, "<h3>%s</h3>\n<ul>\n", name)
+					fmt.Fprintf(&b, "<h3>%s</h3>\n", name)
+				}
+				if len(author.shelves) == 1 {
+					shelf := author.shelves[0]
+					title := Esc(OneLine(shelf.title))
+					if authorPage != "" {
+						fmt.Fprintf(&b, `<p><a href="#%s">%s</a></p>`+"\n", Esc(shelf.anchor), title)
+					} else {
+						fmt.Fprintf(&b, "<p>%s</p>\n", title)
+					}
+				} else {
+					b.WriteString("<ul>\n")
 					for _, shelf := range author.shelves {
 						writeCatalogLink(&b, "#"+shelf.anchor, shelf.title)
 					}
@@ -220,6 +252,13 @@ func (g *Generator) writeHome(shelves []editionShelf, loose []*workResult) error
 			b.WriteString("</section>\n")
 		}
 		b.WriteString("</section>\n")
+	}
+	if len(otherAuthors) > 0 {
+		b.WriteString(`<section class="home-section" id="publication-authors"><h2>Авторы публикаций</h2><ul>` + "\n")
+		for _, author := range otherAuthors {
+			writeCatalogLink(&b, pages[author.ID], author.Name)
+		}
+		b.WriteString("</ul></section>\n")
 	}
 	if len(loose) > 0 {
 		b.WriteString(`<section id="vne-sobraniy"><h2>Вне собраний</h2><ul>` + "\n")

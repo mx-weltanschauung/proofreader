@@ -13,9 +13,8 @@ func (g *Generator) addTitle(kind, title, sub, path string) {
 	g.titles = append(g.titles, titleEntry{kind, OneLine(title), OneLine(sub), path})
 }
 
-// writeSearch пишет индекс заглавий и страницу поиска. Индекс — скрипт с
-// присваиванием, а не JSON: через file:// браузер не даёт читать файлы
-// fetch'ем, а тег script грузится.
+// writeSearch пишет индекс авторов и заглавий и страницу поиска. Индекс —
+// скрипт с присваиванием: через file:// тег script грузится без fetch.
 func (g *Generator) writeSearch() error {
 	data, err := json.Marshal(g.titles)
 	if err != nil {

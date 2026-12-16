@@ -12,6 +12,7 @@ import (
 )
 
 type fakeSource struct {
+	authors     []Author
 	shelf       *models.Shelf
 	highlights  []models.EditionHighlight
 	works       map[int64]*models.Work
@@ -24,6 +25,8 @@ type fakeSource struct {
 	collections    []Collection
 	documents      []Document
 }
+
+func (f *fakeSource) Authors(context.Context) ([]Author, error) { return f.authors, nil }
 
 func (f *fakeSource) Shelf(context.Context) (*models.Shelf, error) { return f.shelf, nil }
 func (f *fakeSource) Highlights(context.Context) ([]models.EditionHighlight, error) {

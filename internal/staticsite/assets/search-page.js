@@ -5,7 +5,7 @@
   'use strict';
   var S = window.ChitalnyaSearch;
   var root = '../';
-  var KIND = { work: 'Том', chapter: 'Глава', concept: 'Понятие', collection: 'Подборка', document: 'Разбор' };
+  var KIND = { author: 'Автор', work: 'Том', chapter: 'Глава', concept: 'Понятие', collection: 'Подборка', document: 'Разбор' };
   var q = (new URLSearchParams(location.search).get('q') || '').trim();
   var titlesOut = document.getElementById('titles');
   var fullOut = document.getElementById('fulltext');
@@ -32,7 +32,8 @@
       return;
     }
     var r = S.match(window.TITLES || [], q, 200);
-    titlesOut.appendChild(el('h2', null, 'В заглавиях — ' + r.total));
+    var heading = r.items.some(function (t) { return t[0] === 'author'; }) ? 'Авторы и заглавия' : 'В заглавиях';
+    titlesOut.appendChild(el('h2', null, heading + ' — ' + r.total));
     var ul = el('ul', 'results');
     r.items.forEach(function (t) {
       var li = el('li');

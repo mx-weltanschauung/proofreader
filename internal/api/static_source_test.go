@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -183,3 +184,37 @@ func TestStaticSourceDocumentsPagesThroughAndShowsApproved(t *testing.T) {
 }
 
 func timePtrForStatic() *time.Time { t := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC); return &t }
+
+type staticAuthorsFake struct {
+	rows []repository.PublicAuthorMaterial
+	err  error
+}
+
+func (f staticAuthorsFake) ListPublicAuthorMaterials(context.Context) ([]repository.PublicAuthorMaterial, error) {
+	return f.rows, f.err
+}
+
+func TestStaticSourceAuthors(t *testing.T) {
+	first := models.PersonLink{ID: 7, Name: "И. Северин", Slug: "severin"}
+	second := models.PersonLink{ID: 9, Name: first.Name, Slug: "severin-2"}
+	rows := []repository.PublicAuthorMaterial{
+		{PersonLink: first, EditionID: 7},
+		{PersonLink: first, WorkID: 20, ChapterID: 22, WorkTitle: "Том", Title: "Письмо"},
+		{PersonLink: second, WorkID: 20, ChapterID: 22, WorkTitle: "Том", Title: "Письмо"},
+	}
+	s := newStaticSourceForTest(nil, nil, nil, nil, nil).WithAuthors(staticAuthorsFake{rows: rows})
+	got, err := s.Authors(context.Background())
+	pub := staticsite.AuthorPublication{WorkID: 20, ChapterID: 22, WorkTitle: "Том", Title: "Письмо"}
+	want := []staticsite.Author{
+		{PersonLink: first, EditionIDs: []int64{7}, Publications: []staticsite.AuthorPublication{pub}},
+		{PersonLink: second, Publications: []staticsite.AuthorPublication{pub}},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Authors() = %+v, %v, хотели %+v", got, err, want)
+	}
+	boom := errors.New("связи авторов недоступны")
+	s.WithAuthors(staticAuthorsFake{err: boom})
+	if _, err := s.Authors(context.Background()); !errors.Is(err, boom) {
+		t.Fatalf("ошибка = %v, хотели %v", err, boom)
+	}
+}

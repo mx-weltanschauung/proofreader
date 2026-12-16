@@ -64,7 +64,12 @@ type StaticDocuments interface {
 	Page(ctx context.Context, nickname, slug string) (*seo.DocumentPage, error)
 }
 
+type StaticAuthors interface {
+	ListPublicAuthorMaterials(ctx context.Context) ([]repository.PublicAuthorMaterial, error)
+}
+
 type StaticSource struct {
+	authors     StaticAuthors
 	editions    StaticEditions
 	works       StaticWorks
 	books       StaticBooks
@@ -106,6 +111,39 @@ func NewStaticSource(
 		concepts: concepts, collections: collections, documents: documents, renderer: renderer,
 		volumeMaps: map[int64]map[volumeKey]models.VolumeLocation{},
 	}
+}
+
+func (s *StaticSource) WithAuthors(authors StaticAuthors) *StaticSource {
+	s.authors = authors
+	return s
+}
+
+func (s *StaticSource) Authors(ctx context.Context) ([]staticsite.Author, error) {
+	if s.authors == nil {
+		return nil, nil
+	}
+	rows, err := s.authors.ListPublicAuthorMaterials(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []staticsite.Author
+	byID := make(map[int64]int)
+	for _, row := range rows {
+		i, ok := byID[row.ID]
+		if !ok {
+			i = len(out)
+			byID[row.ID] = i
+			out = append(out, staticsite.Author{PersonLink: row.PersonLink})
+		}
+		if row.EditionID != 0 {
+			out[i].EditionIDs = append(out[i].EditionIDs, row.EditionID)
+		} else {
+			out[i].Publications = append(out[i].Publications, staticsite.AuthorPublication{
+				WorkID: row.WorkID, ChapterID: row.ChapterID, WorkTitle: row.WorkTitle, Title: row.Title,
+			})
+		}
+	}
+	return out, nil
 }
 
 func (s *StaticSource) Shelf(ctx context.Context) (*models.Shelf, error) {

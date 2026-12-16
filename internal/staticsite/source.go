@@ -18,6 +18,8 @@ var ErrConceptHidden = errors.New("понятие скрыто закрытым"
 // Настоящий — *api.StaticSource (internal/api/static_source.go); импортировать
 // internal/api сюда нельзя — он сам импортирует этот пакет.
 type Source interface {
+	// Authors — связи из анонимного каталога. Генератор оставляет цели из сборки.
+	Authors(ctx context.Context) ([]Author, error)
 	// Shelf — полки главной: издания с томами и тома вне изданий.
 	Shelf(ctx context.Context) (*models.Shelf, error)
 	// Highlights — избранное всех изданий.

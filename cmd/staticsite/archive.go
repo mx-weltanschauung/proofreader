@@ -42,6 +42,7 @@ type collectionSource interface {
 
 // archiveInputs — хранилища, из которых строятся источники архива.
 type archiveInputs struct {
+	Authors     api.StaticAuthors
 	Works       workSource
 	Editions    editionSource
 	Chapters    api.ChapterReadStore
@@ -83,6 +84,6 @@ func newArchive(in archiveInputs, spans *prodSpans, whole map[int64]bool, base s
 	documents := api.NewSEODocumentSource(in.Documents, in.Cuts, openWorks, renderer).
 		WithClosed(closed).WithClosedSpans(spans)
 	static := api.NewStaticSource(openEditions, openWorks, books, viewPages, index, in.Concepts,
-		in.Collections, documents, renderer).WithClosed(closed).WithClosedSpans(spans)
+		in.Collections, documents, renderer).WithClosed(closed).WithClosedSpans(spans).WithAuthors(in.Authors)
 	return &archive{Static: static, Documents: documents, Index: index, Closed: closed}
 }

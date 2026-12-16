@@ -45,6 +45,8 @@ func GapFile(workID int64, workSlug string, startPage int) string {
 	return fmt.Sprintf("%s/vne-glav-%d.html", workDir(workID, workSlug), startPage)
 }
 
+func AuthorFile(id int64) string { return "authors/" + strconv.FormatInt(id, 10) + "/index.html" }
+
 func EditionIndex(s string) string { return "editions/" + slug.Text(s) + "/index.html" }
 
 // ConceptFile — слаг понятия бывает до 252 знаков, а Windows не открывает

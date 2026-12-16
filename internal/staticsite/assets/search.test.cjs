@@ -69,3 +69,10 @@ test('без подрезультатов — страница целиком', 
   const d = { url: '/works/1/2.html', excerpt: 'страница', meta: { title: 'Глава' } };
   assert.deepEqual(S.resultTarget(d), { url: '/works/1/2.html', title: 'Глава', volume: '', excerpt: 'страница' });
 });
+
+test('тёзки сохраняют разные адреса и находятся раньше совпавших глав', () => {
+  const e = [t('chapter', 'Северин'), ['author', 'И. Северин', 'Переписка', 'authors/7/index.html'],
+    ['author', 'И. Северин', 'Наблюдения', 'authors/9/index.html']];
+  assert.deepEqual(S.match(e, 'северин', 10).items.map((x) => x[3]),
+    ['authors/7/index.html', 'authors/9/index.html', 'chapter.html']);
+});

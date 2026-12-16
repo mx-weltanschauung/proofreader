@@ -219,7 +219,11 @@ func (g *Generator) Run(ctx context.Context) error {
 	if err := g.writeLookupCatalog(shelves, loose); err != nil {
 		return err
 	}
-	if err := g.writeHome(shelves, loose); err != nil {
+	authors, err := g.writeAuthors(ctx, shelves)
+	if err != nil {
+		return err
+	}
+	if err := g.writeHome(shelves, loose, authors); err != nil {
 		return err
 	}
 	if err := g.writeSearch(); err != nil {
@@ -385,14 +389,14 @@ const mirrorSearchHelp = `2. Для поиска по тексту в этой �
 
 const readmeTemplate = `{name} — статическая копия от {date}
 
-Это архив открытых текстов читальни {base}. В него входят издания,
-тома, главы со сносками и номерами страниц, предметный указатель,
-подборки и разборы. Сканы и озвучка доступны на сайте.
+Это архив открытых текстов читальни {base}. В нём есть страницы
+авторов, издания, тома, главы со сносками и номерами страниц,
+предметный указатель, подборки и разборы. Сканы и озвучка доступны на сайте.
 
 Как открыть
 
 1. Дважды щёлкните index.html. Читать, переходить по оглавлению и
-   указателю, искать по заглавиям можно сразу, без интернета.
+   указателю, искать авторов и заглавия можно сразу, без интернета.
 
 {help}
 Зеркало
