@@ -82,7 +82,7 @@ func (g *Generator) renderWork(ctx context.Context, w *models.Work, ed *models.E
 	return g.renderBook(&workResult{work: w, edition: ed, parent: parent}, b)
 }
 
-func (g *Generator) renderBook(res *workResult, b *book.Book) (*workResult, error) {
+func (g *Generator) planBook(res *workResult, b *book.Book) (*book.Book, error) {
 	w := res.work
 	var err error
 	if b == nil {
@@ -118,6 +118,15 @@ func (g *Generator) renderBook(res *workResult, b *book.Book) (*workResult, erro
 	for _, f := range res.files {
 		res.pages += g.register(w, f.path, f.section, true)
 	}
+	return b, nil
+}
+
+func (g *Generator) renderBook(res *workResult, b *book.Book) (*workResult, error) {
+	b, err := g.planBook(res, b)
+	if err != nil || b == nil {
+		return nil, err
+	}
+	w := res.work
 	publicChapters := matchPublicChapters(w.ID, b.ChapterOutline, g.PublicChapters[w.ID])
 	for i, f := range res.files {
 		if err := g.writeTextFile(res, i, publicChapters[f.section.ChapterID]); err != nil {

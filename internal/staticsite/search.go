@@ -13,13 +13,13 @@ func (g *Generator) addTitle(kind, title, sub, path string) {
 	g.titles = append(g.titles, titleEntry{kind, OneLine(title), OneLine(sub), path})
 }
 
-func (g *Generator) addArticle(title, author, issue, target string) {
-	author = OneLine(author)
+func articleTitleEntry(issue string, article readableArticle) titleEntry {
+	author := OneLine(article.Authors)
 	sub := OneLine(issue)
 	if author != "" {
 		sub = author + " · " + sub
 	}
-	g.titles = append(g.titles, titleEntry{"article", OneLine(title), sub, target, author})
+	return titleEntry{"article", OneLine(article.Title), sub, article.target, author}
 }
 
 // writeSearch пишет индекс авторов и заглавий и страницу поиска. Индекс —

@@ -48,21 +48,14 @@ func (g *Generator) writeJournals(ctx context.Context) ([]journalShelf, []*workR
 	var works []*workResult
 	for i := range issues {
 		issue := &issues[i]
-		if g.Exclude[issue.WorkID] || len(issue.Pages) == 0 {
+		res, b, err := g.loadJournal(ctx, issue)
+		if err != nil {
+			return nil, nil, err
+		}
+		if res == nil {
 			continue
 		}
-		w, err := g.Src.Work(ctx, issue.WorkID)
-		if err != nil {
-			return nil, nil, fmt.Errorf("работа номера %d: %w", issue.WorkID, err)
-		}
-		if w == nil || w.ID != issue.WorkID || w.Role != models.WorkRoleJournalIssue {
-			return nil, nil, fmt.Errorf("работа %d не соответствует номеру журнала", issue.WorkID)
-		}
-		b, err := g.Src.JournalVolume(ctx, *issue)
-		if err != nil {
-			return nil, nil, fmt.Errorf("полосы номера %d: %w", issue.WorkID, err)
-		}
-		res, err := g.renderBook(&workResult{work: w, issue: issue}, b)
+		res, err = g.renderBook(res, b)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -70,6 +63,11 @@ func (g *Generator) writeJournals(ctx context.Context) ([]journalShelf, []*workR
 			continue
 		}
 		g.registerJournalArticles(res)
+		g.builtIssues[res.work.ID] = []int64{}
+		for _, article := range res.articles {
+			g.builtIssues[res.work.ID] = append(g.builtIssues[res.work.ID], article.PublicID)
+			g.titles = append(g.titles, articleTitleEntry(res.work.Title, article))
+		}
 		if err := g.writeWorkIndex(res); err != nil {
 			return nil, nil, err
 		}
@@ -100,8 +98,25 @@ func (g *Generator) writeJournals(ctx context.Context) ([]journalShelf, []*workR
 	return journals, works, nil
 }
 
+func (g *Generator) loadJournal(ctx context.Context, issue *JournalIssue) (*workResult, *book.Book, error) {
+	if g.Exclude[issue.WorkID] || len(issue.Pages) == 0 {
+		return nil, nil, nil
+	}
+	w, err := g.Src.Work(ctx, issue.WorkID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("работа номера %d: %w", issue.WorkID, err)
+	}
+	if w == nil || w.ID != issue.WorkID || w.Role != models.WorkRoleJournalIssue {
+		return nil, nil, fmt.Errorf("работа %d не соответствует номеру журнала", issue.WorkID)
+	}
+	b, err := g.Src.JournalVolume(ctx, *issue)
+	if err != nil {
+		return nil, nil, fmt.Errorf("полосы номера %d: %w", issue.WorkID, err)
+	}
+	return &workResult{work: w, issue: issue}, b, nil
+}
+
 func (g *Generator) registerJournalArticles(res *workResult) {
-	g.builtIssues[res.work.ID] = []int64{}
 	for _, article := range res.issue.Articles {
 		target := g.chapterTarget(res.work.ID, article.ChapterID)
 		if target != "" && !strings.Contains(target, "#") {
@@ -122,9 +137,40 @@ func (g *Generator) registerJournalArticles(res *workResult) {
 			continue
 		}
 		res.articles = append(res.articles, readableArticle{JournalArticle: article, target: target})
-		g.builtIssues[res.work.ID] = append(g.builtIssues[res.work.ID], article.PublicID)
-		g.addArticle(article.Title, article.Authors, res.work.Title, target)
 	}
+}
+
+// ExpectedJournalTitles рассчитывает строки статей из разрешённых работ и
+// расположения их полос без записи файлов и чтения индекса заглавий.
+func (g *Generator) ExpectedJournalTitles(ctx context.Context) ([][]string, error) {
+	layout := Generator{Src: g.Src, Exclude: g.Exclude, Apparatus: g.Apparatus,
+		works: map[int64]string{}, pages: map[pageKey]pageLoc{}, chapters: map[int64]string{}}
+	rows := [][]string{}
+	issues, err := layout.Src.JournalIssues(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range issues {
+		res, b, err := layout.loadJournal(ctx, &issues[i])
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			continue
+		}
+		b, err = layout.planBook(res, b)
+		if err != nil {
+			return nil, err
+		}
+		if b == nil {
+			continue
+		}
+		layout.registerJournalArticles(res)
+		for _, article := range res.articles {
+			rows = append(rows, articleTitleEntry(res.work.Title, article))
+		}
+	}
+	return rows, nil
 }
 
 func writeArticleLink(b *strings.Builder, from string, article readableArticle) {

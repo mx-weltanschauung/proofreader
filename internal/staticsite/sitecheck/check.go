@@ -47,6 +47,9 @@ type Options struct {
 	OnProd map[int64][]int
 	// IssueArticles — локальные ID статей, разрешённых для каждого номера.
 	IssueArticles map[int64]map[int64]bool
+	// ExpectedArticles — строки, рассчитанные по разрешённому оглавлению и
+	// выведенным полосам. nil отключает сверку состава индекса.
+	ExpectedArticles [][]string
 }
 
 type Problem struct{ File, Message string }
@@ -66,6 +69,7 @@ type checker struct {
 	lookup      *lookupCatalog
 	lookupForms []lookupForm
 	fulltext    bool
+	articleRows map[[5]string]int
 }
 
 // Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
@@ -79,6 +83,7 @@ func Run(opt Options) ([]Problem, error) {
 		return nil, err
 	}
 	c.checkRefs()
+	c.checkArticleTitles()
 	c.checkLocations()
 	c.checkLookupCatalog()
 	c.checkFulltext()
@@ -233,6 +238,7 @@ func (c *checker) readTitles(file, data string) {
 		c.problem(file, "индекс заглавий не разобран")
 		return
 	}
+	c.articleRows = make(map[[5]string]int)
 	for i, row := range rows {
 		if len(row) < 4 || strings.TrimSpace(row[3]) == "" || strings.HasPrefix(row[3], "/") || hasScheme(row[3]) {
 			c.problem(file, "неверный адрес в записи %d", i+1)
@@ -245,9 +251,36 @@ func (c *checker) readTitles(file, data string) {
 		if row[0] == "article" {
 			if len(row) != 5 || !inWork || frag == "" || c.opt.IssueArticles != nil && !journal {
 				c.problem(file, "неверная ссылка на статью в записи %d", i+1)
+			} else {
+				c.articleRows[[5]string(row)]++
 			}
 		} else if journal && (row[0] == "work" || row[0] == "chapter") {
 			c.problem(file, "журнальная работа %d в индексе обычных томов", work)
+		}
+	}
+}
+
+func (c *checker) checkArticleTitles() {
+	if c.opt.ExpectedArticles == nil {
+		return
+	}
+	const file = "assets/titles.js"
+	counts := make(map[[5]string]int)
+	for _, row := range c.opt.ExpectedArticles {
+		if len(row) != 5 {
+			c.problem(file, "индекс статей: неверный формат ожидаемой строки")
+			continue
+		}
+		counts[[5]string(row)]++
+	}
+	for row, count := range counts {
+		if c.articleRows[row] < count {
+			c.problem(file, "индекс статей: отсутствует ожидаемая запись %q для %s", row[1], row[3])
+		}
+	}
+	for row, count := range c.articleRows {
+		if counts[row] < count {
+			c.problem(file, "индекс статей: лишняя запись для %s", row[3])
 		}
 	}
 }

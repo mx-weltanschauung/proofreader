@@ -120,13 +120,29 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		}
 	}
 
-	closedRepo := repository.NewClosedRepository(pool)
-	spans := &prodSpans{base: closedRepo, extra: pol.closedPages}
 	whole, err := pol.wholeWorksOut(ctx, pool)
 	if err != nil {
 		return err
 	}
-	arch := newArchive(archiveInputs{
+	src := archiveForPolicy(pool, pol, whole, *base).Static
+
+	g := &staticsite.Generator{Src: src, Out: *out, BaseURL: *base, BuildDate: *date, EditionID: *edition,
+		ReaderAssets: *readerAssets, PublicChapters: publicChapters, Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
+	start := time.Now()
+	if err := g.Run(ctx); err != nil {
+		return err
+	}
+	log.Printf("сборка готова за %s: %s", time.Since(start).Round(time.Second), *out)
+	if *builtFile != "" {
+		return writeBuilt(*builtFile, g, pol)
+	}
+	return nil
+}
+
+func archiveForPolicy(pool *pgxpool.Pool, pol *policy, whole map[int64]bool, base string) *archive {
+	closedRepo := repository.NewClosedRepository(pool)
+	spans := &prodSpans{base: closedRepo, extra: pol.closedPages}
+	return newArchive(archiveInputs{
 		JournalIssues:  pol.journalIssues(),
 		JournalCredits: repository.NewPersonRepository(pool),
 		Events:         repository.NewEventRepository(pool),
@@ -144,20 +160,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		Documents:   repository.NewDocumentRepository(pool),
 		Cuts:        repository.NewDocumentCutRepository(pool),
 		Closed:      closedRepo,
-	}, spans, whole, *base)
-	src := arch.Static
-
-	g := &staticsite.Generator{Src: src, Out: *out, BaseURL: *base, BuildDate: *date, EditionID: *edition,
-		ReaderAssets: *readerAssets, PublicChapters: publicChapters, Exclude: pol.exclude, Only: pol.only, Apparatus: pol.apparatus, Logf: log.Printf}
-	start := time.Now()
-	if err := g.Run(ctx); err != nil {
-		return err
-	}
-	log.Printf("сборка готова за %s: %s", time.Since(start).Round(time.Second), *out)
-	if *builtFile != "" {
-		return writeBuilt(*builtFile, g, pol)
-	}
-	return nil
+	}, spans, whole, base)
 }
 
 // expectedPagesQuery — непустые полосы каждой работы печатными номерами.
@@ -257,7 +260,19 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	}
 
 	issueArticles := make(map[int64]map[int64]bool)
+	expectedArticles := [][]string{}
 	if *edition == 0 && len(pol.issues) > 0 {
+		whole, err := pol.wholeWorksOut(ctx, pool)
+		if err != nil {
+			return err
+		}
+		g := staticsite.Generator{Src: archiveForPolicy(pool, pol, whole, *allow).Static,
+			Exclude: pol.exclude, Apparatus: pol.apparatus}
+		expectedArticles, err = g.ExpectedJournalTitles(ctx)
+		if err != nil {
+			return fmt.Errorf("ожидаемый индекс статей: %w", err)
+		}
+
 		issuePages := make(map[int64]map[int]bool)
 		for id, issue := range pol.issues {
 			issueArticles[id] = make(map[int64]bool, len(issue.localArticleIDs))
@@ -281,7 +296,7 @@ func check(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 		}
 	}
 	problems, err := sitecheck.Run(sitecheck.Options{Dir: fs.Arg(0), AllowedExternal: *allow, Expected: expected,
-		Excluded: excluded, Allowed: allowed, Forbidden: forbidden, OnProd: onProd, IssueArticles: issueArticles})
+		Excluded: excluded, Allowed: allowed, Forbidden: forbidden, OnProd: onProd, IssueArticles: issueArticles, ExpectedArticles: expectedArticles})
 	if err != nil {
 		return err
 	}
