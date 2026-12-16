@@ -80,6 +80,26 @@ type meetingLeaderSheet struct {
 var meetingLeaderSheetHTML string
 
 var meetingZIPTemplate = template.Must(template.Must(template.New("meeting").Parse(meetingLeaderSheetHTML)).Parse(`
+{{define "meeting-theme"}}
+<style>
+:root {
+  color-scheme: only light;
+  --ink: #3e2f21;
+  --paper: #f4ecd8;
+  --muted: #6b5b49;
+  --card: #fbf5e9;
+  --line: #d9c9a8;
+}
+body { color: var(--ink); background: var(--paper); }
+a { color: #0645ad; }
+a:visited { color: #663366; }
+@media print {
+  :root { --ink: #000; --paper: #fff; --muted: #444; }
+  a, a:visited { color: inherit; }
+}
+</style>
+{{end}}
+
 {{define "reading-style"}}
 <style>` + readingCSS + `
 .question { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -87,12 +107,12 @@ var meetingZIPTemplate = template.Must(template.Must(template.New("meeting").Par
 .question-sources { display: block; font-size: .88em; }
 @media (max-width: 46em) { .page-marker { float: none; margin: 0; width: auto; } }
 @media print {
-  :root { --ink: #000; --paper: #fff; }
   nav { display: none; }
   .questions li { break-inside: avoid; }
   .worksheet .question { border-bottom: 1px solid #999; padding-bottom: 16mm; }
 }
 </style>
+{{template "meeting-theme"}}
 {{end}}
 
 {{define "reading-content"}}
