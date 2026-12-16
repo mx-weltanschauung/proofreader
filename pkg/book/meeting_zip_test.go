@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 func TestMeetingZIP(t *testing.T) {
@@ -68,8 +69,13 @@ func TestMeetingZIP(t *testing.T) {
 		}
 		ids := map[string]bool{}
 		docs[file.Name] = ids
+		fixedTheme := false
 		var walk func(*html.Node)
 		walk = func(n *html.Node) {
+			if n.DataAtom == atom.Style && n.Parent.DataAtom == atom.Head && n.FirstChild != nil &&
+				strings.Contains(n.FirstChild.Data, "color-scheme: only light") {
+				fixedTheme = true
+			}
 			for _, attr := range n.Attr {
 				switch attr.Key {
 				case "id":
@@ -98,6 +104,9 @@ func TestMeetingZIP(t *testing.T) {
 			}
 		}
 		walk(node)
+		if !fixedTheme {
+			t.Fatalf("%s: браузер может перекрасить документ в тёмную тему", file.Name)
+		}
 	}
 	if !slices.Contains(links["index.html"], "#vedushchiy") || !slices.Contains(links["vedushchiy.html"], "index.html") {
 		t.Fatal("нет переходов между оглавлением и листом ведущего")
