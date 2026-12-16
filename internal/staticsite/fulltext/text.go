@@ -48,7 +48,7 @@ func visibleText(page *html.Node) string {
 			return
 		}
 		classes := strings.Fields(value(n, "class"))
-		_, ignored := attr(n, "data-pagefind-ignore")
+		_, ignored := attr(n, "data-fulltext-ignore")
 		_, hidden := attr(n, "hidden")
 		if ignored || hidden || value(n, "aria-hidden") == "true" ||
 			slices.Contains(classes, "footnote-ref") || slices.Contains(classes, "fn-back") {

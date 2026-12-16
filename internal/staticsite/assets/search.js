@@ -47,34 +47,8 @@
     };
   }
 
-  // resultTarget — куда ведёт результат pagefind и как он подписан. Файл
-  // главы бывает в сотни полос, поэтому ссылка идёт на тот подрезультат
-  // (часть под заголовком подглавы с якорем ch-<id>), где совпадений больше
-  // всего, а подпись несёт том: одинаковых заглавий глав в корпусе много.
-  function resultTarget(d) {
-    var best = null;
-    (d.sub_results || []).forEach(function (s) {
-      var n = (s.locations || []).length;
-      if (!best || n > (best.locations || []).length) best = s;
-    });
-    var meta = d.meta || {};
-    var title = meta.title || d.url;
-    // Заголовок текста часто повторяет заглавие главы (с номером сноски
-    // хвостом) — такой подзаголовок подпись не удлиняет.
-    if (best && best.title && normalize(best.title).indexOf(normalize(title)) !== 0) {
-      title += ' — ' + best.title;
-    }
-    return {
-      url: best ? best.url : d.url,
-      title: title,
-      volume: meta.volume || '',
-      excerpt: best && best.excerpt ? best.excerpt : d.excerpt,
-    };
-  }
-
   var api = {
     MIN: MIN, normalize: normalize, words: words, tooShort: tooShort, match: match,
-    resultTarget: resultTarget,
   };
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

@@ -163,9 +163,7 @@ test_build_and_check_get_prod_base() {
 
 test_reader_assets_failure_stops_release() {
   local fake_repo="$TMPROOT/repo" dest="$TMPROOT/archive"
-  mkdir -p "$fake_repo/frontend/node_modules/.bin"
-  touch "$fake_repo/frontend/node_modules/.bin/pagefind"
-  chmod +x "$fake_repo/frontend/node_modules/.bin/pagefind"
+  mkdir -p "$fake_repo/frontend"
   if (
     REPO_ROOT="$fake_repo"
     PROD_API_URL=https://lib.example.org
@@ -251,23 +249,15 @@ run_edition_release() (
   REPO_ROOT="$TMPROOT/repo"
   STATIC_EXCLUDE="$TMPROOT/exclude"
   PROD_API_URL=https://lib.example
-  mkdir -p "$REPO_ROOT/frontend/node_modules/.bin"
-  touch "$REPO_ROOT/frontend/node_modules/.bin/pagefind" "$STATIC_EXCLUDE"
-  chmod +x "$REPO_ROOT/frontend/node_modules/.bin/pagefind"
+  mkdir -p "$REPO_ROOT/frontend"
+  touch "$STATIC_EXCLUDE"
   load_config() { :; }
   npm() { :; }
-  npx() {
-    mkdir -p "${!#}/pagefind"
-    printf 'pagefind' > "${!#}/pagefind/pagefind.js"
-  }
+  npx() { fail "сборка не должна запускать отдельный индексатор: $*"; }
   git() { printf 'abcd\n'; }
   go() {
     printf '%s\n' "$*" >> "$TMPROOT/go"
-    if [[ "$1" == build ]]; then
-      while [[ "$1" != -o ]]; do shift; done
-      printf 'serve' > "$2"
-      return
-    fi
+    [[ "$1" == run ]] || { fail "лишняя команда go $*"; return 1; }
     case "$3" in
       children) : ;;
       build)
@@ -281,8 +271,9 @@ run_edition_release() (
         mkdir -p "$out/works/49"
         printf 'Текст тома' > "$out/works/49/index.html"
         if [[ "$no_search" == false ]]; then
-          mkdir -p "$out/search"
+          mkdir -p "$out/search" "$out/assets/fulltext"
           printf 'Поиск' > "$out/search/index.html"
+          printf 'manifest' > "$out/assets/fulltext/manifest.js"
         fi
         printf '{"catalog_ids":[49],"work_ids":[49]}' > "$built"
         cp "$built" "$out/composition.json" ;;
@@ -329,11 +320,13 @@ test_release_creates_two_zip_files_from_the_same_corpus() (
     files="$(unzip -Z1 "$variant.zip")"
     [[ "$files" == *"$variant/works/49/index.html"* ]] ||
       { fail "в $variant нет тома"; exit 1; }
+    [[ "$files" != *'/pagefind/'* && "$files" != *'/serve-'* ]] ||
+      { fail "в $variant остались Pagefind или сервер старой сборки"; exit 1; }
     if [[ "$variant" == "$name-bez-poiska" ]]; then
-      [[ "$files" != *'/search/'* && "$files" != *'/pagefind/'* && "$files" != *'/serve-'* ]] ||
+      [[ "$files" != *'/search/'* && "$files" != *'/assets/fulltext/'* ]] ||
         { fail "в $variant остались файлы поиска"; exit 1; }
     else
-      [[ "$files" == *'/search/index.html'* && "$files" == *'/pagefind/pagefind.js'* && "$files" == *'/serve-linux'* ]] ||
+      [[ "$files" == *'/search/index.html'* && "$files" == *'/assets/fulltext/manifest.js'* ]] ||
         { fail "в $variant не собрался комплект поиска"; exit 1; }
     fi
     jq -e --arg file "$variant.zip" '.file == $file and .work_ids == [49]' "$variant.build.json" >/dev/null ||

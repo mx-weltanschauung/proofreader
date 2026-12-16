@@ -1,8 +1,8 @@
 // staticsite — статическая читальня: весь текст корпуса папкой файлов.
 // Спека: docs/superpowers/specs/2026-10-06-static-reading-room-design.md.
 //
-//	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial [-edition 7] [-date 2026-10-06]
-//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-public-chapters chapters.json] [-built built.json] [-reader-assets DIR] [-no-search]
+//	go run ./cmd/staticsite build -out static/chitalnya-2026-10-06.partial -reader-assets frontend/dist-offline [-edition 7] [-date 2026-10-06]
+//	    [-exclude scripts/static-exclude.txt] [-only works.json] [-only-pages pages.json] [-only-issues issues.json] [-public-chapters chapters.json] [-built built.json] [-no-search]
 //	go run ./cmd/staticsite check [-edition 7] [-exclude …] [-only …] [-no-search] static/chitalnya-2026-10-06.partial
 //
 // -only — ответ GET /api/works боевого: в архив идут только его работы
@@ -15,7 +15,7 @@
 // -only-issues — отдельный список номеров, статей и полос для сверки.
 // -public-chapters — анонимные оглавления для подтверждения ссылок на главы.
 //
-// Целиком (pagefind, serve, zip) — scripts/static-release.sh.
+// Сборка ресурсов и упаковка ZIP — scripts/static-release.sh.
 package main
 
 import (
@@ -43,7 +43,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-public-chapters FILE] [-built FILE] [-reader-assets DIR] [-no-search]")
+	fmt.Fprintln(os.Stderr, "usage: staticsite build -out DIR -reader-assets DIR [-edition ID] [-date YYYY-MM-DD] [-base URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-public-chapters FILE] [-built FILE] [-no-search]")
 	fmt.Fprintln(os.Stderr, "       staticsite children ONLY_FILE")
 	fmt.Fprintln(os.Stderr, "       staticsite check [-edition ID] [-allow URL] [-exclude FILE] [-only FILE] [-only-pages FILE] [-only-issues FILE] [-no-search] DIR")
 	os.Exit(2)
@@ -104,6 +104,9 @@ func build(ctx context.Context, pool *pgxpool.Pool, args []string) error {
 	_ = fs.Parse(args)
 	if *out == "" {
 		return errors.New("нужен -out")
+	}
+	if *readerAssets == "" {
+		return errors.New("нужен -reader-assets (результат npm run build:offline)")
 	}
 	pol, err := loadPolicy(ctx, pool, *excludeFile, *onlyFile, *onlyPagesFile, *onlyIssuesFile)
 	if err != nil {

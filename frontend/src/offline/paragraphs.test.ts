@@ -3,7 +3,7 @@ import { initParagraphs } from './paragraphs';
 
 function page(internal: number, body: string, start = 'auto', printed = internal) {
   return `<div data-offline-page data-paragraph-start="${start}">
-    <a class="page-marker" data-pagefind-ignore id="p${printed}" data-work="1"
+    <a class="page-marker" data-fulltext-ignore id="p${printed}" data-work="1"
       data-internal="${internal}" data-printed="${printed}" aria-label="Страница ${printed}" href="#p${printed}">${printed}</a>
     ${body}</div>`;
 }
@@ -37,8 +37,8 @@ describe('offline paragraphs', () => {
     expect(seam.dataset.work).toBe('1');
     expect(seam.closest('p')?.querySelector('em')?.textContent).toBe('наблюде');
     expect(seam.querySelector('a')?.getAttribute('href')).toBe('#p43');
-    expect(seam.hasAttribute('data-pagefind-ignore')).toBe(false);
-    expect(seam.querySelector('a')?.hasAttribute('data-pagefind-ignore')).toBe(true);
+    expect(seam.hasAttribute('data-fulltext-ignore')).toBe(false);
+    expect(seam.querySelector('a')?.hasAttribute('data-fulltext-ignore')).toBe(true);
   });
 
   const list = '<ol start="4"><li>Первый.</li><li value="8"><em>Пере-</em></li></ol>';

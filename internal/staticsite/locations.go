@@ -152,8 +152,8 @@ func pageMarkerWithFolio(w *models.Work, p book.Page, withFolio bool) string {
 		if withFolio {
 			attrs += ` data-folio="` + Esc(label) + `"`
 		}
-		// Номер полосы не должен попадать в поисковый отрывок Pagefind.
-		return fmt.Sprintf(`<a class="page-marker" data-pagefind-ignore %s href="#%s" aria-label="Страница %s">%s</a>`+"\n",
+		// Номер полосы не должен попадать в поисковый отрывок.
+		return fmt.Sprintf(`<a class="page-marker" data-fulltext-ignore %s href="#%s" aria-label="Страница %s">%s</a>`+"\n",
 			attrs, id, Esc(label), Esc(label))
 	}
 	return "<span " + attrs + "></span>\n"

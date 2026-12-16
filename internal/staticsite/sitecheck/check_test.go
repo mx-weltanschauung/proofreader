@@ -32,7 +32,6 @@ func good() map[string]string {
 		"assets/site.css":      `@font-face { src: url(fonts/L.ttf); }`,
 		"assets/fonts/L.ttf":   "x",
 		"assets/titles.js":     "window.TITLES=[];",
-		"pagefind/pagefind.js": "/api/ внутри pagefind не проверяется",
 	}
 }
 
@@ -59,6 +58,15 @@ func expectProblem(t *testing.T, problems []Problem, fragment string) {
 		}
 	}
 	t.Errorf("нет расхождения с %q среди %v", fragment, problems)
+}
+
+func TestRejectsLegacySearchFiles(t *testing.T) {
+	files := good()
+	files["pagefind/pagefind.js"] = "/* legacy index */"
+	files["serve-linux"] = "legacy server"
+	problems := run(t, files, nil)
+	expectProblem(t, problems, "pagefind")
+	expectProblem(t, problems, "serve-linux")
 }
 
 func TestDetectsBrokenThings(t *testing.T) {

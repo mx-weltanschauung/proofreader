@@ -291,26 +291,21 @@ func (g *Generator) writeTextFile(res *workResult, i int, publicChapter *models.
 		b.WriteString(`<nav class="toc"><p>Содержание</p>` + "\n" + toc.String() + "</nav>\n")
 	}
 
-	top := topOf(res)
-	b.WriteString(`<div class="text" data-pagefind-body`)
+	b.WriteString(`<div class="text"`)
 	if g.ReaderAssets != "" {
 		g.writeQuoteAttrs(&b, res, f.section, prod, pageLink)
 		fmt.Fprintf(&b, ` data-offline-progress="%d"`, f.section.ChapterID)
-		fmt.Fprintf(&b, ` data-fulltext-work="%d" data-fulltext-volume="%s" data-fulltext-title="%s"`,
-			top.work.ID, Esc(OneLine(top.work.Title)), Esc(OneLine(f.section.Title)))
-		if top.edition != nil {
-			fmt.Fprintf(&b, ` data-fulltext-edition="%d" data-fulltext-edition-title="%s"`,
-				top.edition.ID, Esc(OneLine(top.edition.Title)))
+		if !g.NoSearch {
+			top := topOf(res)
+			fmt.Fprintf(&b, ` data-fulltext-body data-fulltext-work="%d" data-fulltext-volume="%s" data-fulltext-title="%s"`,
+				top.work.ID, Esc(OneLine(top.work.Title)), Esc(OneLine(f.section.Title)))
+			if top.edition != nil {
+				fmt.Fprintf(&b, ` data-fulltext-edition="%d" data-fulltext-edition-title="%s"`,
+					top.edition.ID, Esc(OneLine(top.edition.Title)))
+			}
 		}
 	}
 	b.WriteString(">\n")
-	if top.edition != nil {
-		fmt.Fprintf(&b, `<span data-pagefind-filter="издание[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.edition.Title)))
-	}
-	fmt.Fprintf(&b, `<span data-pagefind-filter="том[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.work.Title)))
-	// Подпись тома в выдаче: глав «Предисловие» и «Примечания» в корпусе по
-	// полторы сотни, и без тома результат не узнать.
-	fmt.Fprintf(&b, `<span data-pagefind-meta="volume[data-value]" data-value="%s"></span>`+"\n", Esc(OneLine(top.work.Title)))
 	var text string
 	if g.ReaderAssets == "" {
 		text = book.SectionHTMLWithPageMarkers(f.section, func(p book.Page) string {

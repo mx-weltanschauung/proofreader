@@ -110,7 +110,7 @@ function stitchRun(root: Document, pages: OfflinePage[]): void {
       });
       const label = seam.firstElementChild;
       if (original.classList.contains('page-marker')) {
-        label?.setAttribute('data-pagefind-ignore', '');
+        label?.setAttribute('data-fulltext-ignore', '');
       } else {
         label?.remove();
       }

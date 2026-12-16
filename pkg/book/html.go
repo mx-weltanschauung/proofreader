@@ -188,9 +188,8 @@ func writeHTMLSectionWithPages(out *strings.Builder, s Section, level int, ancho
 	}
 	tag := fmt.Sprintf("h%d", level)
 
-	// С ChapterID якорь стоит на заголовке, а не на <section>: pagefind
-	// (полнотекстовый поиск статической читальни) ведёт подрезультат только
-	// на заголовок с id. Без ChapterID — прежняя вёрстка байт в байт.
+	// С ChapterID ссылка на главу ведёт прямо к заголовку.
+	// Без ChapterID сохраняем формат выгрузок.
 	headingID := ""
 	out.WriteString(`<section`)
 	if s.ChapterID != 0 {

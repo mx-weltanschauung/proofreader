@@ -250,7 +250,6 @@ main() (
 
   command -v zip >/dev/null || die "zip не найден (apt install zip)"
   command -v jq >/dev/null || die "jq не найден (apt install jq)"
-  [[ -x "$REPO_ROOT/frontend/node_modules/.bin/pagefind" ]] || die "pagefind не установлен: cd frontend && npm install"
 
   local -a archives=("$NAME" "$NAME-bez-poiska")
   local archive suffix
@@ -296,7 +295,7 @@ main() (
     scope_args+=(-edition "$edition")
   fi
 
-  local OUT target platform serve commit
+  local OUT commit
   local -a search_args
   commit="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
   for archive in "${archives[@]}"; do
@@ -310,19 +309,6 @@ main() (
     log "генерация $archive"
     (cd "$REPO_ROOT" && go run ./cmd/staticsite build -out "$OUT" -date "$DATE" -base "$(prod_base)" \
       "${scope_args[@]}" "${search_args[@]}" -public-chapters "$PUBLICCHAPTERS" -built "$BUILT" -reader-assets "$READER_ASSETS")
-
-    if [[ "$archive" == "$NAME" ]]; then
-      log "индекс поиска по тексту"
-      (cd "$REPO_ROOT/frontend" && npx --no-install pagefind --site "$OUT")
-
-      log "сервер для архива"
-      for target in linux/amd64:serve-linux windows/amd64:serve-windows.exe darwin/arm64:serve-macos darwin/amd64:serve-macos-intel; do
-        platform="${target%%:*}"
-        serve="${target#*:}"
-        (cd "$REPO_ROOT" && CGO_ENABLED=0 GOOS="${platform%/*}" GOARCH="${platform#*/}" \
-          go build -trimpath -ldflags='-s -w' -o "$OUT/$serve" ./cmd/staticserve)
-      done
-    fi
 
     log "самопроверка $archive"
     (cd "$REPO_ROOT" && go run ./cmd/staticsite check -allow "$(prod_base)/" \

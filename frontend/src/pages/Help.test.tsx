@@ -64,9 +64,9 @@ describe('страница справки', () => {
   it('различает поиск по заглавиям и по тексту в архиве', () => {
     setup();
     const section = within(document.getElementById('offline')!.closest('section')!);
-    expect(section.getByText(/поиск по заглавиям работает с диска/i)).toBeVisible();
+    expect(section.getByText(/по заглавиям и тексту прямо с диска/i)).toBeVisible();
     expect(section.getByText(/можно выбрать собрание или том/i)).toBeVisible();
-    expect(section.getByText(/в старых архивах для поиска по тексту/i)).toBeVisible();
+    expect(section.queryByText(/в старых архивах/i)).not.toBeInTheDocument();
     expect(section.getByText(/Ссылка на текущую полосу/)).toBeVisible();
   });
 

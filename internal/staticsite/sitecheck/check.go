@@ -74,9 +74,6 @@ type checker struct {
 	articleRows map[[5]string]int
 }
 
-// Каталог pagefind — чужой код и бинарные куски индекса, его не разбираем.
-const pagefindDir = "pagefind"
-
 var leaks = []string{"/api/", "X-Reader-Key"}
 
 func Run(opt Options) ([]Problem, error) {
@@ -116,9 +113,17 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		return err
 	}
 	relPath = filepath.ToSlash(relPath)
+	switch relPath {
+	case "pagefind", "serve-linux", "serve-windows.exe", "serve-macos", "serve-macos-intel":
+		c.problem(relPath, "остаток прежней сборки")
+		if d.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	}
 	if c.opt.NoSearch {
 		switch relPath {
-		case "search", "pagefind", "assets/fulltext", "assets/titles.js", "assets/search.js", "assets/search-page.js":
+		case "search", "assets/fulltext", "assets/titles.js", "assets/search.js", "assets/search-page.js":
 			c.problem(relPath, "файл или каталог поиска в сборке без поиска")
 			if d.IsDir() {
 				return filepath.SkipDir
@@ -127,9 +132,6 @@ func (c *checker) visit(full string, d fs.DirEntry, err error) error {
 		}
 	}
 	if d.IsDir() {
-		if relPath == pagefindDir {
-			return filepath.SkipDir
-		}
 		return nil
 	}
 	ext := path.Ext(relPath)

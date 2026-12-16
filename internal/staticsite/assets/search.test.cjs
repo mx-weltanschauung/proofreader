@@ -41,35 +41,6 @@ test('total считает всё, items ограничены', () => {
   assert.equal(r.items.length, 2);
 });
 
-test('результат по тексту ведёт на подглаву с наибольшим числом совпадений и несёт том', () => {
-  const d = {
-    url: '/works/1/2.html',
-    excerpt: 'страница',
-    meta: { title: 'О кооперации', volume: 'Том 45' },
-    sub_results: [
-      { title: 'О кооперации', url: '/works/1/2.html', excerpt: 'верх', locations: [1] },
-      { title: 'II', url: '/works/1/2.html#ch-7', excerpt: 'вторая', locations: [5, 9, 12] },
-    ],
-  };
-  assert.deepEqual(S.resultTarget(d), {
-    url: '/works/1/2.html#ch-7', title: 'О кооперации — II', volume: 'Том 45', excerpt: 'вторая',
-  });
-});
-
-test('подзаголовок, повторяющий заглавие главы, к подписи не добавляется', () => {
-  const d = {
-    url: '/w/1.html', excerpt: 'x', meta: { title: 'О КООПЕРАЦИИ' },
-    sub_results: [{ title: 'О КООПЕРАЦИИ33', url: '/w/1.html#o-kooperacii', excerpt: 'y', locations: [1] }],
-  };
-  assert.equal(S.resultTarget(d).title, 'О КООПЕРАЦИИ');
-  assert.equal(S.resultTarget(d).url, '/w/1.html#o-kooperacii');
-});
-
-test('без подрезультатов — страница целиком', () => {
-  const d = { url: '/works/1/2.html', excerpt: 'страница', meta: { title: 'Глава' } };
-  assert.deepEqual(S.resultTarget(d), { url: '/works/1/2.html', title: 'Глава', volume: '', excerpt: 'страница' });
-});
-
 test('тёзки сохраняют разные адреса и находятся раньше совпавших глав', () => {
   const e = [t('chapter', 'Северин'), ['author', 'И. Северин', 'Переписка', 'authors/7/index.html'],
     ['author', 'И. Северин', 'Наблюдения', 'authors/9/index.html']];

@@ -46,22 +46,13 @@ func TestTitlesCoverEverySurface(t *testing.T) {
 	}
 }
 
-func TestChapterFileFeedsPagefindVolumeAndSkipsFolios(t *testing.T) {
-	out := build(t, fixture())
-	body := read(t, out, ch10)
-	mustContain(t, "глава для pagefind", body,
-		`data-pagefind-meta="volume[data-value]" data-value="И. В. Сталин. Сочинения. Том 1"`,
-		`<a class="page-marker" data-pagefind-ignore id="p2"`)
-}
-
 func TestSearchPageLoadsScriptsLocally(t *testing.T) {
 	out := build(t, fixture())
 	mustContain(t, "страница поиска", read(t, out, SearchFile),
 		`<input id="q" type="search" name="q"`,
 		`<script src="../assets/titles.js"></script>`,
 		`<script src="../assets/search.js"></script>`,
-		`<script src="../assets/search-page.js"></script>`,
-		`<select id="edition" hidden>`)
+		`<script src="../assets/search-page.js"></script>`)
 }
 
 func TestSearchlessArchiveKeepsReadingAndComposition(t *testing.T) {
@@ -74,6 +65,21 @@ func TestSearchlessArchiveKeepsReadingAndComposition(t *testing.T) {
 		g.NoSearch = true
 	})
 
+	for _, name := range []string{ch10, SearchFile, assetSearchPage, "PROCHTI.txt"} {
+		body := read(t, withSearch, name)
+		for _, marker := range []string{"pagefind", `<select id="edition"`, "serve-linux"} {
+			if strings.Contains(body, marker) {
+				t.Errorf("%s содержит %q из прежнего поиска", name, marker)
+			}
+		}
+	}
+
+	mustContain(t, "глава с поиском", read(t, withSearch, ch10),
+		`data-fulltext-body data-fulltext-work="100"`,
+		`data-fulltext-volume="И. В. Сталин. Сочинения. Том 1"`,
+		`<a class="page-marker" data-fulltext-ignore id="p2"`)
+	mustContain(t, "страница с поиском", read(t, withSearch, SearchFile),
+		`<section data-offline-fulltext>`, `id="text-edition"`, `id="text-work"`)
 	mustContain(t, "главная с поиском", read(t, withSearch, HomeFile), `href="search/index.html"`, `type="search"`)
 	if !exists(withSearch, "assets/fulltext/manifest.js") {
 		t.Fatal("в архиве с поиском отсутствует индекс текста")

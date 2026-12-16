@@ -47,7 +47,7 @@ function appendMarks(out: HTMLElement | DocumentFragment, text: string, marks: S
 
 const BLOCK = 'p, div, br, li, tr, td, th, h1, h2, h3, h4, h5, h6, blockquote, pre, hr';
 const IGNORED = [
-  '[data-pagefind-ignore]',
+  '[data-fulltext-ignore]',
   '[hidden]',
   '[aria-hidden="true"]',
   '.footnote-ref',

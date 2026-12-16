@@ -387,12 +387,8 @@ func (g *Generator) readme() string {
 	text := strings.ReplaceAll(readmeTemplate, "{date}", g.BuildDate)
 	text = strings.ReplaceAll(text, "{name}", site.Name())
 	var help []string
-	if !g.NoSearch {
-		if g.ReaderAssets != "" {
-			help = append(help, offlineSearchHelp)
-		} else {
-			help = append(help, mirrorSearchHelp)
-		}
+	if !g.NoSearch && g.ReaderAssets != "" {
+		help = append(help, offlineSearchHelp)
 	}
 	if g.ReaderAssets != "" {
 		help = append(help, offlineReaderHelp)
@@ -421,18 +417,6 @@ const offlineReaderHelp = `Чтение
 «Продолжить» показывает места, сохранённые в этой папке после минуты
 чтения. Если браузер хранит данные отдельно для каждого файла,
 добавьте в закладки «Ссылку на текущую полосу» в панели чтения.
-`
-
-const mirrorSearchHelp = `Поиск
-
-Для поиска по тексту запустите программу в распакованной папке:
-   — Windows: запустите serve-windows.exe;
-   — macOS: serve-macos (Apple M1 и новее) или serve-macos-intel;
-     при первом запуске macOS спросит разрешения: правый щелчок → «Открыть»;
-   — Linux: ./serve-linux.
-   Программа сама откроет браузер и напечатает адрес. Закройте её окно,
-   чтобы остановить. Подойдёт и любой веб-сервер, например
-   «python3 -m http.server» в этой папке и адрес http://localhost:8000/.
 `
 
 const readmeTemplate = `{name} — статическая копия от {date}

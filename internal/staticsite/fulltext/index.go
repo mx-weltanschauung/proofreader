@@ -120,7 +120,7 @@ func (idx *index) readHTML(rel, filename string) error {
 		return err
 	}
 	body := find(doc, func(n *html.Node) bool {
-		_, exists := attr(n, "data-pagefind-body")
+		_, exists := attr(n, "data-fulltext-body")
 		return exists
 	})
 	if body == nil {

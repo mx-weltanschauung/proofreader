@@ -52,8 +52,6 @@ func (g *Generator) writeSearch() error {
 		b.WriteString(`<section data-offline-fulltext><div id="fulltext"></div>
 <p class="hint">Поиск по тексту охватывает полосы этого архива. Вводите нужную форму слова. Фразу можно взять в кавычки.</p>
 </section>` + "\n")
-	} else {
-		b.WriteString(`<section><select id="edition" hidden><option value="">Все издания</option></select><div id="fulltext"></div></section>` + "\n")
 	}
 	return g.write(SearchFile, g.page(shell{
 		path: SearchFile, title: "Поиск", body: b.String(), prod: "/search",
