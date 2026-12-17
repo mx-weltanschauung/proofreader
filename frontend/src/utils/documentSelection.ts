@@ -57,9 +57,6 @@ export function readDocumentSelection(
   if (!block || block !== containingBlock(range.endContainer) || !container.contains(block)) {
     return { error: 'Выберите текст в одном абзаце или одной цитате.' };
   }
-  if (block.closest('.document-cut--trimmed')) {
-    return { error: 'Разверните цитату, чтобы выбрать фрагмент.' };
-  }
   const map = documentTextMap(block);
   const picked = map.flatMap((point, index) =>
     range.comparePoint(point.node, point.start) === 0 &&
@@ -72,6 +69,11 @@ export function readDocumentSelection(
   while (start < end && map[start].char === ' ') start++;
   while (end > start && map[end - 1].char === ' ') end--;
   if (end <= start) return { error: 'Выберите слова в тексте статьи.' };
+  const partial = block.closest('[data-cut-partial="true"]');
+  const lastBlock = partial?.querySelector('.document-cut-page:last-child > :last-child');
+  if (lastBlock?.contains(map[end - 1].node)) {
+    return { error: 'Разверните цитату, чтобы выбрать фрагмент.' };
+  }
   if (end - start > 4000) return { error: 'Сократите выделение до 4 000 знаков.' };
   const key = block.dataset.documentBlock;
   if (!key) return null;

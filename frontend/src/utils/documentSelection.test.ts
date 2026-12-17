@@ -22,3 +22,22 @@ describe('выделение в статье', () => {
     root.remove();
   });
 });
+
+it('принимает выделение в целой видимой полосе свёрнутой цитаты', () => {
+  const root = document.createElement('div');
+  root.innerHTML =
+    '<div class="document-cut--trimmed"><div data-document-block="cut-1"><div class="document-cut-page"><p>Текст видимой полосы.</p></div></div></div>';
+  document.body.append(root);
+  const passage = root.querySelector('p')!.firstChild!;
+  const range = document.createRange();
+  range.setStart(passage, 0);
+  range.setEnd(passage, 5);
+  const selection = document.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  expect(readDocumentSelection(root, selection)).toEqual({
+    selection: { block: 'cut-1', start: 0, end: 5, text: 'Текст' },
+  });
+  selection.removeAllRanges();
+  root.remove();
+});

@@ -143,9 +143,13 @@ func trimCutRaw(raw []string, threshold int) ([]string, bool) {
 // после обрезки, поэтому видимые ссылки сохраняют свои примечания.
 func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, work *models.Work, source cutSource, trim, archive bool) string {
 	raw := cutRawSlices(cut, pages)
-	trimmed := false
+	trimmed, partial := false, false
 	if trim {
+		firstPage := raw[0]
 		raw, trimmed = trimCutRaw(raw, cutTrimChars)
+		if end := len(raw[0]); end < len(firstPage) {
+			partial = !strings.HasPrefix(firstPage[end:], "\n\n")
+		}
 	}
 	contents := make([]markdown.PageContent, len(raw))
 	for i, s := range raw {
@@ -161,7 +165,11 @@ func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*m
 		class += " document-cut--trimmed"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d" data-cut-version="%s"><div class="document-cut-body">`, class, cut.ID, ordinal, cutSourceVersion(cut, pages))
+	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d" data-cut-version="%s"`, class, cut.ID, ordinal, cutSourceVersion(cut, pages))
+	if partial {
+		b.WriteString(` data-cut-partial="true"`)
+	}
+	b.WriteString(`><div class="document-cut-body">`)
 	for i, block := range pageHTML {
 		b.WriteString(`<div class="document-cut-page">`)
 		if len(pages) > 1 && (work == nil || !work.Electronic) {

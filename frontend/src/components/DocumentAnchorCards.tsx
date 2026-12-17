@@ -58,21 +58,20 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
         continue;
       const block = blocks.get(anchor.block);
       if (!block) continue;
-      const trimmed = block.closest<HTMLElement>('.document-cut--trimmed');
-      if (trimmed) {
-        if (record.id === deepLink?.id && requested.current !== trimmed) {
-          requested.current = trimmed;
-          trimmed.querySelector<HTMLButtonElement>('.document-cut-expand')?.click();
-        }
-        continue;
-      }
       const range = documentSelectionRange(block, {
         block: anchor.block,
         start: anchor.start,
         end: anchor.end,
         text: anchor.text,
       });
-      if (!range) continue;
+      if (!range) {
+        const trimmed = block.closest<HTMLElement>('.document-cut--trimmed');
+        if (trimmed && record.id === deepLink?.id && requested.current !== trimmed) {
+          requested.current = trimmed;
+          trimmed.querySelector<HTMLButtonElement>('.document-cut-expand')?.click();
+        }
+        continue;
+      }
       ranges.push(range);
       const current = activeHosts.current.get(record.id);
       const host = current ?? document.createElement('div');
