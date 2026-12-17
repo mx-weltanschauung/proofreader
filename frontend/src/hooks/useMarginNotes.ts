@@ -62,7 +62,16 @@ export function useMarginNotes(
       void request
         .then((r) => {
           if (!alive) return;
-          const list = Array.isArray(r.data) ? r.data : EMPTY;
+          const items = Array.isArray(r.data) ? r.data : EMPTY;
+          const list =
+            articleId === undefined
+              ? items
+              : items.filter(
+                  (item) =>
+                    item.document_anchor?.state === 'unavailable' ||
+                    (item.document_anchor?.document_id === articleId &&
+                      item.document_anchor.publication_revision === revision),
+                );
           // Заметка, записанная, пока список ещё ехал, в ответе может не
           // оказаться (запрос ушёл раньше записи): ответ ложится под неё, а не
           // поверх. Снятая за это время — наоборот, из ответа выпадает.
@@ -93,7 +102,7 @@ export function useMarginNotes(
       alive = false;
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [key, workId, articleId]);
+  }, [key, workId, articleId, revision]);
 
   const notes = key !== null && state.key === key ? state.notes : EMPTY;
 

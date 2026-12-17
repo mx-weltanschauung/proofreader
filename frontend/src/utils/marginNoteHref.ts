@@ -41,6 +41,10 @@ export function noteHref(n: MarginNote): { to: string; missing: boolean; deleted
 }
 
 export function commentThreadHref(comment: ReaderComment): string {
+  const anchor = comment.document_anchor;
+  if (anchor?.slug) {
+    return `${documentPath({ slug: anchor.slug, author_nickname: anchor.author_nickname })}?edition=published&thread=${comment.thread_id ?? comment.id}`;
+  }
   const [path] = noteHref(comment).to.split('?');
   return `${path}?thread=${comment.thread_id ?? comment.id}`;
 }

@@ -5,7 +5,7 @@ import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
-import { DocumentNotes } from '../components/DocumentNotes';
+import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { ShareButton } from '../components/ShareButton';
 import { useKatex } from '../hooks/useKatex';
 import 'katex/dist/katex.min.css';
@@ -46,10 +46,10 @@ interface DocumentViewData {
 export const DocumentView: React.FC = () => {
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [query] = useSearchParams();
   const edition = query.get('edition') ?? undefined;
-  const requestKey = JSON.stringify([nickname, slug, edition, user?.id, user?.role]);
+  const requestKey = JSON.stringify([nickname, slug, edition, user?.id, user?.role, token]);
   const [loaded, setLoaded] = useState<{
     key: string;
     document?: DocumentViewData;
@@ -199,9 +199,10 @@ export const DocumentView: React.FC = () => {
         </div>
       )}
 
-      {document.edition === 'draft' && (
+      {(document.edition === 'draft' ||
+        (document.published_at && !document.render_token && document.edition === 'published')) && (
         <p>
-          Черновик.{' '}
+          {document.edition === 'draft' && 'Черновик. '}
           {document.published_at && (
             <Link to={`${documentPath(document)}?edition=published`}>
               Открыть опубликованную статью
@@ -234,7 +235,7 @@ export const DocumentView: React.FC = () => {
         {document.edition === 'published' &&
           document.render_token &&
           document.publication_revision && (
-            <DocumentNotes
+            <DocumentAnnotations
               key={`${requestKey}:${document.id}:${document.publication_revision}`}
               id={document.id}
               revision={document.publication_revision}

@@ -66,7 +66,15 @@ export function ReaderCommentCard({
           kind="comment"
           initial={c.body}
           save={(body) =>
-            readerCommentsApi.update(c.id, body, c.revision).then((r) => {
+            (c.document_anchor
+              ? readerCommentsApi.update(
+                  c.id,
+                  body,
+                  c.revision,
+                  c.document_anchor.publication_revision,
+                )
+              : readerCommentsApi.update(c.id, body, c.revision)
+            ).then((r) => {
               onChange(r.data);
               return r.data;
             })
@@ -206,7 +214,7 @@ function useDisplayedReplies(
   }, [rootId, replies, viewerId]);
 }
 
-function ThreadedComment({
+export function ThreadedComment({
   comment,
   state,
   visible = true,
@@ -233,7 +241,10 @@ function ThreadedComment({
     setBusy(true);
     setFailure('');
     try {
-      const { data } = await readerCommentsApi.thread(comment.id);
+      const documentId = comment.document_anchor?.document_id;
+      const { data } = documentId
+        ? await readerCommentsApi.thread(comment.id, documentId)
+        : await readerCommentsApi.thread(comment.id);
       if (current !== request.current) return;
       setLoadedReplies(data.replies);
       if (removed || data.root.removed !== comment.removed) state.replace(data.root);
@@ -249,6 +260,15 @@ function ThreadedComment({
       if (current === request.current) setBusy(false);
     }
   };
+  useEffect(() => {
+    if (!comment.document_anchor || !open) return;
+    const visible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', visible);
+    return () => document.removeEventListener('visibilitychange', visible);
+  });
+
   const startReply = (target: ReaderComment) => {
     setRecipient(target);
     if (!open) {
@@ -315,7 +335,13 @@ function ThreadedComment({
                 key={recipient.id}
                 kind="comment"
                 save={async (body) => {
-                  const { data } = await readerCommentsApi.reply(recipient.id, body);
+                  const { data } = recipient.document_anchor
+                    ? await readerCommentsApi.reply(
+                        recipient.id,
+                        body,
+                        recipient.document_anchor.publication_revision,
+                      )
+                    : await readerCommentsApi.reply(recipient.id, body);
                   setLoadedReplies((items) => [...(items ?? replies), data]);
                   window.dispatchEvent(new Event('reader-comments-changed'));
                   return data;

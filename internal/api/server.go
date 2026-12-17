@@ -300,7 +300,7 @@ func NewServer(d ServerDeps) *mux.Router {
 			store: repository.NewHelpRepository(pool), documents: documentRepo,
 			publicHost: publicHost, enabled: settingsRepo.HelpRequestsEnabled,
 		}).
-		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders)).
+		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders).WithDocuments(documentHandler)).
 		WithAudio(audioHandler).
 		WithHighlights(highlightHandler).
 		WithEvents(NewEventHandler(eventRepo, closedRepo).WithClosedChapters(closedRepo)).

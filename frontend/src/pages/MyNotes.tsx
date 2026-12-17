@@ -283,6 +283,7 @@ const NotesList: React.FC = () => {
                 {editing === n.id ? (
                   <MarginNoteEditor
                     initial={n.body}
+                    documentNote={n.document_anchor?.state === 'attached' ? n : undefined}
                     save={(body) =>
                       marginNotesApi.update(n.id, body).then((response) => response.data)
                     }
@@ -295,6 +296,11 @@ const NotesList: React.FC = () => {
                     onRemoved={() => {
                       setItems((items) => items.filter((item) => item.id !== n.id));
                       setTotal((total) => total - 1);
+                      setSelected((previous) => {
+                        const next = new Set(previous);
+                        next.delete(n.id);
+                        return next;
+                      });
                       setEditing(undefined);
                     }}
                   />

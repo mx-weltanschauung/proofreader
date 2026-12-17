@@ -92,3 +92,53 @@ func (h *MarginNoteHandler) CreateForDocument(w http.ResponseWriter, r *http.Req
 	}
 	writeJSONStatus(w, http.StatusCreated, note)
 }
+
+func (h *ReaderCommentHandler) WithDocuments(docs *DocumentHandler) *ReaderCommentHandler {
+	h.documents = docs
+	return h
+}
+
+func (h *ReaderCommentHandler) ListByDocument(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	doc, ok := availableDocumentForAnnotations(w, r, h.documents)
+	if !ok {
+		return
+	}
+	v := commentViewer(r)
+	v.DocumentID = doc.ID
+	limit, offset := commentPagination(r)
+	items, err := h.comments.List(r.Context(), v, 0, r.URL.Query().Get("public") == "true", false, false, limit, offset)
+	if err != nil {
+		commentError(w, err)
+		return
+	}
+	writeJSON(w, items)
+}
+
+func (h *ReaderCommentHandler) CreateForDocument(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	v := commentViewer(r)
+	if v.ID == 0 {
+		writeError(w, http.StatusUnauthorized, "Требуется вход")
+		return
+	}
+	doc, ok := availableDocumentForAnnotations(w, r, h.documents)
+	if !ok {
+		return
+	}
+	var in models.DocumentAnnotationInput
+	if !marginDecode(w, r, &in) {
+		return
+	}
+	in.Body, ok = commentBody(w, in.Body)
+	if !ok {
+		return
+	}
+	repo := h.comments.(*repository.ReaderCommentRepository)
+	comment, err := repo.SaveForDocument(r.Context(), v, doc.ID, in, hashIP(clientIP(r, h.trustProxy), h.secret), h.documents.annotationSnapshot)
+	if err != nil {
+		commentError(w, err)
+		return
+	}
+	writeJSONStatus(w, http.StatusCreated, comment)
+}

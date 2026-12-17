@@ -1,12 +1,10 @@
 import { useState, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { marginNotesApi } from '../services/api';
 import type { MarginNote } from '../types';
 import type { DocumentSelection } from '../utils/documentSelection';
-import { useDocumentTextSelection } from '../hooks/useDocumentTextSelection';
 import { DocumentAnchorCards } from './DocumentAnchorCards';
 import { MarginNoteEditor } from './MarginNoteEditor';
 
@@ -18,19 +16,24 @@ export interface DocumentAnnotationProps {
   domVersion: number;
 }
 
+interface DocumentNotesProps extends DocumentAnnotationProps {
+  adding?: DocumentSelection | true;
+  setAdding(value?: DocumentSelection | true): void;
+}
+
 export function DocumentNotes({
   id,
   revision,
   renderToken,
   contentRef,
   domVersion,
-}: DocumentAnnotationProps) {
+  adding,
+  setAdding,
+}: DocumentNotesProps) {
   const user = useAuth((state) => state.user);
   const state = useMarginNotes(null, { id, revision });
-  const selected = useDocumentTextSelection(contentRef, domVersion);
   const { hash } = useLocation();
   const deepId = Number(/^#note-(\d+)$/.exec(hash)?.[1]) || undefined;
-  const [adding, setAdding] = useState<DocumentSelection | true>();
   const [editing, setEditing] = useState<number>();
   if (!user) return null;
 
@@ -42,6 +45,7 @@ export function DocumentNotes({
         {editing === note.id ? (
           <MarginNoteEditor
             initial={note.body}
+            documentNote={note.document_anchor?.state === 'attached' ? note : undefined}
             save={(body) => marginNotesApi.update(note.id, body).then(({ data }) => data)}
             onSaved={(saved) => {
               state.replace(saved);
@@ -78,23 +82,6 @@ export function DocumentNotes({
           Заметка к статье
         </button>
       </div>
-      {selected &&
-        'selection' in selected &&
-        !adding &&
-        createPortal(
-          <div className="document-selection-action">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setAdding(selected.selection)}
-            >
-              Сделать заметку
-            </button>
-          </div>,
-          document.body,
-        )}
-      {selected && 'error' in selected && <p role="status">{selected.error}</p>}
       {adding && (
         <MarginNoteEditor
           key={adding === true ? 'article' : JSON.stringify(adding)}

@@ -16,13 +16,23 @@ export interface ReaderCommentsState {
 export function useReaderComments(
   workId: number | null,
   threadId: number | null = null,
+  article?: { id: number; revision: number },
 ): ReaderCommentsState {
   const userId = useAuth((s) => s.user?.id ?? null);
+  const role = useAuth((s) => s.user?.role);
+  const token = useAuth((s) => s.token);
+  const articleId = article?.id;
+  const revision = article?.revision;
+  const scope = articleId !== undefined ? `article:${articleId}:${article?.revision}` : workId;
   const context = useContext(ReadingPreferencesContext);
   const show = context?.prefs.readerComments ?? DEFAULT_PREFS.readerComments;
-  const key = workId !== null && (show || userId !== null) ? `${workId}:${userId}:${show}` : null;
+  const session = `${userId}:${role}:${token}`;
+  const key = scope !== null && (show || userId !== null) ? `${scope}:${session}:${show}` : null;
   // Ссылка из личного списка открывает конкретную ветку и при скрытых комментариях.
-  const requestedKey = threadId !== null && key !== null ? `${workId}:${userId}:${threadId}` : null;
+  const requestedKey =
+    threadId !== null && scope !== null && (articleId !== undefined || key !== null)
+      ? `${scope}:${session}:${threadId}`
+      : null;
   const [state, setState] = useState<{ key: string | null; items: ReaderComment[] }>({
     key: null,
     items: EMPTY,
@@ -33,7 +43,7 @@ export function useReaderComments(
     thread: ReaderCommentThread;
   } | null>(null);
   useEffect(() => {
-    if (workId === null) return;
+    if (scope === null) return;
     const changed = () => setRefresh((v) => v + 1);
     const visible = () => {
       if (document.visibilityState === 'visible') changed();
@@ -44,36 +54,59 @@ export function useReaderComments(
       window.removeEventListener('reader-comments-changed', changed);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [workId]);
+  }, [scope]);
   useEffect(() => {
-    if (key === null || workId === null) return;
+    if (key === null || (workId === null && articleId === undefined)) return;
     let alive = true;
     // Полный список тома нужен всем поверхностям, включая длинный поток.
     const load = async () => {
       const items: ReaderComment[] = [];
       for (let offset = 0; ; offset += 200) {
-        const response = await readerCommentsApi.ofWork(workId, show, offset);
+        const response =
+          articleId !== undefined
+            ? await readerCommentsApi.ofDocument(articleId, show, offset)
+            : await readerCommentsApi.ofWork(workId!, show, offset);
         if (!alive) return;
         const page = Array.isArray(response.data) ? response.data : [];
         items.push(...page);
         if (page.length < 200) break;
       }
-      if (alive) setState({ key, items });
+      if (alive)
+        setState({
+          key,
+          items:
+            articleId === undefined
+              ? items
+              : items.filter(
+                  (item) =>
+                    item.document_anchor?.document_id === articleId &&
+                    item.document_anchor.publication_revision === revision,
+                ),
+        });
     };
-    void load().catch(() => {});
+    void load().catch(() => {
+      if (alive && articleId !== undefined) setState({ key, items: EMPTY });
+    });
     return () => {
       alive = false;
     };
-  }, [key, workId, show, refresh]);
+  }, [key, workId, articleId, revision, show, refresh]);
   useEffect(() => {
     if (threadId === null || requestedKey === null) return;
     let alive = true;
-    void readerCommentsApi
-      .thread(threadId)
+    const request =
+      articleId !== undefined
+        ? readerCommentsApi.thread(threadId, articleId)
+        : readerCommentsApi.thread(threadId);
+    void request
       .then(({ data }) => {
         if (!alive) return;
         setRequested(
-          data.root.id === threadId && data.root.work_id === workId
+          data.root.id === threadId &&
+            (articleId !== undefined
+              ? data.root.document_anchor?.document_id === articleId &&
+                data.root.document_anchor.publication_revision === revision
+              : data.root.work_id === workId)
             ? { key: requestedKey, thread: data }
             : null,
         );
@@ -84,7 +117,7 @@ export function useReaderComments(
     return () => {
       alive = false;
     };
-  }, [requestedKey, threadId, workId, refresh]);
+  }, [requestedKey, threadId, workId, articleId, revision, refresh]);
   const replace = useCallback(
     (c: ReaderComment) => {
       setState((s) =>

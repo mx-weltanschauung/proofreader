@@ -75,7 +75,8 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
       ranges.push(range);
       const host = document.createElement('div');
       host.className = 'margin-note-host document-annotation-host';
-      (block.closest('.document-cut') ?? block).after(host);
+      const paragraph = range.endContainer.parentElement?.closest('p, li, blockquote');
+      (paragraph && block.contains(paragraph) ? paragraph : block).after(host);
       hosts.push({ id: record.id, host });
     }
     const highlights = globalThis.CSS?.highlights;
@@ -99,7 +100,13 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
     const node = document.getElementById(anchorId);
     // Вклейка может доехать асинхронно. Дождаться портала у текста, пока
     // запрошенная копия раскрывается.
-    if (node && requested.current?.isConnected && record.document_anchor?.block) return;
+    if (
+      node &&
+      requested.current?.isConnected &&
+      !requested.current.querySelector('.document-cut-expand-error') &&
+      record.document_anchor?.block
+    )
+      return;
     if (jumpToAnchor(anchorId)) landed.current = anchorId;
   }, [anchorId, deepId, placements, records, domVersion]);
 

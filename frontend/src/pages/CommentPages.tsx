@@ -49,7 +49,19 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
           type="button"
           className="btn btn-primary btn-sm"
           disabled={busy}
-          onClick={() => void run(() => readerCommentsApi.review(c.id, c.revision, true))}
+          onClick={() =>
+            void run(() =>
+              c.document_anchor
+                ? readerCommentsApi.review(
+                    c.id,
+                    c.revision,
+                    true,
+                    '',
+                    c.document_anchor.publication_revision,
+                  )
+                : readerCommentsApi.review(c.id, c.revision, true),
+            )
+          }
         >
           Одобрить
         </button>
@@ -57,7 +69,19 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
           type="button"
           className="btn btn-secondary btn-sm"
           disabled={busy}
-          onClick={() => void run(() => readerCommentsApi.review(c.id, c.revision, false, reason))}
+          onClick={() =>
+            void run(() =>
+              c.document_anchor
+                ? readerCommentsApi.review(
+                    c.id,
+                    c.revision,
+                    false,
+                    reason,
+                    c.document_anchor.publication_revision,
+                  )
+                : readerCommentsApi.review(c.id, c.revision, false, reason),
+            )
+          }
         >
           Отклонить
         </button>
@@ -179,9 +203,11 @@ function IncomingReplies() {
           <div className="reader-comment-author">{reply.author_nickname || 'Редакция'}</div>
           {reply.unread && <div className="reader-comment-status">Новый ответ</div>}
           <p className="reader-comment-body">{reply.body}</p>
-          {reply.quote_text && <blockquote>{reply.quote_text}</blockquote>}
+          {(reply.document_anchor?.text || reply.quote_text) && (
+            <blockquote>{reply.document_anchor?.text || reply.quote_text}</blockquote>
+          )}
           <div>
-            {reply.work_title}
+            {reply.document_anchor?.title || reply.work_title}
             {reply.chapter_title && ` — ${reply.chapter_title}`}
           </div>
           <Link to={commentThreadHref(reply)}>Открыть обсуждение</Link>
@@ -232,6 +258,7 @@ function CommentListInner({ queue }: { queue: boolean }) {
       })
       .catch((e) => {
         if (alive) {
+          setItems([]);
           setFailure(apiErrorMessage(e, 'Не удалось загрузить комментарии'));
           setBusy(false);
         }
@@ -240,6 +267,16 @@ function CommentListInner({ queue }: { queue: boolean }) {
       alive = false;
     };
   }, [user, queue, offset, refresh]);
+  useEffect(() => {
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setItems([]);
+        reload();
+      }
+    };
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => document.removeEventListener('visibilitychange', refreshVisible);
+  }, [reload]);
   if (!user)
     return (
       <div className="comment-list">
@@ -267,12 +304,29 @@ function CommentListInner({ queue }: { queue: boolean }) {
         <p>{queue ? 'Нет комментариев на проверку' : 'Вы ещё не отправляли комментарии'}</p>
       )}
       {items.map((c) => (
-        <section key={`${c.id}:${c.revision}`} className="comment-review">
-          <Link to={c.thread_id ? commentThreadHref(c) : noteHref(c).to}>
-            {c.work_title || 'К тексту'}
+        <section
+          key={`${c.id}:${c.revision}`}
+          id={`comment-${c.id}`}
+          tabIndex={-1}
+          className="comment-review"
+        >
+          <Link
+            to={
+              c.document_anchor
+                ? c.published
+                  ? commentThreadHref(c)
+                  : `#comment-${c.id}`
+                : c.thread_id
+                  ? commentThreadHref(c)
+                  : noteHref(c).to
+            }
+          >
+            {c.document_anchor?.title || c.work_title || 'К тексту'}
             {c.chapter_title && ` — ${c.chapter_title}`}
           </Link>
-          {c.quote_text && <blockquote>{c.quote_text}</blockquote>}
+          {(c.document_anchor?.text || c.quote_text) && (
+            <blockquote>{c.document_anchor?.text || c.quote_text}</blockquote>
+          )}
           {c.thread_id && <small>Ответ</small>}
           <ReaderCommentCard
             comment={c}

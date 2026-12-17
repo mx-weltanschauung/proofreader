@@ -632,6 +632,8 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/help-subscriptions", helpEnabled(rt.helpHandler.Subscribe)).Methods("POST")
 	reader.HandleFunc("/help-subscriptions/{id:[0-9]+}", helpEnabled(rt.helpHandler.Unsubscribe)).Methods("DELETE")
 
+	public.HandleFunc("/document-annotations/{documentId}/reader-comments", rt.readerCommentHandler.ListByDocument).Methods("GET")
+	reader.HandleFunc("/document-annotations/{documentId}/reader-comments", rt.readerCommentHandler.CreateForDocument).Methods("POST")
 	public.HandleFunc("/works/{workId}/reader-comments", rt.readerCommentHandler.ListByWork).Methods("GET")
 	reader.HandleFunc("/works/{workId}/reader-comments", rt.readerCommentHandler.Create).Methods("POST")
 	public.HandleFunc("/reader-comments/{id}/thread", rt.readerCommentHandler.Thread).Methods("GET")

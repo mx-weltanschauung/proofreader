@@ -12,7 +12,7 @@ func (r *ReaderCommentRepository) Reply(ctx context.Context, v models.CommentVie
 	if targetID <= 0 {
 		return nil, ErrCommentNotFound
 	}
-	return r.save(ctx, v, 0, models.MarginNoteInput{Body: body}, ip, 0, 0, targetID)
+	return r.save(ctx, v, 0, models.MarginNoteInput{Body: body}, ip, 0, 0, targetID, nil)
 }
 
 func commentRootID(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
@@ -27,6 +27,18 @@ func commentRootID(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 // Создание, решение редактора и удаление берут корень до строки ответа.
 // Тогда решение об удалении ветки видит все ответы, одобренные к этому моменту.
 func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id int64) error {
+	var anchorID *int64
+	if err := tx.QueryRow(ctx, "SELECT document_anchor_id FROM reader_comments WHERE id=$1", id).Scan(&anchorID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCommentNotFound
+		}
+		return err
+	}
+	if anchorID != nil {
+		if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision); err != nil {
+			return err
+		}
+	}
 	var lockedID int64
 	err := tx.QueryRow(ctx, `SELECT mn.id FROM reader_comments mn WHERE mn.id=$1 AND mn.thread_id IS NULL`+
 		commentClause(v)+` FOR UPDATE OF mn`, id).Scan(&lockedID)
@@ -37,8 +49,8 @@ func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id 
 }
 
 func insertReply(ctx context.Context, tx pgx.Tx, v models.CommentViewer, targetID int64, nickname, body, status string) (int64, error) {
-	var rootID, workID int64
-	var recipientID, chapterID, startPageID, endPageID *int64
+	var rootID int64
+	var workID, recipientID, chapterID, startPageID, endPageID *int64
 	err := tx.QueryRow(ctx, `
 		SELECT root.id,root.work_id,root.chapter_id,root.start_page_id,root.end_page_id,addressed.owner_id
 		FROM reader_comments addressed
@@ -68,12 +80,12 @@ func insertReply(ctx context.Context, tx pgx.Tx, v models.CommentViewer, targetI
 	err = tx.QueryRow(ctx, `
 		INSERT INTO reader_comments(owner_id,author_nickname,work_id,target,chapter_id,chapter_title,
 			start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,
-			body,status,thread_id,recipient_id,reply_to_nickname)
+			body,status,thread_id,recipient_id,reply_to_nickname,document_anchor_id)
 		SELECT $3,$4,root.work_id,root.target,root.chapter_id,root.chapter_title,
 			root.start_page_id,root.end_page_id,root.start_page_number,root.end_page_number,
 			root.quote_key,root.quote_tail,root.quote_text,$5,$6,root.id,
 			NULLIF(addressed.owner_id,$3),
-			CASE WHEN addressed.thread_id IS NOT NULL THEN addressed.author_nickname END
+			CASE WHEN addressed.thread_id IS NOT NULL THEN addressed.author_nickname END,root.document_anchor_id
 		FROM reader_comments root JOIN reader_comments addressed ON addressed.id=$2
 		WHERE root.id=$1 AND addressed.published_revision>0 AND addressed.removed=''
 		RETURNING id`, rootID, targetID, v.ID, nickname, body, status).Scan(&id)
@@ -165,7 +177,7 @@ func (r *ReaderCommentRepository) IncomingReplies(ctx context.Context, v models.
 	if v.ID == 0 {
 		return nil, ErrCommentNotFound
 	}
-	rows, err := r.pool.Query(ctx, commentSelect+incomingReplies+commentClause(v)+
+	rows, err := r.pool.Query(ctx, commentSelect+incomingReplies+commentClause(v)+commentDocumentList(v)+
 		` ORDER BY mn.id DESC LIMIT $2 OFFSET $3`, v.ID, limit, offset)
 	if err != nil {
 		return nil, err
@@ -192,7 +204,7 @@ func (r *ReaderCommentRepository) UnreadReplies(ctx context.Context, v models.Co
 	}
 	var count int
 	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM reader_comments mn`+incomingReplies+
-		` AND mn.reply_read_at IS NULL`+commentClause(v), v.ID).Scan(&count)
+		` AND mn.reply_read_at IS NULL`+commentClause(v)+commentDocumentList(v), v.ID).Scan(&count)
 	return count, err
 }
 

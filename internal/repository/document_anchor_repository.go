@@ -191,11 +191,16 @@ func moveDocumentAnchor(old, next models.DocumentAnchorSnapshot, anchor models.D
 	if anchor.State != models.AnchorAttached || anchor.Excerpt == "" {
 		return models.DocumentAnchor{}, false
 	}
+	unique := countAnchorBlocks(old, anchor.BlockHash, anchor.Source) == 1 &&
+		countAnchorBlocks(next, anchor.BlockHash, anchor.Source) == 1
 	if anchor.Source != nil {
-		unique := countAnchorBlocks(old, "", anchor.Source) == 1 && countAnchorBlocks(next, "", anchor.Source) == 1
-		return matchingDocumentAnchor(next, anchor, unique)
+		unique = countAnchorBlocks(old, "", anchor.Source) == 1 &&
+			countAnchorBlocks(next, "", anchor.Source) == 1
 	}
-	unique := countAnchorBlocks(old, anchor.BlockHash, nil) == 1 && countAnchorBlocks(next, anchor.BlockHash, nil) == 1
+	previous, found := matchingDocumentAnchor(old, anchor, unique)
+	if !found || previous.BlockKey != anchor.BlockKey {
+		return models.DocumentAnchor{}, false
+	}
 	return matchingDocumentAnchor(next, anchor, unique)
 }
 
@@ -262,6 +267,38 @@ func remapDocumentAnchors(ctx context.Context, tx pgx.Tx, old, updated *models.D
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func lockAnchorPublication(ctx context.Context, tx pgx.Tx, anchorID int64, revision int64) error {
+	var documentID *int64
+	err := tx.QueryRow(ctx, "SELECT document_id FROM document_anchors WHERE id=$1", anchorID).Scan(&documentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCommentNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if documentID == nil {
+		return ErrCommentNotFound
+	}
+	d, err := lockedAnnotationDocument(ctx, tx, *documentID)
+	if errors.Is(err, ErrDocumentAnnotationMissing) {
+		return ErrCommentNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var open bool
+	if err := tx.QueryRow(ctx, "SELECT document_anchor_open($1)", anchorID).Scan(&open); err != nil {
+		return err
+	}
+	if !open {
+		return ErrCommentNotFound
+	}
+	if revision > 0 && revision != d.PublicationRevision {
+		return ErrDocumentAnnotationConflict
 	}
 	return nil
 }
