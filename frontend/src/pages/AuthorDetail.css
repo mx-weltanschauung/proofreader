@@ -294,6 +294,55 @@
   color: var(--color-text-secondary);
 }
 
+.author-work-texts {
+  margin-top: 0.2rem;
+  font-size: 0.875rem;
+}
+
+.author-work-text-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.875rem;
+}
+
+.author-work-texts a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.author-work-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+}
+
+.author-work-more::after {
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-inline-start: 0.45em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-0.2em) rotate(45deg);
+  content: '';
+}
+
+.author-work-more[aria-expanded='true']::after {
+  transform: rotate(225deg);
+}
+
+.author-work-more:is(:hover, :focus-visible) {
+  color: var(--color-link-hover);
+}
+
+.author-work-more-list {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.25em;
+}
+
 .author-editions > li:has(.author-volume-shelf) {
   padding-bottom: 5px;
   border-bottom: 3px double var(--color-border);

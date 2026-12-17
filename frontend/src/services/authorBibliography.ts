@@ -1,6 +1,17 @@
 import type { Publication } from './catalog';
+import type { CompositionDescription, VersionKind } from './compositions';
 import api from './api';
 import type { AuthorEdition, EventDetail, EventKind } from '../types';
+
+export interface BibliographyText extends Omit<CompositionDescription, 'kind'> {
+  kind: VersionKind;
+  work_id: number;
+  chapter_id: number;
+  title: string;
+  source: string;
+  year?: number;
+  in_house: boolean;
+}
 
 export interface BibliographyEntry {
   id: number;
@@ -18,6 +29,7 @@ export interface BibliographyEntry {
   translation: boolean;
   membership: '' | 'in' | 'out';
   in_house: boolean;
+  texts?: BibliographyText[];
 }
 
 export interface BibliographyPage {

@@ -478,6 +478,84 @@ it.each(['lesova', 'belov'])('возвращает выборку обоих а�
   expect(screen.getByLabelText('Язык')).toHaveValue('de');
 });
 
+it('открывает тексты из списка и раскрывает остальные публикации', async () => {
+  vi.spyOn(personsApi, 'get').mockImplementation(() => ok({ ...DETAIL, has_compositions: true }));
+  const text = {
+    work_id: 2,
+    title: 'Очерк',
+    source: 'Сборник',
+    extent: 'full',
+    translator: '',
+    in_house: false,
+  } as const;
+  const entry = {
+    id: 8,
+    title: 'Очерк',
+    original_title: '',
+    dates: { written_date: '', date_text: '', first_published_date: '', display: '' },
+    languages: ['de', 'ru'],
+    readable: true,
+    original: true,
+    translation: true,
+    membership: '',
+    in_house: false,
+  } as const;
+  vi.spyOn(authorBibliographyApi, 'compositions').mockImplementation(() =>
+    ok({
+      compositions: [
+        {
+          ...entry,
+          languages: [...entry.languages],
+          texts: [
+            { ...text, chapter_id: 21, kind: 'original_language', language: 'de' },
+            { ...text, chapter_id: 22, kind: 'translation', language: 'ru', year: 1920 },
+            { ...text, chapter_id: 23, kind: 'translation', language: 'ru', year: 1926 },
+          ],
+        },
+        {
+          ...entry,
+          id: 9,
+          title: 'Запись без текста',
+          languages: [],
+          readable: false,
+          original: false,
+          translation: false,
+          texts: [],
+        },
+      ],
+      languages: [...entry.languages],
+      editions: [],
+      more: false,
+    }),
+  );
+  renderAt();
+
+  expect(await screen.findByRole('link', { name: 'Очерк' })).toHaveAttribute(
+    'href',
+    '/compositions/8',
+  );
+  expect(screen.getByRole('link', { name: /^Оригинал/ })).toHaveAttribute(
+    'href',
+    '/works/2/chapters/21',
+  );
+  expect(screen.getByRole('link', { name: /Перевод на\sрусский · 1920/ })).toHaveAttribute(
+    'href',
+    '/works/2/chapters/22',
+  );
+  expect(screen.getByText('Текста пока нет')).toBeVisible();
+  const toggle = screen.getByRole('button', { name: /^Ещё\s1/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('link', { name: /Сборник, 1926/ })).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('link', { name: /Сборник, 1926/ })).toHaveAttribute(
+    'href',
+    '/works/2/chapters/23',
+  );
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('link', { name: /Сборник, 1926/ })).not.toBeInTheDocument();
+});
+
 it('смена автора отменяет поздний ответ', async () => {
   useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
   vi.spyOn(personsApi, 'get').mockImplementation((slug) =>

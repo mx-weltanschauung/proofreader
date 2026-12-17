@@ -77,10 +77,19 @@ func TestAuthorBibliography(t *testing.T) {
 		page.Compositions[1].Membership != "" || page.Compositions[1].Readable || !slices.Equal(page.Languages, []string{"de", "en", "pl"}) {
 		t.Fatalf("rows: %+v", page)
 	}
+	texts := page.Compositions[0].Texts
+	if len(texts) != 2 || texts[0].ChapterID != 202 || texts[0].WorkID != 20 || !texts[0].InHouse ||
+		texts[0].Kind != "translation" || texts[0].Language != "de" ||
+		texts[1].ChapterID != 101 || texts[1].Kind != "author_revision" || len(page.Compositions[1].Texts) != 0 {
+		t.Fatalf("reading links: %+v", texts)
+	}
 	// Полоса открытого доклада закрылась вместе с соседней главой.
 	compositionExec(t, `UPDATE chapters SET start_page=1,closed=true WHERE id=203`)
 	check(7, models.BibliographyFilter{Language: "de", Translation: true})
 	check(7, models.BibliographyFilter{Membership: "in"}, mixed)
+	if texts := get(7, models.BibliographyFilter{}, 0).Compositions[0].Texts; len(texts) != 1 || texts[0].ChapterID != 101 {
+		t.Fatalf("links with shared closed page: %+v", texts)
+	}
 
 	compositionExec(t, `INSERT INTO compositions (id,title,state) SELECT n,'Запись','published' FROM generate_series(600,1649) n;
 		INSERT INTO composition_authors (composition_id,position,person_id) SELECT n,1,7 FROM generate_series(600,1649) n`)
