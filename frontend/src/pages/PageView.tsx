@@ -1,7 +1,7 @@
 import { TranslationLinks } from '../components/TranslationLinks';
 import toast from 'react-hot-toast';
 import { lazy, useEffect, useState, useRef } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { pagesApi, worksApi } from '../services/api';
 import { ManualStarterToggle } from '../components/ManualProofreadingLinks';
 import { useAuth, canEdit } from '../hooks/useAuth';
@@ -74,6 +74,7 @@ const SinglePageView: React.FC = () => {
   const parsedWorkId = numericId(workId);
   const cleanWorkId = parsedWorkId !== null ? String(parsedWorkId) : undefined;
   const [searchParams] = useSearchParams();
+  const { key: navigationKey } = useLocation();
   const { user } = useAuth();
   const editable = canEdit(user);
   const {
@@ -152,6 +153,8 @@ const SinglePageView: React.FC = () => {
   // так приходят ссылки, розданные до этой работы, и адреса вырезок указателя.
   const quote = searchParams.get('quote') ?? '';
   const quoteTo = searchParams.get('to') ?? '';
+  const endPage = Number(searchParams.get('to_page') ?? NaN);
+  const cutHash = searchParams.get('cut_hash') ?? undefined;
 
   useKatex(contentRef, [htmlContent]);
   useNoteXrefs(contentRef, parsedWorkId ?? undefined, work?.slug, [htmlContent]);
@@ -162,9 +165,15 @@ const SinglePageView: React.FC = () => {
   // правильности (см. useQuoteHighlight), поэтому передаём его как есть.
   const quoteMatch = useQuoteHighlight(
     contentRef,
-    { start: quote, end: quoteTo },
+    {
+      start: quote,
+      end: quoteTo,
+      cutHash,
+      endPage: Number.isSafeInteger(endPage) ? endPage : undefined,
+    },
     page?.page_number,
     [htmlContent],
+    navigationKey,
   );
 
   // Свои заметки тома: аноним их не запрашивает (хук сам пуст без читателя).

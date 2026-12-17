@@ -340,7 +340,7 @@ func (s *Source) Home(ctx context.Context) (*Doc, error) {
 	body.WriteString(`<ul>
 <li><a href="/concepts">Предметный указатель</a></li>
 <li><a href="/collections">Подборки</a></li>
-<li><a href="/documents">Разборы</a></li>
+<li><a href="/documents">Статьи</a></li>
 </ul>
 `)
 

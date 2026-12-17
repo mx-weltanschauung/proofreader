@@ -19,14 +19,14 @@ describe('documentStateKind — шестое состояние', () => {
 
   it('опубликованный без правок — просто «на людях»', () => {
     expect(documentStateKind(live)).toBe('live');
-    expect(documentStateLabel(live)).toBe('Разбор на людях.');
+    expect(documentStateLabel(live)).toBe('Статья опубликована.');
   });
 
   it('сохранённая, но не отправленная правка поверх публикации — отдельное состояние', () => {
     const edited = { ...live, markdown_content: 'новое тело' };
     expect(documentStateKind(edited)).toBe('edited-over-live');
     expect(documentStateLabel(edited)).toMatch(/не отправлена/i);
-    expect(documentStateLabel(edited)).toMatch(/прежняя редакция/i);
+    expect(documentStateLabel(edited)).toMatch(/прежнюю редакцию/i);
 
     // Заглавие считается наравне с телом: правка одного заглавия — та же
     // расходящаяся редакция.

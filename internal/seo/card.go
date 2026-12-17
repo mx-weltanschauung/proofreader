@@ -543,9 +543,9 @@ func (s *Source) cardInput(ctx context.Context, kind, id string) (CardInput, tim
 			return CardInput{}, time.Time{}, fmt.Errorf("разбор %q: %w", id, err)
 		}
 		d := card.Document
-		subtitle := "Разбор"
+		subtitle := "Статья редакции"
 		if d.AuthorNickname != "" {
-			subtitle = "Разбор · собрал читатель " + d.AuthorNickname
+			subtitle = "Статья читателя " + d.AuthorNickname
 		}
 		// Title — d.Title, а не d.PublishedTitle: card.Document уже сведён к
 		// одобренной редакции внутри Documents.Card (documentForViewer
@@ -639,9 +639,9 @@ func (s *Source) siteCard(ctx context.Context, id string) (CardInput, time.Time,
 		// sitemap.go). Не «чинить» по образцу подборки.
 		n, stamp := count(publicDocumentRows(rows))
 		return CardInput{
-			Title:    "Разборы",
-			Subtitle: "Разборы читателей и редакции",
-			Footer:   fmt.Sprintf("Разборов: %d", n),
+			Title:    "Статьи",
+			Subtitle: "Статьи читателей и редакции",
+			Footer:   fmt.Sprintf("Статей: %d", n),
 		}, stamp, nil
 	}
 

@@ -15,12 +15,13 @@ import (
 	"proofreader/pkg/markdown"
 )
 
-// DocumentCutHandler обслуживает вклейки разбора: догрузку целиком
+// DocumentCutHandler обслуживает вклейки статьи: догрузку целиком
 // («Развернуть здесь» у подрезанного блока, задача 8), заведение и снятие
 // (задача 9). Отдельный маршрут для догрузки, а не второй параметр у View:
 // страница разбора уже отрисована, догрузка вставляет свой кусок в готовый
 // DOM, а не перезапрашивает разбор целиком.
 type DocumentCutHandler struct {
+	chapters  cutChapterStore
 	documents DocumentStore
 	cuts      DocumentCutStore
 	works     WorkStore
@@ -42,6 +43,11 @@ func (h *DocumentCutHandler) WithClosedSpans(c ClosedSpansStore) *DocumentCutHan
 // скрывается.
 func (h *DocumentCutHandler) WithClosed(c ClosedStore) *DocumentCutHandler {
 	h.closed = c
+	return h
+}
+
+func (h *DocumentCutHandler) WithCutChapters(chapters cutChapterStore) *DocumentCutHandler {
+	h.chapters = chapters
 	return h
 }
 
@@ -104,14 +110,14 @@ func (h *DocumentCutHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// а запись не должна обрываться с уходом клиента.
 	ctx := context.WithoutCancel(r.Context())
 
-	// Вклейка заводится только в своём разборе — те же права, что у правки
+	// Добавить вклейку можно только в свою статью — те же права, что у правки
 	// разбора (mayEditDocument, задача 3): читатель, подавший разбор в
 	// модерацию или ещё правящий черновик, решает, что в нём цитируется, а
 	// не кто угодно вошедший. Маршрут — на подроутере reader именно поэтому
 	// с задачи 5, и до этой правки не проверял ничего.
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if !mayEditDocument(claims, document) {
-		writeError(w, http.StatusForbidden, "Вклейка заводится только в своём разборе")
+		writeError(w, http.StatusForbidden, "Добавить вклейку можно только в свою статью")
 		return
 	}
 
@@ -249,7 +255,7 @@ func (h *DocumentCutHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	ctx := context.Background()
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if !mayEditDocument(claims, document) {
-		writeError(w, http.StatusForbidden, "Вклейка снимается только в своём разборе")
+		writeError(w, http.StatusForbidden, "Удалить вклейку можно только из своей статьи")
 		return
 	}
 
@@ -267,7 +273,7 @@ func (h *DocumentCutHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	all, err := h.cuts.ByDocument(ctx, document.ID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось прочитать вклейки разбора")
+		writeError(w, http.StatusInternalServerError, "Не удалось прочитать вклейки статьи")
 		return
 	}
 	keep := make([]int64, 0, len(all))
@@ -322,7 +328,7 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		if storageNotFound(err) {
 			writeError(w, http.StatusGone, "Вклейка снята")
 		} else {
-			writeError(w, http.StatusInternalServerError, "Не удалось прочитать разбор")
+			writeError(w, http.StatusInternalServerError, "Не удалось прочитать статью")
 		}
 		return
 	}
@@ -418,18 +424,14 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Смещение печатной колонцифры тома — тот же вызов, что делает View для
-	// каждого затронутого тома; работа, которую не удалось прочитать, остаётся
-	// с offset 0 (folioLabel в этом случае не хуже, чем у View).
-	offset := 0
-	if work, err := h.works.GetByID(ctx, *cut.WorkID); err == nil && work != nil {
-		offset = work.PageOffset
+	work, _ := h.works.GetByID(ctx, *cut.WorkID)
+	source := firstCutPage(cut, pages)
+	if h.chapters != nil {
+		tree, _ := h.chapters.ListByWorkHierarchical(r.Context(), *cut.WorkID)
+		source = exactCutSource(h.renderer, cut, pages, work, tree)
 	}
 
-	// ordinal посчитан выше, вместе с проверкой «названа ли вклейка видимой
-	// редакцией»: посторонний читатель видит опубликованную редакцию, и
-	// нумерация вклеек в ней может отличаться от черновика.
 	writeJSONStatus(w, http.StatusOK, map[string]string{
-		"html": renderCut(h.renderer, cut, pages, ordinal, offset),
+		"html": renderDocumentCut(h.renderer, cut, pages, ordinal, work, source, false, false),
 	})
 }

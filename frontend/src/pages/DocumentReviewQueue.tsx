@@ -27,10 +27,10 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
     setError('');
     try {
       const response = await documentsApi.approve(key);
-      toast.success('Разбор одобрен');
+      toast.success('Статья одобрена');
       onResolved(response.data);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось одобрить разбор'));
+      setError(apiErrorMessage(err, 'Не удалось одобрить статью'));
     } finally {
       setIsSubmitting(false);
     }
@@ -42,10 +42,10 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
     setError('');
     try {
       const response = await documentsApi.reject(key, reason);
-      toast.success('Разбор отклонён');
+      toast.success('Статья отклонена');
       onResolved(response.data);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось отклонить разбор'));
+      setError(apiErrorMessage(err, 'Не удалось отклонить статью'));
     } finally {
       setIsSubmitting(false);
     }
@@ -58,7 +58,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
         <span className="document-review-author">Читатель {doc.author_nickname}</span>
         {doc.submitted_at && (
           <span className="document-review-date">
-            Подано: {new Date(doc.submitted_at).toLocaleDateString()}
+            Подана: {new Date(doc.submitted_at).toLocaleDateString()}
           </span>
         )}
         <Link to={documentPath(doc)} className="document-review-preview-link">
@@ -149,7 +149,7 @@ export const DocumentReviewQueue: React.FC = () => {
 
   return (
     <div className="document-review-container">
-      <h1>Очередь разборов</h1>
+      <h1>Статьи на проверку</h1>
 
       {isLoading && <div className="loading-state">Загрузка…</div>}
       {loadError && <div className="error-state">{loadError}</div>}

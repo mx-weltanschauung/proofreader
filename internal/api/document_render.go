@@ -41,42 +41,32 @@ func cutRawSlices(cut *models.DocumentCut, pages []*models.Page) []string {
 	return raw
 }
 
-// renderCut собирает одну вклейку: строку источника, полосы среза с
-// печатными колонцифрами в поле, аппарат под ними и ссылку в том.
-//
-// Аппарат нумеруется по самой вклейке: подстрочные — заново «(1)», «(2)»…
-// (при счёте по разбору примечания к подрезанным полосам попали бы в список
-// без текста, к которому относятся), редакционные держат печатный номер
-// тома — это такая же печатная координата, как колонцифра.
-//
-// Broken() здесь не проверяется намеренно: решает вызывающий в задаче сборки
-// целого разбора, а не эта функция — проверка в двух местах разъехалась бы.
-func renderCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal, pageOffset int) string {
-	raw := cutRawSlices(cut, pages)
-	contents := make([]markdown.PageContent, 0, len(pages))
-	for i, p := range pages {
-		slice := withFootnoteDefs(raw[i], p.ContentMarkdown)
-		contents = append(contents, markdown.PageContent{PageNumber: p.PageNumber, Content: slice})
-	}
+type cutSource struct {
+	Label  string
+	Href   string
+	Notice string
+}
 
-	pageHTML, notes := r.CollectPagesScoped(cutScope(ordinal), contents)
-
-	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="document-cut" data-cut-id="%d">`, cut.ID)
-	fmt.Fprintf(&b, `<p class="document-cut-source">%s</p>`, html.EscapeString(cut.SourceTitle))
-	b.WriteString(`<div class="document-cut-body">`)
-	for i, p := range pages {
-		fmt.Fprintf(&b,
-			`<div class="document-cut-page"><a class="document-cut-folio" href="/works/%d/pages/%d">%s</a>%s</div>`,
-			*cut.WorkID, p.PageNumber, folioLabel(p.PageNumber, pageOffset), pageHTML[i])
+func firstCutPage(cut *models.DocumentCut, pages []*models.Page) cutSource {
+	return cutSource{
+		Label: cut.SourceTitle,
+		Href:  fmt.Sprintf("/works/%d/pages/%d", *cut.WorkID, pages[0].PageNumber),
 	}
-	b.WriteString(`</div>`)
-	b.WriteString(markdown.RenderNotesWith(notes, markdown.NotesOptions{Inline: true}))
-	fmt.Fprintf(&b,
-		`<p class="document-cut-actions"><a href="/works/%d/pages/%d">Читать в томе</a></p>`,
-		*cut.WorkID, pages[0].PageNumber)
-	b.WriteString(`</div>`)
-	return b.String()
+}
+
+func writeCutCitation(b *strings.Builder, source cutSource, archive bool) {
+	fmt.Fprintf(b, `<a class="document-cut-citation" href="%s"`, html.EscapeString(source.Href))
+	if !archive {
+		b.WriteString(` target="_blank" rel="noopener noreferrer"`)
+	}
+	fmt.Fprintf(b, `>%s`, html.EscapeString(source.Label))
+	if !archive {
+		b.WriteString(` <span aria-hidden="true">↗</span> <span class="document-cut-new-tab">(в новой вкладке)</span>`)
+	}
+	b.WriteString(`</a>`)
+	if source.Notice != "" {
+		fmt.Fprintf(b, ` <span class="document-cut-location-notice">%s</span>`, html.EscapeString(source.Notice))
+	}
 }
 
 // cutTrimChars — порог подрезки в ЗНАКАХ среза. В тикете 09 единицей была
@@ -140,59 +130,48 @@ func trimCutRaw(raw []string, threshold int) ([]string, bool) {
 	return raw, false
 }
 
-// renderCutTrimmed показывает первые cutTrimChars знаков среза, обрывая по
-// границе полосы, а внутри первой полосы — по границе абзаца. Остаток
-// догружается отдельным запросом (маршрут Full), а не едет в браузер
-// спрятанным. Короткая вклейка (укладывается в порог целиком) возвращает
-// renderCut без изменений и без пометки.
-//
-// Порядок операций на КАЖДОЙ полосе принципиален и НЕ произволен: сначала
-// cutRawSlices (границы вклейки, sliceCut), потом обрезка по порогу, и
-// только потом withFootnoteDefs — от уже обрезанного куска, вторым
-// аргументом по-прежнему полный текст полосы (определения ищутся в нём, не
-// в обрезке). withFootnoteDefs дописывает тела сносок В КОНЕЦ среза: сделай
-// наоборот — обрежь готовый срез с уже приклеенными телами, — и обрезка
-// снимет именно их, а голая ссылка в этом рендерере не молчит, а съедает
-// текст в скобках (контекст задачи 8).
-func renderCutTrimmed(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal, pageOffset int) string {
+// renderDocumentCut делит полные срезы по полосам. Тела сносок добавляются
+// после обрезки, поэтому видимые ссылки сохраняют свои примечания.
+func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, work *models.Work, source cutSource, trim, archive bool) string {
 	raw := cutRawSlices(cut, pages)
-
-	trimmedRaw, wasTrimmed := trimCutRaw(raw, cutTrimChars)
-	if !wasTrimmed {
-		return renderCut(r, cut, pages, ordinal, pageOffset)
+	trimmed := false
+	if trim {
+		raw, trimmed = trimCutRaw(raw, cutTrimChars)
 	}
-	usedPages := pages[:len(trimmedRaw)]
-
-	contents := make([]markdown.PageContent, len(trimmedRaw))
-	for i, s := range trimmedRaw {
+	contents := make([]markdown.PageContent, len(raw))
+	for i, s := range raw {
 		contents[i] = markdown.PageContent{
-			PageNumber: usedPages[i].PageNumber,
-			// Дотягивание — уже по обрезанному куску s, но по ПОЛНОМУ тексту
-			// полосы для поиска определений: страница правится не целиком.
-			Content: withFootnoteDefs(s, usedPages[i].ContentMarkdown),
+			PageNumber: pages[i].PageNumber,
+			Content:    withFootnoteDefs(s, pages[i].ContentMarkdown),
 		}
 	}
-
 	pageHTML, notes := r.CollectPagesScoped(cutScope(ordinal), contents)
 
+	class := "document-cut"
+	if trimmed {
+		class += " document-cut--trimmed"
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="document-cut document-cut--trimmed" data-cut-id="%d">`, cut.ID)
-	fmt.Fprintf(&b, `<p class="document-cut-source">%s</p>`, html.EscapeString(cut.SourceTitle))
-	b.WriteString(`<div class="document-cut-body">`)
-	for i, p := range usedPages {
-		fmt.Fprintf(&b,
-			`<div class="document-cut-page"><a class="document-cut-folio" href="/works/%d/pages/%d">%s</a>%s</div>`,
-			*cut.WorkID, p.PageNumber, folioLabel(p.PageNumber, pageOffset), pageHTML[i])
+	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d"><div class="document-cut-body">`, class, cut.ID)
+	for i, block := range pageHTML {
+		b.WriteString(`<div class="document-cut-page">`)
+		if len(pages) > 1 && (work == nil || !work.Electronic) {
+			fmt.Fprintf(&b, `<span class="document-cut-folio">%s</span>`, folioLabel(pages[i].PageNumber, work))
+		}
+		b.WriteString(block)
+		b.WriteString(`</div>`)
 	}
 	b.WriteString(`</div>`)
-	// Затухание — визуальный намёк, что вклейка обрезана, до кнопки.
-	b.WriteString(`<div class="document-cut-fade"></div>`)
+	if trimmed {
+		b.WriteString(`<div class="document-cut-fade"></div>`)
+	}
 	b.WriteString(markdown.RenderNotesWith(notes, markdown.NotesOptions{Inline: true}))
-	fmt.Fprintf(&b,
-		`<p class="document-cut-actions"><a href="/works/%d/pages/%d">Читать в томе</a> `+
-			`<button type="button" class="document-cut-expand" data-cut-id="%d">Развернуть здесь</button></p>`,
-		*cut.WorkID, pages[0].PageNumber, cut.ID)
-	b.WriteString(`</div>`)
+	b.WriteString(`<p class="document-cut-actions">`)
+	writeCutCitation(&b, source, archive)
+	if trimmed {
+		fmt.Fprintf(&b, ` <button type="button" class="document-cut-expand" data-cut-id="%d">Развернуть здесь</button>`, cut.ID)
+	}
+	b.WriteString(`</p></div>`)
 	return b.String()
 }
 
@@ -200,12 +179,17 @@ func renderCutTrimmed(r *markdown.Renderer, cut *models.DocumentCut, pages []*mo
 // номером полосы: три счёта разведены решением 15, и у передних листов они
 // расходятся. Полоса без колонцифры (обложка, форзац) подписывается сквозным
 // счётом — единственное место, где он вылезает наружу, и там он законен.
-func folioLabel(pageNumber, pageOffset int) string {
-	printed := pageNumber + pageOffset
+func folioLabel(pageNumber int, work *models.Work) string {
+	printed := pageNumber
+	numbering := ""
+	if work != nil {
+		printed += work.PageOffset
+		numbering = work.NumberingStyle
+	}
 	if printed < 1 {
 		return fmt.Sprintf("б/н, полоса %d", pageNumber)
 	}
-	return fmt.Sprintf("%d", printed)
+	return models.PrintedFolio(printed, numbering)
 }
 
 // cutTagLineRe матчит СТРОКУ (без окружающих пустых строк), состоящую ровно
@@ -367,13 +351,24 @@ func cutPlaceholderIDs(body string) []int64 {
 // r как есть (корпус, чья ручная разметка законна и обязана доехать до
 // читателя побайтово). Обе стороны сторожит
 // internal/api/document_author_html_test.go.
+type cutPresentation struct {
+	work   *models.Work
+	source cutSource
+}
+
+type cutAssemblyOptions struct {
+	archive  bool
+	chapters cutChapterStore
+}
+
 func assembleDocument(
 	r *markdown.Renderer,
 	body string,
 	cuts []*models.DocumentCut,
 	cutPages map[int64][]*models.Page,
-	offsets map[int64]int,
+	presentation map[int64]cutPresentation,
 	unavailable map[int64]bool,
+	archive bool,
 ) string {
 	byID := map[int64]*models.DocumentCut{}
 	for _, c := range cuts {
@@ -401,7 +396,7 @@ func assembleDocument(
 	for i, id := range ids {
 		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
 		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], ordinal[id], offsets, unavailable[id])
+			block = renderCutState(r, cut, cutPages[id], ordinal[id], presentation[id], unavailable[id], archive)
 		}
 		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
 		// пропускает проверка (задача 9), но рендер обязан не молчать.
@@ -432,7 +427,7 @@ func assembleDocument(
 // unavailable — вклейка стоит на закрытой работе. Проверка ПЕРВАЯ, раньше
 // битой и отвязавшейся: обе печатают снимок подписи источника, а подпись
 // закрытой работы наружу не идёт ни в каком состоянии.
-func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, offsets map[int64]int, unavailable bool) string {
+func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, presentation cutPresentation, unavailable, archive bool) string {
 	if unavailable {
 		return fmt.Sprintf(
 			`<p class="document-cut document-cut--unavailable" data-cut-id="%d">Вклейка недоступна.</p>`,
@@ -449,12 +444,17 @@ func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 		// Отвязавшаяся: якорь не нашёлся после правки полосы — прежний текст
 		// не показываем (смещения уехали, по ним вырежется чужой кусок), но
 		// путь в том ещё жив, ссылка ведёт на последнюю известную полосу.
-		return fmt.Sprintf(
-			`<p class="document-cut document-cut--stale" data-cut-id="%d">%s `+
-				`<a href="/works/%d/pages/%d">Читать в томе</a></p>`,
-			cut.ID, html.EscapeString(cut.SourceTitle), *cut.WorkID, pages[0].PageNumber)
+		var b strings.Builder
+		fmt.Fprintf(&b, `<p class="document-cut document-cut--stale" data-cut-id="%d">`, cut.ID)
+		writeCutCitation(&b, firstCutPage(cut, pages), archive)
+		b.WriteString(` Фрагмент изменён, точное место не найдено.</p>`)
+		return b.String()
 	}
-	return renderCutTrimmed(r, cut, pages, ordinal, offsets[*cut.WorkID])
+	source := presentation.source
+	if source.Href == "" {
+		source = firstCutPage(cut, pages)
+	}
+	return renderDocumentCut(r, cut, pages, ordinal, presentation.work, source, !archive, archive)
 }
 
 // cutTouchesClosed — есть ли среди полос вклейки закрытая главой. Сбой чтения
@@ -502,6 +502,7 @@ func assembleDocumentFor(
 	d *models.Document,
 	closed ClosedSet,
 	spans ClosedSpansStore,
+	options cutAssemblyOptions,
 ) (string, int, error) {
 	// Разбор собирается здесь и сейчас, а не читается снимком: вклейка едет за
 	// источником. Кэша у сборки нет намеренно — кэш глав
@@ -514,9 +515,22 @@ func assembleDocumentFor(
 	// Полосы каждой вклейки и смещение колонцифры её тома — два рендера
 	// (assembleDocument) читают их напрямую, без похода в базу изнутри.
 	cutPages := make(map[int64][]*models.Page, len(cuts))
-	workIDs := map[int64]bool{}
 	unavailable := map[int64]bool{}
+	presentation := make(map[int64]cutPresentation, len(cuts))
+	referencedCuts := uniqueIDs(cutPlaceholderIDs(d.MarkdownContent))
+	referenced := make(map[int64]bool, len(referencedCuts))
+	for _, id := range referencedCuts {
+		referenced[id] = true
+	}
+	type cutWork struct {
+		work *models.Work
+		tree []*models.Chapter
+	}
+	books := make(map[int64]cutWork)
 	for _, c := range cuts {
+		if !referenced[c.ID] {
+			continue
+		}
 		// Вклейка закрытой работы: ни полос, ни смещения не читаем — рендерить
 		// из них нечего, а подпись источника наружу не идёт.
 		if c.WorkID != nil && closed.Has(*c.WorkID) {
@@ -535,39 +549,26 @@ func assembleDocumentFor(
 			continue
 		}
 		cutPages[c.ID] = pages
-		if c.WorkID != nil {
-			workIDs[*c.WorkID] = true
-		}
-	}
-
-	// Смещение печатной колонцифры каждого затронутого тома — по одному
-	// запросу на РАЗЛИЧНЫЙ work_id, а не на вклейку: несколько вклеек одного
-	// тома делят один offset. Работа, которую не удалось прочитать (снята
-	// между чтением вклейки и этим запросом), остаётся с offset 0 —
-	// renderCutState всё равно не дойдёт до folioLabel для битой/отвязавшейся
-	// вклейки, а для живой это не тот путь, которым том пропадает: WorkID
-	// обнуляется в базе тем же ON DELETE SET NULL, что делает Broken().
-	offsets := make(map[int64]int, len(workIDs))
-	for workID := range workIDs {
-		work, err := works.GetByID(ctx, workID)
-		if err != nil {
+		if c.Broken() || len(pages) == 0 {
 			continue
 		}
-		offsets[workID] = work.PageOffset
+		workID := *c.WorkID
+		book, loaded := books[workID]
+		if !loaded {
+			book.work, _ = works.GetByID(ctx, workID)
+			if options.chapters != nil && !options.archive {
+				book.tree, _ = options.chapters.ListByWorkHierarchical(ctx, workID)
+			}
+			books[workID] = book
+		}
+		source := firstCutPage(c, pages)
+		if options.chapters != nil && !options.archive {
+			source = exactCutSource(r, c, pages, book.work, book.tree)
+		}
+		presentation[c.ID] = cutPresentation{work: book.work, source: source}
 	}
 
-	// Счёт вклеек — по плейсхолдерам ПОКАЗАННОГО тела (d.MarkdownContent), а
-	// не len(cuts): ByDocument отдаёт ВСЕ вклейки разбора, включая те, что
-	// названы только черновиком, ждущим решения модератора, и не встречаются
-	// в d.MarkdownContent вовсе (d здесь — уже сведённая к видимой пришедшему
-	// редакции строка, см. documentForViewer). Без этой правки счёт мог
-	// печатать больше вклеек, чем текст, который пришедший реально видит,
-	// вообще называет. uniqueIDs — тот же дедуп, что у проверки на
-	// сохранении (document_handler.go): повтор одного id в теле не должен
-	// удваивать счёт.
-	cutCount := len(uniqueIDs(cutPlaceholderIDs(d.MarkdownContent)))
-
-	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, offsets, unavailable), cutCount, nil
+	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options.archive), len(referencedCuts), nil
 }
 
 // cutOrdinal отдаёт порядковый номер вклейки id в теле разбора — ту же

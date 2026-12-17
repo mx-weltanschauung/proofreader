@@ -111,7 +111,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	readingHandler.crossReferences = crossReferences
 	// Догрузка вклейки целиком по кнопке «Развернуть здесь» (задача 8) — тот же
 	// набор источников, что у чтения разбора, плюс свой рендер без подрезки.
-	documentCutHandler := NewDocumentCutHandler(documentRepo, documentCutRepo, workRepo, viewPages, markdownRenderer).WithClosed(closedRepo).WithClosedSpans(closedRepo)
+	documentCutHandler := NewDocumentCutHandler(documentRepo, documentCutRepo, workRepo, viewPages, markdownRenderer).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
 	userHandler := NewUserHandler(userRepo, authService)
 	exportHandler := NewExportHandler(workRepo, chapterRepo, pageRepo)
 	editionHandler := NewEditionHandler(editionRepo)
@@ -162,7 +162,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		Concepts:    tokenlessIndex,
 		Collections: NewSEOCollectionSource(collectionRepo).WithClosed(closedRepo),
 		Documents: NewSEODocumentSource(
-			documentRepo, documentCutRepo, openWorks, markdownRenderer).WithClosed(closedRepo).WithClosedSpans(closedRepo),
+			documentRepo, documentCutRepo, openWorks, markdownRenderer).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters),
 		Books:        NewSEOBookSource(openDownload),
 		ConceptBooks: NewConceptBookSource(tokenlessIndex, viewPages, viewChapters, cfg.Server.PublicBaseURL),
 		Catalog:      seoRepo,
@@ -191,7 +191,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// остальными обработчиками разбора выше: снятие с публикации и удаление
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
-	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo)
+	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
 	// Модерация разбора: отправка автором, очередь редактору, приём и отказ.
 	// jwtSecret и trustProxy — рельс предела частоты, тот же, что у подборок.
 	documentReviewHandler := NewDocumentReviewHandler(

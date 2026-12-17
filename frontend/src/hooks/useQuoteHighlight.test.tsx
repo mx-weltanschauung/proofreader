@@ -289,10 +289,7 @@ describe('useQuoteHighlight: фокус на найденном месте', () 
     outside.remove();
   });
 
-  // Тот же счёт «один раз за жизнь компонента», что и у прокрутки: читатель,
-  // ушедший фокусом на кнопку панели, не должен получать его обратно на
-  // каждую перерисовку читалки.
-  it('не отбирает фокус обратно при смене цитаты и содержимого', () => {
+  it('переносит фокус к новой цитате и сохраняет его при обновлении той же цели', () => {
     const props = {
       quote: 'Гегеля читали',
       html: '<p>Гегеля читали, а ёлка стояла.</p>',
@@ -300,20 +297,18 @@ describe('useQuoteHighlight: фокус на найденном месте', () 
       pageNumber: 5,
       onMatch: vi.fn(),
     };
-    const { rerender } = render(<Probe {...props} />);
+    const { container, rerender } = render(<Probe {...props} />);
+
+    rerender(<Probe {...props} quote="ёлка" />);
+    expect(document.activeElement).toBe(container.querySelector('mark.quote-hit'));
 
     const outside = document.createElement('button');
     document.body.append(outside);
     outside.focus();
-
-    rerender(<Probe {...props} quote="ёлка" />);
-    expect(document.activeElement).toBe(outside);
-
     rerender(
       <Probe {...props} quote="ёлка" html="<p>Другой текст с ёлкой опять.</p>" depKey="b" />,
     );
     expect(document.activeElement).toBe(outside);
-
     outside.remove();
   });
 });
@@ -322,7 +317,7 @@ describe('useQuoteHighlight: прокрутка к первому совпаде
   // jsdom не реализует scrollIntoView — src/test/setup.ts подменяет его на
   // no-op глобально, так что счётчик вызовов нужен свой, тот же приём, что и
   // в useSearchHighlight.test.tsx.
-  it('прокручивает один раз и не повторяет при смене цитаты и содержимого', () => {
+  it('прокручивает к новой цитате и не возвращает читателя при обновлении текста', () => {
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
       this: Element,
     ) {
@@ -340,8 +335,6 @@ describe('useQuoteHighlight: прокрутка к первому совпаде
     );
     expect(spy).toHaveBeenCalledTimes(1);
 
-    // Смена цитаты: находится новое совпадение, но прокрутка не должна
-    // повториться — «один раз за жизнь компонента», а не «один раз на цитату».
     rerender(
       <Probe
         quote="ёлка"
@@ -351,7 +344,7 @@ describe('useQuoteHighlight: прокрутка к первому совпаде
         onMatch={vi.fn()}
       />,
     );
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(2);
 
     // Смена содержимого (аналог новой полосы) с новой цитатой — тоже не
     // должна повторить прокрутку.
@@ -364,7 +357,7 @@ describe('useQuoteHighlight: прокрутка к первому совпаде
         onMatch={vi.fn()}
       />,
     );
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(2);
 
     spy.mockRestore();
   });

@@ -11,7 +11,15 @@ import { scrollBehavior } from './motion';
  * Возвращает `false`, если якоря в документе нет: полоса может не попасть в
  * загруженный диапазон, и звавшему бывает куда отступить.
  */
+let anchorFlight: AbortController | undefined;
+
+export function cancelAnchorJump(): void {
+  anchorFlight?.abort();
+  anchorFlight = undefined;
+}
+
 export function jumpToAnchor(anchorId: string): boolean {
+  cancelAnchorJump();
   const target = document.getElementById(anchorId);
   if (!(target instanceof HTMLElement)) return false;
 
@@ -46,6 +54,7 @@ const FLIGHT_MS = 2000;
  */
 function settleAfterFlight(target: HTMLElement): void {
   const done = new AbortController();
+  anchorFlight = done;
   window.addEventListener(
     'scrollend',
     () => {
@@ -55,6 +64,45 @@ function settleAfterFlight(target: HTMLElement): void {
     { signal: done.signal },
   );
   window.setTimeout(() => done.abort(), FLIGHT_MS);
+}
+
+/** Прокручивает к первой строке, учитывая фактическую высоту панелей. */
+export function jumpToQuoteLine(hit: HTMLElement, signal: AbortSignal): void {
+  hit.tabIndex = -1;
+  hit.focus({ preventScroll: true });
+
+  const position = (behavior: ScrollBehavior) => {
+    if (signal.aborted || !hit.isConnected) return;
+    const firstLine = hit.getClientRects()[0];
+    if (!firstLine) {
+      hit.scrollIntoView({ block: 'start', behavior });
+      return;
+    }
+    const panels = document.querySelectorAll('.site-header, .chapter-view-header');
+    let top = 0;
+    for (const panel of panels) {
+      const bounds = panel.getBoundingClientRect();
+      if (bounds.top < window.innerHeight && bounds.bottom > 0) top = Math.max(top, bounds.bottom);
+    }
+    const offset = firstLine.top - top - 16;
+    if (Math.abs(offset) > 2) window.scrollTo({ top: window.scrollY + offset, behavior });
+  };
+
+  position(scrollBehavior());
+  let settled = false;
+  const check = () => {
+    settled = true;
+    position('instant');
+  };
+  void document.fonts?.ready.then(() => {
+    if (settled) check();
+  });
+  window.addEventListener('scrollend', check, { once: true, signal });
+  const timer = window.setTimeout(() => {
+    window.removeEventListener('scrollend', check);
+    check();
+  }, 1400);
+  signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
 }
 
 /**

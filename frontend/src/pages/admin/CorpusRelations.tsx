@@ -231,10 +231,10 @@ export function CorpusRelations() {
             номеру тома, части тома и&nbsp;границам страниц. <code>index_fragments</code>{' '}
             привязывает вырезку этой ссылки к&nbsp;страницам и&nbsp;смещениям в&nbsp;тексте.
           </dd>
-          <dt>Цитата в разборе</dt>
+          <dt>Цитата в статье</dt>
           <dd>
-            <code>document_cuts</code> связывает разбор с&nbsp;фрагментом корпуса.{' '}
-            <code>document_id</code> указывает на разбор, <code>work_id</code>&nbsp;— на&nbsp;том,
+            <code>document_cuts</code> связывает статью с&nbsp;фрагментом корпуса.{' '}
+            <code>document_id</code> указывает на статью, <code>work_id</code>&nbsp;— на&nbsp;том,
             а&nbsp;<code>start_page_id</code> и&nbsp;<code>end_page_id</code> вместе
             со&nbsp;смещениями задают границы цитаты.
           </dd>

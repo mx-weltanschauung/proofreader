@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { documentsApi } from '../services/api';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
-import { documentStateLabel } from '../utils/documentLabels';
+import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
 import { ShareButton } from '../components/ShareButton';
 import { useKatex } from '../hooks/useKatex';
@@ -60,7 +60,7 @@ export const DocumentView: React.FC = () => {
         const response = await documentsApi.view({ nickname, slug });
         setDocument(response.data);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить документ'));
+        setError(apiErrorMessage(err, 'Не удалось загрузить статью'));
       } finally {
         setIsLoading(false);
       }
@@ -131,15 +131,15 @@ export const DocumentView: React.FC = () => {
   }, [nickname, slug, document]);
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка документа…</div>;
+    return <div className="loading-state">Загрузка статьи…</div>;
   }
 
   if (error || !document) {
     return (
       <div className="error-state">
-        <div>{error || 'Документ не найден'}</div>
+        <div>{error || 'Статья не найдена'}</div>
         <Link to="/documents" className="back-link">
-          ← Назад к документам
+          ← К статьям
         </Link>
       </div>
     );
@@ -151,13 +151,13 @@ export const DocumentView: React.FC = () => {
     <div className="document-view-container">
       <div className="document-view-header">
         <Link to="/documents" className="back-link">
-          ← Назад к документам
+          ← К статьям
         </Link>
         <div className="document-view-actions">
           {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
           {document.published_at && (
-            <ShareButton title={`${document.title} — разбор`} path={documentPath(document)} />
+            <ShareButton title={`${document.title}\u00a0— статья`} path={documentPath(document)} />
           )}
           {editable && (
             <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
@@ -185,13 +185,11 @@ export const DocumentView: React.FC = () => {
               редакционным материалом читальни. Показывается всегда, когда
               у разбора есть автор-читатель, — не часть UI, которую можно
               спрятать правкой формы. */}
-          {document.author_nickname && (
-            <p className="document-origin">Собрал читатель {document.author_nickname}</p>
-          )}
+          <p className="document-origin">{documentOriginLabel(document.author_nickname)}</p>
           <div className="document-meta">
-            <span>Создан: {new Date(document.created_at).toLocaleDateString()}</span>
+            <span>Создана: {new Date(document.created_at).toLocaleDateString()}</span>
             {document.updated_at !== document.created_at && (
-              <span>Изменён: {new Date(document.updated_at).toLocaleDateString()}</span>
+              <span>Изменена: {new Date(document.updated_at).toLocaleDateString()}</span>
             )}
           </div>
         </header>

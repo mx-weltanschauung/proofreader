@@ -62,11 +62,11 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if !mayEditDocument(claims, document) {
-		writeError(w, http.StatusForbidden, "Отправить на проверку можно только свой разбор")
+		writeError(w, http.StatusForbidden, "Отправить на проверку можно только свою статью")
 		return
 	}
 	if document.ReviewStatus == models.DocumentPending {
-		writeError(w, http.StatusConflict, "Разбор уже ждёт рассмотрения")
+		writeError(w, http.StatusConflict, "Статья уже ждёт проверки")
 		return
 	}
 
@@ -79,7 +79,7 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	// модератор — ждать очереди не от кого.
 	if document.AuthorNickname == "" && isStaffClaims(claims) {
 		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID); err != nil {
-			writeError(w, http.StatusInternalServerError, "Не удалось опубликовать разбор")
+			writeError(w, http.StatusInternalServerError, "Не удалось опубликовать статью")
 			return
 		}
 		h.respondWith(w, ctx, claims, document.ID)
@@ -95,12 +95,12 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour))
 	if err != nil {
 		log.Printf("submit document: %v", err)
-		writeError(w, http.StatusInternalServerError, "Не удалось отправить разбор на проверку")
+		writeError(w, http.StatusInternalServerError, "Не удалось отправить статью на проверку")
 		return
 	}
 	if !submitted {
 		writeError(w, http.StatusTooManyRequests,
-			"С этого адреса сегодня уже отправляли разборы. Попробуйте завтра.")
+			"С этого адреса сегодня уже отправляли статьи. Попробуйте завтра.")
 		return
 	}
 	h.respondWith(w, ctx, claims, document.ID)
@@ -144,10 +144,10 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 	ctx := context.Background()
 	if err := h.documents.Approve(ctx, document.ID, claims.UserID); err != nil {
 		if errors.Is(err, repository.ErrDocumentNotPending) {
-			writeError(w, http.StatusConflict, "Разбор уже рассмотрен")
+			writeError(w, http.StatusConflict, "Статья уже рассмотрена")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "Не удалось одобрить разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось одобрить статью")
 		return
 	}
 	h.respondWithOwnDecision(w, ctx, document.ID)
@@ -186,10 +186,10 @@ func (h *DocumentReviewHandler) Reject(w http.ResponseWriter, r *http.Request) {
 	ctx := context.Background()
 	if err := h.documents.Reject(ctx, document.ID, claims.UserID, req.Reason); err != nil {
 		if errors.Is(err, repository.ErrDocumentNotPending) {
-			writeError(w, http.StatusConflict, "Разбор уже рассмотрен")
+			writeError(w, http.StatusConflict, "Статья уже рассмотрена")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "Не удалось отклонить разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось отклонить статью")
 		return
 	}
 	h.respondWithOwnDecision(w, ctx, document.ID)
@@ -209,9 +209,9 @@ func documentReviewGuard(document *models.Document) (message string, status int,
 	case models.DocumentPending:
 		return "", 0, true
 	case models.DocumentDraft:
-		return "Разбор не подавался на проверку", http.StatusConflict, false
+		return "Статья не поступала на проверку", http.StatusConflict, false
 	default:
-		return "Разбор уже рассмотрен", http.StatusConflict, false
+		return "Статья уже рассмотрена", http.StatusConflict, false
 	}
 }
 
@@ -235,16 +235,16 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 	// сотрудник тыкался бы в чужой неопубликованный черновик через Unpublish
 	// (mayEditDocument его сюда не пускает, а isStaffClaims — пускает).
 	if document.PublishedAt == nil {
-		writeError(w, http.StatusConflict, "Разбор и так не опубликован")
+		writeError(w, http.StatusConflict, "Статья не опубликована")
 		return
 	}
 	ctx := context.Background()
 	if err := h.documents.Unpublish(ctx, document.ID); err != nil {
 		if errors.Is(err, repository.ErrDocumentNotPublished) {
-			writeError(w, http.StatusConflict, "Разбор и так не опубликован")
+			writeError(w, http.StatusConflict, "Статья не опубликована")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "Не удалось снять разбор с публикации")
+		writeError(w, http.StatusInternalServerError, "Не удалось снять статью с публикации")
 		return
 	}
 	// Задача 10: снятие — рычаг по жалобе, и час, пока краулер отдаёт снятый
@@ -266,7 +266,7 @@ func (h *DocumentReviewHandler) Mine(w http.ResponseWriter, r *http.Request) {
 	}
 	documents, err := h.documents.ListByOwner(context.Background(), claims.UserID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось получить список разборов")
+		writeError(w, http.StatusInternalServerError, "Не удалось получить список статей")
 		return
 	}
 	if documents == nil {
@@ -291,7 +291,7 @@ func (h *DocumentReviewHandler) Mine(w http.ResponseWriter, r *http.Request) {
 func (h *DocumentReviewHandler) respondWith(w http.ResponseWriter, ctx context.Context, claims *auth.Claims, id int64) {
 	document, err := h.documents.GetByID(ctx, id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось перечитать разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось перечитать статью")
 		return
 	}
 	writeJSON(w, documentForViewer(claims, document))
@@ -324,7 +324,7 @@ func (h *DocumentReviewHandler) respondWith(w http.ResponseWriter, ctx context.C
 func (h *DocumentReviewHandler) respondWithOwnDecision(w http.ResponseWriter, ctx context.Context, id int64) {
 	document, err := h.documents.GetByID(ctx, id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось перечитать разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось перечитать статью")
 		return
 	}
 	writeJSON(w, document)

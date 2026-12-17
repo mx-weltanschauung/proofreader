@@ -195,15 +195,14 @@ describe('DocumentView — пометка происхождения', () => {
   it('несёт несъёмную пометку происхождения', async () => {
     renderViewWith({ author_nickname: 'чтец' });
 
-    expect(await screen.findByText(/собрал читатель/i)).toBeInTheDocument();
+    expect(await screen.findByText(/статья читателя/i)).toBeInTheDocument();
     expect(screen.getByText(/чтец/)).toBeInTheDocument();
   });
 
-  it('у редакционного разбора пометки нет', async () => {
+  it('подписывает статью редакции', async () => {
     renderViewWith({ author_nickname: '' });
 
-    await screen.findByText('Разбор');
-    expect(screen.queryByText(/собрал читатель/i)).not.toBeInTheDocument();
+    expect(await screen.findByText('Статья редакции')).toBeInTheDocument();
   });
 });
 
@@ -240,7 +239,7 @@ describe('DocumentView — полоса состояния', () => {
     });
 
     expect(await screen.findByText(/не отправлена/i)).toBeInTheDocument();
-    expect(screen.getByText(/прежняя редакция/i)).toBeInTheDocument();
+    expect(screen.getByText(/прежнюю редакцию/i)).toBeInTheDocument();
   });
 
   it('автору опубликованного без правок говорит «на людях»', async () => {
@@ -252,7 +251,7 @@ describe('DocumentView — полоса состояния', () => {
       was_published: true,
     });
 
-    expect(await screen.findByText('Разбор на людях.')).toBeInTheDocument();
+    expect(await screen.findByText('Статья опубликована.')).toBeInTheDocument();
   });
 
   it('постороннему полосы состояния нет вовсе', async () => {
@@ -264,8 +263,8 @@ describe('DocumentView — полоса состояния', () => {
       was_published: true,
     });
 
-    await screen.findByText(/собрал читатель/i);
-    expect(screen.queryByText('Разбор на людях.')).toBeNull();
+    await screen.findByText(/статья читателя/i);
+    expect(screen.queryByText('Статья опубликована.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Править' })).toBeNull();
   });
 });
@@ -321,7 +320,7 @@ describe('DocumentView — Поделиться', () => {
     renderViewForNavigation({ author_nickname: 'ivan' }, '/documents/ivan/razbor');
     await screen.findByRole('heading', { level: 1, name: 'Разбор' });
     const data = await shareFrom(share);
-    expect(data.title).toBe('Разбор — разбор');
+    expect(data.title).toBe('Разбор — статья');
     expect(data.url).toBe(`${window.location.origin}/documents/ivan/razbor`);
   });
 

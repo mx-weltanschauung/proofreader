@@ -22,21 +22,25 @@ func TestRenderCutCarriesPrintedFolioAndItsOwnNotes(t *testing.T) {
 			StartPageID: 10, StartOffset: 0,
 			EndPageID: 10, EndOffset: len("Ленин писал[^r1]."),
 		},
-		Status: models.CutStatusOK,
+		Status: models.CutStatusOK, SourceTitle: `«Книга» <script> & "том"`,
 	}
 	pages := []*models.Page{cutPage(10, 4, "Ленин писал[^r1].\n\n[^r1]: примечание внизу полосы")}
 
-	html := renderCut(markdown.NewRenderer(), cut, pages, 2, 232)
+	html := renderDocumentCut(markdown.NewRenderer(), cut, pages, 2, &models.Work{PageOffset: 232}, firstCutPage(cut, pages), false, false)
 
 	if !strings.Contains(html, "data-cut-id=\"3\"") {
 		t.Fatalf("вклейка без своего id: %s", html)
 	}
-	// Печатная колонцифра — подпись: 4 + 232. Адрес ссылки — номер полосы.
-	if !strings.Contains(html, ">236<") {
-		t.Fatalf("печатная колонцифра не напечатана: %s", html)
+	if strings.Contains(html, "document-cut-folio") {
+		t.Fatalf("у однополосной цитаты появился номер на поле: %s", html)
 	}
-	if !strings.Contains(html, "/works/1/pages/4") {
-		t.Fatalf("ссылка в том ведёт не по номеру полосы: %s", html)
+	if strings.Count(html, "/works/1/pages/4") != 1 ||
+		!strings.Contains(html, `<a class="document-cut-citation" href="/works/1/pages/4" target="_blank" rel="noopener noreferrer">`) {
+		t.Fatalf("нет единственной ссылки на источник в новой вкладке: %s", html)
+	}
+	if !strings.Contains(html, `«Книга» &lt;script&gt; &amp; &#34;том&#34;`) ||
+		strings.Index(html, "document-cut-citation") < strings.Index(html, "Ленин писал") {
+		t.Fatalf("подпись должна быть экранирована и стоять под цитатой: %s", html)
 	}
 	// Аппарат внутри блока вклейки, а не отдельно.
 	if !strings.Contains(html, "примечание внизу полосы") {
@@ -60,7 +64,8 @@ func TestRenderCutPullsFootnoteBodyIntoSlice(t *testing.T) {
 		},
 		Status: models.CutStatusOK,
 	}
-	html := renderCut(markdown.NewRenderer(), cut, []*models.Page{cutPage(10, 4, body)}, 1, 0)
+	pages := []*models.Page{cutPage(10, 4, body)}
+	html := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), false, false)
 
 	if strings.Contains(html, "начало полосы") || strings.Contains(html, "конец полосы") {
 		t.Fatalf("срез взял лишнее: %s", html)
@@ -95,7 +100,7 @@ func TestAssembleKeepsAuthorNotesApartFromCorpus(t *testing.T) {
 	html := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{7: pages},
-		map[int64]int{1: 0}, nil)
+		nil, nil, false)
 
 	// Плейсхолдер не должен пережить сборку ни в открытой форме, ни висячим
 	// закрывающим тегом, ни пустым <p></p> на его месте (Ruling из контекста
@@ -140,7 +145,7 @@ func TestAssembleShowsStaleCutWithoutText(t *testing.T) {
 	}
 	pages := []*models.Page{cutPage(10, 4, "совершенно другой текст полосы")}
 	html := assembleDocument(markdown.NewRenderer(), "<cut id=\"7\">",
-		[]*models.DocumentCut{cut}, map[int64][]*models.Page{7: pages}, map[int64]int{1: 0}, nil)
+		[]*models.DocumentCut{cut}, map[int64][]*models.Page{7: pages}, nil, nil, false)
 
 	if strings.Contains(html, "другой текст") {
 		t.Fatalf("отвязавшаяся вклейка показала текст по уехавшим смещениям: %s", html)
@@ -164,9 +169,14 @@ func TestRenderCutTrimsLongCut(t *testing.T) {
 	}
 	pages := []*models.Page{cutPage(10, 4, long), cutPage(11, 5, long)}
 
-	trimmed := renderCutTrimmed(markdown.NewRenderer(), cut, pages, 1, 0)
-	full := renderCut(markdown.NewRenderer(), cut, pages, 1, 0)
+	trimmed := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), true, false)
+	full := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), false, false)
 
+	if !strings.Contains(full, `<span class="document-cut-folio">5</span>`) ||
+		strings.Count(full, `class="document-cut-citation"`) != 1 ||
+		strings.Count(trimmed, `class="document-cut-citation"`) != 1 {
+		t.Fatal("у многостраничной вклейки номера на полях и одна подпись в обоих состояниях")
+	}
 	if len(trimmed) >= len(full) {
 		t.Fatalf("подрезка не укоротила вклейку: %d против %d", len(trimmed), len(full))
 	}
@@ -185,8 +195,8 @@ func TestRenderCutKeepsShortCutWhole(t *testing.T) {
 		Anchor: models.Anchor{StartPageID: 10, StartOffset: 0, EndPageID: 10, EndOffset: 20},
 		Status: models.CutStatusOK, SourceTitle: "источник",
 	}
-	html := renderCutTrimmed(markdown.NewRenderer(), cut,
-		[]*models.Page{cutPage(10, 4, "короткий абзац корпуса")}, 1, 0)
+	pages := []*models.Page{cutPage(10, 4, "короткий абзац корпуса")}
+	html := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), true, false)
 	if strings.Contains(html, "document-cut--trimmed") || strings.Contains(html, "Развернуть здесь") {
 		t.Fatalf("короткая вклейка подрезана зря: %s", html)
 	}
@@ -209,7 +219,7 @@ func TestRenderCutTrimPreservesFootnoteBodyAcrossThreshold(t *testing.T) {
 	}
 	pages := []*models.Page{cutPage(10, 4, body)}
 
-	html := renderCutTrimmed(markdown.NewRenderer(), cut, pages, 1, 0)
+	html := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), true, false)
 
 	if !strings.Contains(html, "document-cut--trimmed") {
 		t.Fatalf("вклейка не подрезана вовсе — фикстура не проверяет порядок операций: %s", html[:200])
@@ -227,7 +237,7 @@ func TestAssembleShowsBrokenCutWithoutLink(t *testing.T) {
 		Status: models.CutStatusOK, SourceTitle: "Ленин. Что делать? // ПСС, т. 6, с. 236",
 	}
 	html := assembleDocument(markdown.NewRenderer(), "<cut id=\"7\">",
-		[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, map[int64]int{}, nil)
+		[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, nil, nil, false)
 
 	if !strings.Contains(html, "document-cut--broken") || !strings.Contains(html, "Что делать?") {
 		t.Fatalf("битая вклейка не показана снимком: %s", html)
@@ -275,7 +285,7 @@ func TestAssembleGivesEachCutItsOwnFootnoteNamespace(t *testing.T) {
 	html := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut1, cut2},
 		map[int64][]*models.Page{1: pages1, 2: pages2},
-		map[int64]int{1: 0, 2: 0}, nil)
+		nil, nil, false)
 
 	fnrefRe := regexp.MustCompile(`id="fnref:([^"]+)"`)
 	matches := fnrefRe.FindAllStringSubmatch(html, -1)
@@ -304,7 +314,7 @@ func TestAssembleGivesEachCutItsOwnFootnoteNamespace(t *testing.T) {
 	if !named {
 		t.Fatal("cutOrdinal не нашёл вклейку, которую называет тело")
 	}
-	fullHTML := renderCut(markdown.NewRenderer(), cut2, pages2, ordinal2, 0)
+	fullHTML := renderDocumentCut(markdown.NewRenderer(), cut2, pages2, ordinal2, nil, firstCutPage(cut2, pages2), false, false)
 	if !strings.Contains(fullHTML, `fnref:v2-12-r1`) {
 		t.Fatalf("догрузка (Full) второй вклейки назначила бы другую область имён, чем полная сборка: %s", fullHTML)
 	}

@@ -99,7 +99,7 @@ func TestDocumentPageCarriesTitleBodyAndCanonical(t *testing.T) {
 		t.Fatalf("Document: %v", err)
 	}
 
-	if want := "Что делать? — разбор читателя чтец — " + site.Name(); doc.Title != want {
+	if want := "Что делать? — статья читателя чтец — " + site.Name(); doc.Title != want {
 		t.Errorf("заглавие %q, ожидалось %q", doc.Title, want)
 	}
 	if want := "https://lib.example.org/documents/чтец/chto-delat"; doc.Canonical != want {
@@ -112,7 +112,7 @@ func TestDocumentPageCarriesTitleBodyAndCanonical(t *testing.T) {
 		t.Errorf("собранного тела нет на странице:\n%s", doc.Body)
 	}
 	// Несъёмная пометка происхождения: её печатает читальня, а не автор.
-	if !strings.Contains(doc.Body, "Собрал читатель чтец") {
+	if !strings.Contains(doc.Body, "Статья читателя чтец") {
 		t.Errorf("нет пометки о том, кто собрал разбор:\n%s", doc.Body)
 	}
 	if doc.Description == "" || strings.Contains(doc.Description, "<") {
@@ -138,7 +138,7 @@ func TestStaffDocumentUsesShortAddressWithoutSignature(t *testing.T) {
 	if strings.Contains(doc.Title, "читателя") {
 		t.Errorf("сотруднический разбор подписан читателем: %q", doc.Title)
 	}
-	if strings.Contains(doc.Body, "Собрал читатель") {
+	if !strings.Contains(doc.Body, "Статья редакции") {
 		t.Errorf("сотруднический разбор подписан читателем:\n%s", doc.Body)
 	}
 }

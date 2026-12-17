@@ -72,13 +72,22 @@ describe('DocumentForm — состояние и отправка на пров�
     });
   });
 
+  it('показывает место вклейки и хранит исходный тег в редакторе', async () => {
+    const source = 'До вклейки\n\n<cut id="9">\n\nПосле вклейки';
+    vi.mocked(documentsApi.get).mockReturnValue(ok(doc({ markdown_content: source })));
+    renderEdit();
+
+    expect(await screen.findByText('Вклейка из книги')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Текст статьи (Markdown)' })).toHaveValue(source);
+  });
+
   it('показывает автору, какая редакция на людях', async () => {
     vi.mocked(documentsApi.get).mockReturnValue(
       ok(doc({ published_at: '2026-09-18T00:00:00Z', review_status: 'на_рассмотрении' })),
     );
     renderEdit();
 
-    expect(await screen.findByText(/на людях — прежняя редакция/i)).toBeInTheDocument();
+    expect(await screen.findByText(/читатели пока видят прежнюю редакцию/i)).toBeInTheDocument();
   });
 
   it('называет причину отказа словами', async () => {
@@ -108,14 +117,14 @@ describe('DocumentForm — состояние и отправка на пров�
     vi.mocked(documentsApi.submit).mockRejectedValue({
       response: {
         status: 429,
-        data: { message: 'С этого адреса сегодня уже отправляли разборы. Попробуйте завтра.' },
+        data: { message: 'С этого адреса сегодня уже отправляли статьи. Попробуйте завтра.' },
       },
     });
     renderEdit();
 
     await userEvent.click(await screen.findByRole('button', { name: /отправить на проверку/i }));
 
-    expect(await screen.findByText(/уже отправляли разборы/i)).toBeInTheDocument();
+    expect(await screen.findByText(/уже отправляли статьи/i)).toBeInTheDocument();
   });
 
   it('снимает опубликованный разбор с публикации', async () => {
@@ -131,7 +140,7 @@ describe('DocumentForm — состояние и отправка на пров�
       nickname: 'чтец',
       slug: 'razbor-o-chernyshevskom',
     });
-    expect(await screen.findByText(/снят с публикации/i)).toBeInTheDocument();
+    expect(await screen.findByText(/снята с публикации/i)).toBeInTheDocument();
   });
 
   it('предупреждает, что правка снятого с очереди разбора вернула его в черновики', async () => {
@@ -146,7 +155,7 @@ describe('DocumentForm — состояние и отправка на пров�
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(
-      await screen.findByText(/вернула разбор в черновики.*отправ.*снова/is),
+      await screen.findByText(/вы изменили статью.*отправьте её на проверку ещё раз/is),
     ).toBeInTheDocument();
   });
 
@@ -164,7 +173,7 @@ describe('DocumentForm — состояние и отправка на пров�
     vi.mocked(documentsApi.get).mockReturnValue(ok(doc()));
     renderEdit();
 
-    expect(await screen.findByText(/этот разбор собрал другой читатель/i)).toBeInTheDocument();
+    expect(await screen.findByText(/эту статью написал другой читатель/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/заглавие/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Вклейка' })).toBeNull();
@@ -184,7 +193,7 @@ describe('DocumentForm — состояние и отправка на пров�
     vi.mocked(documentsApi.get).mockReturnValue(ok(doc()));
     renderEdit();
 
-    expect(await screen.findByText(/этот разбор собрал другой читатель/i)).toBeInTheDocument();
+    expect(await screen.findByText(/эту статью написал другой читатель/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/заглавие/i)).toBeNull();
   });
 
@@ -196,7 +205,7 @@ describe('DocumentForm — состояние и отправка на пров�
 
     expect(await screen.findByDisplayValue('Разбор о Чернышевском')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Вклейка' })).toBeInTheDocument();
-    expect(screen.queryByText(/этот разбор собрал другой читатель/i)).toBeNull();
+    expect(screen.queryByText(/эту статью написал другой читатель/i)).toBeNull();
   });
 
   it('гостю форма разбора предлагает записаться, а не редактировать', async () => {
@@ -205,7 +214,7 @@ describe('DocumentForm — состояние и отправка на пров�
     renderEdit();
 
     expect(
-      await screen.findByText(/собирать и публиковать свой разбор может только читатель/i),
+      await screen.findByText(/войдите в читальню, чтобы написать статью/i),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/заглавие/i)).toBeNull();
   });

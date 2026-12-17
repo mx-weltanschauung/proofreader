@@ -176,7 +176,7 @@ describe('Header', () => {
   // сотрудник (тот же экран `documentsApi.list` открывает и без токена).
   it('показывает «Разборы» гостю, рядом с «Подборки»', () => {
     renderHeader();
-    expect(screen.getByRole('link', { name: 'Разборы' })).toHaveAttribute('href', '/documents');
+    expect(screen.getByRole('link', { name: 'Статьи' })).toHaveAttribute('href', '/documents');
   });
 
   it('гостю показывает «Записаться» и не показывает служебных разделов', () => {
@@ -540,7 +540,7 @@ describe('Header', () => {
         within(main)
           .getAllByRole('link')
           .map((a) => a.textContent),
-      ).toEqual(['Указатель', 'Подборки', 'Разборы', 'Нужна помощь']);
+      ).toEqual(['Указатель', 'Подборки', 'Статьи', 'Нужна помощь']);
     });
 
     it('администратору оставляет три частые ссылки и все разделы', async () => {
@@ -688,7 +688,7 @@ describe('Header', () => {
         'aria-current',
         'page',
       );
-      expect(screen.getByRole('link', { name: 'Разборы' })).not.toHaveAttribute('aria-current');
+      expect(screen.getByRole('link', { name: 'Статьи' })).not.toHaveAttribute('aria-current');
       await waitFor(() => expect(suggestionsApi.queue).toHaveBeenCalled());
     });
 
@@ -712,7 +712,7 @@ describe('Header', () => {
 
     it('не отмечает раздел, чей адрес лишь начинается теми же буквами', () => {
       renderHeader('/documentsX');
-      expect(screen.getByRole('link', { name: 'Разборы' })).not.toHaveAttribute('aria-current');
+      expect(screen.getByRole('link', { name: 'Статьи' })).not.toHaveAttribute('aria-current');
     });
   });
 

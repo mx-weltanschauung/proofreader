@@ -55,7 +55,7 @@ describe('StaffSections', () => {
       '/admin/stats',
     );
     const work = screen.getByRole('region', { name: 'Работа' });
-    expect(within(work).getByRole('link', { name: 'Разборы на проверку' })).toHaveAttribute(
+    expect(within(work).getByRole('link', { name: 'Статьи на проверку' })).toHaveAttribute(
       'href',
       '/documents/review',
     );

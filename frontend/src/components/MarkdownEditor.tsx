@@ -4,7 +4,11 @@ import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 import 'katex/dist/katex.min.css';
-import { markdownPreviewOptions, sanitizedMarkdownPreviewOptions } from './markdownPreviewOptions';
+import {
+  documentMarkdownPreviewOptions,
+  markdownPreviewOptions,
+  sanitizedMarkdownPreviewOptions,
+} from './markdownPreviewOptions';
 import { useReadingPrefs } from '../contexts/readingPrefsContext';
 import { resolveTheme } from '../contexts/readingPrefs';
 import InnerImageZoom from 'react-inner-image-zoom';
@@ -31,6 +35,7 @@ interface MarkdownEditorProps {
    * trusted call sites keep today's behavior exactly.
    */
   sanitizeUntrustedContent?: boolean;
+  previewDocumentCuts?: boolean;
 }
 
 type EditorViewMode = 'editor-preview' | 'editor-scan';
@@ -43,11 +48,14 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   imageUrl,
   showMarkupHints = false,
   sanitizeUntrustedContent = false,
+  previewDocumentCuts = false,
 }) => {
   const [value, setValue] = React.useState(initialContent);
-  const previewOptions = sanitizeUntrustedContent
-    ? sanitizedMarkdownPreviewOptions
-    : markdownPreviewOptions;
+  const previewOptions = previewDocumentCuts
+    ? documentMarkdownPreviewOptions
+    : sanitizeUntrustedContent
+      ? sanitizedMarkdownPreviewOptions
+      : markdownPreviewOptions;
   const [viewMode, setViewMode] = React.useState<EditorViewMode>(
     imageUrl ? 'editor-scan' : 'editor-preview',
   );

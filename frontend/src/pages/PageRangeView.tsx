@@ -1,6 +1,7 @@
 import { TranslationLinks } from '../components/TranslationLinks';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { QuoteContextLink } from '../components/QuoteContextLink';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { HelpContext } from '../components/help/HelpContext';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
@@ -74,9 +75,13 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
   if (!content) return <div className="loading-state">Загрузка страниц…</div>;
 
   if ('error' in content) {
+    const first = pageNumberFromHash(hash);
     return (
       <div className="error-state">
         <div>{content.error}</div>
+        {first !== undefined && searchParams.has('quote') && (
+          <QuoteContextLink workId={workId} page={first} />
+        )}
         <Link to={workPath({ id: workId })} className="back-link">
           ← К&nbsp;работе
         </Link>
@@ -102,6 +107,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       quote={{
         start: searchParams.get('quote') ?? '',
         end: searchParams.get('to') ?? '',
+        cutHash: searchParams.get('cut_hash') ?? undefined,
         endPage: Number.isSafeInteger(quoteEndPage) ? quoteEndPage : undefined,
       }}
       citation={{

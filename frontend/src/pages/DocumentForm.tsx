@@ -44,7 +44,7 @@ export const DocumentForm: React.FC = () => {
         setTitle(response.data.title);
         setMarkdownContent(response.data.markdown_content);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить документ'));
+        setError(apiErrorMessage(err, 'Не удалось загрузить статью'));
       } finally {
         setIsLoading(false);
       }
@@ -76,7 +76,7 @@ export const DocumentForm: React.FC = () => {
           },
         );
         setDoc(response.data);
-        toast.success('Документ изменён!');
+        toast.success('Черновик сохранён');
         // Update() на сервере молча откатывает «на_рассмотрении» в
         // «черновик» при любой правке тела — интерфейс обязан сказать об
         // этом автору, а не промолчать: иначе заявка исчезает из очереди
@@ -84,10 +84,7 @@ export const DocumentForm: React.FC = () => {
         // уводим автора на страницу просмотра, — иначе предупреждение
         // мелькнёт и пропадёт незамеченным.
         if (wasQueued && response.data.review_status !== 'на_рассмотрении') {
-          setNotice(
-            'Правка вернула разбор в черновики: чтобы он снова встал в очередь, ' +
-              'отправьте его на проверку снова.',
-          );
+          setNotice('Вы изменили статью. Отправьте её на проверку ещё раз.');
           return;
         }
         navigate(documentPath(response.data));
@@ -96,15 +93,12 @@ export const DocumentForm: React.FC = () => {
           title,
           markdown_content: markdownContent,
         });
-        toast.success('Документ создан!');
+        toast.success('Черновик сохранён');
         navigate(documentPath(response.data));
       }
     } catch (err: unknown) {
       setError(
-        apiErrorMessage(
-          err,
-          isEdit ? 'Не удалось сохранить документ' : 'Не удалось создать документ',
-        ),
+        apiErrorMessage(err, isEdit ? 'Не удалось сохранить статью' : 'Не удалось создать статью'),
       );
     } finally {
       setIsSaving(false);
@@ -119,9 +113,18 @@ export const DocumentForm: React.FC = () => {
     try {
       const response = await documentsApi.submit({ nickname, slug });
       setDoc(response.data);
-      toast.success('Разбор отправлен на проверку');
+      toast.success(
+        response.data.review_status === 'на_рассмотрении'
+          ? 'Статья отправлена на проверку'
+          : 'Статья опубликована',
+      );
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось отправить разбор на проверку'));
+      setError(
+        apiErrorMessage(
+          err,
+          editorial ? 'Не удалось опубликовать статью' : 'Не удалось отправить статью на проверку',
+        ),
+      );
     } finally {
       setIsReviewActionPending(false);
     }
@@ -138,9 +141,9 @@ export const DocumentForm: React.FC = () => {
       // публикации» для нового doc — отдельное уведомление тут было бы
       // дублем тех же слов.
       setDoc(response.data);
-      toast.success('Разбор снят с публикации');
+      toast.success('Статья снята с публикации');
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось снять разбор с публикации'));
+      setError(apiErrorMessage(err, 'Не удалось снять статью с публикации'));
     } finally {
       setIsReviewActionPending(false);
     }
@@ -171,13 +174,13 @@ export const DocumentForm: React.FC = () => {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
-          ← К документам
+          ← К статьям
         </Link>
         <div className="document-form-header">
-          <h1>{isEdit ? 'Изменить документ' : 'Новый документ'}</h1>
+          <h1>{isEdit ? 'Изменить статью' : 'Новая статья'}</h1>
         </div>
         <div className="document-form-join-invite">
-          <p>Собирать и публиковать свой разбор может только читатель, вошедший в читальню.</p>
+          <p>Войдите в читальню, чтобы написать статью.</p>
           <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
             Записаться
           </Link>
@@ -187,7 +190,7 @@ export const DocumentForm: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка документа…</div>;
+    return <div className="loading-state">Загрузка статьи…</div>;
   }
 
   // Чужой разбор правит только его автор — то же правило, что стоит на
@@ -200,18 +203,15 @@ export const DocumentForm: React.FC = () => {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
-          ← К документам
+          ← К статьям
         </Link>
         <div className="document-form-header">
-          <h1>Изменить документ</h1>
+          <h1>Изменить статью</h1>
         </div>
         <div className="document-form-join-invite">
-          <p>
-            Этот разбор собрал другой читатель — править его может только он. Читальня чужие разборы
-            не переписывает.
-          </p>
+          <p>Эту статью написал другой читатель. Править её может только автор.</p>
           <Link to={documentPath(doc)} className="btn btn-primary">
-            Читать разбор
+            Читать статью
           </Link>
         </div>
       </div>
@@ -220,13 +220,14 @@ export const DocumentForm: React.FC = () => {
 
   // Кнопка отправки на проверку не показывается, пока разбор уже стоит в
   // очереди — второй раз отправлять там нечего.
+  const editorial = doc?.author_nickname === '' && user?.role !== 'reader';
   const showSubmitForReview = isEdit && doc && doc.review_status !== 'на_рассмотрении';
   const showUnpublish = isEdit && doc && !!doc.published_at;
 
   return (
     <div className="document-form-container">
       <div className="document-form-header">
-        <h1>{isEdit ? 'Изменить документ' : 'Новый документ'}</h1>
+        <h1>{isEdit ? 'Изменить статью' : 'Новая статья'}</h1>
       </div>
 
       {doc && (
@@ -234,7 +235,7 @@ export const DocumentForm: React.FC = () => {
           <p className="document-state-label">{documentStateLabel(doc)}</p>
           {doc.review_status === 'отклонено' && doc.reject_reason && (
             <p className="document-state-reject-reason">
-              Отклонён редактором: {DOCUMENT_REJECT_LABEL[doc.reject_reason]}
+              Отклонена редактором: {DOCUMENT_REJECT_LABEL[doc.reject_reason]}
             </p>
           )}
         </div>
@@ -253,10 +254,14 @@ export const DocumentForm: React.FC = () => {
               onClick={() => void handleSubmitForReview()}
             >
               {isReviewActionPending
-                ? 'Отправляем…'
-                : doc.published_at
-                  ? 'Отправить правку на проверку'
-                  : 'Отправить на проверку'}
+                ? editorial
+                  ? 'Публикуем…'
+                  : 'Отправляем…'
+                : editorial
+                  ? 'Опубликовать'
+                  : doc.published_at
+                    ? 'Отправить правку на проверку'
+                    : 'Отправить на проверку'}
             </button>
           )}
           {showUnpublish && (
@@ -281,13 +286,14 @@ export const DocumentForm: React.FC = () => {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            placeholder="Заглавие документа"
+            placeholder="Заглавие статьи"
             className="title-input"
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="content">Содержимое (Markdown)</label>
+          <label htmlFor="content">Текст статьи (Markdown)</label>
+          {!isEdit && <p>Сохраните черновик, чтобы добавить цитату из книги.</p>}
           {isEdit && slug && (
             <div className="form-group">
               <button
@@ -306,8 +312,11 @@ export const DocumentForm: React.FC = () => {
               onClose={() => setShowCutPicker(false)}
             />
           )}
+          <p>Полная вёрстка статьи видна после сохранения.</p>
           <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
             <MarkdownEditor
+              previewDocumentCuts
+              textareaLabel="Текст статьи (Markdown)"
               initialContent={markdownContent}
               onChange={setMarkdownContent}
               onSubmit={handleSubmit}
@@ -336,7 +345,7 @@ export const DocumentForm: React.FC = () => {
                 : 'Создание…'
               : isEdit
                 ? 'Сохранить'
-                : 'Создать документ'}
+                : 'Создать черновик'}
           </button>
         </div>
       </div>

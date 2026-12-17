@@ -14,7 +14,7 @@ import (
 // что у conceptListCap.
 const documentListCap = 500
 
-// Document — разбор читателя или редакции: авторский текст с вклеенными
+// Document — статья читателя или редакции: авторский текст с вклеенными
 // кусками корпуса.
 //
 // nickname пуст у сотруднического разбора (первый, короткий адрес
@@ -46,9 +46,9 @@ func (s *Source) Document(ctx context.Context, nickname, slug string) (*Doc, err
 	// брать его из запроса значило бы верить запросу там, где есть данные.
 	path := documentPath(d.AuthorNickname, d.Slug)
 
-	title := OneLine(d.Title) + " — разбор — " + site.Name()
+	title := OneLine(d.Title) + " — статья — " + site.Name()
 	if d.AuthorNickname != "" {
-		title = OneLine(d.Title) + " — разбор читателя " + d.AuthorNickname + " — " + site.Name()
+		title = OneLine(d.Title) + " — статья читателя " + d.AuthorNickname + " — " + site.Name()
 	}
 
 	var body strings.Builder
@@ -57,7 +57,9 @@ func (s *Source) Document(ctx context.Context, nickname, slug string) (*Doc, err
 	// кто собрал текст, и автор её убрать не может — она печатается здесь, а
 	// не берётся полем из тела разбора.
 	if d.AuthorNickname != "" {
-		body.WriteString("<p>Собрал читатель " + Esc(d.AuthorNickname) + "</p>\n")
+		body.WriteString("<p>Статья читателя " + Esc(d.AuthorNickname) + "</p>\n")
+	} else {
+		body.WriteString("<p>Статья редакции</p>\n")
 	}
 	body.WriteString(page.BodyHTML)
 
@@ -107,7 +109,7 @@ func (s *Source) DocumentList(ctx context.Context) (*Doc, error) {
 	}
 
 	var body strings.Builder
-	body.WriteString("<h1>Разборы</h1>\n<ul>\n")
+	body.WriteString("<h1>Статьи</h1>\n<ul>\n")
 	for _, d := range documents {
 		label := Esc(OneLine(d.Title))
 		if d.AuthorNickname != "" {
@@ -119,8 +121,8 @@ func (s *Source) DocumentList(ctx context.Context) (*Doc, error) {
 	body.WriteString("</ul>\n")
 
 	return &Doc{
-		Title:       "Разборы — " + site.Name(),
-		Description: "Разборы читателей и редакции: авторский текст с вклеенными кусками корпуса.",
+		Title:       "Статьи — " + site.Name(),
+		Description: "Статьи читателей и редакции.",
 		Canonical:   s.abs("/documents"),
 		ImageURL:    s.abs("/og/site/documents.png"),
 		OGType:      "website",

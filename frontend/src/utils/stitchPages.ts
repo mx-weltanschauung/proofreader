@@ -112,7 +112,7 @@ function isPrintedHyphen(left: string, right: string, words: Set<string>): boole
  * нередко приходится на слово внутри курсива или ссылки, и тогда дефис лежит
  * не в самом абзаце, а глубже.
  */
-function dropTrailingHyphen(paragraph: Element): void {
+function dropTrailingHyphen(paragraph: Element): boolean {
   const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
   let last: Text | null = null;
   let node = walker.nextNode();
@@ -120,8 +120,10 @@ function dropTrailingHyphen(paragraph: Element): void {
     if ((node.nodeValue ?? '').trim() !== '') last = node as Text;
     node = walker.nextNode();
   }
-  if (!last) return;
-  last.nodeValue = (last.nodeValue ?? '').trimEnd().slice(0, -1);
+  const text = last?.nodeValue?.trimEnd();
+  if (!last || !text?.endsWith('-')) return false;
+  last.nodeValue = text.slice(0, -1);
+  return true;
 }
 
 /**
@@ -418,18 +420,17 @@ function stitchBatch(
       paragraph = { block, node: paragraphIn(block)!, owner: boundary!.owner };
     }
     if (!('host' in paragraph.owner)) updated = paragraph;
-    if (
+    const droppedHyphen =
       hyphenated &&
       !isPrintedHyphen(
         tailText,
         headText,
         words ?? vocabulary([left.text, page.text], [false, true]),
-      )
-    ) {
+      ) &&
       dropTrailingHyphen(paragraph.node);
-    }
 
     const seam = makeSeam(page.source.pageNumber, marker);
+    if (droppedHyphen) seam.dataset.sourceTailHyphen = String(left.source.pageNumber);
     seam.append(...Array.from(head.childNodes));
     if (!hyphenated && !STICKS_TO_WORD.test(headText)) paragraph.node.append(' ');
     paragraph.node.append(seam);

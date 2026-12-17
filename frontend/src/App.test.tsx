@@ -66,7 +66,7 @@ describe('App — маршрут /documents/review', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', { name: 'Очередь разборов' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Статьи на проверку' })).toBeInTheDocument();
     // waitFor, а не голое expect: заголовок появляется в DOM раньше, чем
     // React успевает прогнать пассивный эффект, который и делает запрос.
     // findByRole ждёт DOM, а вызова не ждал никто — тест давал красное
@@ -158,7 +158,7 @@ describe('App — маршрут /documents/new', () => {
     // первая трансформация модулей в тестовой среде укладывается не всегда в
     // 1000 мс по умолчанию.
     expect(
-      await screen.findByRole('heading', { name: 'Новый документ' }, { timeout: 5000 }),
+      await screen.findByRole('heading', { name: 'Новая статья' }, { timeout: 5000 }),
     ).toBeInTheDocument();
     // Регрессия выглядела бы так: DocumentView запросит
     // documentsApi.view({ slug: 'new' }) вместо показа формы создания —

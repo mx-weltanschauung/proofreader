@@ -54,12 +54,12 @@ describe('DocumentList', () => {
   // витрины.
   it('озаглавлена «Разборы»', async () => {
     renderList();
-    expect(await screen.findByRole('heading', { name: 'Разборы' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Статьи' })).toBeInTheDocument();
   });
 
   it('на пустом каталоге говорит о разборах, а не о документах', async () => {
     renderList();
-    expect(await screen.findByText('Разборов пока нет.')).toBeInTheDocument();
+    expect(await screen.findByText('Здесь пока нет статей.')).toBeInTheDocument();
   });
 
   it('печатает подпись читателя и дату публикации, а не создания', async () => {
@@ -78,7 +78,7 @@ describe('DocumentList', () => {
 
     renderList();
 
-    expect(await screen.findByText('Собрал читатель чтец')).toBeInTheDocument();
+    expect(await screen.findByText('Статья читателя чтец')).toBeInTheDocument();
     const publishedDate = new Date('2026-09-19T00:00:00Z').toLocaleDateString();
     const createdDate = new Date('2026-09-01T00:00:00Z').toLocaleDateString();
     expect(await screen.findByText(new RegExp(publishedDate))).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('DocumentList', () => {
       isLoading: false,
     });
     renderList();
-    expect(await screen.findByRole('link', { name: 'Собрать разбор' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Написать статью' })).toHaveAttribute(
       'href',
       '/documents/new',
     );

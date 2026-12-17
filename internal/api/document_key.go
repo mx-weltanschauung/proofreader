@@ -30,9 +30,9 @@ func loadDocumentByKey(w http.ResponseWriter, r *http.Request, store DocumentSto
 	document, err := store.GetByAuthorSlug(context.Background(), nickname, slug)
 	if err != nil {
 		if storageNotFound(err) {
-			writeError(w, http.StatusNotFound, "Разбор не найден")
+			writeError(w, http.StatusNotFound, "Статья не найдена")
 		} else {
-			writeError(w, http.StatusInternalServerError, "Не удалось прочитать разбор")
+			writeError(w, http.StatusInternalServerError, "Не удалось прочитать статью")
 		}
 		return nil, false
 	}

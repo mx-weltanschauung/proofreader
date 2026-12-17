@@ -319,8 +319,8 @@ func TestSiteCardCountsOnlyPublicDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cardInput: %v", err)
 	}
-	if in.Footer != "Разборов: 2" {
-		t.Fatalf("подпись карточки витрины: %q, ожидалось «Разборов: 2» (черновик не считается, читательский считается наравне с сотрудническим)", in.Footer)
+	if in.Footer != "Статей: 2" {
+		t.Fatalf("подпись карточки витрины: %q, ожидалось «Статей: 2» (черновик не считается, читательский считается наравне с сотрудническим)", in.Footer)
 	}
 	if !stampGot.Equal(newer) {
 		t.Errorf("метка времени карточки: %v, ожидалась метка самой свежей публичной строки %v", stampGot, newer)

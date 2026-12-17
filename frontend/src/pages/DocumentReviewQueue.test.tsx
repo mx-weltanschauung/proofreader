@@ -59,6 +59,7 @@ describe('DocumentReviewQueue', () => {
   it('показывает заглавие, подпись автора и ссылку на предпросмотр', async () => {
     renderQueue();
 
+    expect(await screen.findByRole('heading', { name: 'Статьи на проверку' })).toBeInTheDocument();
     expect(await screen.findByText('Про Ленина')).toBeInTheDocument();
     expect(screen.getByText(/чтец/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /предпросмотр/i })).toHaveAttribute(

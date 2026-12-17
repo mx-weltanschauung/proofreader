@@ -115,6 +115,7 @@ export interface ReadingSurfaceProps {
    * внешних адресов вырезок указателя — тогда подсвечивается одно начало.
    */
   quote?: QuoteSpan;
+  quoteReady?: boolean;
   /**
    * Данные для кнопки «Цитировать»/«Ссылка» — необязателен: у элемента
    * подборки (CollectionRead) нет ни автора, ни названия работы, ни издания
@@ -172,6 +173,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   emptyState = <p>В диапазоне этой главы нет страниц.</p>,
   highlightTerms = [],
   quote = EMPTY_QUOTE,
+  quoteReady = true,
   citation,
   noteChapterId,
   pageJump,
@@ -294,20 +296,20 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   usePageSeams(contentRef, [pages], markPlace);
   useSearchHighlight(contentRef, highlightTerms, true, [pages, footnotesHtml]);
 
-  // Ставится после хуков, наполняющих текст: якорь из присланной ссылки
-  // ищется в уже отрисованных секциях.
-  useHashAnchor(pages);
-
-  // Номер полосы для ?quote= — из хэша адреса (#chapter-page-N), а не из
-  // видимой сейчас страницы: сужение должно указывать место, названное самой
-  // ссылкой, а не то, что читатель успел прокрутить. Прыжок к этому хэшу уже
-  // делает useHashAnchor выше — здесь хэш только читается, второй раз не
-  // прыгаем. Нет якоря в адресе — undefined, и useQuoteHighlight поиск не
-  // начинает вовсе: адрес без места ничего не подтверждает, а подсветка
-  // первого совпадения в главе до 742 полос завела бы читателя не туда молча.
-  const { hash } = useLocation();
-  const quotePageNumber = pageNumberFromHash(hash);
-  const quoteMatch = useQuoteHighlight(contentRef, quote, quotePageNumber, [pages, footnotesHtml]);
+  const { hash, key, pathname } = useLocation();
+  const anchorPage = pageNumberFromHash(hash);
+  const quotePageNumber = quoteReady ? anchorPage : undefined;
+  const hasQuoteAddress =
+    anchorPage !== undefined && (!!quote.start || quote.cutHash !== undefined);
+  useHashAnchor(pages, !quoteReady || hasQuoteAddress);
+  const quoteMatch = useQuoteHighlight(
+    contentRef,
+    quote,
+    quotePageNumber,
+    [pages, footnotesHtml],
+    `${key}:${pathname}${hash}`,
+    hasQuoteAddress ? hash.slice(1) : undefined,
+  );
 
   // У тома offset нулевой, колонцифра совпадает с номером — дублировать её
   // незачем. Печатный номер добавляется в подпись для скринридера только там,

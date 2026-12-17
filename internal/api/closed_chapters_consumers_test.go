@@ -290,14 +290,14 @@ func TestCutFromClosedPageUnavailable(t *testing.T) {
 	works := &fakeWorkStore{getFn: func(context.Context, int64) (*models.Work, error) { return &models.Work{ID: 1}, nil }}
 
 	html, _, err := assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, works, doc, nil,
-		spanStore{1: {{Start: 5, End: 5}}})
+		spanStore{1: {{Start: 5, End: 5}}}, cutAssemblyOptions{})
 	if err != nil || !strings.Contains(html, "document-cut--unavailable") ||
 		strings.Contains(html, "Секретный источник") || strings.Contains(html, "закрытой главы") {
 		t.Fatalf("err=%v html=%s", err, html)
 	}
 	// Без закрытых полос в диапазоне — собирается как прежде.
 	html, _, _ = assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, works, doc, nil,
-		spanStore{1: {{Start: 9, End: 9}}})
+		spanStore{1: {{Start: 9, End: 9}}}, cutAssemblyOptions{})
 	if strings.Contains(html, "document-cut--unavailable") || !strings.Contains(html, "document-cut-body") {
 		t.Fatalf("открытая вклейка: %s", html)
 	}

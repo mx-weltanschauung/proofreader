@@ -17,14 +17,14 @@ import { jumpToAnchor } from '../utils/anchorNav';
  * повторном нажатии тот же самый, и одной сменой адреса второго прыжка не
  * сделать.
  */
-export function useHashAnchor(contentKey: unknown): void {
+export function useHashAnchor(contentKey: unknown, skip = false): void {
   const { hash } = useLocation();
 
   useEffect(() => {
-    if (!hash) return;
+    if (!hash || skip) return;
     // Хэш может указывать на полосу, которой в этой главе нет: ссылка собрана
     // руками или диапазон главы с тех пор изменился. Молчание уместнее ошибки,
     // поэтому неудача якоря здесь и остаётся неудачей.
     jumpToAnchor(hash.slice(1));
-  }, [hash, contentKey]);
+  }, [hash, contentKey, skip]);
 }

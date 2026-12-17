@@ -15,7 +15,7 @@ func TestDocumentAuthorLinksStayReadableAndPassSiteCheck(t *testing.T) {
 		`<a href="https://lib.example.org/concepts/y">понятие</a> · ` +
 		`<a href="../soseden.html">сосед</a></p>` +
 		`<div class="document-cut"><div class="document-cut-page">` +
-		`<a class="document-cut-folio" href="/works/100/pages/2">2</a>` +
+		`<a class="document-cut-citation" href="/works/100/pages/2">Источник</a>` +
 		`<p>Вклейка <a href="в скобках" target="_blank">слова</a>.</p></div>` +
 		`<li id="fn:c1-2-1"><a class="fn-back" href="#fnref:c1-2-1">1</a> сирота</li></div>`}}
 	out := build(t, src)
@@ -25,7 +25,7 @@ func TestDocumentAuthorLinksStayReadableAndPassSiteCheck(t *testing.T) {
 		`<a href="https://lib.example.org/works/49-lenin-t06/chapters/10-x">глава</a>`,
 		`<a href="https://lib.example.org/concepts/y">понятие</a>`,
 		`[сосед](../soseden.html)`,
-		`<a class="document-cut-folio" href="../works/100-stalin-t01/10-anarhizm-ili-socializm.html#p2">2</a>`,
+		`<a class="document-cut-citation" href="../works/100-stalin-t01/10-anarhizm-ili-socializm.html#p2">Источник</a>`,
 		`Вклейка [слова](в скобках).`,
 		`<span class="fn-back">1</span> сирота`)
 	problems, err := sitecheck.Run(sitecheck.Options{Dir: out, AllowedExternal: "https://lib.example.org/"})

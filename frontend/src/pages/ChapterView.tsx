@@ -11,6 +11,7 @@ import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
 import type { Chapter, ChapterPage, Work } from '../types';
 import { ChapterTocDrawer } from '../components/ChapterTocDrawer';
 import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
+import { QuoteContextLink } from '../components/QuoteContextLink';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { DownloadMenu } from '../components/DownloadMenu';
@@ -52,7 +53,7 @@ import { useScrollDockAction } from '../contexts/scrollDockContext';
 import { CreditLinks } from '../components/CreditLinks';
 import { articleKindLabel, authorsOf } from '../utils/credits';
 import { chapterTypeLabel } from '../utils/chapterTypeLabel';
-import { pageAnchorId } from '../utils/pageAnchor';
+import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { jumpToAnchor, markAddress } from '../utils/anchorNav';
 import { plural } from '../utils/volumeLabel';
 import { missingPageMessage, parsePrintedPage, resolvePageJump } from '../utils/pageJump';
@@ -85,6 +86,7 @@ export const ChapterView: React.FC = () => {
   const quote = searchParams.get('quote') ?? '';
   const quoteTo = searchParams.get('to') ?? '';
   const quoteEndPage = Number(searchParams.get('to_page') ?? NaN);
+  const cutHash = searchParams.get('cut_hash') ?? undefined;
   const { user } = useAuth();
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [work, setWork] = useState<Work | null>(null);
@@ -163,6 +165,7 @@ export const ChapterView: React.FC = () => {
   );
 
   useEffect(() => {
+    let cancelled = false;
     const loadData = async () => {
       // Битый сегмент работы или главы (numericId вернул null): грузить
       // нечего, но флаг загрузки обязан сброситься — иначе экран вечно висит
@@ -183,21 +186,25 @@ export const ChapterView: React.FC = () => {
           chaptersApi.list(workId),
         ]);
 
+        if (cancelled) return;
         setChapter(chapterResponse.data);
         setWork(workResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить главу'));
+        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить главу'));
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
     // поэтому промис здесь честно отбрасывается, а не проглатывается.
     void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [workId, chapterId]);
 
   // Дата и причина закрытия нужны только сотруднику и только на странице
@@ -580,9 +587,13 @@ export const ChapterView: React.FC = () => {
   // запускал), но добавлены в условие ради сужения типов: дальше по функции
   // workId и chapterId используются как обычные number, без запасных `?? `.
   if (error || !chapter || !work || workId === null || chapterId === null) {
+    const first = pageNumberFromHash(location.hash);
     return (
       <div className="error-state">
         <div>{error || 'Глава не найдена'}</div>
+        {workId !== null && first !== undefined && quote && (
+          <QuoteContextLink workId={workId} page={first} />
+        )}
         <Link
           to={workId !== null ? workPath({ id: workId, slug: work?.slug }) : '/'}
           className="back-link"
@@ -638,9 +649,11 @@ export const ChapterView: React.FC = () => {
         headingTitle={chapter.title}
         crumbs={chapterCrumbs}
         highlightTerms={highlightTerms}
+        quoteReady={chapter.id === chapterId && work.id === workId}
         quote={{
           start: quote,
           end: quoteTo,
+          cutHash,
           endPage: Number.isSafeInteger(quoteEndPage) ? quoteEndPage : undefined,
         }}
         citation={{
