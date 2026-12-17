@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"proofreader/internal/models"
 )
@@ -32,7 +33,7 @@ func reanchorDocumentCuts(ctx context.Context, store DocumentCutStore, pageID in
 			continue
 		}
 
-		start, end, ok := reanchor(c.Anchor, pageID, text)
+		start, end, ok := reanchorUniqueCut(c.Anchor, pageID, text)
 		if !ok {
 			// Смещения не затираем: автору надо видеть, где было.
 			if c.Status != models.CutStatusStale {
@@ -58,10 +59,36 @@ func reanchorDocumentCuts(ctx context.Context, store DocumentCutStore, pageID in
 		// вырезки на этом месте — "machine" (подтверждение относилось к
 		// прежнему тексту), у вклейки подтверждать нечего с самого начала.
 		if c.Status == models.CutStatusStale {
+			if c.StartPageID != c.EndPageID {
+				pages, err := store.PagesOfCut(ctx, c)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				current := *c
+				current.StartHash, current.EndHash = startHash, endHash
+				current.StartOffset, current.EndOffset = start, end
+				if !validCutBounds(&current, pages) {
+					continue
+				}
+			}
 			if err := store.SetStatus(ctx, c.ID, models.CutStatusOK); err != nil {
 				errs = append(errs, err)
 			}
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// У вклейки одинаковые якоря не дают права выбрать ближайшее совпадение.
+func reanchorUniqueCut(a models.Anchor, pageID int64, text string) (int, int, bool) {
+	unique := func(quote string) bool {
+		at := strings.Index(text, quote)
+		return quote != "" && at >= 0 && !strings.Contains(text[at+1:], quote)
+	}
+	if (a.StartPageID == pageID && !unique(a.HeadQuote)) ||
+		(a.EndPageID == pageID && !unique(a.TailQuote)) {
+		return 0, 0, false
+	}
+	return reanchor(a, pageID, text)
 }

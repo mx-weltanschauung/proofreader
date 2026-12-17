@@ -184,7 +184,7 @@ func TestDocumentCutHandlerFullReturnsWholeCutForOwnDocument(t *testing.T) {
 		t.Fatalf("разбор ответа: %v", err)
 	}
 
-	trimmed := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, 0, firstCutPage(cut, pages), true, false)
+	trimmed := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), true, false)
 	if strings.Count(got.HTML, `class="document-cut-citation"`) != 1 ||
 		!strings.Contains(got.HTML, `target="_blank" rel="noopener noreferrer"`) {
 		t.Fatal("полный ответ должен содержать одну библиографическую ссылку")

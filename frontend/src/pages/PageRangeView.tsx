@@ -102,6 +102,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       quote={{
         start: searchParams.get('quote') ?? '',
         end: searchParams.get('to') ?? '',
+        cutHash: searchParams.get('cut_hash') ?? undefined,
         endPage: Number.isSafeInteger(quoteEndPage) ? quoteEndPage : undefined,
       }}
       citation={{

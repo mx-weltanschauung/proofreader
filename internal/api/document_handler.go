@@ -22,15 +22,21 @@ type DocumentHandler struct {
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):
 	// удаление разбора — тот же случай, что снятие с публикации, только без
 	// возврата назад. nil означает «кэшей нет», как и у DocumentReviewHandler.
-	cache  *ServingCache
-	closed ClosedStore
-	spans  ClosedSpansStore
+	cache    *ServingCache
+	closed   ClosedStore
+	spans    ClosedSpansStore
+	chapters cutChapterStore
 }
 
 // WithClosed подключает хранилище закрытых работ: вклейки закрытых работ
 // собираются недоступными не-сотруднику. nil — ничего не скрывается.
 func (h *DocumentHandler) WithClosed(c ClosedStore) *DocumentHandler {
 	h.closed = c
+	return h
+}
+
+func (h *DocumentHandler) WithCutChapters(chapters cutChapterStore) *DocumentHandler {
+	h.chapters = chapters
 	return h
 }
 
@@ -371,7 +377,6 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := context.Background()
 
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
@@ -389,7 +394,7 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
-	htmlContent, _, err := assembleDocumentFor(ctx, h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), false)
+	htmlContent, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), cutAssemblyOptions{chapters: h.chapters})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return

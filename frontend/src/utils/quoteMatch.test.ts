@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { flattenText, markQuote, markQuotes, normalizeQuote } from './quoteMatch';
+import { createHash } from 'node:crypto';
+import {
+  flattenText,
+  markQuote,
+  markQuotes,
+  markVerifiedQuote,
+  normalizeQuote,
+} from './quoteMatch';
 
 function root(html: string): HTMLElement {
   const el = document.createElement('div');
@@ -301,4 +308,33 @@ it('берёт конец цитаты на указанной полосе, е�
   expect(el.querySelector('[data-page="2"] .quote-hit')).toHaveTextContent(
     'Другой текст, общий конец',
   );
+});
+
+describe('проверяемый адрес вклейки', () => {
+  const digest = async (text: string) => createHash('sha256').update(text).digest('hex');
+  const hash = createHash('sha256').update('4\nЕсли до 6 лет\n5\nа затем конец.\n').digest('hex');
+  const span = { start: 'Если до', end: 'затем конец.', endPage: 5, cutHash: hash };
+  const page4 =
+    '<p data-page="4">До начала. Если <i>до</i> 6 лет<sup class="footnote-ref">2</sup></p>';
+  const page5 = '<p data-page="5">а затем конец. После цитаты.</p>';
+
+  it('проверяет весь текст по полосам и пропускает указатель сноски', async () => {
+    const el = root(page4 + page5);
+    expect(await markVerifiedQuote(el, span, 4, new AbortController().signal, digest)).toBe('hit');
+    expect(Array.from(el.querySelectorAll('mark'), (mark) => mark.textContent).join('')).toBe(
+      'Если до 6 лета затем конец.',
+    );
+  });
+
+  it.each([
+    page4.replace('6 лет', '7 лет') + page5,
+    page4.replace('До начала.', 'Если до этого.') + page5,
+    page4 + page5.replace('data-page="5"', 'data-page="6"'),
+  ])('оставляет текст без меток при несовпадении или неоднозначности', async (markup) => {
+    const el = root(markup);
+    expect(await markVerifiedQuote(el, span, 4, new AbortController().signal, digest)).toBe(
+      'unverified',
+    );
+    expect(el.querySelector('mark')).toBeNull();
+  });
 });

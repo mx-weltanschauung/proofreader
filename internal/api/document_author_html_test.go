@@ -84,7 +84,7 @@ func TestAssembleStripsRawHTMLFromAuthorBody(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := assembleDocument(markdown.NewRenderer(), tc.body,
-				nil, map[int64][]*models.Page{}, map[int64]int{}, nil, false)
+				nil, map[int64][]*models.Page{}, nil, nil, false)
 
 			if bad := unsafeMarkupIn(got); len(bad) > 0 {
 				t.Errorf("исполняемое уехало клиенту: %v\n%s", bad, got)
@@ -109,7 +109,7 @@ func TestAuthorMarkdownKeepsHarmlessMarkup(t *testing.T) {
 		"Сноска автора[^1].\n\n[^1]: тело сноски\n"
 
 	got := assembleDocument(markdown.NewRenderer(), body,
-		nil, map[int64][]*models.Page{}, map[int64]int{}, nil, false)
+		nil, map[int64][]*models.Page{}, nil, nil, false)
 
 	for _, want := range []string{
 		"<em>курсив</em>", "<strong>жирный</strong>",
@@ -200,9 +200,9 @@ func TestAssembleSplicesCutByteForByteBesideStrippedAuthorHTML(t *testing.T) {
 	got := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{7: pages},
-		map[int64]int{1: 232}, nil, false)
+		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, false)
 
-	want := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, 232, firstCutPage(cut, pages), true, false)
+	want := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, &models.Work{PageOffset: 232}, firstCutPage(cut, pages), true, false)
 	if !strings.Contains(got, want) {
 		t.Fatalf("вывод вклейки изменился побайтово.\nждали:\n%s\n\nполучили:\n%s", want, got)
 	}
@@ -230,7 +230,7 @@ func TestCutOutputUnaffectedByAuthorHTMLSuppression(t *testing.T) {
 	}
 	pages := []*models.Page{cutPage(10, 4, corpusCutMarkdown)}
 
-	solo := renderCut(markdown.NewRenderer(), cut, pages, 1, 232)
+	solo := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, &models.Work{PageOffset: 232}, firstCutPage(cut, pages), false, false)
 
 	// Ручная таблица корпуса и её <br> обязаны доехать до читателя как есть:
 	// это печатная таблица тома, а не текст, который пишет читатель.
@@ -243,7 +243,7 @@ func TestCutOutputUnaffectedByAuthorHTMLSuppression(t *testing.T) {
 	assembled := assembleDocument(markdown.NewRenderer(), "<cut id=\"3\">",
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{3: pages},
-		map[int64]int{1: 232}, nil, false)
+		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, false)
 	if !strings.Contains(assembled, solo) {
 		t.Fatalf("сборка отдала вклейку не побайтово.\nодиночный рендер:\n%s\n\nсборка:\n%s", solo, assembled)
 	}

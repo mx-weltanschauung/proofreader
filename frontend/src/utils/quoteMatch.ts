@@ -67,12 +67,20 @@ export function pageOfNode(node: Node): number | null {
  * под абзац (MarginNotes.tsx): слова читателя не текст полосы, и без отсева
  * они попали бы и в ключ новой цитаты, и в поиск места старой.
  */
-export function flattenText(root: HTMLElement): FlatText {
+export function flattenText(root: HTMLElement, strict = false): FlatText {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => {
       const parent = node.parentElement;
       if (!parent || parent.closest('script, style, .katex, .page-marker, .margin-note-host'))
         return NodeFilter.FILTER_REJECT;
+      if (
+        strict &&
+        parent.closest(
+          'button, template, [hidden], [aria-hidden="true"], .footnotes, .footnote-ref, .notes-group',
+        )
+      ) {
+        return NodeFilter.FILTER_REJECT;
+      }
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -113,7 +121,7 @@ export function flattenText(root: HTMLElement): FlatText {
   return { text: chars.join(''), nodes, offsets, pages };
 }
 
-export type QuoteMatch = 'hit' | 'multiple' | 'partial' | 'miss';
+export type QuoteMatch = 'hit' | 'multiple' | 'partial' | 'miss' | 'unverified';
 
 /**
  * Адрес места в тексте — ПАРА якорей, а не одна строка.
@@ -133,6 +141,7 @@ export interface QuoteSpan {
   end?: string;
   /** Номер последней полосы, если он известен из сохранённого диапазона. */
   endPage?: number;
+  cutHash?: string;
 }
 
 /**
@@ -217,6 +226,99 @@ export function markQuote(root: HTMLElement, span: QuoteSpan, pageNumber?: numbe
 
   if (found.endMissing) return 'partial';
   return found.more ? 'multiple' : 'hit';
+}
+
+function uniquePageKey(flat: FlatText, page: number, key: string): number | undefined {
+  const indices: number[] = [];
+  for (let i = 0; i < flat.pages.length; i++) {
+    if (flat.pages[i] === page) indices.push(i);
+  }
+  const occurrences = contiguousOccurrences(
+    indices.map((i) => flat.text[i]).join(''),
+    indices,
+    key,
+  );
+  return occurrences.length === 1 ? indices[occurrences[0]] : undefined;
+}
+
+function verifiedQuoteRange(
+  root: HTMLElement,
+  span: QuoteSpan,
+  firstPage: number,
+  lastPage: number,
+) {
+  const flat = flattenText(root, true);
+  const start = normalizeQuote(span.start);
+  const end = normalizeQuote(span.end ?? '');
+  const from = uniquePageKey(flat, firstPage, start);
+  const tail = uniquePageKey(flat, lastPage, end);
+  if (from === undefined || tail === undefined || tail < from) return null;
+  const to = tail + end.length;
+  if (to < from + start.length) return null;
+
+  const fragments: string[] = [];
+  let page = firstPage;
+  let startAt = from;
+  for (let i = from; i < to; i++) {
+    const n = flat.pages[i];
+    if (n === page) continue;
+    // Пробельный узел между секциями полос не принадлежит ни одной из них.
+    if (n === null) {
+      if (flat.text[i] === ' ') continue;
+      return null;
+    }
+    if (n !== page + 1) return null;
+    const text = normalizeQuote(flat.text.slice(startAt, i));
+    if (!text) return null;
+    fragments.push(`${page}\n${text}\n`);
+    page = n;
+    startAt = i;
+  }
+  if (page !== lastPage) return null;
+  fragments.push(`${page}\n${normalizeQuote(flat.text.slice(startAt, to))}\n`);
+  return { flat, from, to, payload: fragments.join('') };
+}
+
+async function quoteDigest(text: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function markVerifiedQuote(
+  root: HTMLElement,
+  span: QuoteSpan,
+  firstPage: number,
+  signal: AbortSignal,
+  digest = quoteDigest,
+): Promise<QuoteMatch> {
+  const { cutHash, endPage } = span;
+  if (
+    !cutHash ||
+    !/^[a-f0-9]{64}$/.test(cutHash) ||
+    !normalizeQuote(span.start) ||
+    !normalizeQuote(span.end ?? '') ||
+    endPage === undefined ||
+    !Number.isSafeInteger(endPage) ||
+    endPage < firstPage
+  ) {
+    return 'unverified';
+  }
+
+  const candidate = verifiedQuoteRange(root, span, firstPage, endPage);
+  if (!candidate) return 'unverified';
+  let confirmed: boolean;
+  try {
+    confirmed = (await digest(candidate.payload)) === cutHash;
+  } catch {
+    return 'unverified';
+  }
+  if (!confirmed || signal.aborted) return 'unverified';
+
+  // Маркеры заметок и швы могут обновить DOM, пока вычисляется хеш.
+  const current = verifiedQuoteRange(root, span, firstPage, endPage);
+  if (current?.payload !== candidate.payload) return 'unverified';
+  wrapRange(current.flat, current.from, current.to, 'quote-hit');
+  return 'hit';
 }
 
 /** Пролёт цитаты в плоских координатах: [from, to). */

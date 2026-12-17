@@ -85,6 +85,7 @@ export const ChapterView: React.FC = () => {
   const quote = searchParams.get('quote') ?? '';
   const quoteTo = searchParams.get('to') ?? '';
   const quoteEndPage = Number(searchParams.get('to_page') ?? NaN);
+  const cutHash = searchParams.get('cut_hash') ?? undefined;
   const { user } = useAuth();
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [work, setWork] = useState<Work | null>(null);
@@ -163,6 +164,7 @@ export const ChapterView: React.FC = () => {
   );
 
   useEffect(() => {
+    let cancelled = false;
     const loadData = async () => {
       // Битый сегмент работы или главы (numericId вернул null): грузить
       // нечего, но флаг загрузки обязан сброситься — иначе экран вечно висит
@@ -183,21 +185,25 @@ export const ChapterView: React.FC = () => {
           chaptersApi.list(workId),
         ]);
 
+        if (cancelled) return;
         setChapter(chapterResponse.data);
         setWork(workResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить главу'));
+        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить главу'));
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
     // поэтому промис здесь честно отбрасывается, а не проглатывается.
     void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [workId, chapterId]);
 
   // Дата и причина закрытия нужны только сотруднику и только на странице
@@ -638,9 +644,11 @@ export const ChapterView: React.FC = () => {
         headingTitle={chapter.title}
         crumbs={chapterCrumbs}
         highlightTerms={highlightTerms}
+        quoteReady={chapter.id === chapterId && work.id === workId}
         quote={{
           start: quote,
           end: quoteTo,
+          cutHash,
           endPage: Number.isSafeInteger(quoteEndPage) ? quoteEndPage : undefined,
         }}
         citation={{

@@ -31,6 +31,14 @@ export interface QuoteNoticeProps {
 export const QuoteNotice: React.FC<QuoteNoticeProps> = ({ match, editedAt }) => {
   if (match === null || match === 'hit') return null;
 
+  if (match === 'unverified') {
+    return (
+      <div className="quote-notice quote-notice-miss" role="status">
+        Не удалось точно найти отрывок.
+      </div>
+    );
+  }
+
   if (match === 'miss') {
     const text = editedAt
       ? 'Цитата не нашлась: текст этой полосы изменился с тех пор, как на неё сослались.' +

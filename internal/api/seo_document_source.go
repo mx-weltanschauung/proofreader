@@ -25,6 +25,7 @@ type SEODocumentSource struct {
 	closed    ClosedStore
 	spans     ClosedSpansStore
 	archive   bool
+	chapters  cutChapterStore
 }
 
 // WithClosedSpans подключает закрытые главы: краулер без токена, поэтому вклейка,
@@ -44,6 +45,11 @@ func (a *SEODocumentSource) WithClosed(c ClosedStore) *SEODocumentSource {
 // WithArchiveCuts собирает полные вклейки с адресами полос для локального архива.
 func (a *SEODocumentSource) WithArchiveCuts() *SEODocumentSource {
 	a.archive = true
+	return a
+}
+
+func (a *SEODocumentSource) WithCutChapters(chapters cutChapterStore) *SEODocumentSource {
+	a.chapters = chapters
 	return a
 }
 
@@ -110,7 +116,7 @@ func (a *SEODocumentSource) Page(
 	if err != nil {
 		return nil, fmt.Errorf("закрытые работы: %w", err)
 	}
-	body, cutCount, err := assembleDocumentFor(ctx, a.renderer, a.cuts, a.works, document, closed, a.spans, a.archive)
+	body, cutCount, err := assembleDocumentFor(ctx, a.renderer, a.cuts, a.works, document, closed, a.spans, cutAssemblyOptions{archive: a.archive, chapters: a.chapters})
 	if err != nil {
 		return nil, fmt.Errorf("сборка разбора %q: %w", slug, err)
 	}
