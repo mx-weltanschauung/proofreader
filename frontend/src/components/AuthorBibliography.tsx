@@ -199,7 +199,7 @@ function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; titl
         {text.label}
         {text.extent === 'abridged' && ' (сокр.)'}
         {detailed && detail ? ` · ${detail}` : edition && ` · ${edition}`}
-        <span className="visually-hidden"> · «{title}»</span>
+        <span className="visually-hidden"> · {title}</span>
       </Link>
     );
   };
@@ -217,7 +217,7 @@ function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; titl
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? 'Свернуть' : `Ещё\u00a0${more.length}`}
-            <span className="visually-hidden"> · «{title}»</span>
+            <span className="visually-hidden"> · {title}</span>
           </button>
         )}
       </div>
