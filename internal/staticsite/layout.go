@@ -67,7 +67,7 @@ func (g *Generator) page(s shell) string {
 		b.WriteString(`<a href="` + href(HomeFile+"#collections") + `">Подборки</a>`)
 	}
 	if len(g.documents) > 0 {
-		b.WriteString(`<a href="` + href(HomeFile+"#documents") + `">Разборы</a>`)
+		b.WriteString(`<a href="` + href(HomeFile+"#documents") + `">Статьи</a>`)
 	}
 	if !g.NoSearch {
 		b.WriteString(`<a href="` + href(SearchFile) + `">Поиск</a>`)

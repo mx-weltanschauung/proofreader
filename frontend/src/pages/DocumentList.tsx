@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import type { Document } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentPath } from '../utils/documentPaths';
+import { documentOriginLabel } from '../utils/documentLabels';
 import './DocumentList.css';
 
 export const DocumentList: React.FC = () => {
@@ -22,7 +23,7 @@ export const DocumentList: React.FC = () => {
         const response = await documentsApi.list();
         setDocuments(response.data || []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить разборы'));
+        setError(apiErrorMessage(err, 'Не удалось загрузить статьи'));
       } finally {
         setIsLoading(false);
       }
@@ -34,13 +35,13 @@ export const DocumentList: React.FC = () => {
   }, []);
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка разборов…</div>;
+    return <div className="loading-state">Загрузка статей…</div>;
   }
 
   return (
     <div className="document-list-container">
       <div className="document-list-header">
-        <h1>Разборы</h1>
+        <h1>Статьи</h1>
       </div>
 
       {error && <div className="error-message">{error}</div>}
@@ -48,19 +49,14 @@ export const DocumentList: React.FC = () => {
       {editable && (
         <div className="document-list-actions">
           <Link to="/documents/new" className="create-document-button">
-            Собрать разбор
+            Написать статью
           </Link>
         </div>
       )}
 
       {documents.length === 0 ? (
         <div className="empty-state">
-          <p>Разборов пока нет.</p>
-          {editable && (
-            <Link to="/documents/new" className="create-document-button">
-              Собрать первый разбор
-            </Link>
-          )}
+          <p>Здесь пока нет статей.</p>
         </div>
       ) : (
         <div className="documents-grid">
@@ -69,9 +65,9 @@ export const DocumentList: React.FC = () => {
               <h3>{document.title}</h3>
               {/* Несъёмная пометка происхождения — тот же текст и то же
                   условие, что на странице просмотра (DocumentView.tsx). */}
-              {document.author_nickname && (
-                <p className="document-card-origin">Собрал читатель {document.author_nickname}</p>
-              )}
+              <p className="document-card-origin">
+                {documentOriginLabel(document.author_nickname)}
+              </p>
               {/* Витрина — список ОПУБЛИКОВАННЫХ разборов (ListPublished
                   сортирует по published_at DESC), поэтому дата тут —
                   публикация, не создание черновика: она отвечает на вопрос
@@ -80,7 +76,7 @@ export const DocumentList: React.FC = () => {
                   отфильтровал непубликованные), но тип общий с черновиком —
                   запасное значение честное, а не утверждающее обратное `!`. */}
               <p className="document-meta">
-                Опубликован:{' '}
+                Опубликована:{' '}
                 {new Date(document.published_at ?? document.created_at).toLocaleDateString()}
               </p>
             </Link>

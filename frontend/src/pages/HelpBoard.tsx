@@ -33,7 +33,7 @@ export function HelpBoard() {
   return (
     <div className="help-page">
       <h1>Нужна помощь</h1>
-      <p>Попросите сверить текст, найти источник или дать отзыв на разбор.</p>
+      <p>Попросите сверить текст, найти источник или дать отзыв на статью.</p>
       <div className="help-line">
         {isAuthenticated ? (
           <>

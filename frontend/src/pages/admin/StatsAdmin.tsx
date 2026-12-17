@@ -24,7 +24,7 @@ const PERIODS = [1, 7, 30, 90] as const;
 const KINDS: { kind: StatsTopKind; label: string }[] = [
   { kind: 'work', label: 'Тома' },
   { kind: 'chapter', label: 'Главы' },
-  { kind: 'document', label: 'Разборы' },
+  { kind: 'document', label: 'Статьи' },
   { kind: 'collection', label: 'Подборки' },
   { kind: 'concept', label: 'Понятия' },
   { kind: 'edition', label: 'Издания' },

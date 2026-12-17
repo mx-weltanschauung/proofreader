@@ -9,7 +9,7 @@ import type { DocumentRejectReason } from '../types';
  *  русских подписей не отдаёт вовсе, только код причины. */
 export const DOCUMENT_REJECT_LABEL: Record<DocumentRejectReason, string> = {
   не_по_теме: 'Не по теме читальни',
-  текст_без_разбора: 'Корпус без вашего разбора',
+  текст_без_разбора: 'В статье только цитаты. Добавьте свой текст.',
   брань_или_оскорбления: 'Брань или оскорбления',
   нарушает_закон: 'Нарушает закон',
 };
@@ -83,16 +83,20 @@ export function documentStateKind(doc: DocumentStateFields): DocumentStateKind {
 export function documentStateLabel(doc: DocumentStateFields): string {
   switch (documentStateKind(doc)) {
     case 'pending-over-live':
-      return 'Правка ждёт проверки; на людях — прежняя редакция.';
+      return 'Правка ждёт проверки. Читатели пока видят прежнюю редакцию.';
     case 'edited-over-live':
-      return 'Правка сохранена, но на проверку не отправлена; на людях — прежняя редакция.';
+      return 'Правка сохранена и ещё не отправлена на проверку. Читатели пока видят прежнюю редакцию.';
     case 'live':
-      return 'Разбор на людях.';
+      return 'Статья опубликована.';
     case 'taken':
-      return 'Разбор снят с публикации. Черновик остался у вас.';
+      return 'Статья снята с публикации. Черновик остался у вас.';
     case 'pending':
-      return 'Разбор ждёт проверки.';
+      return 'Статья ждёт проверки.';
     case 'draft':
       return 'Черновик виден только вам.';
   }
+}
+
+export function documentOriginLabel(nickname: string): string {
+  return nickname ? `Статья читателя ${nickname}` : 'Статья редакции';
 }

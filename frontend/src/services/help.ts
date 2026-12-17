@@ -206,7 +206,7 @@ export interface HelpSuggestion {
 export const HELP_KINDS: Record<HelpKind, string> = {
   proofread: 'Вычитка',
   source: 'Поиск источника',
-  review: 'Отзыв на разбор',
+  review: 'Отзыв на статью',
 };
 
 export const HELP_STATES: Record<HelpState, string> = {

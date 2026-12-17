@@ -259,8 +259,8 @@ func TestRejectAlreadyApprovedDocumentIsConflict(t *testing.T) {
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("отказ одобренному: код %d (%s)", rr.Code, rr.Body.String())
 	}
-	if got := errorMessage(t, rr.Body.Bytes()); got != "Разбор уже рассмотрен" {
-		t.Fatalf("сообщение %q, ожидалось «Разбор уже рассмотрен»", got)
+	if got := errorMessage(t, rr.Body.Bytes()); got != "Статья уже рассмотрена" {
+		t.Fatalf("сообщение %q, ожидалось «Статья уже рассмотрена»", got)
 	}
 	if store.docs[1].ReviewStatus != models.DocumentApproved {
 		t.Fatal("отказ второго модератора перезаписал чужое решение")
@@ -286,8 +286,8 @@ func TestApproveUnsubmittedDraftIsConflict(t *testing.T) {
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("одобрение неотправленного черновика: код %d (%s)", rr.Code, rr.Body.String())
 	}
-	if got := errorMessage(t, rr.Body.Bytes()); got != "Разбор не подавался на проверку" {
-		t.Fatalf("сообщение %q, ожидалось «Разбор не подавался на проверку»", got)
+	if got := errorMessage(t, rr.Body.Bytes()); got != "Статья не поступала на проверку" {
+		t.Fatalf("сообщение %q, ожидалось «Статья не поступала на проверку»", got)
 	}
 	if store.docs[1].PublishedAt != nil {
 		t.Fatal("черновик опубликован без отправки — приватный текст ушёл наружу без согласия автора")
@@ -297,7 +297,7 @@ func TestApproveUnsubmittedDraftIsConflict(t *testing.T) {
 // TestApproveRaceWithStaleHandlerCheckIsConflict — второй, атомарный уровень
 // guard'а: если состояние сменилось МЕЖДУ проверкой на уровне обработчика и
 // записью (гонка двух модераторов), repository.ErrDocumentNotPending обязан
-// дойти до ответа тем же 409 «Разбор уже рассмотрен», а не 500. Гонку
+// дойти до ответа тем же 409 «Статья уже рассмотрена», а не 500. Гонку
 // подделывает approveErr фейка — сам фейк-стор не умеет две параллельные
 // записи, но обязан правильно ПЕРЕВЕСТИ ошибку репозитория в код ответа.
 func TestApproveRaceWithStaleHandlerCheckIsConflict(t *testing.T) {
@@ -314,8 +314,8 @@ func TestApproveRaceWithStaleHandlerCheckIsConflict(t *testing.T) {
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("гонка модераторов: код %d (%s), ожидался 409", rr.Code, rr.Body.String())
 	}
-	if got := errorMessage(t, rr.Body.Bytes()); got != "Разбор уже рассмотрен" {
-		t.Fatalf("сообщение %q, ожидалось «Разбор уже рассмотрен»", got)
+	if got := errorMessage(t, rr.Body.Bytes()); got != "Статья уже рассмотрена" {
+		t.Fatalf("сообщение %q, ожидалось «Статья уже рассмотрена»", got)
 	}
 }
 

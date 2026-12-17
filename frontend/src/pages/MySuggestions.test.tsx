@@ -317,8 +317,8 @@ describe('MySuggestions', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Мои разборы' })).toBeInTheDocument();
-    expect(screen.getByText(/разборов пока нет/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мои статьи' })).toBeInTheDocument();
+    expect(screen.getByText(/здесь пока нет статей/i)).toBeInTheDocument();
   });
 
   it('не даёт уйти, пока ник не набран верно, и зовёт deleteMe по клику', async () => {
@@ -376,8 +376,8 @@ describe('MySuggestions', () => {
     expect(screen.getByText(/ник останется занятым навсегда/i)).toBeInTheDocument();
     expect(screen.queryByText(/заведёт новую, чужую этой, учётную запись/i)).toBeNull();
     // Неопубликованный черновик назван отдельно и честно.
-    expect(screen.getByText(/неопубликованный черновик разбора/i)).toBeInTheDocument();
-    expect(screen.getByText(/удалите его до\s+ухода/i)).toBeInTheDocument();
+    expect(screen.getByText(/черновики статей/i)).toBeInTheDocument();
+    expect(screen.getByText(/удалите до\s+ухода/i)).toBeInTheDocument();
   });
 
   it('читателю без ника (случай, которого схема не допускает) пустое поле кнопку не включает', async () => {

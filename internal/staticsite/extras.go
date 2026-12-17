@@ -132,7 +132,7 @@ func (g *Generator) writeDocuments() error {
 		if err := g.write(p, g.page(shell{path: p, title: d.Title, body: b.String(), prod: prod})); err != nil {
 			return err
 		}
-		g.addTitle("document", d.Title, "Разбор", p)
+		g.addTitle("document", d.Title, "Статья", p)
 	}
 	return nil
 }
@@ -146,7 +146,7 @@ func (g *Generator) writeHomeExtras(b *strings.Builder) {
 		b.WriteString("</ul></section>\n")
 	}
 	if len(g.documents) > 0 {
-		b.WriteString(`<section id="documents"><h2>Разборы</h2><ul>` + "\n")
+		b.WriteString(`<section id="documents"><h2>Статьи</h2><ul>` + "\n")
 		for _, d := range g.documents {
 			writeCatalogLink(b, DocumentFile(d.ID, d.Slug), d.Title)
 		}

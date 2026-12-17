@@ -65,9 +65,9 @@ func documentVisibleTo(claims *auth.Claims, d *models.Document) (status int, mes
 	if !d.WasPublished {
 		// Никогда не публиковался — черновик не выдаёт даже факт своего
 		// существования.
-		return http.StatusNotFound, "Разбор не найден", false
+		return http.StatusNotFound, "Статья не найдена", false
 	}
-	return http.StatusGone, "Разбор снят с публикации", false
+	return http.StatusGone, "Статья снята с публикации", false
 }
 
 // documentForViewer отдаёт разбор так, как его вправе видеть пришедший.

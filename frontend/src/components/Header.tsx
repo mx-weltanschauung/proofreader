@@ -253,7 +253,7 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
               Подборки
             </HeaderLink>
             <HeaderLink to="/documents" pathname={location.pathname}>
-              Разборы
+              Статьи
             </HeaderLink>
             {helpRequestsEnabled && (
               <HeaderLink to="/help-requests" pathname={location.pathname}>

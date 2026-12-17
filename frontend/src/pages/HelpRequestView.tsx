@@ -101,14 +101,14 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
           {request.material && (
             <p>
               <Link to={request.material}>
-                {request.kind === 'review' ? 'Открыть разбор' : 'Открыть материал'}
+                {request.kind === 'review' ? 'Открыть статью' : 'Открыть материал'}
               </Link>
             </p>
           )}
           {request.private_review && (
             <p className="help-meta">
               {request.is_author
-                ? 'Черновик доступен вам. Читатели смогут открыть разбор после публикации'
+                ? 'Черновик доступен вам. Читатели смогут открыть статью после публикации'
                 : 'Текст черновика доступен автору'}
             </p>
           )}

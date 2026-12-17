@@ -58,7 +58,7 @@ func NewDocumentHandler(
 // documentTitleMaxRunes — потолок заглавия. Число не с потолка: колонка
 // documents.title объявлена varchar(500), и Postgres считает её в ЗНАКАХ, а
 // не байтах. Без этой проверки 501-й знак ронял вставку ошибкой хранилища, и
-// автор получал 500 «Не удалось создать разбор» вместо внятного отказа;
+// автор получал 500 «Не удалось создать статью» вместо внятного отказа;
 // пустое заглавие проходило вовсе — клиент его не пускает, но клиент не
 // единственный вход.
 const documentTitleMaxRunes = 500
@@ -70,7 +70,7 @@ const documentTitleMaxRunes = 500
 func validateDocumentTitle(raw string) (title, message string) {
 	title = strings.TrimSpace(raw)
 	if title == "" {
-		return "", "Нужно заглавие разбора"
+		return "", "Нужно заглавие статьи"
 	}
 	if utf8.RuneCountInString(title) > documentTitleMaxRunes {
 		return "", fmt.Sprintf("Заглавие длиннее %d знаков", documentTitleMaxRunes)
@@ -114,7 +114,7 @@ func (h *DocumentHandler) List(w http.ResponseWriter, r *http.Request) {
 	ctx := context.Background()
 	documents, err := h.documentRepo.ListPublished(ctx, limit, offset)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось получить список разборов")
+		writeError(w, http.StatusInternalServerError, "Не удалось получить список статей")
 		return
 	}
 
@@ -201,7 +201,7 @@ func (h *DocumentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.documentRepo.Create(ctx, document); err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось создать разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось создать статью")
 		return
 	}
 
@@ -225,7 +225,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if !mayEditDocument(claims, document) {
-		writeError(w, http.StatusForbidden, "Правка чужого разбора недоступна")
+		writeError(w, http.StatusForbidden, "Изменить статью может только автор")
 		return
 	}
 
@@ -248,7 +248,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	document.MarkdownContent = req.MarkdownContent
 
 	if err := h.documentRepo.Update(ctx, document); err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось сохранить разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось сохранить статью")
 		return
 	}
 
@@ -321,12 +321,12 @@ func validateCutPlaceholders(ctx context.Context, cuts DocumentCutStore, documen
 	ids = uniqueIDs(cutPlaceholderIDs(body))
 	known, err := cuts.ByIDs(ctx, documentID, ids)
 	if err != nil {
-		return nil, "Не удалось проверить вклейки разбора", http.StatusInternalServerError
+		return nil, "Не удалось проверить вклейки статьи", http.StatusInternalServerError
 	}
 	// ByIDs сверяет document_id, поэтому чужая вклейка сюда не попадёт и счёт
 	// не сойдётся — это та же проверка, что и на несуществующую.
 	if len(known) != len(ids) {
-		return nil, "Разбор ссылается на вклейку, которой нет", http.StatusBadRequest
+		return nil, "Статья ссылается на вклейку, которой нет", http.StatusBadRequest
 	}
 	return ids, "", 0
 }
@@ -345,12 +345,12 @@ func (h *DocumentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if !mayEditDocument(claims, document) {
-		writeError(w, http.StatusForbidden, "Удаление чужого разбора недоступно")
+		writeError(w, http.StatusForbidden, "Удалить статью может только автор")
 		return
 	}
 
 	if err := h.documentRepo.Delete(ctx, document.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось удалить разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось удалить статью")
 		return
 	}
 
@@ -386,12 +386,12 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 	// недоверенный рендерер авторского текста.
 	closed, err := closedSetFor(r, h.closed)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось собрать разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
 	htmlContent, _, err := assembleDocumentFor(ctx, h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось собрать разбор")
+		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
 

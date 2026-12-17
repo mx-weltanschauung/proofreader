@@ -208,7 +208,7 @@ func (h *HelpHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "review" {
 		path, ok := h.helpLink(r, req.Material)
 		if !ok || path.IsAbs() {
-			writeError(w, http.StatusBadRequest, "Укажите ссылку на разбор в Читальне")
+			writeError(w, http.StatusBadRequest, "Укажите ссылку на статью в Читальне")
 			return
 		}
 		var err error

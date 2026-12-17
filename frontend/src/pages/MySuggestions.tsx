@@ -146,7 +146,7 @@ export const MySuggestions: React.FC = () => {
         if (!cancelled) {
           setDocumentsState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить список разборов'),
+            message: apiErrorMessage(err, 'Не удалось загрузить список статей'),
           });
         }
       });
@@ -323,7 +323,7 @@ export const MySuggestions: React.FC = () => {
         </div>
       )}
 
-      <h2 className="my-suggestions-section-title">Мои разборы</h2>
+      <h2 className="my-suggestions-section-title">Мои статьи</h2>
 
       {isDocumentsLoading && <div className="loading-state">Загрузка…</div>}
       {documentsError && <div className="error-state">{documentsError}</div>}
@@ -350,9 +350,9 @@ export const MySuggestions: React.FC = () => {
 
       {!isDocumentsLoading && !documentsError && documents.length === 0 && (
         <div className="my-suggestions-empty">
-          <p>Разборов пока нет.</p>
+          <p>Здесь пока нет статей.</p>
           <Link to="/documents/new" className="btn btn-primary">
-            Создать разбор
+            Написать статью
           </Link>
         </div>
       )}
@@ -381,18 +381,12 @@ export const MySuggestions: React.FC = () => {
           <h2 className="my-suggestions-section-title">Уйти из читальни</h2>
           <p>
             Учётная запись будет удалена без возможности восстановления: почты мы не собираем, и
-            вернуть её нечем. Опубликованное — подборки, разборы и предложенные правки — останется в
+            вернуть её нечем. Опубликованное — подборки, статьи и предложенные правки — останется в
             читальне под вашей подписью, но править это не сможет уже никто: ни вы, ни редакция.
           </p>
-          {/* Обещание правится по факту (задача 02 в .scratch/razbor-vkleyka/issues):
-              неопубликованный черновик разбора после ухода не виден никому и не
-              удаляется никем — административного пути к разборам в читальне нет.
-              Прежний текст обещал, что «останется под подписью» всё, и про
-              черновик это было неверно. */}
           <p>
-            Неопубликованный черновик разбора — другое дело: его не увидит больше никто, включая
-            вас, и снять его будет уже нельзя. Если такой черновик вам не нужен, удалите его до
-            ухода.
+            Черновики статей станут недоступны после удаления учётной записи. Ненужный черновик
+            удалите до ухода.
           </p>
           {/* Ник НЕ освобождается (I4): под ним в читальне остались тексты, и
               занять его заново значило бы подписать чужое чужим именем. */}
