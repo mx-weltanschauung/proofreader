@@ -24,6 +24,7 @@ type SEODocumentSource struct {
 	renderer  *markdown.Renderer
 	closed    ClosedStore
 	spans     ClosedSpansStore
+	archive   bool
 }
 
 // WithClosedSpans подключает закрытые главы: краулер без токена, поэтому вклейка,
@@ -37,6 +38,12 @@ func (a *SEODocumentSource) WithClosedSpans(c ClosedSpansStore) *SEODocumentSour
 // вклейки закрытых работ всегда собираются как недоступные.
 func (a *SEODocumentSource) WithClosed(c ClosedStore) *SEODocumentSource {
 	a.closed = c
+	return a
+}
+
+// WithArchiveCuts собирает полные вклейки с адресами полос для локального архива.
+func (a *SEODocumentSource) WithArchiveCuts() *SEODocumentSource {
+	a.archive = true
 	return a
 }
 
@@ -103,7 +110,7 @@ func (a *SEODocumentSource) Page(
 	if err != nil {
 		return nil, fmt.Errorf("закрытые работы: %w", err)
 	}
-	body, cutCount, err := assembleDocumentFor(ctx, a.renderer, a.cuts, a.works, document, closed, a.spans)
+	body, cutCount, err := assembleDocumentFor(ctx, a.renderer, a.cuts, a.works, document, closed, a.spans, a.archive)
 	if err != nil {
 		return nil, fmt.Errorf("сборка разбора %q: %w", slug, err)
 	}

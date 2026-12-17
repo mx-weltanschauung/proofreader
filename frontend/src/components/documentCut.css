@@ -14,10 +14,17 @@
   padding: 0.25rem 0 0.25rem 1.5rem;
 }
 
-.document-cut-source {
-  margin: 0 0 0.75rem;
+.document-cut-citation {
+  overflow-wrap: anywhere;
+}
+
+.document-cut-citation:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.document-cut-new-tab {
   color: var(--color-text-secondary);
-  font-size: 0.8125rem;
 }
 
 .document-cut-body {
@@ -43,11 +50,6 @@
   font-weight: 400;
   text-decoration: none;
   white-space: nowrap;
-}
-
-.document-cut-folio:hover {
-  color: var(--color-text-secondary);
-  text-decoration: underline;
 }
 
 .document-cut--stale,

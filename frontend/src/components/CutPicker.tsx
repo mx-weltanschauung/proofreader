@@ -157,6 +157,30 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     else setEndMark({ pageNumber, offset });
   }
 
+  function selectedSignature() {
+    if (!work || !startMark || !endMark || endMark.pageNumber < startMark.pageNumber) return '';
+    const pageNumbers: number[] = [];
+    for (let n = startMark.pageNumber; n <= endMark.pageNumber; n++) pageNumbers.push(n);
+
+    const place = citationPlace(work, chapters, startMark.pageNumber);
+    return citationSignature({
+      // Тот же помощник, что у кнопки «Цитировать»: вклейка из номера
+      // журнала подписывается статьёй и номером, а не «томом».
+      author: place.author,
+      workTitle: place.workTitle,
+      electronic: work.electronic,
+      sectionTitle: place.sectionTitle,
+      editionTitle: work.edition_title ?? '',
+      volumeTitle: work.title,
+      ...signatureVolume(work),
+      folios: pageNumbers.map((n) => printedFolio(n, work)),
+      pageNumbers,
+      issue: issueOf(work),
+    });
+  }
+
+  const sourceTitle = selectedSignature();
+
   async function onMakeCut() {
     if (!work || !startMark || !endMark) {
       setEdgeHint(true);
@@ -178,25 +202,6 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     setEdgeHint(false);
     setCreateError(null);
     setIsCreating(true);
-
-    const pageNumbers: number[] = [];
-    for (let n = startMark.pageNumber; n <= endMark.pageNumber; n++) pageNumbers.push(n);
-
-    const place = citationPlace(work, chapters, startMark.pageNumber);
-    const sourceTitle = citationSignature({
-      // Тот же помощник, что у кнопки «Цитировать»: вклейка из номера
-      // журнала подписывается статьёй и номером, а не «томом».
-      author: place.author,
-      workTitle: place.workTitle,
-      electronic: work.electronic,
-      sectionTitle: place.sectionTitle,
-      editionTitle: work.edition_title ?? '',
-      volumeTitle: work.title,
-      ...signatureVolume(work),
-      folios: pageNumbers.map((n) => printedFolio(n, work)),
-      pageNumbers,
-      issue: issueOf(work),
-    });
 
     try {
       const res = await documentsApi.createCut(documentKey, {
@@ -339,6 +344,12 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
           </p>
           {edgeHint && <p className="cut-picker-error">Отметьте начало и конец вклейки.</p>}
           {createError && <p className="cut-picker-error">{createError}</p>}
+          {sourceTitle && (
+            <>
+              <p>{sourceTitle}</p>
+              <p>Подпись со ссылкой появится под цитатой.</p>
+            </>
+          )}
           <div className="cut-picker-actions">
             <button type="button" onClick={() => void onMakeCut()} disabled={isCreating}>
               Вклеить

@@ -77,7 +77,7 @@ func newArchive(in archiveInputs, spans *prodSpans, whole map[int64]bool, base s
 	closed := &prodClosed{closedBase: in.Closed, spans: spans, whole: whole}
 	books := api.NewDownloadSource(openWorks, viewChapters, viewPages, openEditions, in.Collections, renderer, base).WithChapterAnchors()
 	documents := api.NewSEODocumentSource(in.Documents, in.Cuts, openWorks, renderer).
-		WithClosed(closed).WithClosedSpans(spans)
+		WithClosed(closed).WithClosedSpans(spans).WithArchiveCuts()
 	static := api.NewStaticSource(openEditions, openWorks, books, viewPages, in.Collections, documents).WithClosed(closed).WithClosedSpans(spans).WithAuthors(in.Authors).
 		WithVersions(in.Versions, in.Translations).WithEvents(in.Events, in.Closed).
 		WithJournals(in.JournalIssues, books, in.JournalCredits)

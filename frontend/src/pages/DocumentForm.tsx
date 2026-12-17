@@ -312,8 +312,11 @@ export const DocumentForm: React.FC = () => {
               onClose={() => setShowCutPicker(false)}
             />
           )}
+          <p>Полная вёрстка статьи видна после сохранения.</p>
           <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
             <MarkdownEditor
+              previewDocumentCuts
+              textareaLabel="Текст статьи (Markdown)"
               initialContent={markdownContent}
               onChange={setMarkdownContent}
               onSubmit={handleSubmit}

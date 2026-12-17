@@ -1,5 +1,6 @@
 import type { MDEditorProps } from '@uiw/react-md-editor';
 import type { Root, RootContent } from 'hast';
+import type { Root as MarkdownRoot } from 'mdast';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeSanitize from 'rehype-sanitize';
@@ -42,4 +43,19 @@ export const sanitizedMarkdownPreviewOptions: MarkdownPreviewOptions = {
     rehypeAllowlistStyles,
     rehypeRestoreFootnoteLinks,
   ],
+};
+
+function remarkDocumentCutSlots() {
+  return (tree: MarkdownRoot) => {
+    tree.children = tree.children.map((node) =>
+      node.type === 'html' && /^<cut[ \t]+id="\d+"[ \t]*\/?>$/.test(node.value.trim())
+        ? { type: 'paragraph', children: [{ type: 'text', value: 'Вклейка из книги' }] }
+        : node,
+    );
+  };
+}
+
+export const documentMarkdownPreviewOptions: MarkdownPreviewOptions = {
+  ...sanitizedMarkdownPreviewOptions,
+  remarkPlugins: [remarkMath, remarkDocumentCutSlots],
 };

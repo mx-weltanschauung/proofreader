@@ -244,7 +244,7 @@ func TestDocumentCutOfClosedWorkUnavailable(t *testing.T) {
 	for _, status := range []string{models.CutStatusOK, models.CutStatusStale} {
 		cut.Status = status
 		html := assembleDocument(markdown.NewRenderer(), `<cut id="7">`,
-			[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, map[int64]int{}, map[int64]bool{7: true})
+			[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, map[int64]int{}, map[int64]bool{7: true}, false)
 		want := `<p class="document-cut document-cut--unavailable" data-cut-id="7">Вклейка недоступна.</p>`
 		if !strings.Contains(html, want) || strings.Contains(html, "Секретный источник") {
 			t.Fatalf("статус %s: вклейка закрытой работы: %s", status, html)
@@ -262,7 +262,7 @@ func TestAssembleDocumentForClosedCut(t *testing.T) {
 	cuts.pagesByCutID = map[int64][]*models.Page{7: {cutPage(10, 4, "Текст закрытой работы")}}
 	doc := &models.Document{ID: 3, MarkdownContent: `<cut id="7">`}
 
-	html, _, err := assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, &fakeWorkStore{}, doc, ClosedSet{41: true}, nil)
+	html, _, err := assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, &fakeWorkStore{}, doc, ClosedSet{41: true}, nil, false)
 	if err != nil || !strings.Contains(html, "document-cut--unavailable") ||
 		strings.Contains(html, "Секретный источник") || strings.Contains(html, "Текст закрытой") {
 		t.Fatalf("err=%v html=%s", err, html)
@@ -272,7 +272,7 @@ func TestAssembleDocumentForClosedCut(t *testing.T) {
 	}
 
 	works := &fakeWorkStore{getFn: func(context.Context, int64) (*models.Work, error) { return &models.Work{ID: 41}, nil }}
-	html, _, _ = assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, works, doc, nil, nil)
+	html, _, _ = assembleDocumentFor(context.Background(), markdown.NewRenderer(), cuts, works, doc, nil, nil, false)
 	if strings.Contains(html, "document-cut--unavailable") || !strings.Contains(html, "document-cut-body") {
 		t.Fatalf("при пустом множестве вклейка должна собираться: %s", html)
 	}

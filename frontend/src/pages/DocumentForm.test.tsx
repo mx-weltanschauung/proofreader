@@ -72,6 +72,15 @@ describe('DocumentForm — состояние и отправка на пров�
     });
   });
 
+  it('показывает место вклейки и хранит исходный тег в редакторе', async () => {
+    const source = 'До вклейки\n\n<cut id="9">\n\nПосле вклейки';
+    vi.mocked(documentsApi.get).mockReturnValue(ok(doc({ markdown_content: source })));
+    renderEdit();
+
+    expect(await screen.findByText('Вклейка из книги')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Текст статьи (Markdown)' })).toHaveValue(source);
+  });
+
   it('показывает автору, какая редакция на людях', async () => {
     vi.mocked(documentsApi.get).mockReturnValue(
       ok(doc({ published_at: '2026-09-18T00:00:00Z', review_status: 'на_рассмотрении' })),

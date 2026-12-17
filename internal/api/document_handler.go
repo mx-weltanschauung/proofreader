@@ -389,7 +389,7 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
-	htmlContent, _, err := assembleDocumentFor(ctx, h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r))
+	htmlContent, _, err := assembleDocumentFor(ctx, h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), false)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
