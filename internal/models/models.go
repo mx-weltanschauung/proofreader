@@ -1067,15 +1067,16 @@ const (
 // MarginNote — личная заметка или служебная пометка к цитате.
 // Видимость источника выводится при чтении по работе, главе и полосам.
 type MarginNote struct {
-	ID                 int64  `json:"id"`
-	OwnerID            int64  `json:"-"`
-	Kind               string `json:"kind,omitempty"`
-	ProofreadingStatus string `json:"proofreading_status,omitempty"`
-	CanEditBody        bool   `json:"can_edit_body,omitempty"`
-	WorkID             int64  `json:"work_id"`
-	Target             string `json:"target"`
-	ChapterID          *int64 `json:"chapter_id"`
-	ChapterTitle       string `json:"chapter_title"`
+	ID                 int64               `json:"id"`
+	OwnerID            int64               `json:"-"`
+	Kind               string              `json:"kind,omitempty"`
+	ProofreadingStatus string              `json:"proofreading_status,omitempty"`
+	CanEditBody        bool                `json:"can_edit_body,omitempty"`
+	WorkID             int64               `json:"work_id,omitempty"`
+	DocumentAnchor     *DocumentAnchorView `json:"document_anchor,omitempty"`
+	Target             string              `json:"target"`
+	ChapterID          *int64              `json:"chapter_id"`
+	ChapterTitle       string              `json:"chapter_title"`
 	// StartPage/EndPage — текущие номера полос из pages; nil — полосы больше нет.
 	StartPage *int `json:"start_page"`
 	EndPage   *int `json:"end_page"`

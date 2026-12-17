@@ -1,8 +1,19 @@
 import type { MarginNote, ReaderComment } from '../types';
+import { documentPath } from './documentPaths';
 import { chapterPath, pagePath, workPath } from './paths';
 
 /** Адрес места заметки; пустой `search` у главы и тома. */
 export function noteHref(n: MarginNote): { to: string; missing: boolean; deletedChapter: boolean } {
+  const article = n.document_anchor;
+  if (article || n.work_id === undefined) {
+    return {
+      to: article?.slug
+        ? `${documentPath({ slug: article.slug, author_nickname: article.author_nickname })}?edition=published#note-${n.id}`
+        : '',
+      missing: article?.state !== 'attached',
+      deletedChapter: false,
+    };
+  }
   const work = { id: n.work_id, slug: n.work_slug };
   if (n.target === 'quote') {
     const page = n.start_page ?? n.snapshot_start_page;

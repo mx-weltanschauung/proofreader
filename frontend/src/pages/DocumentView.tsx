@@ -5,6 +5,7 @@ import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
+import { DocumentNotes } from '../components/DocumentNotes';
 import { ShareButton } from '../components/ShareButton';
 import { useKatex } from '../hooks/useKatex';
 import 'katex/dist/katex.min.css';
@@ -230,6 +231,18 @@ export const DocumentView: React.FC = () => {
           className="document-html-content"
           dangerouslySetInnerHTML={{ __html: document.html_content || '' }}
         />
+        {document.edition === 'published' &&
+          document.render_token &&
+          document.publication_revision && (
+            <DocumentNotes
+              key={`${requestKey}:${document.id}:${document.publication_revision}`}
+              id={document.id}
+              revision={document.publication_revision}
+              renderToken={document.render_token}
+              contentRef={contentRef}
+              domVersion={domVersion}
+            />
+          )}
       </article>
     </div>
   );

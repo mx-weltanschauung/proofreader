@@ -295,7 +295,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
-		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters)).
+		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters).WithDocuments(documentHandler)).
 		WithHelp(&HelpHandler{
 			store: repository.NewHelpRepository(pool), documents: documentRepo,
 			publicHost: publicHost, enabled: settingsRepo.HelpRequestsEnabled,

@@ -595,6 +595,8 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/read-later", rt.readLaterHandler.List).Methods("GET")
 	reader.HandleFunc("/read-later/{kind}/{id}", rt.readLaterHandler.Change).Methods("PUT", "DELETE")
 
+	reader.HandleFunc("/document-annotations/{documentId}/margin-notes", rt.marginNoteHandler.CreateForDocument).Methods("POST")
+	reader.HandleFunc("/document-annotations/{documentId}/margin-notes", rt.marginNoteHandler.ListByDocument).Methods("GET")
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.Create).Methods("POST")
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.ListByWork).Methods("GET")
 	reader.HandleFunc("/margin-notes", rt.marginNoteHandler.List).Methods("GET")

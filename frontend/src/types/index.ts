@@ -1511,13 +1511,37 @@ export interface ReadLaterEntry {
 export type MarginNoteKind = 'personal' | 'proofreading';
 export type ProofreadingStatus = 'open' | 'resolved';
 
+export interface DocumentAnchor {
+  id: number;
+  document_id?: number;
+  slug?: string;
+  author_nickname?: string;
+  title?: string;
+  publication_revision?: number;
+  state: 'attached' | 'detached' | 'unavailable';
+  block?: string;
+  block_hash?: string;
+  start?: number;
+  end?: number;
+  text?: string;
+}
+
+export interface DocumentAnnotationInput {
+  target: 'document' | 'document_quote';
+  publication_revision: number;
+  render_token: string;
+  body: string;
+  selection?: import('../utils/documentSelection').DocumentSelection;
+}
+
 export interface MarginNote {
   id: number;
-  work_id: number;
+  work_id?: number;
+  document_anchor?: DocumentAnchor;
   kind?: MarginNoteKind;
   proofreading_status?: ProofreadingStatus;
   can_edit_body?: boolean;
-  target: MarginTarget;
+  target: MarginTarget | 'document' | 'document_quote';
   chapter_id: number | null;
   chapter_title: string;
   start_page: number | null;

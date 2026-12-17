@@ -5,6 +5,7 @@ import type {
   ReadLaterEntry,
   ReadLaterTarget,
   MarginNote,
+  DocumentAnnotationInput,
   ProofreadingStatus,
   ReaderComment,
   ReaderCommentThread,
@@ -915,16 +916,30 @@ export const readLaterApi = {
 };
 
 export const marginNotesApi = {
+  ofDocument: (id: number) =>
+    api.get<MarginNote[]>(`/document-annotations/${id}/margin-notes`, KEEP_PAGE),
+  createForDocument: (id: number, data: DocumentAnnotationInput) =>
+    api.post<MarginNote>(`/document-annotations/${id}/margin-notes`, data, KEEP_PAGE),
   ofWork: (workId: number) => api.get<MarginNote[]>(`/works/${workId}/margin-notes`, KEEP_PAGE),
   create: (workId: number, data: CreateMarginNote) =>
     api.post<MarginNote>(`/works/${workId}/margin-notes`, data, KEEP_PAGE),
-  mine: ({ q, ...params }: { work_id?: number; limit?: number; offset?: number; q?: string }) => {
+  mine: ({
+    q,
+    ...params
+  }: {
+    work_id?: number;
+    limit?: number;
+    offset?: number;
+    include_documents?: boolean;
+    q?: string;
+  }) => {
     type Page = { items: MarginNote[]; total: number; works?: { id: number; title: string }[] };
     return q
       ? api.post<Page>('/margin-notes/search', { ...params, q })
       : api.get<Page>('/margin-notes', { params });
   },
-  forExport: (ids: number[]) => api.post<MarginNote[]>('/margin-notes/export', { ids }),
+  forExport: (ids: number[], includeDocuments = false) =>
+    api.post<MarginNote[]>('/margin-notes/export', { ids, include_documents: includeDocuments }),
   update: (id: number, body: string) =>
     api.put<MarginNote>(`/margin-notes/${id}`, { body }, KEEP_PAGE),
   updateProofreadingStatus: (id: number, status: ProofreadingStatus) =>

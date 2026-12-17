@@ -236,6 +236,8 @@ var routeAccess = map[string]access{
 	"GET /api/read-later":                                        accessReader,
 	"PUT /api/read-later/{kind}/{id}":                            accessReader,
 	"DELETE /api/read-later/{kind}/{id}":                         accessReader,
+	"POST /api/document-annotations/{documentId}/margin-notes":   accessReader,
+	"GET /api/document-annotations/{documentId}/margin-notes":    accessReader,
 	"POST /api/works/{workId}/margin-notes":                      accessReader,
 	"GET /api/works/{workId}/margin-notes":                       accessReader,
 	"POST /api/margin-notes/search":                              accessReader,

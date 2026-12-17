@@ -200,7 +200,14 @@ describe('MyNotes', () => {
     renderPage();
     await screen.findByText('а');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: /том/i }), '8');
-    await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ work_id: 8, limit: 50, offset: 0 }));
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith({
+        work_id: 8,
+        limit: 50,
+        include_documents: true,
+        offset: 0,
+      }),
+    );
   });
 
   it('«Показать ещё» шлёт offset=50', async () => {
@@ -216,7 +223,12 @@ describe('MyNotes', () => {
     await screen.findByText('н1');
     await userEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
     expect(await screen.findByText('последняя')).toBeInTheDocument();
-    expect(spy).toHaveBeenLastCalledWith({ work_id: undefined, limit: 50, offset: 50 });
+    expect(spy).toHaveBeenLastCalledWith({
+      work_id: undefined,
+      limit: 50,
+      include_documents: true,
+      offset: 50,
+    });
     expect(screen.queryByRole('button', { name: /показать ещё/i })).toBeNull();
   });
 });
@@ -234,9 +246,21 @@ it('сохраняет выбранную заметку при поиске и 
   await userEvent.click(screen.getAllByRole('checkbox')[0]);
   await userEvent.type(screen.getByRole('searchbox'), 'редкая');
   await waitFor(() =>
-    expect(spy).toHaveBeenLastCalledWith({ work_id: undefined, limit: 50, offset: 0, q: 'редкая' }),
+    expect(spy).toHaveBeenLastCalledWith({
+      work_id: undefined,
+      limit: 50,
+      include_documents: true,
+      offset: 0,
+      q: 'редкая',
+    }),
   );
   expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
   await userEvent.click(await screen.findByRole('button', { name: /показать ещё/i }));
-  expect(spy).toHaveBeenLastCalledWith({ work_id: undefined, limit: 50, offset: 50, q: 'редкая' });
+  expect(spy).toHaveBeenLastCalledWith({
+    work_id: undefined,
+    limit: 50,
+    include_documents: true,
+    offset: 50,
+    q: 'редкая',
+  });
 });
