@@ -77,6 +77,16 @@ func TestAuthorBibliographyHTTP(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &cards); err != nil || len(cards.Compositions) != 50 || !cards.More {
 			t.Fatalf("page: %+v %v", cards, err)
 		}
+		body = get("belov/compositions?q="+url.QueryEscape("Две"), token, 200)
+		if err := json.Unmarshal([]byte(body), &cards); err != nil || len(cards.Compositions) != 1 ||
+			strings.Contains(body, "Закрытая речь") != staff || strings.Contains(body, "secret.") {
+			t.Fatalf("reading links: %s %v", body, err)
+		}
+		texts := cards.Compositions[0].Texts
+		if staff && (len(texts) != 2 || texts[0].ChapterID != 91) ||
+			!staff && (len(texts) != 1 || texts[0].ChapterID != 92) {
+			t.Fatalf("reading links: %+v", texts)
+		}
 		body = get("belov/events?kind_id=92", token, 200)
 		var p models.AuthorEventsPage
 		if err := json.Unmarshal([]byte(body), &p); err != nil || len(p.Events) != 1 ||

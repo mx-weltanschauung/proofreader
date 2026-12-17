@@ -1,10 +1,12 @@
+import { useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { authorBibliographyApi } from '../services/authorBibliography';
+import { authorBibliographyApi, type BibliographyText } from '../services/authorBibliography';
 import { compositionPath } from '../services/compositions';
 import type { AuthorEdition } from '../types';
 import { useAuthorListing } from '../hooks/useAuthorListing';
 import { AuthorFilters, AuthorListingStatus, AuthorPagination } from './AuthorFilters';
 import { compositionDate, languageName } from '../utils/compositionDisplay';
+import { chapterPath } from '../utils/paths';
 
 const membership = { in: 'В собраниях', out: 'Вне собраний', '': '' };
 
@@ -128,14 +130,17 @@ export function AuthorBibliography({
                 {work.original_title && work.original_title !== work.title && (
                   <div>{work.original_title}</div>
                 )}
-                <div className="author-article-meta">
-                  {(work.readable
-                    ? [...work.languages.map(languageName), work.in_house && 'Перевод Читальни']
-                    : ['Текста пока нет']
-                  )
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
+                {work.texts?.length ? (
+                  <AuthorWorkTextLinks texts={work.texts} title={work.title} />
+                ) : (
+                  <div className="author-article-meta">
+                    {work.texts === undefined && work.readable
+                      ? [...work.languages.map(languageName), work.in_house && 'Перевод Читальни']
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'Текста пока нет'}
+                  </div>
+                )}
               </div>
               {work.membership && (
                 <small className="author-work-membership">{membership[work.membership]}</small>
@@ -146,5 +151,83 @@ export function AuthorBibliography({
       )}
       <AuthorPagination previous={listing.previous} next={listing.next} />
     </>
+  );
+}
+
+function textLabel(text: BibliographyText) {
+  switch (text.kind) {
+    case 'original_language':
+      return 'Оригинал';
+    case 'author_revision':
+      return 'Авторская редакция';
+    case 'translation':
+      return `${text.in_house ? 'Перевод Читальни' : 'Перевод'} на\u00a0${languageName(text.language)}`;
+    default:
+      return 'Читать';
+  }
+}
+
+function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; title: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const moreId = useId();
+  const links = texts.map((text) => ({ ...text, label: textLabel(text) }));
+  const first = links[0];
+  const second = links.find((link) => link.label !== first.label) ?? links[1];
+  const featured = second ? [first, second] : [first];
+  const more = links.filter((link) => !featured.includes(link));
+
+  const renderLink = (text: (typeof links)[number], detailed = false) => {
+    const sameLabel = links.filter(({ label }) => label === text.label);
+    const source = [text.source, text.year].filter(Boolean).join(', ');
+    const detail = [
+      text.translator,
+      source,
+      text.title !== title && text.title !== text.source && text.title,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const distinctYear =
+      text.year && !sameLabel.some((other) => other !== text && other.year === text.year);
+    const edition =
+      sameLabel.length > 1 && (text.translator || (distinctYear ? text.year : source));
+    return (
+      <Link
+        key={text.chapter_id}
+        to={chapterPath({ id: text.work_id }, { id: text.chapter_id })}
+        title={detail}
+      >
+        {text.label}
+        {text.extent === 'abridged' && ' (сокр.)'}
+        {detailed && detail ? ` · ${detail}` : edition && ` · ${edition}`}
+        <span className="visually-hidden"> · «{title}»</span>
+      </Link>
+    );
+  };
+
+  return (
+    <div className="author-work-texts">
+      <div className="author-work-text-row">
+        {featured.map((text) => renderLink(text))}
+        {more.length > 0 && (
+          <button
+            type="button"
+            className="author-work-more"
+            aria-expanded={expanded}
+            aria-controls={moreId}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? 'Свернуть' : `Ещё\u00a0${more.length}`}
+            <span className="visually-hidden"> · «{title}»</span>
+          </button>
+        )}
+      </div>
+      {more.length > 0 && (
+        <ul id={moreId} className="author-work-more-list" hidden={!expanded}>
+          {more.map((text) => (
+            <li key={text.chapter_id}>{renderLink(text, true)}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

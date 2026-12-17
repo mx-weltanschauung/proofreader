@@ -27,16 +27,27 @@ type BibliographyDates struct {
 }
 
 type BibliographyEntry struct {
-	ID            int64             `json:"id"`
-	Title         string            `json:"title"`
-	OriginalTitle string            `json:"original_title"`
-	Dates         BibliographyDates `json:"dates"`
-	Languages     []string          `json:"languages"`
-	Readable      bool              `json:"readable"`
-	Original      bool              `json:"original"`
-	Translation   bool              `json:"translation"`
-	Membership    string            `json:"membership"`
-	InHouse       bool              `json:"in_house"`
+	ID            int64              `json:"id"`
+	Title         string             `json:"title"`
+	OriginalTitle string             `json:"original_title"`
+	Dates         BibliographyDates  `json:"dates"`
+	Languages     []string           `json:"languages"`
+	Readable      bool               `json:"readable"`
+	Original      bool               `json:"original"`
+	Translation   bool               `json:"translation"`
+	Membership    string             `json:"membership"`
+	InHouse       bool               `json:"in_house"`
+	Texts         []BibliographyText `json:"texts"`
+}
+
+type BibliographyText struct {
+	WorkID    int64  `json:"work_id"`
+	ChapterID int64  `json:"chapter_id"`
+	Title     string `json:"title"`
+	Source    string `json:"source"`
+	Year      *int   `json:"year,omitempty"`
+	InHouse   bool   `json:"in_house"`
+	CompositionDescription
 }
 
 type BibliographyPage struct {

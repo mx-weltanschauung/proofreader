@@ -37,7 +37,8 @@ author_cards AS MATERIALIZED (
 	WHERE a.person_id=$2 AND ($1 OR ` + compositionPublicStateSQL + `)
 ),
 candidate_members AS MATERIALIZED (
-	SELECT m.composition_id,m.version_id,m.chapter_id,p.title,w.edition_id,
+	SELECT m.composition_id,m.version_id,m.chapter_id,m.extent,m.translator,p.title,p.work_id,w.edition_id,
+		(NOT $1 OR ((` + compositionEligibleSQL + `) AND (` + compositionCurrentSQL + `))) AS confirmed,
 		(` + readableChapterSQL + `) AS readable
 	FROM author_cards c JOIN composition_publications m ON m.composition_id=c.id
 	JOIN chapters p ON p.id=m.chapter_id JOIN works w ON w.id=p.work_id
@@ -95,9 +96,26 @@ matches AS MATERIALIZED (
 		AND (NOT $10 OR CASE WHEN $11 THEN v.original ELSE v.language_original END)
 		AND (NOT $11 OR v.language_translation)
 	ORDER BY d.sort_date NULLS LAST,lower(c.title),c.id LIMIT $12 OFFSET $13
+),
+text_links AS (
+	SELECT m.composition_id,jsonb_agg(jsonb_build_object(
+		'work_id',m.work_id,'chapter_id',m.chapter_id,'title',m.title,'source',w.title,
+		'year',y.year,'language',v.language,'kind',v.kind,'extent',m.extent,'translator',m.translator,
+		'in_house',v.in_house)
+		ORDER BY CASE v.kind WHEN 'original_language' THEN 0 WHEN 'translation' THEN 1
+			WHEN 'author_revision' THEN 2 ELSE 3 END,
+		(v.language=$6) DESC, CASE m.extent WHEN 'full' THEN 0 WHEN 'abridged' THEN 2 ELSE 1 END,
+		v.language,y.year NULLS LAST,v.position,m.chapter_id) AS texts
+	FROM matches c JOIN candidate_members m ON m.composition_id=c.id
+	JOIN composition_versions v ON v.id=m.version_id JOIN works w ON w.id=m.work_id
+	LEFT JOIN journal_issues i ON i.work_id=w.id
+	CROSS JOIN LATERAL (SELECT coalesce(i.year,w.publication_year,extract(year FROM w.publication_date)::int) AS year) y
+	WHERE m.readable AND m.confirmed
+	GROUP BY m.composition_id
 )
-SELECT coalesce((SELECT jsonb_agg(to_jsonb(m)-'sort_date' ORDER BY m.sort_date NULLS LAST,lower(m.title),m.id)
-		FROM matches m),'[]'::jsonb),
+SELECT coalesce((SELECT jsonb_agg(to_jsonb(m)-'sort_date' || jsonb_build_object('texts',coalesce(t.texts,'[]'::jsonb))
+		ORDER BY m.sort_date NULLS LAST,lower(m.title),m.id)
+		FROM matches m LEFT JOIN text_links t ON t.composition_id=m.id),'[]'::jsonb),
 	ARRAY(SELECT DISTINCT v.language FROM readable_versions v ORDER BY v.language),
 	` + authorEditionsJSON
 
