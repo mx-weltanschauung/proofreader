@@ -90,6 +90,7 @@ export function jumpToQuoteLine(hit: HTMLElement, signal: AbortSignal): void {
 
   position(scrollBehavior());
   const check = () => position('instant');
+  void document.fonts?.ready.then(check);
   window.addEventListener('scrollend', check, { once: true, signal });
   const timer = window.setTimeout(() => {
     window.removeEventListener('scrollend', check);

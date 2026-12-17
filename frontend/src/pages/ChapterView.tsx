@@ -11,6 +11,7 @@ import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
 import type { Chapter, ChapterPage, Work } from '../types';
 import { ChapterTocDrawer } from '../components/ChapterTocDrawer';
 import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
+import { QuoteContextLink } from '../components/QuoteContextLink';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { DownloadMenu } from '../components/DownloadMenu';
@@ -52,7 +53,7 @@ import { useScrollDockAction } from '../contexts/scrollDockContext';
 import { CreditLinks } from '../components/CreditLinks';
 import { articleKindLabel, authorsOf } from '../utils/credits';
 import { chapterTypeLabel } from '../utils/chapterTypeLabel';
-import { pageAnchorId } from '../utils/pageAnchor';
+import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { jumpToAnchor, markAddress } from '../utils/anchorNav';
 import { plural } from '../utils/volumeLabel';
 import { missingPageMessage, parsePrintedPage, resolvePageJump } from '../utils/pageJump';
@@ -586,9 +587,13 @@ export const ChapterView: React.FC = () => {
   // запускал), но добавлены в условие ради сужения типов: дальше по функции
   // workId и chapterId используются как обычные number, без запасных `?? `.
   if (error || !chapter || !work || workId === null || chapterId === null) {
+    const first = pageNumberFromHash(location.hash);
     return (
       <div className="error-state">
         <div>{error || 'Глава не найдена'}</div>
+        {workId !== null && first !== undefined && quote && (
+          <QuoteContextLink workId={workId} page={first} />
+        )}
         <Link
           to={workId !== null ? workPath({ id: workId, slug: work?.slug }) : '/'}
           className="back-link"

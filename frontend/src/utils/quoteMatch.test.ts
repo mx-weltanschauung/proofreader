@@ -338,3 +338,23 @@ describe('проверяемый адрес вклейки', () => {
     expect(el.querySelector('mark')).toBeNull();
   });
 });
+
+it('сверяет печатный перенос через шов со слитным отображением слова', async () => {
+  const block = root(
+    '<p data-page="4">новое про<span data-page="5" class="page-seam" data-source-tail-hyphen="4">изведение целиком.</span></p>',
+  );
+  const digest = async (text: string) => createHash('sha256').update(text).digest('hex');
+  const hash = await digest('4\nновое про-\n5\nизведение целиком.\n');
+  expect(
+    await markVerifiedQuote(
+      block,
+      { start: 'новое', end: 'целиком.', endPage: 5, cutHash: hash },
+      4,
+      new AbortController().signal,
+      digest,
+    ),
+  ).toBe('hit');
+  expect(Array.from(block.querySelectorAll('mark'), (mark) => mark.textContent).join('')).toBe(
+    'новое произведение целиком.',
+  );
+});

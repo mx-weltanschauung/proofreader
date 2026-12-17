@@ -270,7 +270,9 @@ function verifiedQuoteRange(
     if (n !== page + 1) return null;
     const text = normalizeQuote(flat.text.slice(startAt, i));
     if (!text) return null;
-    fragments.push(`${page}\n${text}\n`);
+    const seam = flat.nodes[i].parentElement?.closest<HTMLElement>('.page-seam');
+    const printedHyphen = seam?.dataset.sourceTailHyphen === String(page) ? '-' : '';
+    fragments.push(`${page}\n${text}${printedHyphen}\n`);
     page = n;
     startAt = i;
   }
