@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
+import { useSelectionPopover } from '../hooks/useSelectionPopover';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTextSelection } from '../hooks/useDocumentTextSelection';
 import { useReaderComments } from '../hooks/useReaderComments';
-import { readerCommentsApi } from '../services/api';
-import type { DocumentSelection } from '../utils/documentSelection';
+import { DocumentAnnotationEditor, type DocumentTarget } from './DocumentAnnotationEditor';
 import { commentThreadId } from '../utils/marginNoteHref';
 import { DocumentAnchorCards } from './DocumentAnchorCards';
 import { DocumentNotes, type DocumentAnnotationProps } from './DocumentNotes';
-import { MarginNoteEditor } from './MarginNoteEditor';
 import { ThreadedComment } from './ReaderComments';
 
 export function DocumentAnnotations(props: DocumentAnnotationProps) {
@@ -19,10 +18,11 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
   const user = useAuth((state) => state.user);
   const token = useAuth((state) => state.token);
   const selected = useDocumentTextSelection(contentRef, domVersion);
-  const [note, setNote] = useState<DocumentSelection | true>();
-  const [comment, setComment] = useState<DocumentSelection | true>();
+  const [note, setNote] = useState<DocumentTarget>();
+  const [comment, setComment] = useState<DocumentTarget>();
   const discussion = useReaderComments(null, threadId, { id, revision });
 
+  const actions = useSelectionPopover(!note && !comment ? selected?.position : undefined, true);
   return (
     <>
       {user && <DocumentNotes {...props} adding={note} setAdding={setNote} />}
@@ -33,26 +33,18 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setComment(true)}
+              onClick={() => setComment('article')}
             >
               Комментарий к статье
             </button>
           )}
           {comment && (
-            <MarginNoteEditor
-              key={comment === true ? 'article' : JSON.stringify(comment)}
+            <DocumentAnnotationEditor
+              id={id}
+              revision={revision}
+              renderToken={renderToken}
+              target={comment}
               kind="comment"
-              save={(body) =>
-                readerCommentsApi
-                  .createForDocument(id, {
-                    target: comment === true ? 'document' : 'document_quote',
-                    selection: comment === true ? undefined : comment,
-                    publication_revision: revision,
-                    render_token: renderToken,
-                    body,
-                  })
-                  .then(({ data }) => data)
-              }
               onSaved={() => {
                 setComment(undefined);
                 window.dispatchEvent(new Event('reader-comments-changed'));
@@ -81,31 +73,35 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
       )}
       {user &&
         selected &&
-        'selection' in selected &&
         !note &&
         !comment &&
         createPortal(
-          <div className="document-selection-action">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setNote(selected.selection)}
-            >
-              Сделать заметку
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setComment(selected.selection)}
-            >
-              Обсудить фрагмент
-            </button>
+          <div className="document-selection-action" ref={actions}>
+            {'error' in selected ? (
+              <span role="status">{selected.error}</span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => setNote(selected)}
+                >
+                  Заметка
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => setComment(selected)}
+                >
+                  Комментарий
+                </button>
+              </>
+            )}
           </div>,
           document.body,
         )}
-      {user && selected && 'error' in selected && <p role="status">{selected.error}</p>}
     </>
   );
 }

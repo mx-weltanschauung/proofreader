@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { marginNotesApi } from '../services/api';
 import type { MarginNote } from '../types';
-import type { DocumentSelection } from '../utils/documentSelection';
+import { DocumentAnnotationEditor, type DocumentTarget } from './DocumentAnnotationEditor';
 import { DocumentAnchorCards } from './DocumentAnchorCards';
 import { MarginNoteEditor } from './MarginNoteEditor';
 
@@ -17,8 +17,8 @@ export interface DocumentAnnotationProps {
 }
 
 interface DocumentNotesProps extends DocumentAnnotationProps {
-  adding?: DocumentSelection | true;
-  setAdding(value?: DocumentSelection | true): void;
+  adding?: DocumentTarget;
+  setAdding(value?: DocumentTarget): void;
 }
 
 export function DocumentNotes({
@@ -77,25 +77,24 @@ export function DocumentNotes({
   return (
     <section className="document-notes" aria-label="Мои заметки">
       <h2>Мои заметки</h2>
-      <div className="document-annotation-controls">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}>
-          Заметка к статье
-        </button>
-      </div>
+      {!adding && (
+        <div className="document-annotation-controls">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setAdding('article')}
+          >
+            Заметка к статье
+          </button>
+        </div>
+      )}
       {adding && (
-        <MarginNoteEditor
-          key={adding === true ? 'article' : JSON.stringify(adding)}
-          save={(body) =>
-            marginNotesApi
-              .createForDocument(id, {
-                target: adding === true ? 'document' : 'document_quote',
-                publication_revision: revision,
-                render_token: renderToken,
-                body,
-                selection: adding === true ? undefined : adding,
-              })
-              .then(({ data }) => data)
-          }
+        <DocumentAnnotationEditor
+          id={id}
+          revision={revision}
+          renderToken={renderToken}
+          target={adding}
+          kind="note"
           onSaved={(note) => {
             state.add(note);
             setAdding(undefined);

@@ -54,8 +54,15 @@ export function readDocumentSelection(
   if (!container.contains(range.startContainer) && !container.contains(range.endContainer))
     return null;
   const block = containingBlock(range.startContainer);
-  if (!block || block !== containingBlock(range.endContainer) || !container.contains(block)) {
+  if (!block || !container.contains(block) || !container.contains(range.endContainer)) {
     return { error: 'Выберите текст в одном абзаце или одной цитате.' };
+  }
+  if (!block.contains(range.endContainer)) {
+    // Тройной щелчок в Chrome захватывает перенос после абзаца.
+    // Разрешаем его, пока в выделение не попали слова следующего абзаца.
+    const tail = range.cloneRange();
+    tail.setStartAfter(block);
+    if (tail.toString().trim()) return { error: 'Выберите текст в одном абзаце или одной цитате.' };
   }
   const map = documentTextMap(block);
   const picked = map.flatMap((point, index) =>
