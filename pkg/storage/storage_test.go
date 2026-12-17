@@ -34,7 +34,7 @@ func TestOriginalKey(t *testing.T) {
 
 func TestPagePreviewKey(t *testing.T) {
 	got := PagePreviewKey(7, 12)
-	want := "works/7/pages/page_12.png"
+	want := "works/7/pages/page_12.webp"
 	if got != want {
 		t.Errorf("PagePreviewKey = %q, want %q", got, want)
 	}

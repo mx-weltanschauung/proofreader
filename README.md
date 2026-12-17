@@ -58,8 +58,8 @@ docker compose down -v       # остановить и удалить тома (
 **Требуется:**
 - Go 1.24+, Node.js 18+ (для сборки использовался Node 22), Docker Compose.
 - Системные утилиты для извлечения страниц: `poppler-utils`
-  (`pdfinfo`, `pdftoppm`, `pdftotext`) и `djvulibre-bin`
-  (`djvused`, `ddjvu`, `djvutxt`). Без них создание страниц падает в рантайме.
+  (`pdfinfo`, `pdftoppm`, `pdftotext`), `djvulibre-bin`
+  (`djvused`, `ddjvu`, `djvutxt`) и `webp` (`cwebp`, `dwebp`).
 
 ### 1. Настроить окружение
 

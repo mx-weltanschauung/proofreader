@@ -47,7 +47,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Утилиты PDF/DJVU
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils djvulibre-bin
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils djvulibre-bin webp
       # Тесты internal/repository без базы молча пропускаются, поэтому база
       # своя, одноразовая: миграции и пользователь с id 1 (на него ссылаются
       # фикстуры томов), последовательность — следом за ним.

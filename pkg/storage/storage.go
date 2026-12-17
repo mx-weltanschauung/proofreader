@@ -44,5 +44,5 @@ func OriginalKey(workID int64, filename string, ts int64) string {
 
 // PagePreviewKey builds the object key for a page preview image.
 func PagePreviewKey(workID int64, pageNumber int) string {
-	return fmt.Sprintf("works/%d/pages/page_%d.png", workID, pageNumber)
+	return fmt.Sprintf("works/%d/pages/page_%d.webp", workID, pageNumber)
 }

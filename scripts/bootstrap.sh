@@ -626,7 +626,7 @@ phase_smoke() {
 
   ctype="$(curl -fsS -o /tmp/smoke.png -w '%{content_type}' "$url")" ||
     die "превью не скачалось. $(if [[ -n "$EXTERNAL_S3" ]]; then echo "Убедись, что S3_PUBLIC_ENDPOINT в .env — $EXTERNAL_S3 и что бакеты на месте"; else echo "Это проверка подписи SigV4 через $S3_DOMAIN: убедись, что S3_PUBLIC_ENDPOINT в .env — именно https://$S3_DOMAIN, и что Caddy не переписывает Host"; fi)"
-  [[ "$ctype" == image/png ]] || die "превью пришло не картинкой, а '$ctype'"
+  [[ "$ctype" == image/webp || "$ctype" == image/png ]] || die "превью пришло не картинкой, а '$ctype'"
   [[ -s /tmp/smoke.png ]] || die "превью пустое"
   rm -f /tmp/smoke.png
   log "превью скачано через ${EXTERNAL_S3:-$S3_DOMAIN}: подпись сходится"

@@ -30,8 +30,8 @@ func (p *Processor) GetPageCount(filePath string) (int, error) {
 	}
 }
 
-// ExtractPageImage extracts a page as an image (PNG)
-func (p *Processor) ExtractPageImage(filePath string, pageNum int, outputDir string) (string, error) {
+// extractRaster renders the page at 150 dpi for the WebP encoder.
+func (p *Processor) extractRaster(filePath string, pageNum int, outputDir string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 
 	switch ext {
@@ -126,14 +126,13 @@ func (p *Processor) extractPDFPageImage(filePath string, pageNum int, outputDir 
 	return outputPath, nil
 }
 
-// extractDJVUPageImage extracts a page from DJVU as PNG using ddjvu
+// extractDJVUPageImage extracts a page from DJVU as TIFF (ddjvu does not support PNG)
 func (p *Processor) extractDJVUPageImage(filePath string, pageNum int, outputDir string) (string, error) {
-	outputPath := filepath.Join(outputDir, fmt.Sprintf("page_%d.png", pageNum))
+	outputPath := filepath.Join(outputDir, fmt.Sprintf("page_%d.tiff", pageNum))
 
-	// Use ddjvu to convert DJVU page to PNG
 	cmd := exec.Command(
 		"ddjvu",
-		"-format=png",
+		"-format=tiff",
 		"-page="+strconv.Itoa(pageNum),
 		"-scale=150",
 		filePath,
