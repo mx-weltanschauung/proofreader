@@ -1,10 +1,5 @@
 .document-view-container {
-  box-sizing: content-box;
-  max-width: var(--reading-measure);
-  margin: 0 auto;
   padding: 2rem 1rem;
-  font-family: var(--reading-font);
-  font-size: var(--reading-size);
 }
 
 .document-view-header {
@@ -51,6 +46,10 @@
 
 .document-content {
   color: var(--color-text-primary);
+  font-family: var(--reading-font);
+  font-size: var(--reading-size);
+  max-width: var(--reading-measure);
+  margin-inline: auto;
 }
 
 .document-header {

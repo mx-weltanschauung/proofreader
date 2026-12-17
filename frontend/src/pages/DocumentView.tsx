@@ -175,48 +175,53 @@ export const DocumentView: React.FC = () => {
 
   return (
     <div className="document-view-container">
-      <div className="document-view-header">
-        <Link to="/documents" className="back-link">
-          ← К статьям
-        </Link>
-        <div className="document-view-actions">
-          {/* Только опубликованный: неопубликованный разбор получатель
+      <article className="document-content">
+        <div className="document-view-header">
+          <Link to="/documents" className="back-link">
+            ← К статьям
+          </Link>
+          <div className="document-view-actions">
+            {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
-          {document.published_at && (
-            <ShareButton title={`${document.title}\u00a0— статья`} path={documentPath(document)} />
-          )}
-          {editable && (
-            <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
-              Править
-            </button>
-          )}
+            {document.published_at && (
+              <ShareButton
+                title={`${document.title}\u00a0— статья`}
+                path={documentPath(document)}
+              />
+            )}
+            {editable && (
+              <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
+                Править
+              </button>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Полоса состояния — тому, кто вправе править. Без неё автор видел
+        {/* Полоса состояния — тому, кто вправе править. Без неё автор видел
           здесь свой черновик и ничем не отличал его от публичного вида:
           ровно то различие, ради которого затеяна вся ветка, ему и не
           показывали. Слова — из общего словаря documentLabels, того же, что
           печатают форма правки и «моё»: разойтись им нельзя. */}
-      {editable && document.edition !== 'published' && (
-        <div className="document-state document-view-state">
-          <p className="document-state-label">{documentStateLabel(document)}</p>
-        </div>
-      )}
+        {editable && document.edition !== 'published' && (
+          <div className="document-state document-view-state">
+            <p className="document-state-label">{documentStateLabel(document)}</p>
+          </div>
+        )}
 
-      {(document.edition === 'draft' ||
-        (document.published_at && !document.render_token && document.edition === 'published')) && (
-        <p>
-          {document.edition === 'draft' && 'Черновик. '}
-          {document.published_at && (
-            <Link to={`${documentPath(document)}?edition=published`}>
-              Открыть опубликованную статью
-            </Link>
-          )}
-        </p>
-      )}
+        {(document.edition === 'draft' ||
+          (document.published_at &&
+            !document.render_token &&
+            document.edition === 'published')) && (
+          <p>
+            {document.edition === 'draft' && 'Черновик. '}
+            {document.published_at && (
+              <Link to={`${documentPath(document)}?edition=published`}>
+                Открыть опубликованную статью
+              </Link>
+            )}
+          </p>
+        )}
 
-      <article className="document-content">
         <header className="document-header">
           <h1>{document.title}</h1>
           {/* Несъёмная пометка происхождения: разбор читателя не выглядит

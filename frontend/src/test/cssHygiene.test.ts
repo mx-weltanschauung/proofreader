@@ -149,17 +149,26 @@ describe('CSS hygiene', () => {
   // Мера строки считается в `ch` — по шрифту того элемента, на котором
   // объявлена. На внешней оболочке экрана это интерфейсный шрифт
   // фиксированного кегля: колонка перестаёт следовать за настройкой размера
-  // читального шрифта и застывает уже выбранной. Меру задают колонке текста:
-  // .chapter-pages-content на сайте и .offline-reader .text в архиве.
+  // читального шрифта и застывает уже выбранной. Меру задают колонке текста
+  // главы, статьи или страницы архива.
   it('меру строки задаёт только колонка текста читалки', () => {
+    const articleCss = join(SRC, 'pages', 'DocumentView.css');
+    const articleColumn = /^\.document-content\s*\{[^{}]*\}/m;
+    const articleRule = readFileSync(articleCss, 'utf8').match(articleColumn)?.[0];
+    expect(articleRule).toMatch(/font-family:\s*var\(--reading-font\)/);
+    expect(articleRule).toMatch(/font-size:\s*var\(--reading-size\)/);
+    expect(articleRule).toMatch(/max-width:\s*var\(--reading-measure\)/);
+
+    const textColumns = new Map([
+      [articleCss, articleColumn],
+      [join(SRC, 'offline', 'base.css'), /^\.offline-reader \.text\s*\{[^{}]*\}/m],
+    ]);
     const offenders = cssFiles(SRC)
       .filter((f) => f !== join(SRC, 'components', 'ReadingSurface.css'))
       .filter((f) => {
         const css = readFileSync(f, 'utf8');
-        const outsideColumn =
-          f === join(SRC, 'offline', 'base.css')
-            ? css.replace(/^\.offline-reader \.text\s*\{[^{}]*\}/m, '')
-            : css;
+        const textColumn = textColumns.get(f);
+        const outsideColumn = textColumn ? css.replace(textColumn, '') : css;
         return /max-width:\s*[^;}]*var\(--reading-measure/.test(outsideColumn);
       });
     expect(offenders, offenders.join('\n')).toEqual([]);
