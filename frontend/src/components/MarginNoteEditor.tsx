@@ -24,6 +24,7 @@ export interface MarginNoteEditorProps {
   autoFocus?: boolean;
   kind?: 'note' | 'comment';
   noteId?: number;
+  documentNote?: MarginNote;
 }
 
 type Failure = { kind: 'auth' } | { kind: 'error'; message: string } | null;
@@ -47,6 +48,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
   autoFocus = true,
   kind = 'note',
   noteId,
+  documentNote,
 }) => {
   const location = useLocation();
   const staff = useAuth((s) => canEdit(s.user));
@@ -71,6 +73,33 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
     } catch (err) {
       setBusy(false);
       fail(err, 'Не удалось сохранить заметку');
+    }
+  };
+
+  const transfer = async () => {
+    const body = text.trim();
+    const rev = documentNote?.document_anchor?.publication_revision;
+    if (busy || Array.from(body).length > 2000 || !body) return;
+    if (
+      documentNote &&
+      (!rev ||
+        !window.confirm(
+          `После отправки комментарий появится в обсуждении статьи, а личная заметка будет удалена.\n\n${body}`,
+        ))
+    )
+      return;
+    if (noteId === undefined && !documentNote) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      if (documentNote && rev) await readerCommentsApi.fromDocumentNote(documentNote.id, body, rev);
+      else if (noteId !== undefined) await readerCommentsApi.create(0, { note_id: noteId, body });
+      window.dispatchEvent(new Event('reader-comments-changed'));
+      onRemoved?.();
+    } catch (err) {
+      fail(err, 'Не удалось отправить комментарий');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -157,26 +186,12 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
             Удалить
           </button>
         )}
-        {noteId !== undefined && (
+        {(noteId !== undefined || documentNote) && (
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             disabled={busy || text.trim() === '' || Array.from(text.trim()).length > 2000}
-            onClick={() => {
-              setBusy(true);
-              setFailure(null);
-              void readerCommentsApi
-                .create(0, { note_id: noteId, body: text.trim() })
-                .then(() => {
-                  setBusy(false);
-                  window.dispatchEvent(new Event('reader-comments-changed'));
-                  onRemoved?.();
-                })
-                .catch((err: unknown) => {
-                  setBusy(false);
-                  fail(err, 'Не удалось отправить комментарий');
-                });
-            }}
+            onClick={() => void transfer()}
           >
             Сделать комментарием
           </button>

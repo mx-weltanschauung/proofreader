@@ -64,7 +64,7 @@ describe('DocumentReviewQueue', () => {
     expect(screen.getByText(/чтец/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /предпросмотр/i })).toHaveAttribute(
       'href',
-      '/documents/чтец/pro-lenina',
+      '/documents/чтец/pro-lenina?edition=draft',
     );
   });
 

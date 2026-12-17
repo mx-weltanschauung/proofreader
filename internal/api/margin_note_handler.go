@@ -31,10 +31,11 @@ type marginChapterGetter interface {
 
 // MarginNoteHandler — личные заметки на полях и пометки вычитки.
 type MarginNoteHandler struct {
-	notes    MarginNoteStore
-	works    WorkStore
-	pages    marginPageGetter
-	chapters marginChapterGetter
+	documents *DocumentHandler
+	notes     MarginNoteStore
+	works     WorkStore
+	pages     marginPageGetter
+	chapters  marginChapterGetter
 }
 
 func NewMarginNoteHandler(notes MarginNoteStore, works WorkStore, pages marginPageGetter, chapters marginChapterGetter) *MarginNoteHandler {
@@ -300,7 +301,7 @@ func (h *MarginNoteHandler) List(w http.ResponseWriter, r *http.Request) {
 	if n, err := strconv.Atoi(q.Get("offset")); err == nil && n > 0 {
 		offset = n
 	}
-	h.list(w, r, ownerID, workID, "", limit, offset)
+	h.list(w, r, ownerID, workID, "", limit, offset, q.Get("include_documents") == "true")
 }
 
 // Search принимает строку в теле, чтобы личный текст не попадал в журналы URL.
@@ -310,10 +311,11 @@ func (h *MarginNoteHandler) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Query  string `json:"q"`
-		WorkID *int64 `json:"work_id"`
-		Limit  int    `json:"limit"`
-		Offset int    `json:"offset"`
+		Query            string `json:"q"`
+		WorkID           *int64 `json:"work_id"`
+		Limit            int    `json:"limit"`
+		Offset           int    `json:"offset"`
+		IncludeDocuments bool   `json:"include_documents"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, marginMaxBody)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -324,13 +326,19 @@ func (h *MarginNoteHandler) Search(w http.ResponseWriter, r *http.Request) {
 	if req.Limit > 0 {
 		limit = min(req.Limit, marginListMaxLimit)
 	}
-	h.list(w, r, ownerID, req.WorkID, strings.TrimSpace(req.Query), limit, max(req.Offset, 0))
+	h.list(w, r, ownerID, req.WorkID, strings.TrimSpace(req.Query), limit, max(req.Offset, 0), req.IncludeDocuments)
 }
 
-func (h *MarginNoteHandler) list(w http.ResponseWriter, r *http.Request, ownerID int64, workID *int64, search string, limit, offset int) {
+func (h *MarginNoteHandler) list(w http.ResponseWriter, r *http.Request, ownerID int64, workID *int64, search string, limit, offset int, includeDocuments bool) {
 	ctx := r.Context()
 	includeClosed := staffContext(ctx)
-	items, total, err := h.notes.ListByOwner(ctx, ownerID, workID, search, limit, offset, includeClosed)
+	list := h.notes.ListByOwner
+	if notes, ok := h.notes.(*repository.MarginNoteRepository); ok && includeDocuments {
+		list = func(ctx context.Context, owner int64, work *int64, query string, limit, offset int, closed bool) ([]*models.MarginNote, int, error) {
+			return notes.ListByOwnerWithDocuments(ctx, owner, work, query, limit, offset, closed, true)
+		}
+	}
+	items, total, err := list(ctx, ownerID, workID, search, limit, offset, includeClosed)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось прочитать заметки")
 		return
@@ -356,7 +364,8 @@ func (h *MarginNoteHandler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		IDs []int64 `json:"ids"`
+		IDs              []int64 `json:"ids"`
+		IncludeDocuments bool    `json:"include_documents"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 22*models.MarginNotesPerOwner+1024)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
@@ -377,7 +386,13 @@ func (h *MarginNoteHandler) Export(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
-	notes, err := h.notes.ListByIDs(ctx, ownerID, ids, staffContext(ctx))
+	list := h.notes.ListByIDs
+	if notes, ok := h.notes.(*repository.MarginNoteRepository); ok && req.IncludeDocuments {
+		list = func(ctx context.Context, owner int64, ids []int64, closed bool) ([]*models.MarginNote, error) {
+			return notes.ListByIDsWithDocuments(ctx, owner, ids, closed, true)
+		}
+	}
+	notes, err := list(ctx, ownerID, ids, staffContext(ctx))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось подготовить заметки")
 		return
@@ -391,6 +406,7 @@ func (h *MarginNoteHandler) Export(w http.ResponseWriter, r *http.Request) {
 
 // Update — PUT /margin-notes/{id}: меняется только текст.
 func (h *MarginNoteHandler) Update(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	ownerID, ok := marginClaims(w, r)
 	if !ok {
 		return

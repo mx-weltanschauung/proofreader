@@ -20,6 +20,8 @@ func (h *ReaderCommentHandler) Reply(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	viewer.PublicationRevision = req.PublicationRevision
+	viewer.DocumentCreationDisabled = h.documents != nil && h.documents.annotationCreationDisabled
 	reply, err := h.comments.Reply(context.WithoutCancel(r.Context()), viewer, commentID(r, "id"),
 		body, hashIP(clientIP(r, h.trustProxy), h.secret))
 	if err != nil {

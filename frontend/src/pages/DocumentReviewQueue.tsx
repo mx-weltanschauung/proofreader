@@ -61,7 +61,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
             Подана: {new Date(doc.submitted_at).toLocaleDateString()}
           </span>
         )}
-        <Link to={documentPath(doc)} className="document-review-preview-link">
+        <Link to={`${documentPath(doc)}?edition=draft`} className="document-review-preview-link">
           Предпросмотр
         </Link>
       </div>

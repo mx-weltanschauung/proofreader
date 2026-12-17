@@ -174,6 +174,27 @@ describe('DocumentView — вклейки', () => {
   // .document-cut-actions, и путь отказа — единственный, который трогает
   // этот узел, — не проверялся ни разу. Текст сообщения обязан прийти из
   // {"message": …} тела ответа (apiErrorMessage), а не из запасной фразы.
+  it('раскрывает две копии одной вклейки независимо', async () => {
+    const cut = vi.fn().mockResolvedValue({
+      data: { html: '<div class="document-cut">Полный текст вклейки</div>' },
+    });
+    renderViewWith({
+      cut,
+      html_content: [1, 2]
+        .map((slot) =>
+          TRIMMED_CUT_HTML.replace(
+            'data-cut-id="1"',
+            `data-cut-id="1" data-cut-occurrence="${slot}"`,
+          ),
+        )
+        .join(''),
+    });
+    const buttons = await screen.findAllByRole('button', { name: 'Развернуть здесь' });
+    await userEvent.click(buttons[0]);
+    await userEvent.click(buttons[1]);
+    expect(await screen.findAllByText('Полный текст вклейки')).toHaveLength(2);
+  });
+
   it('«Развернуть здесь» отвечает отказом сервера и возвращает кнопку', async () => {
     const cut = vi.fn().mockRejectedValue({
       response: { status: 500, data: { message: 'вклейка снята вместе с томом' } },

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,14 +12,16 @@ import (
 
 	"proofreader/internal/middleware"
 	"proofreader/internal/models"
+	"proofreader/internal/repository"
 	"proofreader/pkg/markdown"
 )
 
 type DocumentHandler struct {
-	documentRepo DocumentStore
-	renderer     *markdown.Renderer
-	cuts         DocumentCutStore
-	works        WorkStore
+	annotationCreationDisabled bool
+	documentRepo               DocumentStore
+	renderer                   *markdown.Renderer
+	cuts                       DocumentCutStore
+	works                      WorkStore
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):
 	// удаление разбора — тот же случай, что снятие с публикации, только без
 	// возврата назад. nil означает «кэшей нет», как и у DocumentReviewHandler.
@@ -253,6 +256,22 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	document.Title = title
 	document.MarkdownContent = req.MarkdownContent
 
+	if store, ok := h.documentRepo.(interface {
+		UpdateWithCuts(context.Context, *models.Document, []int64, func(string) []int64) error
+	}); ok {
+		err := store.UpdateWithCuts(ctx, document, ids, cutPlaceholderIDs)
+		if errors.Is(err, repository.ErrDocumentCutReferenced) {
+			writeError(w, http.StatusConflict, "Вклейки статьи изменились. Обновите страницу.")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось сохранить статью")
+			return
+		}
+		writeJSON(w, document)
+		return
+	}
+
 	if err := h.documentRepo.Update(ctx, document); err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось сохранить статью")
 		return
@@ -378,7 +397,7 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, _ := middleware.GetUserFromContext(r.Context())
+	r, claims, edition := documentReadingRequest(r, document)
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
 		writeError(w, status, message)
 		return
@@ -394,10 +413,31 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
-	htmlContent, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), cutAssemblyOptions{chapters: h.chapters})
+	options := cutAssemblyOptions{chapters: h.chapters}
+	var fullHTML string
+	if edition == documentEditionPublished && !isStaffRequest(r) {
+		options.fullHTML = &fullHTML
+		options.annotationSources = map[int64]models.DocumentAnchorSource{}
+	}
+	htmlContent, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), options)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
+	}
+
+	renderToken := ""
+	htmlContent, _, err = documentBlocks(htmlContent)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
+		return
+	}
+	if options.fullHTML != nil {
+		snapshot, err := documentSnapshot(shown, fullHTML, options.annotationSources)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
+			return
+		}
+		renderToken = snapshot.Token
 	}
 
 	// Полоса состояния на странице просмотра (M7). Автор до сих пор видел
@@ -421,6 +461,10 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 				document.MarkdownContent != document.PublishedMarkdown)
 	}
 
+	lastEdited := shown.UpdatedAt
+	if edition == documentEditionPublished && shown.PublishedAt != nil {
+		lastEdited = *shown.PublishedAt
+	}
 	response := map[string]interface{}{
 		"id": shown.ID,
 		// Slug — вторая половина адреса разбора (вместе с author_nickname
@@ -428,14 +472,18 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		// Без него фронтовая documentEditPath не может построить адрес
 		// правки, и «Править» с самой страницы разбора уводит на
 		// .../undefined/edit — см. находку разбора ветки.
-		"slug":            shown.Slug,
-		"title":           shown.Title,
-		"html_content":    htmlContent,
-		"owner_id":        shown.OwnerID,
-		"author_nickname": shown.AuthorNickname,
-		"published_at":    shown.PublishedAt,
-		"created_at":      shown.CreatedAt,
-		"updated_at":      shown.UpdatedAt,
+		"slug":                 shown.Slug,
+		"title":                shown.Title,
+		"html_content":         htmlContent,
+		"edition":              edition,
+		"publication_revision": shown.PublicationRevision,
+		"version":              documentEditionVersion(shown, edition),
+		"render_token":         renderToken,
+		"owner_id":             shown.OwnerID,
+		"author_nickname":      shown.AuthorNickname,
+		"published_at":         shown.PublishedAt,
+		"created_at":           shown.CreatedAt,
+		"updated_at":           lastEdited,
 		// Поля состояния. Гасится постороннему ТОЛЬКО review_status — тем же
 		// documentForViewer, что гасит его в карточке. was_published не
 		// гасится ни здесь, ни там: по нему читатель отличает снятое (410) от

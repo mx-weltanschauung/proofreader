@@ -79,6 +79,8 @@ type ServerConfig struct {
 	StaticArchiveURL string
 	// CrossReferenceEditionID включает сверку отсылок в одном собрании.
 	CrossReferenceEditionID int64
+	// DocumentAnnotationsDisableCreation позволяет обновить чтение до включения записи.
+	DocumentAnnotationsDisableCreation bool
 }
 
 // DatabaseConfig holds database configuration
@@ -157,13 +159,14 @@ type CacheConfig struct {
 func Load() (*Config, error) {
 	cfg := &Config{
 		Server: ServerConfig{
-			Host:                    getEnv("SERVER_HOST", "0.0.0.0"),
-			Port:                    getEnvAsInt("SERVER_PORT", 8080),
-			PublicBaseURL:           getEnv("PUBLIC_BASE_URL", "http://localhost:3100"),
-			TrustProxyHeaders:       getEnvAsBool("TRUST_PROXY_HEADERS", false),
-			MetricsAddr:             getEnv("METRICS_ADDR", ""),
-			StaticArchiveURL:        getEnv("STATIC_ARCHIVE_URL", ""),
-			CrossReferenceEditionID: getEnvAsInt64("CROSS_REFERENCE_EDITION_ID", 0),
+			Host:                               getEnv("SERVER_HOST", "0.0.0.0"),
+			Port:                               getEnvAsInt("SERVER_PORT", 8080),
+			PublicBaseURL:                      getEnv("PUBLIC_BASE_URL", "http://localhost:3100"),
+			TrustProxyHeaders:                  getEnvAsBool("TRUST_PROXY_HEADERS", false),
+			MetricsAddr:                        getEnv("METRICS_ADDR", ""),
+			StaticArchiveURL:                   getEnv("STATIC_ARCHIVE_URL", ""),
+			CrossReferenceEditionID:            getEnvAsInt64("CROSS_REFERENCE_EDITION_ID", 0),
+			DocumentAnnotationsDisableCreation: getEnvAsBool("DOCUMENT_ANNOTATIONS_DISABLE_CREATION", false),
 		},
 		Database: DatabaseConfig{
 			Host:     getEnv("DB_HOST", "localhost"),

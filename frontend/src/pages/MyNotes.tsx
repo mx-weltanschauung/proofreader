@@ -7,6 +7,7 @@ import { joinPathFor } from '../utils/returnUrl';
 import { noteHref } from '../utils/marginNoteHref';
 import { apiErrorMessage } from '../utils/apiError';
 import { printedFolio } from '../utils/folio';
+import { MarginNoteEditor } from '../components/MarginNoteEditor';
 import { notesMarkdown } from '../utils/notesMarkdown';
 import './MyNotes.css';
 
@@ -49,6 +50,7 @@ const NotesList: React.FC = () => {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [downloading, setDownloading] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [editing, setEditing] = useState<number>();
   const seq = useRef(0);
   const invalidate = useCallback(() => {
     seq.current++;
@@ -57,7 +59,13 @@ const NotesList: React.FC = () => {
   const fetchPage = useCallback((wid: number | undefined, q: string, offset: number) => {
     const mine = ++seq.current;
     marginNotesApi
-      .mine({ work_id: wid, limit: PAGE_SIZE, offset, ...(q ? { q } : {}) })
+      .mine({
+        work_id: wid,
+        limit: PAGE_SIZE,
+        offset,
+        include_documents: true,
+        ...(q ? { q } : {}),
+      })
       .then(({ data }) => {
         if (mine !== seq.current) return;
         const got = data.items ?? [];
@@ -109,7 +117,7 @@ const NotesList: React.FC = () => {
     setExportError('');
     setDownloading(true);
     try {
-      const { data } = await marginNotesApi.forExport([...selected]);
+      const { data } = await marginNotesApi.forExport([...selected], true);
       const markdown = await notesMarkdown(data, window.location.origin);
       if (useAuth.getState().user?.id !== userId) return;
       const url = URL.createObjectURL(
@@ -237,15 +245,28 @@ const NotesList: React.FC = () => {
                     checked={selected.has(n.id)}
                     onChange={() => toggle(n.id)}
                   />
-                  <Link to={to} className="my-notes-link">
-                    {[
-                      n.work_title,
-                      deletedChapter ? '' : where,
-                      n.target === 'quote' && folio !== null ? `с. ${folio}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Link>
+                  {n.document_anchor ? (
+                    to ? (
+                      <Link to={to} className="my-notes-link">
+                        {n.document_anchor.title}
+                      </Link>
+                    ) : (
+                      <span>Источник недоступен</span>
+                    )
+                  ) : (
+                    <Link to={to} className="my-notes-link">
+                      {[
+                        n.work_title,
+                        deletedChapter ? '' : where,
+                        n.target === 'quote' && folio !== null ? `с. ${folio}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Link>
+                  )}
+                  {n.document_anchor?.state === 'detached' && (
+                    <span>Фрагмент изменён или удалён</span>
+                  )}
                   {deletedChapter && (
                     <span className="my-notes-missing">глава не найдена: {n.chapter_title}</span>
                   )}
@@ -256,15 +277,53 @@ const NotesList: React.FC = () => {
                 {n.target === 'quote' && n.quote_text && (
                   <blockquote className="my-notes-quote">{n.quote_text}</blockquote>
                 )}
-                <div className="my-notes-body">{n.body}</div>
-                {Array.from(n.body).length <= 2000 && (
+                {n.document_anchor?.text && (
+                  <blockquote className="my-notes-quote">{n.document_anchor.text}</blockquote>
+                )}
+                {editing === n.id ? (
+                  <MarginNoteEditor
+                    initial={n.body}
+                    documentNote={n.document_anchor?.state === 'attached' ? n : undefined}
+                    save={(body) =>
+                      marginNotesApi.update(n.id, body).then((response) => response.data)
+                    }
+                    onSaved={(note) => {
+                      setItems((items) => items.map((item) => (item.id === note.id ? note : item)));
+                      setEditing(undefined);
+                    }}
+                    onCancel={() => setEditing(undefined)}
+                    remove={() => marginNotesApi.remove(n.id)}
+                    onRemoved={() => {
+                      setItems((items) => items.filter((item) => item.id !== n.id));
+                      setTotal((total) => total - 1);
+                      setSelected((previous) => {
+                        const next = new Set(previous);
+                        next.delete(n.id);
+                        return next;
+                      });
+                      setEditing(undefined);
+                    }}
+                  />
+                ) : (
+                  <div className="my-notes-body">{n.body}</div>
+                )}
+                {n.document_anchor && editing !== n.id && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setEditing(n.id)}
+                  >
+                    Изменить заметку
+                  </button>
+                )}
+                {n.work_id !== undefined && Array.from(n.body).length <= 2000 && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       const request = seq.current;
                       void readerCommentsApi
-                        .create(n.work_id, { note_id: n.id, body: n.body })
+                        .create(n.work_id!, { note_id: n.id, body: n.body })
                         .then(() => {
                           if (request === seq.current) {
                             setItems((s) => s.filter((x) => x.id !== n.id));

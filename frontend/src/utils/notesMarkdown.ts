@@ -164,6 +164,18 @@ export async function notesMarkdown(notes: MarginNote[], origin: string): Promis
   const texts: string[] = [];
 
   async function render(note: MarginNote): Promise<string> {
+    if (note.document_anchor || note.work_id === undefined) {
+      const anchor = note.document_anchor;
+      const path = noteHref(note).to;
+      const title = literal(anchor?.title || 'Источник недоступен');
+      const url = path ? `<${new URL(path, origin).href}>` : '';
+      const citation = anchor?.text
+        ? citationMarkdown(literal(anchor.text), title, url)
+        : url
+          ? citationLinkMarkdown(title, url)
+          : title;
+      return `${citation}\n\n**Моя заметка**\n\n${literal(note.body)}`;
+    }
     const id = note.work_id;
     let source = sources.get(id);
     if (!source) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,4 +98,29 @@ func viewFlag(t *testing.T, rr *httptest.ResponseRecorder, key string) bool {
 		t.Fatalf("поле %q не булево: %#v", key, got)
 	}
 	return flag
+}
+
+func TestDocumentPublishedEditionDoesNotReadAuthorDraft(t *testing.T) {
+	now := time.Now()
+	doc := &models.Document{
+		ID: 1, OwnerID: ptrInt64(5), AuthorNickname: "чтец", Slug: "razbor",
+		Title: "Черновой заголовок", MarkdownContent: "Закрытый черновик.",
+		PublishedTitle: "Открытый заголовок", PublishedMarkdown: "Открытый текст.",
+		PublishedAt: &now, WasPublished: true, PublicationRevision: 3,
+	}
+	view := func(h *DocumentHandler) *httptest.ResponseRecorder {
+		return doGetVars(t, h.View, "/api/documents/чтец/razbor/view?edition=published",
+			map[string]string{"nickname": "чтец", "slug": "razbor"}, readerClaims(5, "чтец"))
+	}
+	res := view(newTestDocumentHandler(t, doc))
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "черновик") ||
+		!strings.Contains(res.Body.String(), "Открытый текст") ||
+		!strings.Contains(res.Body.String(), `"publication_revision":3`) {
+		t.Fatalf("публичная редакция: %d %s", res.Code, res.Body)
+	}
+	doc.PublishedAt = nil
+	res = view(newTestDocumentHandler(t, doc))
+	if res.Code != http.StatusGone {
+		t.Fatalf("снятая публикация: %d %s", res.Code, res.Body)
+	}
 }

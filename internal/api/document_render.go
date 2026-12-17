@@ -41,6 +41,15 @@ func cutRawSlices(cut *models.DocumentCut, pages []*models.Page) []string {
 	return raw
 }
 
+func cutSourceVersion(cut *models.DocumentCut, pages []*models.Page) string {
+	var version strings.Builder
+	fmt.Fprintf(&version, "%d:%d:%d\n", cut.ID, cut.StartOffset, cut.EndOffset)
+	for _, page := range pages {
+		fmt.Fprintf(&version, "%d:%s\n", page.ID, pageHash(page.ContentMarkdown))
+	}
+	return pageHash(version.String())
+}
+
 type cutSource struct {
 	Label  string
 	Href   string
@@ -134,9 +143,13 @@ func trimCutRaw(raw []string, threshold int) ([]string, bool) {
 // после обрезки, поэтому видимые ссылки сохраняют свои примечания.
 func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, work *models.Work, source cutSource, trim, archive bool) string {
 	raw := cutRawSlices(cut, pages)
-	trimmed := false
+	trimmed, partial := false, false
 	if trim {
+		firstPage := raw[0]
 		raw, trimmed = trimCutRaw(raw, cutTrimChars)
+		if end := len(raw[0]); end < len(firstPage) {
+			partial = !strings.HasPrefix(firstPage[end:], "\n\n")
+		}
 	}
 	contents := make([]markdown.PageContent, len(raw))
 	for i, s := range raw {
@@ -152,7 +165,11 @@ func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*m
 		class += " document-cut--trimmed"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d"><div class="document-cut-body">`, class, cut.ID)
+	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d" data-cut-version="%s"`, class, cut.ID, ordinal, cutSourceVersion(cut, pages))
+	if partial {
+		b.WriteString(` data-cut-partial="true"`)
+	}
+	b.WriteString(`><div class="document-cut-body">`)
 	for i, block := range pageHTML {
 		b.WriteString(`<div class="document-cut-page">`)
 		if len(pages) > 1 && (work == nil || !work.Electronic) {
@@ -357,8 +374,12 @@ type cutPresentation struct {
 }
 
 type cutAssemblyOptions struct {
-	archive  bool
-	chapters cutChapterStore
+	archive             bool
+	chapters            cutChapterStore
+	annotationSources   map[int64]models.DocumentAnchorSource
+	annotationRangeOpen func(context.Context, int64, int, int) (bool, error)
+	fullHTML            *string
+	snapshotOnly        bool
 }
 
 func assembleDocument(
@@ -380,14 +401,6 @@ func assembleDocument(
 	nonce := cutSlotNonce(body)
 	masked, ids := maskCutPlaceholders(body, nonce)
 
-	// Порядок в тексте — он же область имён.
-	ordinal := map[int64]int{}
-	for i, id := range ids {
-		if _, seen := ordinal[id]; !seen {
-			ordinal[id] = i + 1
-		}
-	}
-
 	authorHTML, authorNotes := r.ForUntrustedAuthor().CollectPagesScoped("a-", []markdown.PageContent{
 		{PageNumber: 0, Content: masked},
 	})
@@ -396,7 +409,7 @@ func assembleDocument(
 	for i, id := range ids {
 		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
 		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], ordinal[id], presentation[id], unavailable[id], archive)
+			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], archive)
 		}
 		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
 		// пропускает проверка (задача 9), но рендер обязан не молчать.
@@ -552,6 +565,25 @@ func assembleDocumentFor(
 		if c.Broken() || len(pages) == 0 {
 			continue
 		}
+		if options.annotationSources != nil && c.Status == models.CutStatusOK && validCutBounds(c, pages) {
+			if options.annotationRangeOpen != nil {
+				open, err := options.annotationRangeOpen(ctx, *c.WorkID, pages[0].PageNumber, pages[len(pages)-1].PageNumber)
+				if err != nil {
+					return "", 0, err
+				}
+				if !open {
+					unavailable[c.ID] = true
+					continue
+				}
+			}
+			options.annotationSources[c.ID] = models.DocumentAnchorSource{
+				CutID: c.ID, WorkID: *c.WorkID, First: pages[0].PageNumber,
+				Last: pages[len(pages)-1].PageNumber, Version: cutSourceVersion(c, pages),
+			}
+		}
+		if options.snapshotOnly {
+			continue
+		}
 		workID := *c.WorkID
 		book, loaded := books[workID]
 		if !loaded {
@@ -566,6 +598,10 @@ func assembleDocumentFor(
 			source = exactCutSource(r, c, pages, book.work, book.tree)
 		}
 		presentation[c.ID] = cutPresentation{work: book.work, source: source}
+	}
+
+	if options.fullHTML != nil {
+		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, true)
 	}
 
 	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options.archive), len(referencedCuts), nil

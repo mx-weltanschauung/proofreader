@@ -35,6 +35,7 @@ type CommentStore interface {
 }
 
 type ReaderCommentHandler struct {
+	documents  *DocumentHandler
 	comments   CommentStore
 	works      WorkStore
 	pages      marginPageGetter
@@ -44,14 +45,17 @@ type ReaderCommentHandler struct {
 }
 
 func NewReaderCommentHandler(comments CommentStore, works WorkStore, pages marginPageGetter, chapters marginChapterGetter, secret string, trust bool) *ReaderCommentHandler {
-	return &ReaderCommentHandler{comments, works, pages, chapters, secret, trust}
+	return &ReaderCommentHandler{comments: comments, works: works, pages: pages, chapters: chapters, secret: secret, trustProxy: trust}
 }
 func commentViewer(r *http.Request) models.CommentViewer {
+	v := models.CommentViewer{IncludeDocuments: r.URL.Query().Get("include_documents") == "true"}
+	documentID, _ := strconv.ParseInt(r.URL.Query().Get("document_id"), 10, 64)
+	v.DocumentID = max(documentID, 0)
 	c, ok := middleware.GetUserFromContext(r.Context())
-	if !ok || c == nil {
-		return models.CommentViewer{}
+	if ok && c != nil {
+		v.ID, v.Staff, v.Admin = c.UserID, isStaffClaims(c), c.Role == models.RoleAdministrator
 	}
-	return models.CommentViewer{ID: c.UserID, Staff: isStaffClaims(c), Admin: c.Role == models.RoleAdministrator}
+	return v
 }
 func commentID(r *http.Request, key string) int64 {
 	id, _ := strconv.ParseInt(mux.Vars(r)[key], 10, 64)
@@ -59,8 +63,15 @@ func commentID(r *http.Request, key string) int64 {
 }
 func commentError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, repository.ErrDocumentAnnotationCreationDisabled):
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
+
 	case errors.Is(err, repository.ErrCommentNotFound), storageNotFound(err):
 		marginNotFound(w)
+	case errors.Is(err, repository.ErrDocumentAnnotationConflict),
+		errors.Is(err, repository.ErrDocumentAnnotationMissing),
+		errors.Is(err, repository.ErrDocumentSelection):
+		documentAnnotationError(w, err, "Не удалось выполнить действие с комментарием")
 	case errors.Is(err, repository.ErrCommentConflict):
 		writeError(w, 409, "Комментарий изменился или уже рассмотрен. Обновите список")
 	case errors.Is(err, repository.ErrCommentRate):
@@ -76,9 +87,11 @@ func commentError(w http.ResponseWriter, err error) {
 
 type commentRequest struct {
 	marginNoteRequest
-	Revision int    `json:"revision"`
-	NoteID   int64  `json:"note_id"`
-	Reason   string `json:"reason"`
+	Revision                int    `json:"revision"`
+	PublicationRevision     int64  `json:"publication_revision"`
+	ConfirmDocumentTransfer bool   `json:"confirm_document_transfer"`
+	NoteID                  int64  `json:"note_id"`
+	Reason                  string `json:"reason"`
 }
 
 func decodeComment(w http.ResponseWriter, r *http.Request, req *commentRequest) bool {
@@ -201,6 +214,12 @@ func (h *ReaderCommentHandler) save(w http.ResponseWriter, r *http.Request, upda
 			return
 		}
 	}
+	v.PublicationRevision = req.PublicationRevision
+	if req.ConfirmDocumentTransfer && h.documents != nil && h.documents.annotationCreationDisabled {
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
+		return
+	}
+	v.ConfirmDocumentTransfer = req.ConfirmDocumentTransfer
 	in.OwnerID = v.ID
 	in.Body = body
 	c, err := h.comments.Save(context.WithoutCancel(r.Context()), v, id, in, hashIP(clientIP(r, h.trustProxy), h.secret), req.NoteID, req.Revision)
@@ -277,7 +296,9 @@ func (h *ReaderCommentHandler) review(w http.ResponseWriter, r *http.Request, ap
 		writeError(w, 400, "Некорректная редакция или причина отказа")
 		return
 	}
-	if err := h.comments.Review(r.Context(), commentViewer(r), commentID(r, "id"), req.Revision, approve, strings.TrimSpace(req.Reason)); err != nil {
+	v := commentViewer(r)
+	v.PublicationRevision = req.PublicationRevision
+	if err := h.comments.Review(r.Context(), v, commentID(r, "id"), req.Revision, approve, strings.TrimSpace(req.Reason)); err != nil {
 		commentError(w, err)
 		return
 	}

@@ -38,18 +38,18 @@ func NewMarginNoteRepository(pool *pgxpool.Pool) *MarginNoteRepository {
 // (worksWithSlug + workSlugFrom), второго транслитератора нет. Самая узкая
 // накрывающая глава — тем же правилом, что ChapterRepository.FindByPage.
 const marginNoteColumns = `
-	SELECT mn.id, mn.owner_id, mn.work_id, mn.target, mn.chapter_id, mn.chapter_title,
+	SELECT mn.id, mn.owner_id, COALESCE(mn.work_id,0), mn.target, mn.chapter_id, mn.chapter_title,
 	       sp.page_number, ep.page_number,
 	       (mn.target = 'quote' AND (sp.id IS NULL OR ep.id IS NULL)),
 	       mn.start_page_number, mn.end_page_number, mn.quote_key, mn.quote_tail, mn.quote_text, mn.body,
 	       mn.created_at, mn.updated_at,
-	       works.title, works.role, works.precedes_volume,
-	       works.slug_edition, works.slug_volume, works.slug_part,
-	       works.page_offset, works.numbering_style,
-	       COALESCE(cc.title, '')`
+	       COALESCE(works.title,''), COALESCE(works.role,''), works.precedes_volume,
+	       COALESCE(works.slug_edition,''), works.slug_volume, works.slug_part,
+	       COALESCE(works.page_offset,0), COALESCE(works.numbering_style,''),
+	       COALESCE(cc.title, ''), document_anchor_view(mn.document_anchor_id)`
 
 const marginAnchorJoins = `
-	JOIN ` + worksWithSlug + ` ON works.id = mn.work_id
+	LEFT JOIN ` + worksWithSlug + ` ON works.id = mn.work_id
 	LEFT JOIN pages sp ON sp.id = mn.start_page_id
 	LEFT JOIN pages ep ON ep.id = mn.end_page_id
 	LEFT JOIN LATERAL (
@@ -102,12 +102,14 @@ func scanMarginAnchor(row rowScanner, n *models.MarginNote, extra ...any) error 
 		&n.CreatedAt, &n.UpdatedAt,
 		&n.WorkTitle, &role, &precedes, &slugEdition, &slugVolume, &slugPart,
 		&n.PageOffset, &n.NumberingStyle,
-		&n.ContextChapter,
+		&n.ContextChapter, &n.DocumentAnchor,
 	}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return err
 	}
-	n.WorkSlug = workSlugFrom(role, slugEdition, slugVolume, slugPart, precedes, n.WorkTitle)
+	if n.WorkID != 0 {
+		n.WorkSlug = workSlugFrom(role, slugEdition, slugVolume, slugPart, precedes, n.WorkTitle)
+	}
 	return nil
 }
 
@@ -132,6 +134,14 @@ func (r *MarginNoteRepository) get(ctx context.Context, id int64) (*models.Margi
 // Create пишет заметку; счёт и вставка идут одной транзакцией под замком
 // читателя — иначе залп параллельных запросов проходил бы мимо потолка.
 func (r *MarginNoteRepository) Create(ctx context.Context, in models.MarginNoteInput) (*models.MarginNote, error) {
+	return r.create(ctx, in, 0, models.DocumentAnnotationInput{}, nil)
+}
+
+func (r *MarginNoteRepository) CreateForDocument(ctx context.Context, ownerID, documentID int64, in models.DocumentAnnotationInput, build DocumentSnapshotBuilder) (*models.MarginNote, error) {
+	return r.create(ctx, models.MarginNoteInput{OwnerID: ownerID, Target: in.Target, Body: in.Body}, documentID, in, build)
+}
+
+func (r *MarginNoteRepository) create(ctx context.Context, in models.MarginNoteInput, documentID int64, annotation models.DocumentAnnotationInput, build DocumentSnapshotBuilder) (*models.MarginNote, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to begin transaction: %w", err)
@@ -162,17 +172,27 @@ func (r *MarginNoteRepository) Create(ctx context.Context, in models.MarginNoteI
 		status = models.ProofreadingOpen
 	}
 
+	var workID any = in.WorkID
+	var anchorID any
+	if documentID != 0 {
+		id, err := insertDocumentAnchor(ctx, tx, documentID, annotation, build)
+		if err != nil {
+			return nil, err
+		}
+		workID, anchorID = nil, id
+	}
+
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO margin_notes
 			(owner_id, work_id, target, chapter_id, chapter_title,
 			 start_page_id, end_page_id, start_page_number, end_page_number,
-			 quote_key, quote_tail, quote_text, body, kind, proofreading_status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			 quote_key, quote_tail, quote_text, body, kind, proofreading_status, document_anchor_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id`,
-		in.OwnerID, in.WorkID, in.Target, in.ChapterID, in.ChapterTitle,
+		in.OwnerID, workID, in.Target, in.ChapterID, in.ChapterTitle,
 		in.StartPageID, in.EndPageID, in.StartPageNumber, in.EndPageNumber,
-		in.QuoteKey, in.QuoteTail, in.QuoteText, in.Body, kind, status,
+		in.QuoteKey, in.QuoteTail, in.QuoteText, in.Body, kind, status, anchorID,
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create margin note: %w", err)
@@ -251,6 +271,14 @@ func (r *MarginNoteRepository) ListByWork(ctx context.Context, ownerID, workID i
 		ownerID, workID)
 }
 
+func (r *MarginNoteRepository) ListByDocument(ctx context.Context, ownerID, documentID int64) ([]*models.MarginNote, error) {
+	return r.collect(ctx, marginNoteSelect+`
+		JOIN document_anchors a ON a.id = mn.document_anchor_id
+		JOIN documents d ON d.id = a.document_id
+		WHERE mn.owner_id = $1 AND d.id = $2 AND d.published_at IS NOT NULL
+		ORDER BY mn.created_at, mn.id`, ownerID, documentID)
+}
+
 // UpdateProofreadingStatus вызывается под ролью сотрудника, которая даёт доступ
 // ко всем источникам текста в читальне, включая закрытые.
 func (r *MarginNoteRepository) UpdateProofreadingStatus(ctx context.Context, id int64, status string) (*models.MarginNote, error) {
@@ -292,9 +320,18 @@ func (r *MarginNoteRepository) ListProofreadingByPages(ctx context.Context, page
 // ListByOwner — «Мои заметки»: свежие первыми, при workID — одного тома.
 // total считается тем же условием, что и выборка.
 func (r *MarginNoteRepository) ListByOwner(ctx context.Context, ownerID int64, workID *int64, search string, limit, offset int, includeClosed bool) ([]*models.MarginNote, int, error) {
-	where := ` WHERE mn.owner_id = $1 AND mn.kind = 'personal' AND ($2::bigint IS NULL OR mn.work_id = $2)
+	return r.ListByOwnerWithDocuments(ctx, ownerID, workID, search, limit, offset, includeClosed, false)
+}
+
+func (r *MarginNoteRepository) ListByOwnerWithDocuments(ctx context.Context, ownerID int64, workID *int64, search string, limit, offset int, includeClosed, includeDocuments bool) ([]*models.MarginNote, int, error) {
+	where := ` WHERE mn.owner_id = $1 AND mn.kind = 'personal' AND ($2::bigint IS NULL OR mn.work_id = $2)`
+	if !includeDocuments {
+		where += ` AND mn.document_anchor_id IS NULL`
+	}
+	where += `
 		AND ($3 = '' OR strpos(lower(mn.body), lower($3)) > 0
-		             OR strpos(lower(mn.quote_text), lower($3)) > 0)` + marginOpenClause(includeClosed)
+		             OR strpos(lower(mn.quote_text), lower($3)) > 0
+		             OR strpos(lower(document_anchor_view(mn.document_anchor_id)->>'text'), lower($3)) > 0)` + marginOpenClause(includeClosed)
 
 	var total int
 	if err := r.pool.QueryRow(ctx,
@@ -334,7 +371,15 @@ func (r *MarginNoteRepository) ListWorksByOwner(ctx context.Context, ownerID int
 
 // ListByIDs проверяет владельца и видимость всех выбранных мест в одном снимке БД.
 func (r *MarginNoteRepository) ListByIDs(ctx context.Context, ownerID int64, ids []int64, includeClosed bool) ([]*models.MarginNote, error) {
+	return r.ListByIDsWithDocuments(ctx, ownerID, ids, includeClosed, false)
+}
+
+func (r *MarginNoteRepository) ListByIDsWithDocuments(ctx context.Context, ownerID int64, ids []int64, includeClosed, includeDocuments bool) ([]*models.MarginNote, error) {
+	documents := ""
+	if !includeDocuments {
+		documents = ` AND mn.document_anchor_id IS NULL`
+	}
 	return r.collect(ctx, marginNoteSelect+`
-		WHERE mn.owner_id = $1 AND mn.kind = 'personal' AND mn.id = ANY($2::bigint[])`+marginOpenClause(includeClosed)+`
+		WHERE mn.owner_id = $1 AND mn.kind = 'personal' AND mn.id = ANY($2::bigint[])`+documents+marginOpenClause(includeClosed)+`
 		ORDER BY mn.created_at DESC, mn.id DESC`, ownerID, ids)
 }

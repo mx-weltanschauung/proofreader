@@ -192,6 +192,8 @@ func NewServer(d ServerDeps) *mux.Router {
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
+	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
+	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)
 	// Модерация разбора: отправка автором, очередь редактору, приём и отказ.
 	// jwtSecret и trustProxy — рельс предела частоты, тот же, что у подборок.
 	documentReviewHandler := NewDocumentReviewHandler(
@@ -294,12 +296,12 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
-		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters)).
+		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters).WithDocuments(documentHandler)).
 		WithHelp(&HelpHandler{
 			store: repository.NewHelpRepository(pool), documents: documentRepo,
 			publicHost: publicHost, enabled: settingsRepo.HelpRequestsEnabled,
 		}).
-		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders)).
+		WithReaderComments(NewReaderCommentHandler(repository.NewReaderCommentRepository(pool), workRepo, viewPages, viewChapters, cfg.JWT.Secret, cfg.Server.TrustProxyHeaders).WithDocuments(documentHandler)).
 		WithAudio(audioHandler).
 		WithHighlights(highlightHandler).
 		WithEvents(NewEventHandler(eventRepo, closedRepo).WithClosedChapters(closedRepo)).

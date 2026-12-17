@@ -5,6 +5,7 @@ import type {
   ReadLaterEntry,
   ReadLaterTarget,
   MarginNote,
+  DocumentAnnotationInput,
   ProofreadingStatus,
   ReaderComment,
   ReaderCommentThread,
@@ -431,9 +432,13 @@ export const documentsApi = {
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
 
-  view: (key: DocumentKey) =>
+  view: (key: DocumentKey, edition?: string) =>
     api.get<{
       id: number;
+      edition?: 'published' | 'draft';
+      publication_revision?: number;
+      version?: string;
+      render_token?: string;
       slug: string;
       title: string;
       html_content: string;
@@ -455,13 +460,16 @@ export const documentsApi = {
        *  которого перечень не знал. Считает сервер: обе редакции есть только
        *  у него и только у того, кто вправе их видеть. */
       has_unpublished_changes: boolean;
-    }>(documentApiPath(key, '/view')),
+    }>(documentApiPath(key, '/view'), { params: { edition } }),
 
   // Остаток подрезанной вклейки — вклейка целиком, тем же ordinal, что и при
   // сборке разбора (см. cutOrdinal на сервере). Возвращает готовый HTML для
   // вставки на место подрезанного блока.
-  cut: (key: DocumentKey, cutId: number) =>
-    api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`)),
+  cut: (
+    key: DocumentKey,
+    cutId: number,
+    params?: { occurrence?: string; version?: string; edition?: string; source_version?: string },
+  ) => api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), { params }),
 
   createCut: (
     key: DocumentKey,
@@ -908,16 +916,30 @@ export const readLaterApi = {
 };
 
 export const marginNotesApi = {
+  ofDocument: (id: number) =>
+    api.get<MarginNote[]>(`/document-annotations/${id}/margin-notes`, KEEP_PAGE),
+  createForDocument: (id: number, data: DocumentAnnotationInput) =>
+    api.post<MarginNote>(`/document-annotations/${id}/margin-notes`, data, KEEP_PAGE),
   ofWork: (workId: number) => api.get<MarginNote[]>(`/works/${workId}/margin-notes`, KEEP_PAGE),
   create: (workId: number, data: CreateMarginNote) =>
     api.post<MarginNote>(`/works/${workId}/margin-notes`, data, KEEP_PAGE),
-  mine: ({ q, ...params }: { work_id?: number; limit?: number; offset?: number; q?: string }) => {
+  mine: ({
+    q,
+    ...params
+  }: {
+    work_id?: number;
+    limit?: number;
+    offset?: number;
+    include_documents?: boolean;
+    q?: string;
+  }) => {
     type Page = { items: MarginNote[]; total: number; works?: { id: number; title: string }[] };
     return q
       ? api.post<Page>('/margin-notes/search', { ...params, q })
       : api.get<Page>('/margin-notes', { params });
   },
-  forExport: (ids: number[]) => api.post<MarginNote[]>('/margin-notes/export', { ids }),
+  forExport: (ids: number[], includeDocuments = false) =>
+    api.post<MarginNote[]>('/margin-notes/export', { ids, include_documents: includeDocuments }),
   update: (id: number, body: string) =>
     api.put<MarginNote>(`/margin-notes/${id}`, { body }, KEEP_PAGE),
   updateProofreadingStatus: (id: number, status: ProofreadingStatus) =>
@@ -926,19 +948,53 @@ export const marginNotesApi = {
 };
 
 export const readerCommentsApi = {
-  pendingCount: () => api.get<{ count: number }>('/reader-comments/review/count', KEEP_PAGE),
-  unreadReplyCount: () => api.get<{ count: number }>('/reader-comments/replies/count', KEEP_PAGE),
+  pendingCount: () =>
+    api.get<{ count: number }>('/reader-comments/review/count', {
+      ...KEEP_PAGE,
+      params: { include_documents: true },
+    }),
+  unreadReplyCount: () =>
+    api.get<{ count: number }>('/reader-comments/replies/count', {
+      ...KEEP_PAGE,
+      params: { include_documents: true },
+    }),
   incomingReplies: (offset = 0) =>
     api.get<ReaderComment[]>('/reader-comments/replies', {
       ...KEEP_PAGE,
-      params: { limit: 50, offset },
+      params: { limit: 50, offset, include_documents: true },
     }),
-  thread: (id: number) => api.get<ReaderCommentThread>(`/reader-comments/${id}/thread`, KEEP_PAGE),
-  reply: (id: number, body: string) =>
-    api.post<ReaderComment>(`/reader-comments/${id}/replies`, { body }, KEEP_PAGE),
+  thread: (id: number, documentId?: number) =>
+    api.get<ReaderCommentThread>(`/reader-comments/${id}/thread`, {
+      ...KEEP_PAGE,
+      params: { document_id: documentId },
+    }),
+  reply: (id: number, body: string, publicationRevision?: number) =>
+    api.post<ReaderComment>(
+      `/reader-comments/${id}/replies`,
+      { body, publication_revision: publicationRevision },
+      KEEP_PAGE,
+    ),
   markThreadRead: (id: number, ids: number[]) =>
     api.put<void>(`/reader-comments/${id}/thread/read`, { ids }, KEEP_PAGE),
   banned: () => api.get<{ id: number; nickname: string }[]>('/reader-comments/banned', KEEP_PAGE),
+  ofDocument: (id: number, showPublic: boolean, offset = 0) =>
+    api.get<ReaderComment[]>(`/document-annotations/${id}/reader-comments`, {
+      ...KEEP_PAGE,
+      params: { public: showPublic, limit: 200, offset },
+    }),
+  createForDocument: (id: number, data: DocumentAnnotationInput) =>
+    api.post<ReaderComment>(`/document-annotations/${id}/reader-comments`, data, KEEP_PAGE),
+  fromDocumentNote: (id: number, body: string, publicationRevision: number) =>
+    api.post<ReaderComment>(
+      '/reader-comments/from-note',
+      {
+        note_id: id,
+        body,
+        publication_revision: publicationRevision,
+        confirm_document_transfer: true,
+      },
+      KEEP_PAGE,
+    ),
   ofWork: (workId: number, showPublic: boolean, offset = 0) =>
     api.get<ReaderComment[]>(`/works/${workId}/reader-comments`, {
       ...KEEP_PAGE,
@@ -950,18 +1006,32 @@ export const readerCommentsApi = {
       data,
       KEEP_PAGE,
     ),
-  update: (id: number, body: string, revision: number) =>
-    api.put<ReaderComment>(`/reader-comments/${id}`, { body, revision }, KEEP_PAGE),
+  update: (id: number, body: string, revision: number, publicationRevision?: number) =>
+    api.put<ReaderComment>(
+      `/reader-comments/${id}`,
+      { body, revision, publication_revision: publicationRevision },
+      KEEP_PAGE,
+    ),
   remove: (id: number) => api.delete(`/reader-comments/${id}`, KEEP_PAGE),
   mine: (offset = 0) =>
-    api.get<ReaderComment[]>('/reader-comments/mine', { params: { limit: 50, offset } }),
+    api.get<ReaderComment[]>('/reader-comments/mine', {
+      params: { limit: 50, offset, include_documents: true },
+    }),
   queue: (offset = 0) =>
-    api.get<ReaderComment[]>('/reader-comments/review', { params: { limit: 50, offset } }),
+    api.get<ReaderComment[]>('/reader-comments/review', {
+      params: { limit: 50, offset, include_documents: true },
+    }),
   history: (id: number) => api.get<CommentRevision[]>(`/reader-comments/${id}/history`, KEEP_PAGE),
-  review: (id: number, revision: number, approve: boolean, reason = '') =>
+  review: (
+    id: number,
+    revision: number,
+    approve: boolean,
+    reason = '',
+    publicationRevision?: number,
+  ) =>
     api.post(
       `/reader-comments/${id}/${approve ? 'approve' : 'reject'}`,
-      { revision, reason },
+      { revision, reason, publication_revision: publicationRevision },
       KEEP_PAGE,
     ),
   ban: (id: number) => api.post(`/reader-comments/${id}/ban`, {}, KEEP_PAGE),

@@ -47,11 +47,26 @@ func scanComment(row rowScanner) (*models.ReaderComment, error) {
 	}
 	return c, nil
 }
+
+const commentDocumentOpen = ` AND (mn.document_anchor_id IS NULL OR document_anchor_open(mn.document_anchor_id))`
+
 func commentClause(v models.CommentViewer) string {
-	if v.Staff {
-		return ""
+	clause := commentDocumentOpen
+	if !v.Staff {
+		clause += marginNoteOpen
 	}
-	return marginNoteOpen
+	if v.DocumentID > 0 {
+		clause += ` AND EXISTS (SELECT FROM document_anchors a WHERE a.id=mn.document_anchor_id AND a.document_id=` +
+			strconv.FormatInt(v.DocumentID, 10) + `)`
+	}
+	return clause
+}
+
+func commentDocumentList(v models.CommentViewer) string {
+	if v.DocumentID == 0 && !v.IncludeDocuments {
+		return ` AND mn.document_anchor_id IS NULL`
+	}
+	return ""
 }
 func commentOwn(c *models.ReaderComment, v models.CommentViewer) bool {
 	return v.ID > 0 && (c.OwnerID == v.ID || (v.Staff && c.AuthorNickname == ""))
@@ -68,7 +83,7 @@ func commentForViewer(c *models.ReaderComment, v models.CommentViewer) *models.R
 		c.EditedAt = nil
 		return c
 	}
-	if !commentOwn(c, v) && !v.Staff {
+	if !commentOwn(c, v) && (!v.Staff || v.DocumentID > 0) {
 		c.Body = c.PublishedBody
 		c.Revision = c.PublishedRevision
 		c.Status = ""
@@ -95,7 +110,7 @@ func (r *ReaderCommentRepository) Get(ctx context.Context, v models.CommentViewe
 
 // List: по работе, свои или очередь. Публичная часть включается явно.
 func (r *ReaderCommentRepository) List(ctx context.Context, v models.CommentViewer, workID int64, public, mine, queue bool, limit, offset int) ([]*models.ReaderComment, error) {
-	where := ` WHERE ($1::bigint=0 OR mn.work_id=$1)` + commentClause(v)
+	where := ` WHERE ($1::bigint=0 OR mn.work_id=$1)` + commentClause(v) + commentDocumentList(v)
 	if queue {
 		if !v.Staff {
 			return nil, ErrCommentNotFound
@@ -149,10 +164,21 @@ func commentLock(ctx context.Context, tx pgx.Tx, key string) error {
 // Save держит живую строку пользователя до конца: ban и отправка упорядочены,
 // старый JWT запрет не обходит. История и счёт частоты пишутся атомарно.
 func (r *ReaderCommentRepository) Save(ctx context.Context, v models.CommentViewer, id int64, in models.MarginNoteInput, ip string, noteID int64, expected int) (*models.ReaderComment, error) {
-	return r.save(ctx, v, id, in, ip, noteID, expected, 0)
+	return r.save(ctx, v, id, in, ip, noteID, expected, 0, nil)
 }
 
-func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentViewer, id int64, in models.MarginNoteInput, ip string, noteID int64, expected int, replyTo int64) (*models.ReaderComment, error) {
+type documentCommentInput struct {
+	id    int64
+	input models.DocumentAnnotationInput
+	build DocumentSnapshotBuilder
+}
+
+func (r *ReaderCommentRepository) SaveForDocument(ctx context.Context, v models.CommentViewer, documentID int64, in models.DocumentAnnotationInput, ip string, build DocumentSnapshotBuilder) (*models.ReaderComment, error) {
+	return r.save(ctx, v, 0, models.MarginNoteInput{Target: in.Target, Body: in.Body}, ip, 0, 0, 0,
+		&documentCommentInput{id: documentID, input: in, build: build})
+}
+
+func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentViewer, id int64, in models.MarginNoteInput, ip string, noteID int64, expected int, replyTo int64, document *documentCommentInput) (*models.ReaderComment, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -190,16 +216,41 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 			if err != nil {
 				return nil, err
 			}
+		} else if document != nil {
+			anchor, err := insertDocumentAnchor(ctx, tx, document.id, document.input, document.build)
+			if err != nil {
+				return nil, err
+			}
+			err = tx.QueryRow(ctx, `
+				INSERT INTO reader_comments(owner_id,author_nickname,target,document_anchor_id,body,status)
+				VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, v.ID, nickname, in.Target, anchor, in.Body, status).Scan(&id)
+			if err != nil {
+				return nil, err
+			}
 		} else if noteID > 0 {
+			var anchorID *int64
+			if err := tx.QueryRow(ctx, "SELECT document_anchor_id FROM margin_notes WHERE id=$1 AND owner_id=$2 AND kind='personal'", noteID, v.ID).Scan(&anchorID); err != nil {
+				return nil, ErrCommentNotFound
+			}
+			if anchorID != nil {
+				if !v.ConfirmDocumentTransfer {
+					return nil, ErrDocumentSelection
+				}
+				if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision, true); err != nil {
+					return nil, err
+				}
+			}
 			// Сотрудник тоже не может превратить чужую личную заметку.
 			note, err := scanMarginNote(tx.QueryRow(ctx, marginNoteSelect+` WHERE mn.id=$1 AND mn.owner_id=$2 AND mn.kind='personal'`+marginOpenClause(v.Staff)+` FOR UPDATE OF mn`, noteID, v.ID))
 			if err != nil {
 				return nil, ErrCommentNotFound
 			}
-			in.WorkID = note.WorkID
+			if note.DocumentAnchor != nil && note.DocumentAnchor.State != models.AnchorAttached {
+				return nil, ErrDocumentAnnotationConflict
+			}
 			// Якорь копируется SQL: даже перезалитая полоса сохраняет снимки.
-			err = tx.QueryRow(ctx, `INSERT INTO reader_comments(owner_id,author_nickname,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body,status)
-    SELECT owner_id,$3,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,$4,$5 FROM margin_notes WHERE id=$1 AND owner_id=$2 RETURNING id`, noteID, v.ID, nickname, in.Body, status).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO reader_comments(owner_id,author_nickname,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body,status,document_anchor_id)
+    SELECT owner_id,$3,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,$4,$5,document_anchor_id FROM margin_notes WHERE id=$1 AND owner_id=$2 RETURNING id`, noteID, v.ID, nickname, in.Body, status).Scan(&id)
 			if err != nil {
 				return nil, err
 			}
@@ -214,6 +265,13 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 			}
 		}
 	} else {
+		rootID, err := commentRootID(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := lockCommentRoot(ctx, tx, v, rootID, true); err != nil {
+			return nil, err
+		}
 		c, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1`+commentClause(v)+` FOR UPDATE OF mn`, id))
 		if err != nil {
 			return nil, err
@@ -249,10 +307,14 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 			return nil, err
 		}
 	}
+	saved, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1`+commentClause(v), id))
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return r.Get(ctx, v, id)
+	return commentForViewer(saved, v), nil
 }
 
 func (r *ReaderCommentRepository) Review(ctx context.Context, v models.CommentViewer, id int64, revision int, approve bool, reason string) error {
@@ -275,7 +337,7 @@ func (r *ReaderCommentRepository) Review(ctx context.Context, v models.CommentVi
 			return err
 		}
 	}
-	if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+	if err := lockCommentRoot(ctx, tx, v, rootID, true); err != nil {
 		if errors.Is(err, ErrCommentNotFound) {
 			return ErrCommentConflict
 		}
@@ -316,7 +378,10 @@ func (r *ReaderCommentRepository) History(ctx context.Context, v models.CommentV
 	if !commentOwn(c, v) && !v.Staff {
 		return nil, ErrCommentNotFound
 	}
-	rows, err := r.pool.Query(ctx, `SELECT revision,body,status,reason,created_at FROM reader_comment_revisions WHERE comment_id=$1 ORDER BY revision`, id)
+	rows, err := r.pool.Query(ctx, `
+		SELECT rv.revision,rv.body,rv.status,rv.reason,rv.created_at
+		FROM reader_comment_revisions rv JOIN reader_comments mn ON mn.id=rv.comment_id
+		WHERE mn.id=$1`+commentClause(v)+` ORDER BY rv.revision`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -328,6 +393,9 @@ func (r *ReaderCommentRepository) History(ctx context.Context, v models.CommentV
 			return nil, err
 		}
 		out = append(out, rev)
+	}
+	if len(out) == 0 && c.DocumentAnchor != nil && rows.Err() == nil {
+		return nil, ErrCommentNotFound
 	}
 	return out, rows.Err()
 }
@@ -345,18 +413,26 @@ func (r *ReaderCommentRepository) ToNote(ctx context.Context, v models.CommentVi
 		return nil, err
 	}
 
-	c, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1 AND mn.owner_id=$2`+commentClause(v)+` FOR UPDATE OF mn`, id, v.ID))
-	if err != nil {
-		return nil, err
-	}
-	if c.PublishedRevision > 0 {
-		return nil, ErrCommentConflict
-	}
 	// Потолок общий с личными заметками; та же блокировка исключает гонку.
 	hasher := fnv.New64a()
 	_, _ = hasher.Write([]byte("margin_notes:" + strconv.FormatInt(v.ID, 10)))
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(hasher.Sum64())); err != nil {
 		return nil, err
+	}
+	rootID, err := commentRootID(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockCommentRoot(ctx, tx, v, rootID, false); err != nil {
+		return nil, err
+	}
+
+	c, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1 AND mn.owner_id=$2`+commentClause(v)+` FOR UPDATE OF mn`, id, v.ID))
+	if err != nil {
+		return nil, err
+	}
+	if c.PublishedRevision > 0 || c.ThreadID != 0 {
+		return nil, ErrCommentConflict
 	}
 	var count int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM margin_notes WHERE owner_id=$1`, v.ID).Scan(&count); err != nil {
@@ -366,8 +442,8 @@ func (r *ReaderCommentRepository) ToNote(ctx context.Context, v models.CommentVi
 		return nil, ErrMarginNoteLimit
 	}
 	var noteID int64
-	err = tx.QueryRow(ctx, `INSERT INTO margin_notes(owner_id,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body)
- SELECT owner_id,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body FROM reader_comments WHERE id=$1 RETURNING id`, id).Scan(&noteID)
+	err = tx.QueryRow(ctx, `INSERT INTO margin_notes(owner_id,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body,document_anchor_id)
+ SELECT owner_id,work_id,target,chapter_id,chapter_title,start_page_id,end_page_id,start_page_number,end_page_number,quote_key,quote_tail,quote_text,body,document_anchor_id FROM reader_comments WHERE id=$1 RETURNING id`, id).Scan(&noteID)
 	if err != nil {
 		return nil, err
 	}
@@ -390,13 +466,13 @@ func (r *ReaderCommentRepository) Ban(ctx context.Context, v models.CommentViewe
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var owner int64
-	if err := tx.QueryRow(ctx, `SELECT owner_id FROM reader_comments WHERE id=$1 AND author_nickname<>'' AND owner_id IS NOT NULL`, id).Scan(&owner); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT owner_id FROM reader_comments mn WHERE id=$1 AND author_nickname<>'' AND owner_id IS NOT NULL`+commentClause(v), id).Scan(&owner); err != nil {
 		return ErrCommentNotFound
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET comments_banned=true WHERE id=$1 AND role='reader'`, owner); err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `WITH rejected AS (UPDATE reader_comments SET status='отклонено',reject_reason='Комментирование запрещено редакцией' WHERE owner_id=$1 AND status='на_рассмотрении' AND removed='' RETURNING id,revision)
+	tag, err := tx.Exec(ctx, `WITH rejected AS (UPDATE reader_comments mn SET status='отклонено',reject_reason='Комментирование запрещено редакцией' WHERE owner_id=$1 AND status='на_рассмотрении' AND removed=''`+commentClause(v)+` RETURNING id,revision)
  UPDATE reader_comment_revisions rv SET status='отклонено',reason='Комментирование запрещено редакцией',moderator_id=$2 FROM rejected r WHERE rv.comment_id=r.id AND rv.revision=r.revision`, owner, v.ID)
 	if err != nil {
 		return err
@@ -425,7 +501,7 @@ func (r *ReaderCommentRepository) PendingCount(ctx context.Context, v models.Com
 		return 0, ErrCommentNotFound
 	}
 	var count int
-	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM reader_comments WHERE status='на_рассмотрении' AND removed=''`).Scan(&count)
+	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM reader_comments mn WHERE mn.status='на_рассмотрении' AND mn.removed=''`+commentClause(v)+commentDocumentList(v)).Scan(&count)
 	return count, err
 }
 func (r *ReaderCommentRepository) Banned(ctx context.Context, v models.CommentViewer) ([]models.BannedCommenter, error) {

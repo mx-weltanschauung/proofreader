@@ -413,9 +413,10 @@ type Document struct {
 	// людях. Title/MarkdownContent при этом черновик автора: правка
 	// опубликованного не меняет показываемого, пока её не одобрили, иначе
 	// модерация — театр (пропустить безобидное, потом переписать).
-	PublishedTitle    string     `json:"published_title" db:"published_title"`
-	PublishedMarkdown string     `json:"published_markdown" db:"published_markdown"`
-	PublishedAt       *time.Time `json:"published_at" db:"published_at"`
+	PublishedTitle      string     `json:"published_title" db:"published_title"`
+	PublishedMarkdown   string     `json:"published_markdown" db:"published_markdown"`
+	PublicationRevision int64      `json:"-" db:"publication_revision"`
+	PublishedAt         *time.Time `json:"published_at" db:"published_at"`
 	// WasPublished отличает «никогда не публиковался» (404) от «было и
 	// снято» (410) — ровно та роль, которую у подборки играет
 	// PublishIPHash. Отдельной колонкой, а не выводом из отметки адреса: у
@@ -1066,15 +1067,16 @@ const (
 // MarginNote — личная заметка или служебная пометка к цитате.
 // Видимость источника выводится при чтении по работе, главе и полосам.
 type MarginNote struct {
-	ID                 int64  `json:"id"`
-	OwnerID            int64  `json:"-"`
-	Kind               string `json:"kind,omitempty"`
-	ProofreadingStatus string `json:"proofreading_status,omitempty"`
-	CanEditBody        bool   `json:"can_edit_body,omitempty"`
-	WorkID             int64  `json:"work_id"`
-	Target             string `json:"target"`
-	ChapterID          *int64 `json:"chapter_id"`
-	ChapterTitle       string `json:"chapter_title"`
+	ID                 int64               `json:"id"`
+	OwnerID            int64               `json:"-"`
+	Kind               string              `json:"kind,omitempty"`
+	ProofreadingStatus string              `json:"proofreading_status,omitempty"`
+	CanEditBody        bool                `json:"can_edit_body,omitempty"`
+	WorkID             int64               `json:"work_id,omitempty"`
+	DocumentAnchor     *DocumentAnchorView `json:"document_anchor,omitempty"`
+	Target             string              `json:"target"`
+	ChapterID          *int64              `json:"chapter_id"`
+	ChapterTitle       string              `json:"chapter_title"`
 	// StartPage/EndPage — текущие номера полос из pages; nil — полосы больше нет.
 	StartPage *int `json:"start_page"`
 	EndPage   *int `json:"end_page"`

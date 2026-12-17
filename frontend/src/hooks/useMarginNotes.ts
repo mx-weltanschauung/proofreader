@@ -33,10 +33,17 @@ interface State {
  * прежний список перестаёт отдаваться сразу, не дожидаясь нового ответа, иначе
  * на полях чужого тома мелькнули бы заметки прежнего.
  */
-export function useMarginNotes(workId: number | null): MarginNotesState {
+export function useMarginNotes(
+  workId: number | null,
+  article?: { id: number; revision: number },
+): MarginNotesState {
+  const articleId = article?.id;
+  const revision = article?.revision;
   const userId = useAuth((s) => s.user?.id ?? null);
   const role = useAuth((s) => s.user?.role);
-  const key = workId !== null && userId !== null ? `${workId}:${userId}:${role}` : null;
+  const token = useAuth((s) => s.token);
+  const scope = articleId !== undefined ? `article:${articleId}:${revision}` : workId;
+  const key = scope !== null && userId !== null ? `${scope}:${userId}:${role}:${token}` : null;
   const [state, setState] = useState<State>({
     key: null,
     notes: EMPTY,
@@ -45,34 +52,57 @@ export function useMarginNotes(workId: number | null): MarginNotesState {
   });
 
   useEffect(() => {
-    if (key === null || workId === null) return;
+    if (key === null || (workId === null && articleId === undefined)) return;
     let alive = true;
-    marginNotesApi
-      .ofWork(workId)
-      .then((r) => {
-        if (!alive) return;
-        const list = Array.isArray(r.data) ? r.data : EMPTY;
-        // Заметка, записанная, пока список ещё ехал, в ответе может не
-        // оказаться (запрос ушёл раньше записи): ответ ложится под неё, а не
-        // поверх. Снятая за это время — наоборот, из ответа выпадает.
-        setState((s) => {
-          if (s.key !== key || s.loaded) return { key, notes: list, loaded: true, dropped: [] };
-          const ids = new Set(list.map((n) => n.id));
-          const gone = new Set(s.dropped);
-          const kept = list
-            .filter((n) => !gone.has(n.id))
-            .map((n) => s.notes.find((x) => x.id === n.id) ?? n);
-          const added = s.notes.filter((n) => !ids.has(n.id));
-          return { key, notes: [...kept, ...added], loaded: true, dropped: [] };
+    const load = () => {
+      const request =
+        articleId !== undefined
+          ? marginNotesApi.ofDocument(articleId)
+          : marginNotesApi.ofWork(workId!);
+      void request
+        .then((r) => {
+          if (!alive) return;
+          const items = Array.isArray(r.data) ? r.data : EMPTY;
+          const list =
+            articleId === undefined
+              ? items
+              : items.filter(
+                  (item) =>
+                    item.document_anchor?.state === 'unavailable' ||
+                    (item.document_anchor?.document_id === articleId &&
+                      item.document_anchor.publication_revision === revision),
+                );
+          // Заметка, записанная, пока список ещё ехал, в ответе может не
+          // оказаться (запрос ушёл раньше записи): ответ ложится под неё, а не
+          // поверх. Снятая за это время — наоборот, из ответа выпадает.
+          setState((s) => {
+            if (s.key !== key || s.loaded) return { key, notes: list, loaded: true, dropped: [] };
+            const ids = new Set(list.map((n) => n.id));
+            const gone = new Set(s.dropped);
+            const kept = list
+              .filter((n) => !gone.has(n.id))
+              .map((n) => s.notes.find((x) => x.id === n.id) ?? n);
+            const added = s.notes.filter((n) => !ids.has(n.id));
+            return { key, notes: [...kept, ...added], loaded: true, dropped: [] };
+          });
+        })
+        // Поля без заметок — не поломка чтения: текст главы читается и так, а
+        // сообщение об ошибке посреди текста мешало бы больше пустых полей.
+        .catch(() => {
+          if (alive && articleId !== undefined)
+            setState({ key, notes: EMPTY, loaded: true, dropped: [] });
         });
-      })
-      // Поля без заметок — не поломка чтения: текст главы читается и так, а
-      // сообщение об ошибке посреди текста мешало бы больше пустых полей.
-      .catch(() => {});
+    };
+    load();
+    const refresh = () => {
+      if (articleId !== undefined && document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [key, workId]);
+  }, [key, workId, articleId, revision]);
 
   const notes = key !== null && state.key === key ? state.notes : EMPTY;
 
@@ -120,11 +150,14 @@ export function useMarginNotes(workId: number | null): MarginNotesState {
   useEffect(() => {
     const created = (event: Event) => {
       const detail = (event as CustomEvent<{ note: MarginNote; userId: number | null }>).detail;
-      if (detail?.userId === userId && detail?.note.work_id === workId) add(detail.note);
+      if (detail?.userId !== userId) return;
+      if (workId !== null && detail?.note.work_id === workId) add(detail.note);
+      if (articleId !== undefined && detail?.note.document_anchor?.document_id === articleId)
+        add(detail.note);
     };
     window.addEventListener('margin-note-created', created);
     return () => window.removeEventListener('margin-note-created', created);
-  }, [userId, workId, add]);
+  }, [userId, workId, articleId, add]);
 
   return useMemo(() => ({ notes, add, replace, drop }), [notes, add, replace, drop]);
 }

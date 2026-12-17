@@ -4,8 +4,13 @@ import "time"
 
 // CommentViewer создаётся только из проверенной сервером сессии.
 type CommentViewer struct {
-	ID           int64
-	Staff, Admin bool
+	ID                       int64
+	Staff, Admin             bool
+	IncludeDocuments         bool
+	DocumentID               int64
+	PublicationRevision      int64
+	ConfirmDocumentTransfer  bool
+	DocumentCreationDisabled bool
 }
 
 type ReaderComment struct {
