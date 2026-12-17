@@ -790,3 +790,24 @@ func TestCutDeleteRejectsForeignDocument(t *testing.T) {
 		t.Fatalf("вклейка снята из чужого разбора: код %d", rr.Code)
 	}
 }
+
+func TestDocumentCutFullRejectsAnUpdatedSource(t *testing.T) {
+	cut, pages := longCutFixture(7)
+	doc := &models.Document{ID: 7, Slug: "razbor-7", MarkdownContent: `<cut id="9">`}
+	handler := NewDocumentCutHandler(&fakeDocumentStore{doc: doc},
+		&fakeCutFullStore{cut: cut, pages: pages}, &fakeWorkStore{}, &fakePageStore{}, markdown.NewRenderer())
+	request := newCutFullRequest("razbor-7", "9", editorClaims())
+	request.URL.RawQuery = "occurrence=1&version=" + documentEditionVersion(doc, documentEditionDraft) +
+		"&source_version=" + cutSourceVersion(cut, pages)
+	res := httptest.NewRecorder()
+	handler.Full(res, request)
+	if res.Code != http.StatusOK {
+		t.Fatalf("исходная версия: %d %s", res.Code, res.Body)
+	}
+	pages[len(pages)-1].ContentMarkdown += " Правка."
+	res = httptest.NewRecorder()
+	handler.Full(res, request)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("догрузка новой версии: %d %s", res.Code, res.Body)
+	}
+}

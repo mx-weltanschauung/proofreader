@@ -453,6 +453,10 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Query().Get("occurrence") != "" && r.URL.Query().Get("source_version") != cutSourceVersion(cut, pages) {
+		writeError(w, http.StatusConflict, "Источник изменился. Обновите страницу.")
+		return
+	}
 	work, _ := h.works.GetByID(ctx, *cut.WorkID)
 	source := firstCutPage(cut, pages)
 	if h.chapters != nil {

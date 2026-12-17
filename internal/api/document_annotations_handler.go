@@ -77,6 +77,10 @@ func (h *MarginNoteHandler) CreateForDocument(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
+	if h.documents.annotationCreationDisabled {
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
+		return
+	}
 	var in models.DocumentAnnotationInput
 	if !marginDecode(w, r, &in) {
 		return
@@ -124,6 +128,10 @@ func (h *ReaderCommentHandler) CreateForDocument(w http.ResponseWriter, r *http.
 	}
 	doc, ok := availableDocumentForAnnotations(w, r, h.documents)
 	if !ok {
+		return
+	}
+	if h.documents.annotationCreationDisabled {
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
 		return
 	}
 	var in models.DocumentAnnotationInput

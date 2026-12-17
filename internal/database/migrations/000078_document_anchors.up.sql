@@ -109,8 +109,8 @@ CREATE TRIGGER clear_deleted_document_anchor
 CREATE FUNCTION document_cut_range_open(work bigint, first_page int, last_page int)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT first_page <= last_page
-        AND EXISTS (SELECT FROM pages WHERE work_id = work AND page_number = first_page)
-        AND EXISTS (SELECT FROM pages WHERE work_id = work AND page_number = last_page)
+        AND (SELECT count(*) FROM pages WHERE work_id = work AND page_number BETWEEN first_page AND last_page)
+            = (last_page::bigint - first_page + 1)
         AND NOT EXISTS (SELECT FROM closed_works WHERE id = work)
         AND NOT EXISTS (
             SELECT FROM closed_chapters

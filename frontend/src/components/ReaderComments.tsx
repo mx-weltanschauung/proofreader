@@ -236,9 +236,9 @@ export function ThreadedComment({
   const replies = loadedReplies ?? direct?.replies;
   useDisplayedReplies(comment.id, visible && open && !busy ? replies : undefined, viewerId);
 
-  const load = async (removed = false) => {
+  const load = async (removed = false, background = false) => {
     const current = ++request.current;
-    setBusy(true);
+    if (!background) setBusy(true);
     setFailure('');
     try {
       const documentId = comment.document_anchor?.document_id;
@@ -246,6 +246,15 @@ export function ThreadedComment({
         ? await readerCommentsApi.thread(comment.id, documentId)
         : await readerCommentsApi.thread(comment.id);
       if (current !== request.current) return;
+      if (
+        documentId &&
+        data.root.document_anchor?.publication_revision !==
+          comment.document_anchor?.publication_revision
+      ) {
+        setLoadedReplies([]);
+        setFailure('Статья изменилась. Обновите страницу.');
+        return;
+      }
       setLoadedReplies(data.replies);
       if (removed || data.root.removed !== comment.removed) state.replace(data.root);
     } catch (err) {
@@ -263,7 +272,7 @@ export function ThreadedComment({
   useEffect(() => {
     if (!comment.document_anchor || !open) return;
     const visible = () => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') void load(false, true);
     };
     document.addEventListener('visibilitychange', visible);
     return () => document.removeEventListener('visibilitychange', visible);
@@ -326,7 +335,7 @@ export function ThreadedComment({
                 onReply={viewerId !== null ? () => startReply(reply) : undefined}
               />
             ))}
-          {recipient && replies && !busy && !failure && (
+          {recipient && (
             <div className="reader-comment-composer">
               <div className="reader-comment-status">
                 Ответ для {recipient.author_nickname || 'редакции'}
@@ -342,7 +351,7 @@ export function ThreadedComment({
                         recipient.document_anchor.publication_revision,
                       )
                     : await readerCommentsApi.reply(recipient.id, body);
-                  setLoadedReplies((items) => [...(items ?? replies), data]);
+                  setLoadedReplies((items) => [...(items ?? replies ?? []), data]);
                   window.dispatchEvent(new Event('reader-comments-changed'));
                   return data;
                 }}

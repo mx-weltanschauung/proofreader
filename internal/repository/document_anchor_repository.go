@@ -11,10 +11,11 @@ import (
 )
 
 var (
-	ErrDocumentAnnotationConflict = errors.New("document edition changed")
-	ErrDocumentSelection          = errors.New("invalid document selection")
-	ErrDocumentAnnotationMissing  = errors.New("document publication unavailable")
-	ErrDocumentCutReferenced      = errors.New("document cut is in use")
+	ErrDocumentAnnotationConflict         = errors.New("document edition changed")
+	ErrDocumentSelection                  = errors.New("invalid document selection")
+	ErrDocumentAnnotationMissing          = errors.New("document publication unavailable")
+	ErrDocumentCutReferenced              = errors.New("document cut is in use")
+	ErrDocumentAnnotationCreationDisabled = errors.New("document annotation creation disabled")
 )
 
 type DocumentSnapshotBuilder func(context.Context, pgx.Tx, *models.Document) (models.DocumentAnchorSnapshot, error)
@@ -271,7 +272,7 @@ func remapDocumentAnchors(ctx context.Context, tx pgx.Tx, old, updated *models.D
 	return nil
 }
 
-func lockAnchorPublication(ctx context.Context, tx pgx.Tx, anchorID int64, revision int64) error {
+func lockAnchorPublication(ctx context.Context, tx pgx.Tx, anchorID int64, revision int64, requireRevision bool) error {
 	var documentID *int64
 	err := tx.QueryRow(ctx, "SELECT document_id FROM document_anchors WHERE id=$1", anchorID).Scan(&documentID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -297,7 +298,7 @@ func lockAnchorPublication(ctx context.Context, tx pgx.Tx, anchorID int64, revis
 	if !open {
 		return ErrCommentNotFound
 	}
-	if revision > 0 && revision != d.PublicationRevision {
+	if requireRevision && (revision < 1 || revision != d.PublicationRevision) {
 		return ErrDocumentAnnotationConflict
 	}
 	return nil

@@ -63,8 +63,14 @@ func TestDocumentReaderCommentIsScopedAndClosesAllReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DocumentAnchor == nil || c.DocumentAnchor.Block != "cut-2" || c.DocumentAnchor.Text != "Фрагмент" {
+	if c.DocumentAnchor == nil || c.DocumentAnchor.Block != "cut-2" || c.DocumentAnchor.Text != "Фрагмент" ||
+		c.DocumentAnchor.Start == nil || *c.DocumentAnchor.Start != 0 {
 		t.Fatalf("выбранная копия вклейки не сохранилась: %+v", c.DocumentAnchor)
+	}
+	missingRevision := staff
+	missingRevision.PublicationRevision = 0
+	if err := repo.Review(ctx, missingRevision, c.ID, c.Revision, true, ""); !errors.Is(err, ErrDocumentAnnotationConflict) {
+		t.Fatalf("решение без номера публикации принято: %v", err)
 	}
 	if err := repo.Review(ctx, staff, c.ID, c.Revision, true, ""); err != nil {
 		t.Fatal(err)

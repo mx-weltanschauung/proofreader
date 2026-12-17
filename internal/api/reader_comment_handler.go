@@ -63,6 +63,9 @@ func commentID(r *http.Request, key string) int64 {
 }
 func commentError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, repository.ErrDocumentAnnotationCreationDisabled):
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
+
 	case errors.Is(err, repository.ErrCommentNotFound), storageNotFound(err):
 		marginNotFound(w)
 	case errors.Is(err, repository.ErrDocumentAnnotationConflict),
@@ -212,6 +215,10 @@ func (h *ReaderCommentHandler) save(w http.ResponseWriter, r *http.Request, upda
 		}
 	}
 	v.PublicationRevision = req.PublicationRevision
+	if req.ConfirmDocumentTransfer && h.documents != nil && h.documents.annotationCreationDisabled {
+		writeError(w, http.StatusServiceUnavailable, "Записи к статьям временно недоступны")
+		return
+	}
 	v.ConfirmDocumentTransfer = req.ConfirmDocumentTransfer
 	in.OwnerID = v.ID
 	in.Body = body

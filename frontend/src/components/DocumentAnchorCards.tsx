@@ -31,6 +31,7 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
   renderCard(record: T): ReactNode;
 }) {
   const [placements, setPlacements] = useState<Placement[]>([]);
+  const activeHosts = useRef(new Map<number, HTMLElement>());
   const landed = useRef<string>();
   const requested = useRef<HTMLElement>();
 
@@ -73,23 +74,35 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
       });
       if (!range) continue;
       ranges.push(range);
-      const host = document.createElement('div');
+      const current = activeHosts.current.get(record.id);
+      const host = current ?? document.createElement('div');
       host.className = 'margin-note-host document-annotation-host';
       const paragraph = range.endContainer.parentElement?.closest('p, li, blockquote');
-      (paragraph && block.contains(paragraph) ? paragraph : block).after(host);
+      if (!current || !root.contains(host)) {
+        (paragraph && block.contains(paragraph) ? paragraph : block).after(host);
+      }
       hosts.push({ id: record.id, host });
     }
     const highlights = globalThis.CSS?.highlights;
     if (highlights && typeof Highlight === 'function') {
       highlights.set(highlight, new Highlight(...ranges));
     }
-    // Хосты существуют только после отрисовки HTML статьи.
+    const next = new Map(hosts.map(({ id, host }) => [id, host]));
+    for (const [id, host] of activeHosts.current) {
+      if (!next.has(id)) host.remove();
+    }
+    activeHosts.current = next;
     setPlacements(hosts);
-    return () => {
-      hosts.forEach(({ host }) => host.remove());
-      highlights?.delete(highlight);
-    };
   }, [contentRef, records, domVersion, deepLink?.id, highlight]);
+
+  useLayoutEffect(
+    () => () => {
+      for (const host of activeHosts.current.values()) host.remove();
+      activeHosts.current.clear();
+      globalThis.CSS?.highlights?.delete(highlight);
+    },
+    [highlight],
+  );
 
   const anchorId = deepLink?.anchor;
   const deepId = deepLink?.id;
@@ -107,6 +120,8 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
       record.document_anchor?.block
     )
       return;
+    const expectedHost = deepId === undefined ? undefined : activeHosts.current.get(deepId);
+    if (expectedHost && (!node || !expectedHost.contains(node))) return;
     if (jumpToAnchor(anchorId)) landed.current = anchorId;
   }, [anchorId, deepId, placements, records, domVersion]);
 

@@ -41,6 +41,15 @@ func cutRawSlices(cut *models.DocumentCut, pages []*models.Page) []string {
 	return raw
 }
 
+func cutSourceVersion(cut *models.DocumentCut, pages []*models.Page) string {
+	var version strings.Builder
+	fmt.Fprintf(&version, "%d:%d:%d\n", cut.ID, cut.StartOffset, cut.EndOffset)
+	for _, page := range pages {
+		fmt.Fprintf(&version, "%d:%s\n", page.ID, pageHash(page.ContentMarkdown))
+	}
+	return pageHash(version.String())
+}
+
 type cutSource struct {
 	Label  string
 	Href   string
@@ -152,7 +161,7 @@ func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*m
 		class += " document-cut--trimmed"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d"><div class="document-cut-body">`, class, cut.ID, ordinal)
+	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d" data-cut-version="%s"><div class="document-cut-body">`, class, cut.ID, ordinal, cutSourceVersion(cut, pages))
 	for i, block := range pageHTML {
 		b.WriteString(`<div class="document-cut-page">`)
 		if len(pages) > 1 && (work == nil || !work.Electronic) {
@@ -357,9 +366,12 @@ type cutPresentation struct {
 }
 
 type cutAssemblyOptions struct {
-	archive           bool
-	chapters          cutChapterStore
-	annotationSources map[int64]models.DocumentAnchorSource
+	archive             bool
+	chapters            cutChapterStore
+	annotationSources   map[int64]models.DocumentAnchorSource
+	annotationRangeOpen func(context.Context, int64, int, int) (bool, error)
+	fullHTML            *string
+	snapshotOnly        bool
 }
 
 func assembleDocument(
@@ -545,19 +557,24 @@ func assembleDocumentFor(
 		if c.Broken() || len(pages) == 0 {
 			continue
 		}
-		if options.annotationSources != nil {
-			if c.Status != models.CutStatusOK || !validCutBounds(c, pages) {
-				continue
-			}
-			var version strings.Builder
-			fmt.Fprintf(&version, "%d:%d:%d\n", c.ID, c.StartOffset, c.EndOffset)
-			for _, page := range pages {
-				fmt.Fprintf(&version, "%d:%s\n", page.ID, pageHash(page.ContentMarkdown))
+		if options.annotationSources != nil && c.Status == models.CutStatusOK && validCutBounds(c, pages) {
+			if options.annotationRangeOpen != nil {
+				open, err := options.annotationRangeOpen(ctx, *c.WorkID, pages[0].PageNumber, pages[len(pages)-1].PageNumber)
+				if err != nil {
+					return "", 0, err
+				}
+				if !open {
+					unavailable[c.ID] = true
+					continue
+				}
 			}
 			options.annotationSources[c.ID] = models.DocumentAnchorSource{
 				CutID: c.ID, WorkID: *c.WorkID, First: pages[0].PageNumber,
-				Last: pages[len(pages)-1].PageNumber, Version: pageHash(version.String()),
+				Last: pages[len(pages)-1].PageNumber, Version: cutSourceVersion(c, pages),
 			}
+		}
+		if options.snapshotOnly {
+			continue
 		}
 		workID := *c.WorkID
 		book, loaded := books[workID]
@@ -573,6 +590,10 @@ func assembleDocumentFor(
 			source = exactCutSource(r, c, pages, book.work, book.tree)
 		}
 		presentation[c.ID] = cutPresentation{work: book.work, source: source}
+	}
+
+	if options.fullHTML != nil {
+		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, true)
 	}
 
 	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options.archive), len(referencedCuts), nil

@@ -26,7 +26,7 @@ func commentRootID(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 
 // Создание, решение редактора и удаление берут корень до строки ответа.
 // Тогда решение об удалении ветки видит все ответы, одобренные к этому моменту.
-func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id int64) error {
+func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id int64, requireRevision bool) error {
 	var anchorID *int64
 	if err := tx.QueryRow(ctx, "SELECT document_anchor_id FROM reader_comments WHERE id=$1", id).Scan(&anchorID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -35,7 +35,7 @@ func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id 
 		return err
 	}
 	if anchorID != nil {
-		if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision); err != nil {
+		if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision, requireRevision); err != nil {
 			return err
 		}
 	}
@@ -50,13 +50,13 @@ func lockCommentRoot(ctx context.Context, tx pgx.Tx, v models.CommentViewer, id 
 
 func insertReply(ctx context.Context, tx pgx.Tx, v models.CommentViewer, targetID int64, nickname, body, status string) (int64, error) {
 	var rootID int64
-	var workID, recipientID, chapterID, startPageID, endPageID *int64
+	var workID, recipientID, chapterID, startPageID, endPageID, documentAnchorID *int64
 	err := tx.QueryRow(ctx, `
-		SELECT root.id,root.work_id,root.chapter_id,root.start_page_id,root.end_page_id,addressed.owner_id
+		SELECT root.id,root.work_id,root.chapter_id,root.start_page_id,root.end_page_id,addressed.owner_id,root.document_anchor_id
 		FROM reader_comments addressed
 		JOIN reader_comments root ON root.id=COALESCE(addressed.thread_id,addressed.id)
 		WHERE addressed.id=$1 AND addressed.published_revision>0 AND addressed.removed=''`, targetID).
-		Scan(&rootID, &workID, &chapterID, &startPageID, &endPageID, &recipientID)
+		Scan(&rootID, &workID, &chapterID, &startPageID, &endPageID, &recipientID, &documentAnchorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrCommentNotFound
 	}
@@ -73,9 +73,13 @@ func insertReply(ctx context.Context, tx pgx.Tx, v models.CommentViewer, targetI
 	if err := tx.SendBatch(ctx, refs).Close(); err != nil {
 		return 0, err
 	}
-	if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+	if err := lockCommentRoot(ctx, tx, v, rootID, true); err != nil {
 		return 0, err
 	}
+	if documentAnchorID != nil && v.DocumentCreationDisabled {
+		return 0, ErrDocumentAnnotationCreationDisabled
+	}
+
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO reader_comments(owner_id,author_nickname,work_id,target,chapter_id,chapter_title,
@@ -105,7 +109,7 @@ func (r *ReaderCommentRepository) Remove(ctx context.Context, v models.CommentVi
 	if err != nil {
 		return err
 	}
-	if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+	if err := lockCommentRoot(ctx, tx, v, rootID, false); err != nil {
 		return err
 	}
 	c, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1`+commentClause(v)+` FOR UPDATE OF mn`, id))
@@ -155,7 +159,11 @@ func (r *ReaderCommentRepository) Thread(ctx context.Context, v models.CommentVi
 		if err != nil {
 			return nil, err
 		}
-		c = commentForViewer(c, v)
+		viewer := v
+		if c.DocumentAnchor != nil {
+			viewer.DocumentID = c.DocumentAnchor.DocumentID
+		}
+		c = commentForViewer(c, viewer)
 		if c.ID == id {
 			out.Root = c
 		} else {

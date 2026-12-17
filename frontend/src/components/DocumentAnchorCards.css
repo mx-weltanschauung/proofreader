@@ -35,11 +35,11 @@
 }
 
 ::highlight(document-note) {
-  background-color: #dfab4940;
+  background-color: var(--color-warning-tint);
 }
 
 ::highlight(document-comment) {
-  background-color: #6f9ca84d;
+  background-color: var(--color-info-tint);
 }
 
 @media (min-width: 1200px) {

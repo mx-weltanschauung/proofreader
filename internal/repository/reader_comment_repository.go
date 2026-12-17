@@ -83,7 +83,7 @@ func commentForViewer(c *models.ReaderComment, v models.CommentViewer) *models.R
 		c.EditedAt = nil
 		return c
 	}
-	if !commentOwn(c, v) && !v.Staff {
+	if !commentOwn(c, v) && (!v.Staff || v.DocumentID > 0) {
 		c.Body = c.PublishedBody
 		c.Revision = c.PublishedRevision
 		c.Status = ""
@@ -236,7 +236,7 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 				if !v.ConfirmDocumentTransfer {
 					return nil, ErrDocumentSelection
 				}
-				if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision); err != nil {
+				if err := lockAnchorPublication(ctx, tx, *anchorID, v.PublicationRevision, true); err != nil {
 					return nil, err
 				}
 			}
@@ -269,7 +269,7 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 		if err != nil {
 			return nil, err
 		}
-		if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+		if err := lockCommentRoot(ctx, tx, v, rootID, true); err != nil {
 			return nil, err
 		}
 		c, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1`+commentClause(v)+` FOR UPDATE OF mn`, id))
@@ -337,7 +337,7 @@ func (r *ReaderCommentRepository) Review(ctx context.Context, v models.CommentVi
 			return err
 		}
 	}
-	if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+	if err := lockCommentRoot(ctx, tx, v, rootID, true); err != nil {
 		if errors.Is(err, ErrCommentNotFound) {
 			return ErrCommentConflict
 		}
@@ -423,7 +423,7 @@ func (r *ReaderCommentRepository) ToNote(ctx context.Context, v models.CommentVi
 	if err != nil {
 		return nil, err
 	}
-	if err := lockCommentRoot(ctx, tx, v, rootID); err != nil {
+	if err := lockCommentRoot(ctx, tx, v, rootID, false); err != nil {
 		return nil, err
 	}
 

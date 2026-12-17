@@ -60,7 +60,7 @@ type DocumentAnchorView struct {
 	Revision   int64  `json:"publication_revision,omitempty"`
 	Block      string `json:"block,omitempty"`
 	BlockHash  string `json:"block_hash,omitempty"`
-	Start      int    `json:"start,omitempty"`
-	End        int    `json:"end,omitempty"`
+	Start      *int   `json:"start,omitempty"`
+	End        *int   `json:"end,omitempty"`
 	Text       string `json:"text,omitempty"`
 }

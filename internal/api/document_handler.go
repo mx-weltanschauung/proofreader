@@ -17,10 +17,11 @@ import (
 )
 
 type DocumentHandler struct {
-	documentRepo DocumentStore
-	renderer     *markdown.Renderer
-	cuts         DocumentCutStore
-	works        WorkStore
+	annotationCreationDisabled bool
+	documentRepo               DocumentStore
+	renderer                   *markdown.Renderer
+	cuts                       DocumentCutStore
+	works                      WorkStore
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):
 	// удаление разбора — тот же случай, что снятие с публикации, только без
 	// возврата назад. nil означает «кэшей нет», как и у DocumentReviewHandler.
@@ -412,7 +413,13 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
-	htmlContent, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), cutAssemblyOptions{chapters: h.chapters})
+	options := cutAssemblyOptions{chapters: h.chapters}
+	var fullHTML string
+	if edition == documentEditionPublished && !isStaffRequest(r) {
+		options.fullHTML = &fullHTML
+		options.annotationSources = map[int64]models.DocumentAnchorSource{}
+	}
+	htmlContent, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r), options)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
@@ -424,8 +431,8 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 		return
 	}
-	if edition == documentEditionPublished && !isStaffRequest(r) {
-		snapshot, err := h.annotationSnapshot(r.Context(), nil, document)
+	if options.fullHTML != nil {
+		snapshot, err := documentSnapshot(shown, fullHTML, options.annotationSources)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Не удалось открыть статью")
 			return

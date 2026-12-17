@@ -13,7 +13,8 @@ import (
 
 // DocumentCutRepository handles document-cut (вклейка) data access.
 type DocumentCutRepository struct {
-	pool documentCutDB
+	pool     documentCutDB
+	readLock bool
 }
 
 type documentCutDB interface {
@@ -23,7 +24,7 @@ type documentCutDB interface {
 }
 
 func (r *DocumentCutRepository) WithTx(tx pgx.Tx) *DocumentCutRepository {
-	return &DocumentCutRepository{pool: tx}
+	return &DocumentCutRepository{pool: tx, readLock: true}
 }
 
 // NewDocumentCutRepository creates a new document-cut repository.
@@ -104,12 +105,16 @@ func scanCuts(rows interface {
 
 // ByDocument returns all cuts of one document, in insertion order.
 func (r *DocumentCutRepository) ByDocument(ctx context.Context, documentID int64) ([]*models.DocumentCut, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT `+documentCutColumns+`
+	query := `
+		SELECT ` + documentCutColumns + `
 		FROM document_cuts
 		WHERE document_id = $1
 		ORDER BY id
-	`, documentID)
+	`
+	if r.readLock {
+		query += " FOR SHARE"
+	}
+	rows, err := r.pool.Query(ctx, query, documentID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list cuts of document %d: %w", documentID, err)
 	}
@@ -230,18 +235,22 @@ func (r *DocumentCutRepository) PagesOfCut(ctx context.Context, cut *models.Docu
 	if cut.Broken() {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, `
+	query := `
 		WITH bounds AS (
 			SELECT
 				(SELECT page_number FROM pages WHERE id = $2) AS lo,
 				(SELECT page_number FROM pages WHERE id = $3) AS hi
 		)
-		SELECT `+pageColumns+`
+		SELECT ` + pageColumns + `
 		FROM pages, bounds
 		WHERE work_id = $1
 		  AND page_number BETWEEN LEAST(bounds.lo, bounds.hi) AND GREATEST(bounds.lo, bounds.hi)
 		ORDER BY page_number
-	`, *cut.WorkID, cut.StartPageID, cut.EndPageID)
+	`
+	if r.readLock {
+		query += " FOR SHARE OF pages"
+	}
+	rows, err := r.pool.Query(ctx, query, *cut.WorkID, cut.StartPageID, cut.EndPageID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list pages of cut %d: %w", cut.ID, err)
 	}

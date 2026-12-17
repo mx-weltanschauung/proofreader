@@ -468,7 +468,7 @@ export const documentsApi = {
   cut: (
     key: DocumentKey,
     cutId: number,
-    params?: { occurrence?: string; version?: string; edition?: string },
+    params?: { occurrence?: string; version?: string; edition?: string; source_version?: string },
   ) => api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), { params }),
 
   createCut: (

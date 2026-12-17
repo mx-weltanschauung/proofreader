@@ -2,6 +2,8 @@ package repository_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +52,59 @@ func TestScansHiddenSweep(t *testing.T) {
 	path := fmt.Sprintf("/api/works/%d/chapters/%d/scans-hidden", workID, chapterID)
 	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != 200 {
 		t.Fatalf("set scans: %d %s", res.code, res.text)
+	}
+	documents := repository.NewDocumentRepository(pool)
+	article := &models.Document{Title: "Статья со скрытым сканом", Slug: "scan-article"}
+	if err := documents.Create(ctx, article); err != nil {
+		t.Fatal(err)
+	}
+	const quoted = "ТЕКСТ-ДОСТУПЕН"
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(quoted)))
+	cut := &models.DocumentCut{DocumentID: article.ID, WorkID: &workID, Status: models.CutStatusOK,
+		SourceTitle: "Источник", Anchor: models.Anchor{
+			StartPageID: pageID, EndPageID: pageID, EndOffset: len(quoted), StartHash: hash, EndHash: hash,
+		},
+	}
+	if err := repository.NewDocumentCutRepository(pool).Create(ctx, cut); err != nil {
+		t.Fatal(err)
+	}
+	article.MarkdownContent = fmt.Sprintf("<cut id=\"%d\">", cut.ID)
+	if err := documents.Update(ctx, article); err != nil {
+		t.Fatal(err)
+	}
+	if err := documents.PublishOwn(ctx, article.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	view := sweepDo(t, router, "/api/documents/scan-article/view?edition=published", "")
+	var version struct {
+		Revision int64  `json:"publication_revision"`
+		Token    string `json:"render_token"`
+	}
+	if err := json.Unmarshal([]byte(view.text), &version); err != nil || view.code != 200 ||
+		version.Token == "" || !strings.Contains(view.text, quoted) || strings.Contains(view.text, "secret.png") {
+		t.Fatalf("публичная статья: %+v %v", view, err)
+	}
+	annotationPath := fmt.Sprintf("/api/document-annotations/%d", article.ID)
+	input, err := json.Marshal(models.DocumentAnnotationInput{
+		Target: models.DocumentQuoteTarget, PublicationRevision: version.Revision, RenderToken: version.Token,
+		Body: "Обсуждение открытого текста", Selection: &models.DocumentSelection{
+			Block: "cut-1", Start: 0, End: len([]rune(quoted)), Text: quoted,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := sweepSend(t, router, "POST", annotationPath+"/margin-notes", admin, string(input))
+	if note.code != 201 || !strings.Contains(note.text, `"start":0`) || strings.Contains(note.text, "secret.png") {
+		t.Fatalf("заметка к статье: %+v", note)
+	}
+	comment := sweepSend(t, router, "POST", annotationPath+"/reader-comments", admin, string(input))
+	if comment.code != 201 || strings.Contains(comment.text, "secret.png") {
+		t.Fatalf("комментарий к статье: %+v", comment)
+	}
+	list := sweepDo(t, router, annotationPath+"/reader-comments?public=true", "")
+	if list.code != 200 || !strings.Contains(list.text, quoted) || strings.Contains(list.text, "secret.png") {
+		t.Fatalf("обсуждение открытого текста: %+v", list)
 	}
 	collections := repository.NewCollectionRepository(pool)
 	collection := &models.Collection{Title: "Учебная подборка", Slug: "scan-meeting"}

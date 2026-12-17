@@ -100,7 +100,12 @@ export const DocumentView: React.FC = () => {
       try {
         const response =
           occurrence && document.version
-            ? await documentsApi.cut(key, cutId, { occurrence, version: document.version, edition })
+            ? await documentsApi.cut(key, cutId, {
+                occurrence,
+                version: document.version,
+                source_version: wrapper.dataset.cutVersion,
+                edition,
+              })
             : await documentsApi.cut(key, cutId);
         if (!active || !container.contains(wrapper)) return;
         const top = wrapper.getBoundingClientRect().top;

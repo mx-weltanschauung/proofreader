@@ -101,26 +101,27 @@ func documentBlocks(fragment string) (string, []models.DocumentAnchorBlock, erro
 }
 
 func (h *DocumentHandler) annotationSnapshot(ctx context.Context, tx pgx.Tx, document *models.Document) (models.DocumentAnchorSnapshot, error) {
-	cuts := h.cuts
-	if tx != nil {
-		store, ok := cuts.(*repository.DocumentCutRepository)
-		if !ok {
-			return models.DocumentAnchorSnapshot{}, fmt.Errorf("transactional document cuts unavailable")
-		}
-		cuts = store.WithTx(tx)
+	store, ok := h.cuts.(*repository.DocumentCutRepository)
+	if !ok {
+		return models.DocumentAnchorSnapshot{}, fmt.Errorf("transactional document cuts unavailable")
+	}
+	cuts := store.WithTx(tx)
+	sources := map[int64]models.DocumentAnchorSource{}
+	options := cutAssemblyOptions{archive: true, snapshotOnly: true, annotationSources: sources}
+	options.annotationRangeOpen = func(ctx context.Context, workID int64, first, last int) (bool, error) {
+		var open bool
+		err := tx.QueryRow(ctx, "SELECT document_cut_range_open($1,$2,$3)", workID, first, last).Scan(&open)
+		return open, err
 	}
 	shown := documentForViewer(nil, document)
-	closed, err := fullClosedSet(ctx, h.closed)
+	body, _, err := assembleDocumentFor(ctx, h.renderer, cuts, h.works, shown, nil, nil, options)
 	if err != nil {
 		return models.DocumentAnchorSnapshot{}, err
 	}
-	sources := map[int64]models.DocumentAnchorSource{}
-	body, _, err := assembleDocumentFor(ctx, h.renderer, cuts, h.works, shown, closed, h.spans, cutAssemblyOptions{
-		archive: true, annotationSources: sources,
-	})
-	if err != nil {
-		return models.DocumentAnchorSnapshot{}, err
-	}
+	return documentSnapshot(shown, body, sources)
+}
+
+func documentSnapshot(shown *models.Document, body string, sources map[int64]models.DocumentAnchorSource) (models.DocumentAnchorSnapshot, error) {
 	_, blocks, err := documentBlocks(body)
 	if err != nil {
 		return models.DocumentAnchorSnapshot{}, err
