@@ -351,7 +351,7 @@ else
 fi
 
 # Побайтовая сверка выборки: первый, последний и восемь равномерно по списку,
-# плюс принудительно один оригинал (не .png) и одна превью (.png).
+# плюс принудительно один оригинал и одно превью.
 SAMPLE="$WORK_DIR/sample.txt"
 awk 'BEGIN{c=0}
   {c++; keys[c]=$1}
@@ -361,8 +361,8 @@ awk 'BEGIN{c=0}
     for (i = 1; i <= c; i += step) print keys[i]
     print keys[c]
   }' "$S3_LIST_DST" | sort -u > "$SAMPLE"
-grep -m1 '\.png$'  "$S3_LIST_DST" | awk '{print $1}' >> "$SAMPLE" || true
-grep -m1 -v '\.png$' "$S3_LIST_DST" | awk '{print $1}' >> "$SAMPLE" || true
+awk '$1 ~ /\.(webp|png)$/ { print $1; exit }' "$S3_LIST_DST" >> "$SAMPLE"
+awk '$1 ~ /\/original\// { print $1; exit }' "$S3_LIST_DST" >> "$SAMPLE"
 sort -u -o "$SAMPLE" "$SAMPLE"
 
 if [[ -s "$SAMPLE" ]]; then
@@ -473,8 +473,12 @@ else
         if ! curl_in "$PREVIEW_URL" > "$PREVIEW_BIN"; then
           bad "не удалось скачать preview_url — сигнатура и размер превью не сверялись"
         else
-          # Сигнатура PNG: 89 50 4E 47
-          check "сигнатура PNG у превью" "89504e47" "$(head -c 4 "$PREVIEW_BIN" | od -An -tx1 | tr -d ' \n')"
+          signature="$(head -c 12 "$PREVIEW_BIN" | od -An -tx1 | tr -d ' \n')"
+          case "$PPATH" in
+            *.webp) check "сигнатура WebP у превью" "5249464657454250" "${signature:0:8}${signature:16:8}" ;;
+            *.png) check "сигнатура PNG у превью" "89504e470d0a1a0a" "${signature:0:16}" ;;
+            *) bad "неизвестный формат превью $PPATH" ;;
+          esac
           if ! PREVIEW_S3_SIZE="$(awk -v k="$PPATH" '$1 == k {print $2}' "$S3_LIST_DST")"; then
             bad "не удалось найти $PPATH в списке объектов копии"
           elif [[ -z "$PREVIEW_S3_SIZE" ]]; then

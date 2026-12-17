@@ -109,9 +109,9 @@ pre-commit гоняет eslint и prettier по изменённым файла�
   `endpoint_is_external` в `scripts/lib.sh`; `deploy.sh --external-s3`,
   переменные `EXTERNAL_S3_*`). API отдаёт presigned-ссылки, а не файлы.
   Запасное хранилище только на чтение — `S3_FALLBACK_*`.
-- Превью и текст из PDF/DJVU — внешние утилиты `poppler-utils` и
-  `djvulibre-bin`; их отсутствие ломает создание полос во время работы, не
-  сборку.
+- Для создания полос нужны `poppler-utils`, `djvulibre-bin` и `webp`.
+  Новые превью сохраняются в WebP. Прежние PNG остаются доступны
+  по своим ключам. Правило выбора сжатия описано в `docs/CORPUS.md`.
 
 ## Архитектура
 

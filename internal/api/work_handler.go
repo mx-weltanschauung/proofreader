@@ -804,18 +804,45 @@ func (h *WorkHandler) CreatePages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Повторный вызов для уже созданного тома может обновлять его сканы.
+	// Старые ключи и привязки к другим страницам PDF должны сохраниться.
+	existing, err := h.pageRepo.GetPagesByNumbers(ctx, workID, pagesToCreate)
+	if err != nil {
+		http.Error(w, "Failed to get existing pages", http.StatusInternalServerError)
+		return
+	}
+	paths := make(map[int]string, len(existing))
+	for _, page := range existing {
+		paths[page.PageNumber] = page.PreviewPath
+	}
+
 	createdCount := 0
 	for _, i := range pagesToCreate {
-		previewPath, err := h.fileProcessor.ExtractPageImage(localOriginal, i, tmpDir)
-		previewKey := ""
-		if err != nil {
-			fmt.Printf("Failed to extract preview for page %d: %v\n", i, err)
+		previewKey := storage.PagePreviewKey(workID, i)
+		oldKey, exists := paths[i]
+		legacy := exists && oldKey == strings.TrimSuffix(previewKey, ".webp")+".png"
+		if exists && !legacy && oldKey != previewKey {
+			continue
+		}
+		mime := "image/webp"
+		var previewPath string
+		if legacy {
+			previewKey, mime = oldKey, "image/png"
+			previewPath, err = h.fileProcessor.ExtractLegacyPNG(localOriginal, i, tmpDir)
 		} else {
-			previewKey = storage.PagePreviewKey(workID, i)
-			if perr := h.uploadFile(ctx, previewPath, previewKey, "image/png"); perr != nil {
-				fmt.Printf("Failed to upload preview for page %d: %v\n", i, perr)
-				previewKey = ""
-			}
+			previewPath, err = h.fileProcessor.ExtractPageImage(localOriginal, i, tmpDir)
+		}
+		if err == nil {
+			err = h.uploadFile(ctx, previewPath, previewKey, mime)
+			os.Remove(previewPath)
+		}
+		if err != nil {
+			log.Printf("Failed to prepare preview for work %d page %d: %v", workID, i, err)
+			writeError(w, http.StatusInternalServerError, fmt.Sprintf("Не удалось создать превью полосы %d", i))
+			return
+		}
+		if exists {
+			continue
 		}
 
 		textContent, err := h.fileProcessor.ExtractPageText(localOriginal, i)
