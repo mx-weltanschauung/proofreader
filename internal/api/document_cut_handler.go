@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"proofreader/internal/middleware"
 	"proofreader/internal/models"
+	"proofreader/internal/repository"
 	"proofreader/pkg/markdown"
 )
 
@@ -259,6 +261,22 @@ func (h *DocumentCutHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if store, ok := h.documents.(interface {
+		DeleteUnusedCut(context.Context, int64, int64, func(string) []int64) error
+	}); ok {
+		switch err := store.DeleteUnusedCut(ctx, document.ID, cutID, cutPlaceholderIDs); {
+		case errors.Is(err, repository.ErrDocumentCutReferenced):
+			writeError(w, http.StatusConflict, "Вклейка используется в статье")
+		case errors.Is(err, repository.ErrDocumentAnnotationMissing):
+			writeError(w, http.StatusNotFound, "Вклейка не найдена")
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, "Не удалось снять вклейку")
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
+
 	// ByIDs сверяет document_id сама — вклейка чужого разбора тут не
 	// найдётся так же, как неизвестная, и получит тот же честный отказ.
 	existing, err := h.cuts.ByIDs(ctx, document.ID, []int64{cutID})
@@ -332,7 +350,7 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	claims, _ := middleware.GetUserFromContext(r.Context())
+	r, claims, edition := documentReadingRequest(r, document)
 	if _, _, ok := documentVisibleTo(claims, document); !ok {
 		// Один код на оба исхода (никогда не публиковался vs снят): сам факт
 		// существования вклейки в чужом черновике наружу не выдаётся.
@@ -374,10 +392,21 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 	//
 	// Отказ — тем же кодом и теми же словами, что прочие отказы маршрута: сам
 	// факт существования вклейки в чужом черновике наружу не выдаётся.
-	ordinal, named := cutOrdinal(documentForViewer(claims, document).MarkdownContent, cut.ID)
+	shown := documentForViewer(claims, document)
+	ordinal, named := cutOrdinal(shown.MarkdownContent, cut.ID)
 	if !named {
 		writeError(w, http.StatusGone, "Вклейка снята")
 		return
+	}
+	if occurrence := r.URL.Query().Get("occurrence"); occurrence != "" {
+		slot, err := strconv.Atoi(occurrence)
+		ids := cutPlaceholderIDs(shown.MarkdownContent)
+		if err != nil || slot < 1 || slot > len(ids) || ids[slot-1] != cut.ID ||
+			r.URL.Query().Get("version") != documentEditionVersion(shown, edition) {
+			writeError(w, http.StatusConflict, "Статья изменилась. Обновите страницу.")
+			return
+		}
+		ordinal = slot
 	}
 
 	// Закрытая работа — ПОСЛЕ проверки «названа ли вклейка»: иначе статус 404
@@ -431,7 +460,10 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		source = exactCutSource(h.renderer, cut, pages, work, tree)
 	}
 
-	writeJSONStatus(w, http.StatusOK, map[string]string{
-		"html": renderDocumentCut(h.renderer, cut, pages, ordinal, work, source, false, false),
-	})
+	htmlContent, _, err := documentBlocks(renderDocumentCut(h.renderer, cut, pages, ordinal, work, source, false, false))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось открыть вклейку")
+		return
+	}
+	writeJSONStatus(w, http.StatusOK, map[string]string{"html": htmlContent})
 }

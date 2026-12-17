@@ -431,9 +431,13 @@ export const documentsApi = {
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
 
-  view: (key: DocumentKey) =>
+  view: (key: DocumentKey, edition?: string) =>
     api.get<{
       id: number;
+      edition?: 'published' | 'draft';
+      publication_revision?: number;
+      version?: string;
+      render_token?: string;
       slug: string;
       title: string;
       html_content: string;
@@ -455,13 +459,16 @@ export const documentsApi = {
        *  которого перечень не знал. Считает сервер: обе редакции есть только
        *  у него и только у того, кто вправе их видеть. */
       has_unpublished_changes: boolean;
-    }>(documentApiPath(key, '/view')),
+    }>(documentApiPath(key, '/view'), { params: { edition } }),
 
   // Остаток подрезанной вклейки — вклейка целиком, тем же ordinal, что и при
   // сборке разбора (см. cutOrdinal на сервере). Возвращает готовый HTML для
   // вставки на место подрезанного блока.
-  cut: (key: DocumentKey, cutId: number) =>
-    api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`)),
+  cut: (
+    key: DocumentKey,
+    cutId: number,
+    params?: { occurrence?: string; version?: string; edition?: string },
+  ) => api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), { params }),
 
   createCut: (
     key: DocumentKey,

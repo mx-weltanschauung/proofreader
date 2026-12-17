@@ -165,7 +165,11 @@ func TestSEODocumentSourceMatchesHandler(t *testing.T) {
 	if apiHTML == "" {
 		t.Fatal("html_content пуст — тест ничего не проверил бы")
 	}
-	if apiHTML != page.BodyHTML {
+	projected, _, err := documentBlocks(page.BodyHTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if apiHTML != projected {
 		t.Fatalf("сборка разошлась.\nAPI:\n%s\n\nкраулер:\n%s", apiHTML, page.BodyHTML)
 	}
 }

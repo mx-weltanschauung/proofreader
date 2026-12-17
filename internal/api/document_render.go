@@ -152,7 +152,7 @@ func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*m
 		class += " document-cut--trimmed"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d"><div class="document-cut-body">`, class, cut.ID)
+	fmt.Fprintf(&b, `<div class="%s" data-cut-id="%d" data-cut-occurrence="%d"><div class="document-cut-body">`, class, cut.ID, ordinal)
 	for i, block := range pageHTML {
 		b.WriteString(`<div class="document-cut-page">`)
 		if len(pages) > 1 && (work == nil || !work.Electronic) {
@@ -357,8 +357,9 @@ type cutPresentation struct {
 }
 
 type cutAssemblyOptions struct {
-	archive  bool
-	chapters cutChapterStore
+	archive           bool
+	chapters          cutChapterStore
+	annotationSources map[int64]models.DocumentAnchorSource
 }
 
 func assembleDocument(
@@ -380,14 +381,6 @@ func assembleDocument(
 	nonce := cutSlotNonce(body)
 	masked, ids := maskCutPlaceholders(body, nonce)
 
-	// Порядок в тексте — он же область имён.
-	ordinal := map[int64]int{}
-	for i, id := range ids {
-		if _, seen := ordinal[id]; !seen {
-			ordinal[id] = i + 1
-		}
-	}
-
 	authorHTML, authorNotes := r.ForUntrustedAuthor().CollectPagesScoped("a-", []markdown.PageContent{
 		{PageNumber: 0, Content: masked},
 	})
@@ -396,7 +389,7 @@ func assembleDocument(
 	for i, id := range ids {
 		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
 		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], ordinal[id], presentation[id], unavailable[id], archive)
+			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], archive)
 		}
 		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
 		// пропускает проверка (задача 9), но рендер обязан не молчать.
@@ -551,6 +544,20 @@ func assembleDocumentFor(
 		cutPages[c.ID] = pages
 		if c.Broken() || len(pages) == 0 {
 			continue
+		}
+		if options.annotationSources != nil {
+			if c.Status != models.CutStatusOK || !validCutBounds(c, pages) {
+				continue
+			}
+			var version strings.Builder
+			fmt.Fprintf(&version, "%d:%d:%d\n", c.ID, c.StartOffset, c.EndOffset)
+			for _, page := range pages {
+				fmt.Fprintf(&version, "%d:%s\n", page.ID, pageHash(page.ContentMarkdown))
+			}
+			options.annotationSources[c.ID] = models.DocumentAnchorSource{
+				CutID: c.ID, WorkID: *c.WorkID, First: pages[0].PageNumber,
+				Last: pages[len(pages)-1].PageNumber, Version: pageHash(version.String()),
+			}
 		}
 		workID := *c.WorkID
 		book, loaded := books[workID]

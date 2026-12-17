@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"proofreader/internal/models"
@@ -11,7 +13,17 @@ import (
 
 // DocumentCutRepository handles document-cut (вклейка) data access.
 type DocumentCutRepository struct {
-	pool *pgxpool.Pool
+	pool documentCutDB
+}
+
+type documentCutDB interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func (r *DocumentCutRepository) WithTx(tx pgx.Tx) *DocumentCutRepository {
+	return &DocumentCutRepository{pool: tx}
 }
 
 // NewDocumentCutRepository creates a new document-cut repository.

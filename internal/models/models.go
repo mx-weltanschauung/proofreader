@@ -413,9 +413,10 @@ type Document struct {
 	// людях. Title/MarkdownContent при этом черновик автора: правка
 	// опубликованного не меняет показываемого, пока её не одобрили, иначе
 	// модерация — театр (пропустить безобидное, потом переписать).
-	PublishedTitle    string     `json:"published_title" db:"published_title"`
-	PublishedMarkdown string     `json:"published_markdown" db:"published_markdown"`
-	PublishedAt       *time.Time `json:"published_at" db:"published_at"`
+	PublishedTitle      string     `json:"published_title" db:"published_title"`
+	PublishedMarkdown   string     `json:"published_markdown" db:"published_markdown"`
+	PublicationRevision int64      `json:"-" db:"publication_revision"`
+	PublishedAt         *time.Time `json:"published_at" db:"published_at"`
 	// WasPublished отличает «никогда не публиковался» (404) от «было и
 	// снято» (410) — ровно та роль, которую у подборки играет
 	// PublishIPHash. Отдельной колонкой, а не выводом из отметки адреса: у

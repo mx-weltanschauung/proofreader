@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { documentsApi } from '../services/api';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
@@ -17,6 +17,10 @@ import '../components/documentCut.css';
 
 interface DocumentViewData {
   id: number;
+  edition?: 'published' | 'draft';
+  publication_revision?: number;
+  version?: string;
+  render_token?: string;
   slug: string;
   title: string;
   html_content: string;
@@ -42,93 +46,109 @@ export const DocumentView: React.FC = () => {
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [document, setDocument] = useState<DocumentViewData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [query] = useSearchParams();
+  const edition = query.get('edition') ?? undefined;
+  const requestKey = JSON.stringify([nickname, slug, edition, user?.id, user?.role]);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    document?: DocumentViewData;
+    error?: string;
+  }>();
+  const document = loaded?.key === requestKey ? loaded.document : undefined;
+  const error = loaded?.key === requestKey ? loaded.error : undefined;
+  const isLoading = loaded?.key !== requestKey;
   const contentRef = useRef<HTMLDivElement>(null);
-  // «Что уже развёрнуто» — правило react-hooks 7 запрещает setState в теле
-  // эффекта, а перерисовывать разбор целиком ради одного блока незачем:
-  // ответ вставляется точечно, в готовый DOM, тем же приёмом, что и
-  // useFootnotePreview.
-  const expandingCutIds = useRef<Set<string>>(new Set());
+  const [domVersion, setDomVersion] = useState(0);
 
   useEffect(() => {
     if (!slug) return;
-
-    const loadDocument = async () => {
-      try {
-        const response = await documentsApi.view({ nickname, slug });
-        setDocument(response.data);
-      } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить статью'));
-      } finally {
-        setIsLoading(false);
-      }
+    let active = true;
+    const request = edition
+      ? documentsApi.view({ nickname, slug }, edition)
+      : documentsApi.view({ nickname, slug });
+    void request
+      .then(({ data }) => {
+        if (active) setLoaded({ key: requestKey, document: data });
+      })
+      .catch((err: unknown) => {
+        if (active)
+          setLoaded({
+            key: requestKey,
+            error: apiErrorMessage(err, 'Не удалось загрузить статью'),
+          });
+      });
+    return () => {
+      active = false;
     };
+  }, [nickname, slug, edition, requestKey]);
 
-    // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
-    // поэтому промис здесь честно отбрасывается, а не проглатывается.
-    void loadDocument();
-  }, [nickname, slug]);
+  useKatex(contentRef, [document, domVersion]);
 
-  useKatex(contentRef, [document]);
-
-  // Разбор приходит одним html_content и ставится dangerouslySetInnerHTML,
-  // поэтому у отдельных кнопок «Развернуть здесь» нет узлов React, на
-  // которые можно было бы повесить onClick, — слушатель вешается один раз на
-  // контейнер и разбирает клик делегированием.
   useEffect(() => {
-    if (!slug || !document) return;
     const container = contentRef.current;
-    if (!container) return;
+    if (!slug || !document || !container) return;
+    const key = { nickname, slug };
+    const pending = new WeakSet<HTMLElement>();
+    let active = true;
 
-    const onClick = (e: Event) => {
-      const target = e.target as HTMLElement;
-      const button = target.closest<HTMLButtonElement>('.document-cut-expand');
-      if (!button || !container.contains(button)) return;
-      const cutId = button.getAttribute('data-cut-id');
-      if (!cutId) return;
-      // Кнопка снимается вместе со свёрнутым блоком, стоит ей развернуться
-      // (см. ниже), — второй раз спросить этот cutId нечем. Guard всё равно
-      // не лишний: сеть отвечает не мгновенно, а двойной клик — раньше, чем
-      // React успеет что-то убрать.
-      if (expandingCutIds.current.has(cutId)) return;
-      expandingCutIds.current.add(cutId);
-
-      const wrapper = button.closest<HTMLElement>('.document-cut');
-      if (!wrapper) {
-        expandingCutIds.current.delete(cutId);
-        return;
-      }
-
+    const expand = async (wrapper: HTMLElement, button: HTMLButtonElement, cutId: number) => {
+      pending.add(wrapper);
       button.disabled = true;
       button.textContent = 'Загрузка…';
-
-      documentsApi
-        .cut({ nickname, slug }, parseInt(cutId))
-        .then((response) => {
-          if (wrapper.isConnected) {
-            wrapper.outerHTML = response.data.html;
+      const occurrence = wrapper.dataset.cutOccurrence;
+      try {
+        const response =
+          occurrence && document.version
+            ? await documentsApi.cut(key, cutId, { occurrence, version: document.version, edition })
+            : await documentsApi.cut(key, cutId);
+        if (!active || !container.contains(wrapper)) return;
+        const top = wrapper.getBoundingClientRect().top;
+        const restoreFocus = window.document.activeElement === button;
+        const previous = wrapper.previousElementSibling;
+        const parent = wrapper.parentElement;
+        wrapper.outerHTML = response.data.html;
+        const expanded = previous ? previous.nextElementSibling : parent?.firstElementChild;
+        if (expanded instanceof HTMLElement) {
+          const offset = expanded.getBoundingClientRect().top - top;
+          if (Math.abs(offset) > 2) window.scrollBy({ top: offset, behavior: 'instant' });
+          if (restoreFocus) {
+            expanded.tabIndex = -1;
+            expanded.focus({ preventScroll: true });
           }
-        })
-        .catch((err: unknown) => {
-          expandingCutIds.current.delete(cutId);
-          button.disabled = false;
-          button.textContent = 'Развернуть здесь';
-          const message = apiErrorMessage(err, 'Не удалось загрузить остаток вклейки');
-          let notice = wrapper.querySelector<HTMLParagraphElement>('.document-cut-expand-error');
-          if (!notice) {
-            notice = window.document.createElement('p');
-            notice.className = 'document-cut-expand-error';
-            button.closest('.document-cut-actions')?.after(notice);
-          }
-          notice.textContent = message;
-        });
+        }
+        setDomVersion((v) => v + 1);
+      } catch (err: unknown) {
+        if (!active || !container.contains(wrapper)) return;
+        button.disabled = false;
+        button.textContent = 'Развернуть здесь';
+        const message = apiErrorMessage(err, 'Не удалось раскрыть вклейку');
+        let notice = wrapper.querySelector<HTMLParagraphElement>('.document-cut-expand-error');
+        if (!notice) {
+          notice = window.document.createElement('p');
+          notice.className = 'document-cut-expand-error';
+          notice.setAttribute('role', 'status');
+          button.closest('.document-cut-actions')?.after(notice);
+        }
+        notice.textContent = message;
+      } finally {
+        pending.delete(wrapper);
+      }
     };
 
+    const onClick = (event: Event) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>('.document-cut-expand');
+      const wrapper = button?.closest<HTMLElement>('.document-cut');
+      const cutId = Number(button?.dataset.cutId);
+      if (!button || !wrapper || !cutId || pending.has(wrapper)) return;
+      void expand(wrapper, button, cutId);
+    };
     container.addEventListener('click', onClick);
-    return () => container.removeEventListener('click', onClick);
-  }, [nickname, slug, document]);
+    return () => {
+      active = false;
+      container.removeEventListener('click', onClick);
+    };
+  }, [nickname, slug, document, edition]);
 
   if (isLoading) {
     return <div className="loading-state">Загрузка статьи…</div>;
@@ -172,10 +192,21 @@ export const DocumentView: React.FC = () => {
           ровно то различие, ради которого затеяна вся ветка, ему и не
           показывали. Слова — из общего словаря documentLabels, того же, что
           печатают форма правки и «моё»: разойтись им нельзя. */}
-      {editable && (
+      {editable && document.edition !== 'published' && (
         <div className="document-state document-view-state">
           <p className="document-state-label">{documentStateLabel(document)}</p>
         </div>
+      )}
+
+      {document.edition === 'draft' && (
+        <p>
+          Черновик.{' '}
+          {document.published_at && (
+            <Link to={`${documentPath(document)}?edition=published`}>
+              Открыть опубликованную статью
+            </Link>
+          )}
+        </p>
       )}
 
       <article className="document-content">

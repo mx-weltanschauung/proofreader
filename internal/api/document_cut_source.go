@@ -231,7 +231,7 @@ func cutVisibleText(fragment string) string {
 				if attr.Key == "class" {
 					for _, class := range strings.Fields(attr.Val) {
 						switch class {
-						case "katex", "footnotes", "footnote-ref", "notes-group", "page-marker", "margin-note-host":
+						case "katex", "footnotes", "footnote-ref", "notes-group", "page-marker", "margin-note-host", "document-cut-folio":
 							return
 						}
 					}

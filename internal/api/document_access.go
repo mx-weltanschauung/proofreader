@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 
 	"proofreader/internal/auth"
+	"proofreader/internal/middleware"
 	"proofreader/internal/models"
 )
 
@@ -95,4 +98,28 @@ func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document
 	shown.ReviewedAt = nil
 	shown.SubmittedAt = nil
 	return &shown
+}
+
+const (
+	documentEditionPublished = "published"
+	documentEditionDraft     = "draft"
+)
+
+// Явное чтение публикации идёт с публичными правами и у сотрудника.
+func documentReadingRequest(r *http.Request, d *models.Document) (*http.Request, *auth.Claims, string) {
+	claims, _ := middleware.GetUserFromContext(r.Context())
+	requested := r.URL.Query().Get("edition")
+	if requested == documentEditionPublished {
+		ctx := context.WithValue(r.Context(), middleware.UserContextKey, (*auth.Claims)(nil))
+		return r.WithContext(ctx), nil, documentEditionPublished
+	}
+	if mayReadDraft(claims, d) {
+		return r, claims, documentEditionDraft
+	}
+	return r, claims, documentEditionPublished
+}
+
+func documentEditionVersion(d *models.Document, edition string) string {
+	return pageHash(strconv.FormatInt(d.ID, 10) + "\n" + edition + "\n" +
+		strconv.FormatInt(d.PublicationRevision, 10) + "\n" + d.Title + "\n" + d.MarkdownContent)
 }

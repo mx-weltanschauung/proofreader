@@ -73,6 +73,11 @@ func TestDocumentReviewRoundTrip(t *testing.T) {
 		t.Fatalf("состояние после одобрения: %q", after.ReviewStatus)
 	}
 
+	var revision int64
+	if err := pool.QueryRow(ctx, "SELECT publication_revision FROM documents WHERE id=$1", doc.ID).Scan(&revision); err != nil || revision != 1 {
+		t.Fatalf("первая опубликованная редакция: %d, %v", revision, err)
+	}
+
 	// Снятие убирает с людей, но НЕ стирает следа публикации: по нему
 	// читатель отличает «снято» (410) от «никогда не было» (404).
 	if err := repo.Unpublish(ctx, doc.ID); err != nil {
@@ -90,6 +95,15 @@ func TestDocumentReviewRoundTrip(t *testing.T) {
 	}
 	if taken.MarkdownContent != "тело черновика" {
 		t.Fatal("снятие тронуло черновик автора")
+	}
+	if err := pool.QueryRow(ctx, "SELECT publication_revision FROM documents WHERE id=$1", doc.ID).Scan(&revision); err != nil || revision != 1 {
+		t.Fatalf("номер редакции после снятия: %d, %v", revision, err)
+	}
+	if err := repo.PublishOwn(ctx, doc.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT publication_revision FROM documents WHERE id=$1", doc.ID).Scan(&revision); err != nil || revision != 2 {
+		t.Fatalf("повторная публикация того же текста: %d, %v", revision, err)
 	}
 }
 

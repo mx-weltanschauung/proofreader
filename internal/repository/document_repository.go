@@ -31,7 +31,8 @@ var ErrDocumentNotPublished = errors.New("document not published")
 
 // DocumentRepository handles document data access
 type DocumentRepository struct {
-	pool *pgxpool.Pool
+	pool           *pgxpool.Pool
+	anchorSnapshot DocumentSnapshotBuilder
 }
 
 // NewDocumentRepository creates a new document repository
@@ -39,19 +40,23 @@ func NewDocumentRepository(pool *pgxpool.Pool) *DocumentRepository {
 	return &DocumentRepository{pool: pool}
 }
 
+func (r *DocumentRepository) WithAnchorSnapshot(build DocumentSnapshotBuilder) {
+	r.anchorSnapshot = build
+}
+
 // documentColumns — единый список колонок разбора: пять выборок ниже читают
 // одно и то же, и разъехаться им нельзя (scanDocument ждёт этот порядок).
 const documentColumns = `id, title, markdown_content, owner_id, author_nickname, slug,
 	published_title, published_markdown, published_at, was_published,
 	review_status, reject_reason, moderator_id, reviewed_at, submitted_at,
-	submit_ip_hash, created_at, updated_at`
+	submit_ip_hash, created_at, updated_at, publication_revision`
 
 func scanDocument(row pgx.Row, d *models.Document) error {
 	return row.Scan(
 		&d.ID, &d.Title, &d.MarkdownContent, &d.OwnerID, &d.AuthorNickname, &d.Slug,
 		&d.PublishedTitle, &d.PublishedMarkdown, &d.PublishedAt, &d.WasPublished,
 		&d.ReviewStatus, &d.RejectReason, &d.ModeratorID, &d.ReviewedAt,
-		&d.SubmittedAt, &d.SubmitIPHash, &d.CreatedAt, &d.UpdatedAt,
+		&d.SubmittedAt, &d.SubmitIPHash, &d.CreatedAt, &d.UpdatedAt, &d.PublicationRevision,
 	)
 }
 
@@ -231,6 +236,10 @@ func (r *DocumentRepository) queryDocuments(ctx context.Context, query string, a
 // сейчас ответ на PUT просто содержит новый review_status, а объяснение в
 // UI ещё предстоит написать.
 func (r *DocumentRepository) Update(ctx context.Context, document *models.Document) error {
+	return updateDocumentDraft(ctx, r.pool, document)
+}
+
+func updateDocumentDraft(ctx context.Context, db documentCutDB, document *models.Document) error {
 	query := `
 		UPDATE documents
 		SET title = $2, markdown_content = $3,
@@ -241,7 +250,7 @@ func (r *DocumentRepository) Update(ctx context.Context, document *models.Docume
 		RETURNING updated_at, review_status
 	`
 
-	err := r.pool.QueryRow(
+	err := db.QueryRow(
 		ctx, query,
 		document.ID, document.Title, document.MarkdownContent,
 		models.DocumentPending, models.DocumentDraft,
@@ -255,6 +264,65 @@ func (r *DocumentRepository) Update(ctx context.Context, document *models.Docume
 	}
 
 	return nil
+}
+
+// UpdateWithCuts проверяет ссылки и удаляет пустующие вклейки в той же
+// транзакции, в которой сохраняется черновик.
+func (r *DocumentRepository) UpdateWithCuts(ctx context.Context, doc *models.Document, ids []int64, refs func(string) []int64) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	current, err := lockedAnnotationDocument(ctx, tx, doc.ID)
+	if err != nil {
+		return err
+	}
+	cuts := &DocumentCutRepository{pool: tx}
+	found, err := cuts.ByIDs(ctx, doc.ID, ids)
+	if err != nil {
+		return err
+	}
+	if len(found) != len(ids) {
+		return ErrDocumentCutReferenced
+	}
+	current.Title, current.MarkdownContent = doc.Title, doc.MarkdownContent
+	if err := updateDocumentDraft(ctx, tx, current); err != nil {
+		return err
+	}
+	if err := cuts.DeleteUnreferenced(ctx, doc.ID, append(ids, refs(current.PublishedMarkdown)...)); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	*doc = *current
+	return nil
+}
+
+func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cutID int64, refs func(string) []int64) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	doc, err := lockedAnnotationDocument(ctx, tx, documentID)
+	if err != nil {
+		return err
+	}
+	for _, id := range append(refs(doc.MarkdownContent), refs(doc.PublishedMarkdown)...) {
+		if id == cutID {
+			return ErrDocumentCutReferenced
+		}
+	}
+	tag, err := tx.Exec(ctx, "DELETE FROM document_cuts WHERE id=$1 AND document_id=$2", cutID, documentID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDocumentAnnotationMissing
+	}
+	return tx.Commit(ctx)
 }
 
 // SubmitWithinLimit ставит разбор в очередь модерации, держа счёт и запись
@@ -347,11 +415,27 @@ func (r *DocumentRepository) documentExists(ctx context.Context, id int64) (bool
 // от него «на_рассмотрении» значило бы ломать уже отгруженную фичу
 // (TestStaffSubmitPublishesImmediately отправляет ЧЕРНОВИК).
 func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	old, err := lockedAnnotationDocument(ctx, tx, id)
+	if errors.Is(err, ErrDocumentAnnotationMissing) {
+		return fmt.Errorf("document not found")
+	}
+	if err != nil {
+		return err
+	}
+	if requirePending && old.ReviewStatus != models.DocumentPending {
+		return ErrDocumentNotPending
+	}
 	query := `
 		UPDATE documents
 		SET published_title = title,
 		    published_markdown = markdown_content,
 		    published_at = now(),
+		    publication_revision = publication_revision + 1,
 		    was_published = true,
 		    review_status = $2,
 		    reject_reason = NULL,
@@ -363,24 +447,15 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 		query += ` AND review_status = $4`
 		args = append(args, models.DocumentPending)
 	}
-	result, err := r.pool.Exec(ctx, query, args...)
-	if err != nil {
+	query += " RETURNING " + documentColumns
+	var updated models.Document
+	if err := scanDocument(tx.QueryRow(ctx, query, args...), &updated); err != nil {
 		return fmt.Errorf("failed to approve document: %w", err)
 	}
-	if result.RowsAffected() == 0 {
-		if !requirePending {
-			return fmt.Errorf("document not found")
-		}
-		exists, existsErr := r.documentExists(ctx, id)
-		if existsErr != nil {
-			return existsErr
-		}
-		if exists {
-			return ErrDocumentNotPending
-		}
-		return fmt.Errorf("document not found")
+	if err := remapDocumentAnchors(ctx, tx, old, &updated, r.anchorSnapshot); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // Approve переносит черновик в показываемую редакцию и публикует его —

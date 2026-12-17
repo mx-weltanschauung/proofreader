@@ -25,7 +25,7 @@ export function useKatex(containerRef: React.RefObject<HTMLElement>, deps: unkno
         // в текст полосы, а текст заметки — простой: «$x$» читателя — это
         // буквы, не формула. Auto-render сверяет класс каждого элемента, в
         // который спускается, и поддерево хоста обходит целиком.
-        ignoredClasses: ['margin-note-host'],
+        ignoredClasses: ['margin-note-host', 'katex'],
       });
     } catch (err) {
       // Битая формула не должна ронять страницу целиком.
