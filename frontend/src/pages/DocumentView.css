@@ -1,7 +1,10 @@
 .document-view-container {
-  max-width: 65ch;
+  box-sizing: content-box;
+  max-width: var(--reading-measure);
   margin: 0 auto;
   padding: 2rem 1rem;
+  font-family: var(--reading-font);
+  font-size: var(--reading-size);
 }
 
 .document-view-header {
@@ -55,9 +58,7 @@
 }
 
 .document-header h1 {
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 2.5rem;
+  font-size: 2.25em;
   font-weight: 700;
   line-height: 1.2;
   margin: 0 0 1rem 0;
@@ -78,20 +79,16 @@
 }
 
 .document-html-content {
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  font-size: 1.125rem;
-  line-height: 1.8;
+  line-height: var(--reading-line);
+  letter-spacing: var(--reading-letter-spacing);
+  word-spacing: var(--reading-word-spacing);
+  text-align: var(--reading-align);
+  -webkit-hyphens: var(--reading-hyphens);
+  hyphens: var(--reading-hyphens);
   color: var(--color-text-primary);
 }
 
-.document-html-content h1,
-.document-html-content h2,
-.document-html-content h3,
-.document-html-content h4,
-.document-html-content h5,
-.document-html-content h6 {
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+.document-html-content :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 600;
   line-height: 1.4;
   margin-top: 2rem;
@@ -100,19 +97,41 @@
 }
 
 .document-html-content h1 {
-  font-size: 2rem;
+  font-size: 1.75em;
 }
 
 .document-html-content h2 {
-  font-size: 1.75rem;
+  font-size: 1.55em;
 }
 
 .document-html-content h3 {
-  font-size: 1.5rem;
+  font-size: 1.35em;
 }
 
-.document-html-content p {
-  margin-bottom: 1.5rem;
+.document-html-content
+  p:not(
+    :where(.document-cut, .document-cut-actions, .document-cut-expand-error, .notes-group-caption)
+  ) {
+  margin-bottom: var(--reading-para-gap);
+  text-indent: var(--reading-indent);
+}
+
+.document-html-content > p:first-child,
+.document-html-content :is(h1, h2, h3, h4, h5, h6, blockquote) + p,
+.document-html-content :is(h1, h2, h3, h4, h5, h6, blockquote) + .document-annotation-host + p,
+.document-html-content .document-cut-page > p:first-of-type {
+  text-indent: 0;
+}
+
+.document-html-content :is(h1, h2, h3, h4, h5, h6, th, td, pre, code) {
+  text-align: left;
+  -webkit-hyphens: manual;
+  hyphens: manual;
+}
+
+.document-html-content :is(pre, code) {
+  letter-spacing: normal;
+  word-spacing: normal;
 }
 
 .document-html-content ul,
@@ -180,7 +199,6 @@
 .document-html-content td {
   padding: 0.75rem;
   border: 1px solid var(--color-border);
-  text-align: left;
 }
 
 .document-html-content th {
@@ -223,11 +241,6 @@
   }
 
   .document-header h1 {
-    font-size: 2rem;
-  }
-
-  .document-html-content {
-    font-size: 1rem;
-    line-height: 1.6;
+    font-size: 1.75em;
   }
 }
