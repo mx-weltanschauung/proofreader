@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -349,5 +349,71 @@ describe('DocumentView — Поделиться', () => {
     renderViewWith({ published_at: null });
     await screen.findByRole('heading', { level: 1, name: 'Разбор' });
     expect(screen.queryByRole('button', { name: 'Поделиться' })).toBeNull();
+  });
+});
+
+describe('DocumentView — прогресс чтения', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('обновляет процент, полосу и время по прокрутке основного текста', async () => {
+    vi.stubGlobal('scrollY', 0);
+    vi.stubGlobal('innerHeight', 800);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches('.document-view-header')) return new DOMRect(0, 0, 500, 50);
+      if (this.matches('.document-html-content')) return new DOMRect(0, 200 - scrollY, 500, 1400);
+      if (this.matches('.document-cut-page')) return new DOMRect(0, 600 - scrollY, 500, 400);
+      return new DOMRect(0, 200 - scrollY, 500, 400);
+    });
+    const paragraph = 'слово '.repeat(360);
+    const notes = 'примечание '.repeat(360);
+    renderViewWith({
+      html_content: `<p>${paragraph}</p><div class="document-cut">
+        <div class="document-cut-body"><div class="document-cut-page">
+          <span class="document-cut-folio">123</span><p>${paragraph}</p>
+        </div></div><div class="notes-group">${notes}</div>
+        <p class="document-cut-actions">Читать в томе</p>
+      </div><section class="document-author-notes">${notes}</section>`,
+    });
+    const progress = await screen.findByRole('progressbar', { name: 'Прочитано' });
+    expect(screen.getByText('≈ 4 мин чтения')).toBeInTheDocument();
+    expect(screen.getByText('0% · Ещё ≈ 4 мин')).toBeInTheDocument();
+    expect(progress).toHaveAttribute('aria-valuenow', '0');
+
+    vi.stubGlobal('scrollY', 526);
+    fireEvent.scroll(window);
+    expect(await screen.findByText('50% · Ещё ≈ 2 мин')).toBeInTheDocument();
+    expect(progress).toHaveStyle({ width: '50%' });
+    expect(progress).toHaveAttribute('aria-valuenow', '50');
+
+    vi.stubGlobal('scrollY', 950);
+    fireEvent.scroll(window);
+    expect(await screen.findByText('100% · Текст прочитан')).toBeInTheDocument();
+    expect(progress).toHaveStyle({ width: '100%' });
+
+    vi.stubGlobal('scrollY', 0);
+    fireEvent.scroll(window);
+    expect(await screen.findByText('0% · Ещё ≈ 4 мин')).toBeInTheDocument();
+  });
+
+  it('пересчитывает время после раскрытия цитаты', async () => {
+    const quote = (words: number, expandable = false) => `<div class="document-cut" data-cut-id="1">
+      <div class="document-cut-body"><div class="document-cut-page">
+        <p>${'слово '.repeat(words)}</p>
+      </div></div>
+      ${expandable ? `<p class="document-cut-actions"><button class="document-cut-expand" data-cut-id="1">Развернуть здесь</button></p>` : ''}
+    </div>`;
+    renderViewWith({
+      cut: vi.fn().mockResolvedValue({ data: { html: quote(540) } }),
+      html_content: quote(180, true),
+    });
+
+    expect(await screen.findByText('≈ 1 мин чтения')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Развернуть здесь' }));
+    expect(await screen.findByText('≈ 3 мин чтения')).toBeInTheDocument();
   });
 });

@@ -6,9 +6,30 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
   margin-bottom: 2rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
+}
+
+.document-view-header.is-sticky {
+  position: sticky;
+  top: var(--site-header-height);
+  z-index: 90;
+  padding: 0.5rem 0;
+  background-color: var(--color-bg-primary);
+}
+
+.document-view-time-remaining {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.document-content .document-annotation-card {
+  scroll-margin-top: calc(var(--site-header-height) + 6rem);
 }
 
 .back-link {
@@ -66,7 +87,8 @@
 
 .document-meta {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.5rem;
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }

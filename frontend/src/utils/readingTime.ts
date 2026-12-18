@@ -13,3 +13,22 @@ export function formatReadingDuration(words: number): string | null {
   const rest = minutes % 60;
   return `≈ ${hours} ч${rest ? ` ${rest} мин` : ''}`;
 }
+
+export function readingTimeLabels({
+  ready,
+  totalWords,
+  remainingWords,
+}: {
+  ready: boolean;
+  totalWords: number;
+  remainingWords: number;
+}) {
+  const totalReadingTime = ready ? formatReadingDuration(totalWords) : null;
+  const remainingReadingTime =
+    totalReadingTime === null
+      ? undefined
+      : remainingWords === 0
+        ? 'Текст прочитан'
+        : `Ещё ${formatReadingDuration(remainingWords)}`;
+  return { totalReadingTime, remainingReadingTime };
+}

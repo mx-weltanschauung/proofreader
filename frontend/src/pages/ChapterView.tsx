@@ -41,7 +41,7 @@ import {
 } from '../utils/paths';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { useChapterReadingTime } from '../hooks/useChapterReadingTime';
-import { formatReadingDuration } from '../utils/readingTime';
+import { readingTimeLabels } from '../utils/readingTime';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useAnchorAboveFold } from '../hooks/useAnchorAboveFold';
@@ -524,16 +524,7 @@ export const ChapterView: React.FC = () => {
     chapterId,
     !isLoading && pagesWithHtml.length > 0 && chapter?.id === chapterId,
   );
-  const totalReadingTime =
-    readingTime.ready && readingTime.totalWords > 0
-      ? formatReadingDuration(readingTime.totalWords)
-      : null;
-  const remainingReadingTime =
-    totalReadingTime === null
-      ? undefined
-      : readingTime.remainingWords === 0
-        ? 'Текст прочитан'
-        : `Ещё ${formatReadingDuration(readingTime.remainingWords)}`;
+  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(readingTime);
   useVisiblePageHit(
     workId,
     visiblePage,

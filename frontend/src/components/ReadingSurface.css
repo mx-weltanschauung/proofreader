@@ -3,52 +3,6 @@
    якорь, на который прыгают оглавление главы и блок «вверх». Новое имя
    задело бы и соседние экраны, и прокрутку. */
 
-/* Полоса прогресса чтения. Рисуется каждым потребителем ReadingSurface как
-   сосед компонента (ChapterView, CollectionRead), а не самим ReadingSurface —
-   но правило одно на обоих: сама читалка гарантированно загружена и там, и
-   там, в отличие от CSS-файла конкретной страницы. */
-.reading-progress-bar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  height: 3px;
-  background: var(--color-button-primary);
-  z-index: 1000;
-  transition: width 0.1s linear;
-}
-
-/* Засечки через десять процентов (ProgressTicks): по ним виден шаг шкалы.
-   Слой над полосой, а не её фон — засечки видны и на заполненной части, и на пустой. Чуть выше
-   полосы, чтобы отметка читалась отметкой, а не разрывом черты; цвет —
-   рамочный, тот же, что у прочих тонких линий интерфейса. */
-.progress-ticks {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-}
-
-.progress-ticks.is-fixed {
-  position: fixed;
-  height: 6px;
-  z-index: 1001;
-}
-
-/* У потока полоса своя — 2px на кромке его панели (ReadingStreamBar.css),
-   панель и есть позиционированный предок. */
-.progress-ticks.is-stream {
-  height: 5px;
-}
-
-.progress-tick {
-  position: absolute;
-  top: 0;
-  width: 1px;
-  height: 100%;
-  background-color: var(--color-border-strong);
-}
-
 /* Page shell. The reading measure lives on .chapter-pages-content, not here —
    this only stops the header and navigation from spanning a huge monitor. */
 .chapter-view-container {
