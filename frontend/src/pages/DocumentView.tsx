@@ -7,7 +7,10 @@ import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels
 import { documentEditPath, documentPath } from '../utils/documentPaths';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { ShareButton } from '../components/ShareButton';
+import { ReadingProgressBar } from '../components/ProgressTicks';
+import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
 import { useKatex } from '../hooks/useKatex';
+import { readingTimeLabels } from '../utils/readingTime';
 import 'katex/dist/katex.min.css';
 import './DocumentView.css';
 // Стиль вклеек подключён здесь, а не в отдельном ленивом чанке: DocumentView
@@ -59,6 +62,7 @@ export const DocumentView: React.FC = () => {
   const error = loaded?.key === requestKey ? loaded.error : undefined;
   const isLoading = loaded?.key !== requestKey;
   const contentRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const [domVersion, setDomVersion] = useState(0);
 
   useEffect(() => {
@@ -84,6 +88,11 @@ export const DocumentView: React.FC = () => {
   }, [nickname, slug, edition, requestKey]);
 
   useKatex(contentRef, [document, domVersion]);
+  const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
+  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(time);
+  const readingPercent = totalReadingTime
+    ? Math.floor(((time.totalWords - time.remainingWords) * 100) / time.totalWords)
+    : null;
 
   useEffect(() => {
     const container = contentRef.current;
@@ -175,11 +184,20 @@ export const DocumentView: React.FC = () => {
 
   return (
     <div className="document-view-container">
+      {readingPercent !== null && <ReadingProgressBar percent={readingPercent} />}
       <article className="document-content">
-        <div className="document-view-header">
+        <div
+          ref={toolbarRef}
+          className={`document-view-header${remainingReadingTime ? ' is-sticky' : ''}`}
+        >
           <Link to="/documents" className="back-link">
             ← К статьям
           </Link>
+          {remainingReadingTime && (
+            <span className="document-view-time-remaining">
+              {readingPercent}% · {remainingReadingTime}
+            </span>
+          )}
           <div className="document-view-actions">
             {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
@@ -230,6 +248,7 @@ export const DocumentView: React.FC = () => {
               спрятать правкой формы. */}
           <p className="document-origin">{documentOriginLabel(document.author_nickname)}</p>
           <div className="document-meta">
+            {totalReadingTime && <span>{totalReadingTime} чтения</span>}
             <span>Создана: {new Date(document.created_at).toLocaleDateString()}</span>
             {document.updated_at !== document.created_at && (
               <span>Изменена: {new Date(document.updated_at).toLocaleDateString()}</span>
