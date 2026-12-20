@@ -1,25 +1,23 @@
+import type { TFunction } from 'i18next';
 import type { PageStatus } from '../types';
+import { i18n } from '../i18n';
+import { PAGE_STATUS_MODIFIER } from './pageStatus';
 
-/**
- * Подпись статуса для читателя понятия.
- *
- * Молчит ровно об одном значении — `вычитана`: там текст сверен человеком и
- * добавить нечего. Про всё остальное сказать надо, иначе исследователь примет
- * сырой OCR за текст Маркса. Значения статуса — русскоязычный enum, менять их
- * строки нельзя, поэтому подпись получается заменой подчёркиваний.
- */
-export function readerStatusLabel(status: PageStatus): string {
-  if (status === 'вычитана') return '';
-  return status.replace(/_/g, ' ');
+type StatusContext = 'page' | 'legend';
+
+/** В карточке статус назван полностью, в легенде у пустой полосы короткая подпись. */
+export function pageStatusLabel(
+  status: PageStatus,
+  context: StatusContext = 'page',
+  t: TFunction = i18n.t,
+): string {
+  const modifier = PAGE_STATUS_MODIFIER[status];
+  if (!modifier) return status.replace(/_/g, ' ');
+  if (status === 'пустая_страница' && context === 'legend') return t('status.page.blankLegend');
+  return t(`status.page.${modifier}`);
 }
 
-/**
- * Подпись статуса для карточки страницы: называет значение всегда, включая
- * `вычитана` — в отличие от `readerStatusLabel`, у которой молчание для этого
- * статуса осмысленно только в контексте читателя понятия (см. её комментарий).
- * Значения статуса — русскоязычный enum, менять их строки нельзя, поэтому
- * подпись получается заменой подчёркиваний.
- */
-export function pageStatusLabel(status: PageStatus): string {
-  return status.replace(/_/g, ' ');
+/** В указателе вычитанный человеком текст идёт без подписи. */
+export function readerStatusLabel(status: PageStatus, t: TFunction = i18n.t): string {
+  return status === 'вычитана' ? '' : pageStatusLabel(status, 'page', t);
 }

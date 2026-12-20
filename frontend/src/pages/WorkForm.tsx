@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -9,6 +10,7 @@ import { workPath } from '../utils/paths';
 import './WorkForm.css';
 
 export const WorkForm: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -126,7 +128,7 @@ export const WorkForm: React.FC = () => {
             >
               {WORK_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {workStatusLabel(s)}
+                  {workStatusLabel(s, t)}
                 </option>
               ))}
             </select>

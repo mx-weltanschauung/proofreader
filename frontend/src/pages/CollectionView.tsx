@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -28,23 +29,19 @@ function MeetingDownload({
   missing: boolean;
   empty: boolean;
 }) {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   async function download() {
     setBusy(true);
-    const notification = toast.loading('Собираем архив…');
+    const notification = toast.loading(t('download.meetingPreparing'));
     try {
       await downloadAttachment(href, 'zanyatie.zip', true);
-      toast.success('Распакуйте архив и откройте index.html в браузере', {
+      toast.success(t('download.meetingReady'), {
         id: notification,
         duration: 6000,
       });
     } catch (error) {
-      toast.error(
-        error instanceof Error && !error.message.startsWith('HTTP')
-          ? error.message
-          : 'Не удалось скачать занятие',
-        { id: notification },
-      );
+      toast.error(apiErrorMessage(error, t('download.meetingFailed')), { id: notification });
     } finally {
       setBusy(false);
     }

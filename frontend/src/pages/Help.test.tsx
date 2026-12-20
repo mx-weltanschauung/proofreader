@@ -6,7 +6,8 @@ import { Help } from './Help';
 import { staticArchiveApi } from '../services/api';
 import { HINT_IDS } from '../hints/registry';
 import { HINTS_KEY } from '../hints/hintsStorage';
-import { PAGE_STATUS_ORDER, PAGE_STATUS_LABEL } from '../utils/pageStatus';
+import { PAGE_STATUS_ORDER } from '../utils/pageStatus';
+import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { SEARCH_HINTS } from '../utils/searchHints';
 import { HintsProvider } from '../contexts/HintsProvider';
 import { useHints } from '../contexts/hintsContext';
@@ -195,7 +196,7 @@ describe('страница справки', () => {
   it('расшифровывает все семь состояний страницы', () => {
     setup();
     for (const status of PAGE_STATUS_ORDER) {
-      expect(screen.getByText(PAGE_STATUS_LABEL[status])).toBeInTheDocument();
+      expect(screen.getByText(pageStatusLabel(status, 'legend'))).toBeInTheDocument();
     }
   });
 

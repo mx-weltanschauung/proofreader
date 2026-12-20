@@ -1,8 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useHints } from '../contexts/hintsContext';
-import { HINTS, HINT_APPEAR_MS, HINT_COUNT_MS, HINT_HIDE_MS, type HintId } from '../hints/registry';
+import { HINT_APPEAR_MS, HINT_COUNT_MS, HINT_HIDE_MS, type HintId } from '../hints/registry';
 import { computePlacement } from '../hooks/popoverPlacement';
 import { arrowOffset } from '../hints/arrowOffset';
 import { useMeasuredBox } from '../utils/useMeasuredBox';
@@ -23,6 +24,8 @@ interface Props {
  * закрывается крестиком.
  */
 export const FeatureHint: React.FC<Props> = ({ id, anchorRef }) => {
+  const { t } = useTranslation();
+  const text = t(`hint.${id}`);
   const hints = useHints();
   // Разложено по простым именам, чтобы списки зависимостей эффектов не
   // пересчитывались на каждый рендер провайдера: сам объект контекста меняется
@@ -253,7 +256,7 @@ export const FeatureHint: React.FC<Props> = ({ id, anchorRef }) => {
     // bubbleRef — не голый useRef, а объект из useMeasuredBox (стабилен, пока
     // стабильно имя атрибута), поэтому линтер не выводит его стабильность сам
     // и просит явную зависимость.
-  }, [open, anchorRef, bubbleRef]);
+  }, [open, anchorRef, bubbleRef, text]);
 
   if (!open) return null;
 
@@ -266,15 +269,15 @@ export const FeatureHint: React.FC<Props> = ({ id, anchorRef }) => {
     // измерен тот орган, который ожидался.
     <div className="feature-hint" ref={bubbleRef} role="status" data-hint-id={id}>
       <span className="feature-hint-arrow" aria-hidden="true" />
-      <p className="feature-hint-text">{HINTS[id].text}</p>
+      <p className="feature-hint-text">{text}</p>
       <div className="feature-hint-foot">
         <Link className="feature-hint-more" to={`/help#${id}`} onClick={() => finish(true)}>
-          Подробнее
+          {t('hint.more')}
         </Link>
         <button
           type="button"
           className="feature-hint-close"
-          aria-label="Больше не показывать"
+          aria-label={t('hint.dismiss')}
           onClick={() => finish(true)}
         >
           <span aria-hidden="true">✕</span>

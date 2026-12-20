@@ -1,6 +1,7 @@
 import type { UserRole } from '../types';
+import { i18n } from '../i18n';
 
-/** Роль по-русски. В API она остаётся administrator/editor. */
+/** Перевод подписи роли. В запросах и ответах остаётся значение UserRole. */
 export function roleLabel(role: UserRole): string {
-  return role === 'administrator' ? 'администратор' : 'редактор';
+  return i18n.t(`role.${role}`);
 }

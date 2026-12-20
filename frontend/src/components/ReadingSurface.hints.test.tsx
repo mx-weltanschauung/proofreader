@@ -1,9 +1,10 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ReadingSurface } from './ReadingSurface';
 import { HintsProvider } from '../contexts/HintsProvider';
-import { HINTS, HINT_APPEAR_MS } from '../hints/registry';
+import { HINT_APPEAR_MS } from '../hints/registry';
 import { installHintHarness, removeHintHarness, sayVisible, advance } from '../test/hintHarness';
 import type { ChapterPage } from '../types';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
@@ -43,6 +44,6 @@ describe('выноски экрана главы', () => {
 
     sayVisible(true);
     advance(HINT_APPEAR_MS + 100);
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS['page-numbers'].text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.page-numbers'));
   });
 });

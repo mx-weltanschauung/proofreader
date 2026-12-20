@@ -31,6 +31,12 @@ Open http://localhost:3100 and sign in as `admin@proofreader.local` /
 icons and legal page are configuration, not code — is described in
 [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
+## Interface language preview
+
+Run `VITE_INTERFACE_I18N=true npm run dev` in `frontend/` to try the English
+interface. The header offers Russian and English, and the browser remembers
+your choice. Some screens still use Russian. The default build uses Russian.
+
 ## License
 
 [GNU AGPL-3.0](LICENSE). If you run a modified version as a network

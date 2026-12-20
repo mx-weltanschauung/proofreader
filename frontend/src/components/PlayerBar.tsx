@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { usePlayer } from '../audio/playerStore';
@@ -20,6 +21,7 @@ import './PlayerBar.css';
  *  --player-bar-height: по нему текст получает отступ снизу, а «Наверх»
  *  поднимается над полосой. */
 export function PlayerBar() {
+  const { t, i18n } = useTranslation();
   const item = usePlayer((s) => s.queue[s.index] ?? null);
   const status = usePlayer((s) => s.status);
   const position = usePlayer((s) => s.position);
@@ -67,7 +69,7 @@ export function PlayerBar() {
   const at = Math.min(position, total);
 
   return (
-    <div className="player-bar" ref={ref} role="region" aria-label="Проигрыватель">
+    <div className="player-bar" ref={ref} role="region" aria-label={t('player.title')}>
       <input
         className="player-bar-seek"
         type="range"
@@ -75,14 +77,17 @@ export function PlayerBar() {
         max={Math.max(total, 0)}
         step={1}
         value={at}
-        aria-label="Перемотка"
-        aria-valuetext={`${formatDuration(at * 1000)} из ${formatDuration(total * 1000)}`}
+        aria-label={t('player.seek')}
+        aria-valuetext={t('player.position', {
+          position: formatDuration(at * 1000, i18n.language),
+          total: formatDuration(total * 1000, i18n.language),
+        })}
         onChange={(e) => seek(Number(e.target.value))}
       />
       <button
         type="button"
         className="player-bar-btn player-bar-prev"
-        aria-label="Предыдущая"
+        aria-label={t('player.previous')}
         disabled={!hasPrev}
         onClick={prev}
       >
@@ -92,7 +97,7 @@ export function PlayerBar() {
         ref={playRef}
         type="button"
         className="player-bar-btn player-bar-play"
-        aria-label={busy ? 'Пауза' : 'Слушать'}
+        aria-label={busy ? t('player.pause') : t('player.play')}
         onClick={toggle}
       >
         {status === 'loading' ? (
@@ -106,7 +111,7 @@ export function PlayerBar() {
       <button
         type="button"
         className="player-bar-btn player-bar-next"
-        aria-label="Следующая"
+        aria-label={t('player.next')}
         disabled={!hasNext}
         onClick={next}
       >
@@ -118,9 +123,9 @@ export function PlayerBar() {
         </Link>
         {status === 'error' ? (
           <span className="player-bar-sub player-bar-error" role="alert">
-            Не удалось загрузить{' '}
+            {t('player.loadFailed')}{' '}
             <button type="button" className="player-bar-retry" onClick={retryHere}>
-              Повторить
+              {t('language.retry')}
             </button>
           </span>
         ) : (
@@ -139,14 +144,14 @@ export function PlayerBar() {
         className="player-bar-btn player-bar-download"
         href={item.downloadUrl}
         download
-        aria-label={`Скачать «${item.title}»`}
+        aria-label={t('player.downloadTrack', { title: item.title })}
       >
         <DownloadIcon />
       </a>
       <button
         type="button"
         className="player-bar-btn player-bar-close"
-        aria-label="Закрыть проигрыватель"
+        aria-label={t('player.close')}
         onClick={closeBar}
       >
         <CloseIcon />

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -101,6 +102,7 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
   showRubric,
   replaceEntry,
 }) => {
+  const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
 
@@ -120,7 +122,7 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
   // ранжирования серьёзности статусов в проекте нет, «худшую» выбрать нечем.
   const statuses = entry.cuts
     .flatMap((cut) => cut.parts)
-    .map((part) => readerStatusLabel(part.page_status))
+    .map((part) => readerStatusLabel(part.page_status, t))
     .filter(Boolean);
   const status = statuses[0] ?? '';
   const note = stateNote(entry);

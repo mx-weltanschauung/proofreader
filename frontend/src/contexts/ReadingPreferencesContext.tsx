@@ -15,18 +15,18 @@ const ATTRS: Array<[keyof ReadingPrefs, string]> = [
 export const ReadingPreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [prefs, setPrefs] = useState<ReadingPrefs>(() => loadPrefs(localStorage));
+  const [prefs, setPrefs] = useState<ReadingPrefs>(loadPrefs);
 
   const setPref = useCallback(<K extends keyof ReadingPrefs>(key: K, value: ReadingPrefs[K]) => {
     setPrefs((prev) => {
       const next = { ...prev, [key]: value };
-      savePrefs(localStorage, next);
+      savePrefs(next);
       return next;
     });
   }, []);
 
   const reset = useCallback(() => {
-    savePrefs(localStorage, DEFAULT_PREFS);
+    savePrefs(DEFAULT_PREFS);
     setPrefs(DEFAULT_PREFS);
   }, []);
 

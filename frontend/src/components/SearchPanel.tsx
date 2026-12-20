@@ -1,10 +1,12 @@
+import { useTranslation } from 'react-i18next';
 import { Fragment, useId, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useDrawerChrome } from './useDrawerChrome';
 import { SEARCH_HINTS } from '../utils/searchHints';
 import { readRecentQueries, rememberQuery, clearRecentQueries } from '../utils/recentQueries';
-import { isTooShortQuery, normalizeQuery, TOO_SHORT_MESSAGE } from '../utils/searchQuery';
+import { isTooShortQuery, normalizeQuery, MIN_QUERY_LENGTH } from '../utils/searchQuery';
+import { searchTooShortMessage } from '../utils/apiError';
 import { searchPath, type SearchScope } from '../utils/searchScope';
 import { ScopePicker } from './ScopePicker';
 import './SearchPanel.css';
@@ -34,6 +36,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   onClose,
   toggleRef: toggleRefProp,
 }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -104,12 +107,12 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
       >
         <div className="search-panel-head">
           <h2 className="search-panel-title" id={titleId}>
-            Поиск по читальне
+            {t('search.open')}
           </h2>
           <button
             type="button"
             className="search-panel-close"
-            aria-label="Закрыть"
+            aria-label={t('action.close')}
             onClick={onClose}
           >
             <span aria-hidden="true">✕</span>
@@ -120,7 +123,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
         <form className="search-panel-form" onSubmit={submit}>
           <label className="search-panel-label" htmlFor={inputId}>
-            Слово, имя или «фраза в кавычках»
+            {t('search.example')}
           </label>
           <div className="search-panel-row">
             <input
@@ -136,12 +139,12 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               autoComplete="off"
             />
             <button type="submit" className="btn btn-secondary search-panel-submit">
-              Найти
+              {t('search.submit')}
             </button>
           </div>
           {tooShort && (
             <p className="search-panel-error" role="alert">
-              {TOO_SHORT_MESSAGE}
+              {searchTooShortMessage(MIN_QUERY_LENGTH)}
             </p>
           )}
         </form>
@@ -149,9 +152,9 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
         {recent.length > 0 && (
           <div className="search-panel-recent">
             <div className="search-panel-recent-head">
-              <h3 className="search-panel-subtitle">Недавние запросы</h3>
+              <h3 className="search-panel-subtitle">{t('search.recent')}</h3>
               <button type="button" className="search-panel-clear" onClick={clearRecent}>
-                Очистить
+                {t('search.clearRecent')}
               </button>
             </div>
             <ul className="search-panel-recent-list">
@@ -173,8 +176,8 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
         <dl className="search-panel-hints">
           {SEARCH_HINTS.map((hint) => (
             <Fragment key={hint.query}>
-              <dt>{hint.query}</dt>
-              <dd>{hint.meaning}</dd>
+              <dt lang="ru">{hint.query}</dt>
+              <dd>{t(hint.meaningKey)}</dd>
             </Fragment>
           ))}
         </dl>

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchApi, worksApi } from '../services/api';
 import type {
@@ -22,10 +24,9 @@ import { loadShelfOnce } from '../utils/shelfCache';
 import { PageHit } from '../components/SearchPageHit';
 import { printedFolio } from '../utils/folio';
 import { orderVolumes } from '../utils/searchVolumes';
-import { plural } from '../utils/volumeLabel';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { apiErrorMessage } from '../utils/apiError';
-import { isTooShortQuery, TOO_SHORT_MESSAGE } from '../utils/searchQuery';
+import { apiErrorMessage, searchTooShortMessage } from '../utils/apiError';
+import { isTooShortQuery, MIN_QUERY_LENGTH } from '../utils/searchQuery';
 import { chapterPath } from '../utils/paths';
 import './Search.css';
 
@@ -37,13 +38,13 @@ export const PAGE_SIZE = 50;
  * (`printed_number`), так что печатной форме остаются римские цифры и «б/н»
  * ниже единицы. Та же printedFolio, что на карточке полосы и в обрезе тома.
  */
-function volumeFolioLabel(p: SearchPage, v: SearchVolume): string {
-  if (p.electronic || v.electronic) return p.chapter_title ?? 'Фрагмент';
+function volumeFolioLabel(p: SearchPage, v: SearchVolume, t: TFunction<'search'>): string {
+  if (p.electronic || v.electronic) return p.chapter_title ?? t('fragment');
   const folio = printedFolio(p.printed_number, {
     page_offset: 0,
     numbering_style: v.numbering_style,
   });
-  return folio === null ? 'б/н' : `с. ${folio}`;
+  return folio === null ? t('unnumbered') : t('folio', { folio });
 }
 
 /**
@@ -55,14 +56,14 @@ function volumeScope(workId: number, editionId: number | null): SearchScope {
   return { editions: editionId !== null ? [editionId] : [], works: [workId], chapters: [] };
 }
 
-function volumeRow(v: SearchVolume, q: string, editionId: number | null) {
+function volumeRow(v: SearchVolume, q: string, editionId: number | null, t: TFunction<'search'>) {
   const child = v.parent_work_id !== null;
   const total = v.text_hits + v.apparatus_hits;
   return (
     <li key={v.work_id} className={`search-volume ${child ? 'is-child' : ''}`}>
       <Link to={searchPath(q, volumeScope(v.work_id, editionId))} className="search-volume-link">
         {v.title}
-        {child && <span className="search-volume-role"> — передние листы</span>}
+        {child && <span className="search-volume-role">{t('frontMatter')}</span>}
       </Link>
       <span className="search-volume-meta">
         {v.author && <span>{v.author}, </span>}
@@ -70,9 +71,11 @@ function volumeRow(v: SearchVolume, q: string, editionId: number | null) {
         {v.edition_title && <span>{v.edition_title}</span>}
       </span>
       <span className="search-volume-hits">
-        {plural(v.text_hits, ['полоса', 'полосы', 'полос'])}
+        {t('pages', { count: v.text_hits })}
         {v.apparatus_hits > 0 && (
-          <span className="search-volume-apparatus">, {v.apparatus_hits} в аппарате</span>
+          <span className="search-volume-apparatus">
+            {t('apparatusHits', { count: v.apparatus_hits })}
+          </span>
         )}
       </span>
       {v.pages.length > 0 && (
@@ -83,14 +86,14 @@ function volumeRow(v: SearchVolume, q: string, editionId: number | null) {
               work={{ id: v.work_id, slug: v.work_slug }}
               q={q}
               page={p}
-              folio={volumeFolioLabel(p, v)}
+              folio={volumeFolioLabel(p, v, t)}
             />
           ))}
         </ol>
       )}
       {total > v.pages.length && (
         <Link to={searchPath(q, volumeScope(v.work_id, editionId))} className="search-volume-more">
-          все {plural(total, ['полоса', 'полосы', 'полос'])} →
+          {t('allPages', { count: total })}
         </Link>
       )}
     </li>
@@ -106,7 +109,7 @@ interface PagesState {
   key: string;
   pages: SearchPage[];
   total: number;
-  error: string;
+  failure: { cause: unknown } | null;
   /** «Ещё» уже в пути — второй клик не должен уйти отдельным запросом. */
   loadingMore: boolean;
   /** Фасет «где нашлось» — приходит только первым запросом окна, «Ещё» его не трогает. */
@@ -121,11 +124,11 @@ interface PagesState {
  * передних листов счёт римский, а ниже единицы (обложка вне счёта) колонцифры
  * нет вовсе — «б/н», как на карточке полосы.
  */
-function folioLabel(p: SearchPage, work: Work | null): string {
-  if (p.electronic || work?.electronic) return p.chapter_title ?? 'Фрагмент';
-  if (!work) return `с. ${p.printed_number}`;
+function folioLabel(p: SearchPage, work: Work | null, t: TFunction<'search'>): string {
+  if (p.electronic || work?.electronic) return p.chapter_title ?? t('fragment');
+  if (!work) return t('folio', { folio: p.printed_number });
   const folio = printedFolio(p.page_number, work);
-  return folio === null ? 'б/н' : `с. ${folio}`;
+  return folio === null ? t('unnumbered') : t('folio', { folio });
 }
 
 /**
@@ -148,6 +151,7 @@ function VolumePages({
   // название иначе, кроме как получить его отсюда, из того же ответа.
   onChapterTitles: (chapters: SearchChapterFacet[]) => void;
 }) {
+  const { t } = useTranslation('search');
   const chapters = scope.chapters;
   const key = `${q}|${workId}|${chapters.join(',')}`;
   const navigate = useNavigate();
@@ -179,7 +183,7 @@ function VolumePages({
             key,
             pages: res.data.pages,
             total: res.data.total,
-            error: '',
+            failure: null,
             loadingMore: false,
             chapters: res.data.chapters,
             chaptersTotal: res.data.chapters_total,
@@ -193,7 +197,7 @@ function VolumePages({
             key,
             pages: [],
             total: 0,
-            error: apiErrorMessage(err, 'Поиск не удался'),
+            failure: { cause: err },
             loadingMore: false,
             chapters: [],
             chaptersTotal: 0,
@@ -228,7 +232,7 @@ function VolumePages({
                 ...prev,
                 pages: [...prev.pages, ...res.data.pages],
                 loadingMore: false,
-                error: '',
+                failure: null,
               }
             : prev,
         ),
@@ -236,7 +240,7 @@ function VolumePages({
       .catch((err: unknown) =>
         setState((prev) =>
           prev && prev.key === key
-            ? { ...prev, loadingMore: false, error: apiErrorMessage(err, 'Поиск не удался') }
+            ? { ...prev, loadingMore: false, failure: { cause: err } }
             : prev,
         ),
       );
@@ -260,25 +264,29 @@ function VolumePages({
   // ранний return здесь стоил бы читателю доступа к уже найденному и самой
   // кнопки повтора. Строка области (кто такой этот том, какое собрание рядом)
   // теперь рисуется один раз в ScopeBar над обеими ветками — здесь ей не место.
-  if (current?.error && current.pages.length === 0) {
+  if (current?.failure && current.pages.length === 0) {
     return (
       <section className="search-pages">
-        <div className="error-message">{current.error}</div>
+        <div className="error-message">
+          {apiErrorMessage(current.failure.cause, t('common:error.search.failed'))}
+        </div>
       </section>
     );
   }
 
   return (
     <section className="search-pages">
-      {current?.error && <div className="error-message">{current.error}</div>}
+      {current?.failure && (
+        <div className="error-message">
+          {apiErrorMessage(current.failure.cause, t('common:error.search.failed'))}
+        </div>
+      )}
       {!current ? (
-        <p className="search-status">Ищем…</p>
+        <p className="search-status">{t('loading')}</p>
       ) : (
         <>
-          <h2 className="search-pages-total">
-            {plural(current.total, ['полоса', 'полосы', 'полос'])}
-          </h2>
-          {current.total === 0 && <p className="search-status">В этом томе ничего не найдено.</p>}
+          <h2 className="search-pages-total">{t('pages', { count: current.total })}</h2>
+          {current.total === 0 && <p className="search-status">{t('noVolumeResults')}</p>}
           <ChapterFacet
             chapters={current.chapters}
             total={current.chaptersTotal}
@@ -292,7 +300,7 @@ function VolumePages({
                 work={{ id: workId, slug: work?.slug }}
                 q={q}
                 page={p}
-                folio={folioLabel(p, work)}
+                folio={folioLabel(p, work, t)}
               />
             ))}
           </ol>
@@ -303,7 +311,7 @@ function VolumePages({
               onClick={loadMore}
               disabled={current.loadingMore}
             >
-              Ещё
+              {t('more')}
             </button>
           )}
         </>
@@ -315,7 +323,7 @@ function VolumePages({
 interface OverviewState {
   key: string;
   data: SearchResponse | null;
-  error: string;
+  failure: { cause: unknown } | null;
 }
 
 /**
@@ -326,6 +334,7 @@ interface OverviewState {
  * volumeRow, чтобы ссылка на том сохраняла собрание.
  */
 function Overview({ q, scope }: { q: string; scope: SearchScope }) {
+  const { t } = useTranslation('search');
   const key = `${q}|${JSON.stringify(scope)}`;
   const [state, setState] = useState<OverviewState | null>(null);
 
@@ -334,11 +343,10 @@ function Overview({ q, scope }: { q: string; scope: SearchScope }) {
     searchApi
       .search(q, scope)
       .then((res) => {
-        if (!cancelled) setState({ key, data: res.data, error: '' });
+        if (!cancelled) setState({ key, data: res.data, failure: null });
       })
       .catch((err: unknown) => {
-        if (!cancelled)
-          setState({ key, data: null, error: apiErrorMessage(err, 'Поиск не удался') });
+        if (!cancelled) setState({ key, data: null, failure: { cause: err } });
       });
     return () => {
       cancelled = true;
@@ -346,8 +354,13 @@ function Overview({ q, scope }: { q: string; scope: SearchScope }) {
   }, [q, scope, key]);
 
   const current = state?.key === key ? state : null;
-  if (current?.error) return <div className="error-message">{current.error}</div>;
-  if (!current?.data) return <p className="search-status">Ищем…</p>;
+  if (current?.failure)
+    return (
+      <div className="error-message">
+        {apiErrorMessage(current.failure.cause, t('common:error.search.failed'))}
+      </div>
+    );
+  if (!current?.data) return <p className="search-status">{t('loading')}</p>;
   const data = current.data;
   // Единственное собрание в области сопровождает ссылки на тома внутри
   // выдачи (volumeRow) — тем же значением, каким эта выдача была построена.
@@ -356,16 +369,12 @@ function Overview({ q, scope }: { q: string; scope: SearchScope }) {
   const empty = data.chapters.length + data.concepts.length + data.volumes.length === 0;
   return (
     <>
-      {empty && (
-        <p className="search-status">
-          Ничего не найдено. Фразу целиком ищите в кавычках: «что делать».
-        </p>
-      )}
+      {empty && <p className="search-status">{t('noResults')}</p>}
       {(data.chapters.length > 0 || data.concepts.length > 0) && (
         <section className="search-catalog">
           {data.concepts.length > 0 && (
             <>
-              <h2>Понятия</h2>
+              <h2>{t('concepts')}</h2>
               <ul className="search-catalog-list">
                 {data.concepts.map((c) => (
                   <li key={c.slug}>
@@ -377,7 +386,7 @@ function Overview({ q, scope }: { q: string; scope: SearchScope }) {
           )}
           {data.chapters.length > 0 && (
             <>
-              <h2>Главы</h2>
+              <h2>{t('chapters')}</h2>
               <ul className="search-catalog-list">
                 {data.chapters.map((c) => (
                   <li key={c.id} className={c.is_apparatus ? 'is-apparatus' : ''}>
@@ -404,9 +413,9 @@ function Overview({ q, scope }: { q: string; scope: SearchScope }) {
       )}
       {data.volumes.length > 0 && (
         <section className="search-volumes">
-          <h2>В тексте — {plural(data.total_hits, ['полоса', 'полосы', 'полос'])}</h2>
+          <h2>{t('withinText', { count: data.total_hits })}</h2>
           <ul className="search-volume-list">
-            {orderVolumes(data.volumes).map((v) => volumeRow(v, q, editionId))}
+            {orderVolumes(data.volumes).map((v) => volumeRow(v, q, editionId, t))}
           </ul>
         </section>
       )}
@@ -489,6 +498,7 @@ function ScopeBar({
   scope: SearchScope;
   chapterTitles: Record<number, string>;
 }) {
+  const { t } = useTranslation('search');
   const empty = isEmptyScope(scope);
   const [shelf, setShelf] = useState<Shelf | null>(null);
 
@@ -509,14 +519,14 @@ function ScopeBar({
 
   return (
     <div className="scope-bar">
-      <span className="scope-bar-label">Область поиска:</span>
+      <span className="scope-bar-label">{t('scope')}</span>
       {scope.editions.map((id) => {
         const title = shelfEditionTitle(shelf, id) ?? '…';
         return (
           <ScopeChip
             key={`edition-${id}`}
             text={title}
-            removeLabel={`Снять собрание «${title}» из области поиска`}
+            removeLabel={t('removeEdition', { title })}
             to={searchPath(q, { ...scope, editions: scope.editions.filter((e) => e !== id) })}
           />
         );
@@ -527,26 +537,26 @@ function ScopeBar({
           <ScopeChip
             key={`work-${id}`}
             text={title}
-            removeLabel={`Снять том «${title}» из области поиска`}
+            removeLabel={t('removeWork', { title })}
             to={searchPath(q, { ...scope, works: scope.works.filter((w) => w !== id) })}
           />
         );
       })}
       {scope.chapters.map((id) => {
-        const title = chapterTitles[id] ?? `глава ${id}`;
+        const title = chapterTitles[id] ?? t('chapter', { id });
         return (
           <ScopeChip
             key={`chapter-${id}`}
             text={title}
-            removeLabel={`Снять главу «${title}» из области поиска`}
+            removeLabel={t('removeChapter', { title })}
             to={searchPath(q, { ...scope, chapters: scope.chapters.filter((c) => c !== id) })}
           />
         );
       })}
       <span className="scope-bar-actions">
-        <SearchTrigger initialQuery={q} scope={scope} label="Изменить" />
+        <SearchTrigger initialQuery={q} scope={scope} label={t('changeScope')} />
         <Link to={searchPath(q)} className="scope-bar-reset">
-          Сбросить
+          {t('resetScope')}
         </Link>
       </span>
     </div>
@@ -554,6 +564,7 @@ function ScopeBar({
 }
 
 export const Search: React.FC = () => {
+  const { t } = useTranslation('search');
   const [params] = useSearchParams();
   const q = (params.get('q') ?? '').trim();
   // Круг правок 1, находка 1: после перевода ссылок на множественные
@@ -561,7 +572,7 @@ export const Search: React.FC = () => {
   // читало null на любой свежей ссылке — сужение терялось, читатель попадал
   // в общий обзор вместо полос тома. parseScope понимает и новый, и старый
   // (легаси work=/edition=) формат сама, без отдельной ветки здесь.
-  const scope = parseScope(params);
+  const scope = useMemo(() => parseScope(params), [params]);
   // Поправка спеки от 18.09.2026 (см. searchScope.ts): singleWorkOf теперь
   // показывает полосы единственного тома независимо от того, выбрано ли ещё
   // и собрание рядом — собрание остаётся контекстом строки области (ScopeBar
@@ -593,22 +604,22 @@ export const Search: React.FC = () => {
     });
   }, []);
 
-  useDocumentTitle(q ? `Поиск: ${q}` : 'Поиск');
+  useDocumentTitle(q ? t('titleWithQuery', { query: q }) : t('title'));
 
   return (
     <div className="search-container">
-      <h1>Поиск</h1>
+      <h1>{t('title')}</h1>
       <SearchTrigger initialQuery={q} scope={scope} />
       <p className="search-help-link">
-        <Link to="/help#search">Как искать →</Link>
+        <Link to="/help#search">{t('help')}</Link>
       </p>
       {q === '' ? (
-        <p className="search-status">Введите слово, имя или «фразу в кавычках».</p>
+        <p className="search-status">{t('prompt')}</p>
       ) : /* Форма такой запрос не пропустит, но сюда приходят и по прямой
              ссылке — из письма, закладок, адресной строки. Без этой ветки
              читатель увидел бы отказ сервера, а не объяснение. */
       isTooShortQuery(q) ? (
-        <p className="search-status">{TOO_SHORT_MESSAGE}</p>
+        <p className="search-status">{searchTooShortMessage(MIN_QUERY_LENGTH)}</p>
       ) : (
         <>
           <ScopeBar q={q} scope={scope} chapterTitles={chapterTitles} />

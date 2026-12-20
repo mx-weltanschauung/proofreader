@@ -21,5 +21,15 @@ func writeJSONStatus(w http.ResponseWriter, status int, v interface{}) {
 // предложений и PUT /pages/{id}; перевод остальных ~270 вызовов http.Error —
 // отдельная задача.
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSONStatus(w, status, map[string]string{"message": message})
+	writeCodedError(w, status, message, "", nil)
+}
+
+type errorResponse struct {
+	Message string         `json:"message"`
+	Code    string         `json:"code,omitempty"`
+	Params  map[string]any `json:"params,omitempty"`
+}
+
+func writeCodedError(w http.ResponseWriter, status int, message, code string, params map[string]any) {
+	writeJSONStatus(w, status, errorResponse{Message: message, Code: code, Params: params})
 }

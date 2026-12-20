@@ -1,16 +1,12 @@
+import { pageStatusLabel } from './pageStatusLabel';
 import { describe, it, expect } from 'vitest';
-import {
-  PAGE_STATUS_LABEL,
-  PAGE_STATUS_MODIFIER,
-  PAGE_STATUS_ORDER,
-  countByStatus,
-} from './pageStatus';
+import { PAGE_STATUS_MODIFIER, PAGE_STATUS_ORDER, countByStatus } from './pageStatus';
 
 describe('pageStatus', () => {
   it('покрывает все семь статусов', () => {
     expect(PAGE_STATUS_ORDER).toHaveLength(7);
     for (const status of PAGE_STATUS_ORDER) {
-      expect(PAGE_STATUS_LABEL[status]).toBeTruthy();
+      expect(pageStatusLabel(status, 'legend')).toBeTruthy();
       expect(PAGE_STATUS_MODIFIER[status]).toMatch(/^[a-z]+$/);
     }
   });

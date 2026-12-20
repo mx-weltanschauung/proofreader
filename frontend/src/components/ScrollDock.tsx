@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useScrollDock } from '../contexts/scrollDockContext';
 import { scrollBehavior } from '../utils/motion';
@@ -29,6 +30,7 @@ function jumpToTop(): void {
 }
 
 export const ScrollDock: React.FC = () => {
+  const { t } = useTranslation();
   const { action } = useScrollDock();
   const [visible, setVisible] = useState(false);
   // Элемент подглавы бывает и кнопкой, и ссылкой (см. ниже), поэтому реф
@@ -70,7 +72,7 @@ export const ScrollDock: React.FC = () => {
             ref={setChapterRef}
             href={action.href}
             className="scroll-dock-button scroll-dock-chapter"
-            aria-label={`В начало подглавы: ${action.label}`}
+            aria-label={t('scroll.chapterStart', { title: action.label })}
             onClick={(event) => {
               if (!isPlainClick(event)) return;
               event.preventDefault();
@@ -87,7 +89,7 @@ export const ScrollDock: React.FC = () => {
             ref={setChapterRef}
             type="button"
             className="scroll-dock-button scroll-dock-chapter"
-            aria-label={`В начало подглавы: ${action.label}`}
+            aria-label={t('scroll.chapterStart', { title: action.label })}
             onClick={action.onActivate}
           >
             <span aria-hidden="true" className="scroll-dock-arrow">
@@ -105,13 +107,13 @@ export const ScrollDock: React.FC = () => {
         // см. ScrollDock.css), а содержимое display:none-элемента не
         // участвует в accessible name — без aria-label кнопка осталась бы
         // безымянной для скринридера.
-        aria-label="Наверх"
+        aria-label={t('scroll.top')}
         onClick={jumpToTop}
       >
         <span aria-hidden="true" className="scroll-dock-arrow">
           ⇈
         </span>
-        <span className="scroll-dock-label">Наверх</span>
+        <span className="scroll-dock-label">{t('scroll.top')}</span>
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { canEdit, isAdmin, useAuth } from '../hooks/useAuth';
@@ -7,10 +8,16 @@ import { useHelpRequestsEnabled } from '../services/helpAvailability';
 import './StaffSections.css';
 
 function Count({ value }: { value: number | null }) {
-  return value !== null && value > 0 ? <span className="staff-sections-count">{value}</span> : null;
+  const { i18n } = useTranslation();
+  return value !== null && value > 0 ? (
+    <span className="staff-sections-count">
+      {new Intl.NumberFormat(i18n.language).format(value)}
+    </span>
+  ) : null;
 }
 
 export function StaffSections() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const staff = canEdit(user);
   const admin = isAdmin(user);
@@ -51,14 +58,14 @@ export function StaffSections() {
 
   return (
     <div className="staff-sections">
-      <h1>Все разделы</h1>
+      <h1>{t('nav.allSections')}</h1>
       <div className="staff-sections-grid">
         {staffGroups(admin, helpRequestsEnabled).map((group) => (
           <section key={group.id} aria-labelledby={`staff-${group.id}`}>
-            <h2 id={`staff-${group.id}`}>{group.title}</h2>
+            <h2 id={`staff-${group.id}`}>{t(group.title)}</h2>
             {group.links.map((link) => (
               <Link key={link.to} to={link.to}>
-                {link.label}{' '}
+                {t(link.label)}{' '}
                 {link.count && <Count value={{ suggestions, comments, feedback }[link.count]} />}
               </Link>
             ))}

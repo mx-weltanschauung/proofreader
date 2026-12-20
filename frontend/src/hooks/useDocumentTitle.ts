@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { interfaceDocumentTitle } from '../i18n';
 import { DEFAULT_SITE, useSite } from '../services/site';
 
 /** Имя читальни по умолчанию — пока не пришли сведения экземпляра. */
@@ -24,12 +25,13 @@ export function useDocumentTitle(title: string | null | undefined): void {
     }
 
     const previous = document.title;
+    const wasBaseTitle = previous === interfaceDocumentTitle();
     document.title = title.includes(siteName) ? title : `${title} — ${siteName}`;
 
     return () => {
       // Возвращаем то, что было: иначе уход со страницы главы оставил бы её
       // название на списке или на главной.
-      document.title = previous;
+      document.title = wasBaseTitle ? interfaceDocumentTitle() : previous;
     };
   }, [title, siteName]);
 }

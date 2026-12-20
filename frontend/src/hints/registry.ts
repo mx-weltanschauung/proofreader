@@ -19,15 +19,12 @@ export interface HintDef {
   id: HintId;
   /** Больше — раньше. Сравнивается только среди выносок с видимым якорем. */
   priority: number;
-  /** Одна фраза в пузырьке. Длиннее двух строк в 280px не влезает. */
-  text: string;
 }
 
 export const HINTS: Record<HintId, HintDef> = {
   'page-numbers': {
     id: 'page-numbers',
     priority: 100,
-    text: 'Печатные номера страниц в тексте. Каждый — ссылка на начало своей страницы.',
   },
   // Ниже всех намеренно. «Aa» — единственный орган, смонтированный на КАЖДОМ
   // экране (он в шапке сайта), поэтому по высокому приоритету он перебивал бы
@@ -40,37 +37,30 @@ export const HINTS: Record<HintId, HintDef> = {
   'reading-settings': {
     id: 'reading-settings',
     priority: 30,
-    text: 'Тема, шрифт, кегль и ширина колонки. Читальня запомнит выбор.',
   },
   'outline-depth': {
     id: 'outline-depth',
     priority: 80,
-    text: 'На сколько уровней раскрыть содержание тома.',
   },
   'volume-scale': {
     id: 'volume-scale',
     priority: 70,
-    text: 'Обрез тома: каждая клетка — страница, цвет — её состояние.',
   },
   download: {
     id: 'download',
     priority: 60,
-    text: 'Забрать текст в EPUB, FB2, PDF, Markdown или HTML.',
   },
   'toc-drawer': {
     id: 'toc-drawer',
     priority: 55,
-    text: 'Содержание главы, не выходя из чтения.',
   },
   'scroll-dock-chapter': {
     id: 'scroll-dock-chapter',
     priority: 50,
-    text: 'Вернуться к началу подглавы, не листая вверх.',
   },
   'front-matter': {
     id: 'front-matter',
     priority: 40,
-    text: 'Титул, содержание и предисловие, снятые вместе с томом.',
   },
 };
 

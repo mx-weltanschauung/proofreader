@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import type { Shelf, VolumeSummary } from '../types';
 import type { SearchScope } from '../utils/searchScope';
@@ -34,6 +35,7 @@ function isServiceWork(work: Pick<VolumeSummary, 'parent_work_id' | 'role'>): bo
  * между открытиями панели, а стоит 22 КБ и треть секунды на боевом.
  */
 export const ScopePicker: React.FC<Props> = ({ value, onChange }) => {
+  const { t } = useTranslation();
   const [state, setState] = useState<LoadState>('loading');
   const [shelf, setShelf] = useState<Shelf | null>(null);
   // Раскрытые собрания — только вид, не часть области: у Ленина 55 томов, и
@@ -80,11 +82,11 @@ export const ScopePicker: React.FC<Props> = ({ value, onChange }) => {
   if (state === 'error') {
     // Поле запроса рисует SearchPanel независимо от этого компонента — поиск
     // по всей читальне остаётся возможен, даже если полка не загрузилась.
-    return <p className="scope-picker-error">Не удалось загрузить список собраний</p>;
+    return <p className="scope-picker-error">{t('search.scopeLoadFailed')}</p>;
   }
 
   if (state === 'loading' || !shelf) {
-    return <p className="scope-picker-loading">Загрузка списка собраний…</p>;
+    return <p className="scope-picker-loading">{t('search.scopeLoading')}</p>;
   }
 
   return (
@@ -111,7 +113,7 @@ export const ScopePicker: React.FC<Props> = ({ value, onChange }) => {
                     aria-expanded={isExpanded}
                     onClick={() => toggleExpanded(edition.id)}
                   >
-                    {isExpanded ? 'Скрыть тома' : 'Показать тома'}
+                    {isExpanded ? t('search.hideVolumes') : t('search.showVolumes')}
                   </button>
                 )}
               </div>

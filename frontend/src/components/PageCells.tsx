@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { PageMapEntry, PageStatus, Work } from '../types';
 import { PAGE_STATUS_MODIFIER } from '../utils/pageStatus';
@@ -22,12 +23,13 @@ export const PageCells: React.FC<Props> = ({
   highlight = null,
   numbered = false,
 }) => {
+  const { t } = useTranslation();
   if (pages.length === 0) return null;
 
   return (
     <div className={numbered ? 'vol-cells is-numbered' : 'vol-cells'}>
       {pages.map((entry) => {
-        const { label, text } = pageCellLabel(work, entry, numbered);
+        const { label, text } = pageCellLabel(work, entry, numbered, t);
         const dimmed = highlight !== null && entry.status !== highlight;
         return (
           <Link

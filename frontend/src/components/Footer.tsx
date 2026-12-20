@@ -1,21 +1,18 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useInstancePage, useLegal, useSite } from '../services/site';
 import './Footer.css';
 
-/** «18+» → «для читателей 18 лет и старше»: у знака должно быть внятное имя
- *  для скринридера; знак иного вида читается как есть. */
-function ageLabel(rating: string): string {
-  const m = /^(\d+)\+$/.exec(rating);
-  return m ? `для читателей ${m[1]} лет и старше` : rating;
-}
-
 export const Footer: React.FC = () => {
+  const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
   const location = useLocation();
   // Имя, описание и ссылки подвала — свойство экземпляра (GET /api/site):
   // пустая ссылка — нет строки, а не ссылка в никуда.
   const { siteName, siteDescription, supportUrl, channelUrl, ageRating } = useSite();
+  const age = /^(\d+)\+$/.exec(ageRating)?.[1];
+  const ageLabel = age ? t('footer.age', { age }) : ageRating;
   const hasLegal = useLegal().status === 'ready';
   const hasReleases = useInstancePage('releases').status === 'ready';
 
@@ -32,33 +29,33 @@ export const Footer: React.FC = () => {
         <div className="footer-column">
           <h2 className="footer-heading">{siteName}</h2>
           <p className="footer-about">{siteDescription}</p>
-          <Link to="/help#about">О проекте</Link>
-          {hasReleases && <Link to="/releases">Что нового</Link>}
-          <Link to="/help">Справка</Link>
-          {hasLegal && <Link to="/legal">Правовая информация</Link>}
+          <Link to="/help#about">{t('footer.about')}</Link>
+          {hasReleases && <Link to="/releases">{t('footer.releases')}</Link>}
+          <Link to="/help">{t('footer.help')}</Link>
+          {hasLegal && <Link to="/legal">{t('footer.legal')}</Link>}
           {supportUrl && (
             <a href={supportUrl} target="_blank" rel="noopener noreferrer">
-              Поддержать читальню
+              {t('footer.support')}
             </a>
           )}
         </div>
 
         <div className="footer-column">
-          <h2 className="footer-heading">Каталог</h2>
-          <Link to="/">Тома</Link>
-          <Link to="/concepts">Указатель</Link>
-          <Link to="/collections">Подборки</Link>
-          <Link to="/help#offline">{siteName} целиком</Link>
+          <h2 className="footer-heading">{t('footer.catalog')}</h2>
+          <Link to="/">{t('footer.volumes')}</Link>
+          <Link to="/concepts">{t('nav.index')}</Link>
+          <Link to="/collections">{t('nav.collections')}</Link>
+          <Link to="/help#offline">{t('footer.offline', { siteName })}</Link>
         </div>
 
         <div className="footer-column">
-          <h2 className="footer-heading">Контакты</h2>
+          <h2 className="footer-heading">{t('footer.contacts')}</h2>
           {channelUrl && (
             <a href={channelUrl} target="_blank" rel="noopener noreferrer">
-              {/t\.me\//.test(channelUrl) ? 'Телеграм-канал' : 'Канал новостей'}
+              {/t\.me\//.test(channelUrl) ? t('footer.telegram') : t('footer.news')}
             </a>
           )}
-          <Link to={feedbackHref}>Написать нам</Link>
+          <Link to={feedbackHref}>{t('footer.feedback')}</Link>
         </div>
       </div>
 
@@ -73,22 +70,20 @@ export const Footer: React.FC = () => {
             ширина зависит от подписи. */}
         {ageRating &&
           (hasLegal ? (
-            <Link to="/legal#age" className="age-badge" aria-label={ageLabel(ageRating)}>
+            <Link to="/legal#age" className="age-badge" aria-label={ageLabel}>
               {ageRating}
             </Link>
           ) : (
-            <span className="age-badge" aria-label={ageLabel(ageRating)}>
+            <span className="age-badge" aria-label={ageLabel}>
               {ageRating}
             </span>
           ))}
-        <p>
-          &copy; {currentYear} {siteName}. Материалы открыты для совместной работы.
-        </p>
+        <p>{t('footer.copyright', { year: currentYear, siteName })}</p>
         {/* Неприметная дверь для сотрудников: вход по почте — рядом с
             читательским /join её не место, чтобы «набрал и уже зарегистрирован»
             не соседствовало с формой, где опечатка в адресе — отказ. */}
         <Link to="/login" className="footer-staff-link">
-          Вход для редакторов
+          {t('footer.staffLogin')}
         </Link>
       </div>
     </footer>

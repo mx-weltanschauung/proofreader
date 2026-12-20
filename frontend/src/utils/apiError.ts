@@ -1,3 +1,5 @@
+import { currentLanguage, i18n } from '../i18n';
+
 // Ошибки от axios приходят как unknown, а разбирали их по всему фронтенду
 // через `catch (err: any)` — 29 таких мест. Разбор живёт здесь, чтобы any
 // не возвращался в компоненты.
@@ -15,10 +17,39 @@ export function apiErrorStatus(err: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
-/** Текст ошибки из тела ответа; при любой другой форме — fallback. */
+export function searchTooShortMessage(min: number): string {
+  return min === 2
+    ? i18n.t('error.search.twoCharacters')
+    : i18n.t('error.search.tooShort', { min });
+}
+
+/** Старый JSON сохраняет русское сообщение. Коды и параметры задаёт API. */
 export function apiErrorMessage(err: unknown, fallback: string): string {
   const data = responseOf(err)?.data;
   if (typeof data !== 'object' || data === null) return fallback;
-  const message = (data as { message?: unknown }).message;
-  return typeof message === 'string' && message.length > 0 ? message : fallback;
+  const { code, params, message } = data as {
+    code?: unknown;
+    params?: { min?: unknown } | null;
+    message?: unknown;
+  };
+  switch (code) {
+    case 'search.too_short': {
+      const min = params?.min;
+      return typeof min === 'number' && Number.isSafeInteger(min) && min > 0
+        ? searchTooShortMessage(min)
+        : fallback;
+    }
+    case 'search.busy':
+      return i18n.t('error.search.busy');
+    case 'search.timeout':
+      return i18n.t('error.search.timeout');
+    case 'search.failed':
+      return i18n.t('error.search.failed');
+    case undefined:
+      return currentLanguage() === 'ru' && typeof message === 'string' && message.length > 0
+        ? message
+        : fallback;
+    default:
+      return fallback;
+  }
 }

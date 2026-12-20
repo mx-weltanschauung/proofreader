@@ -1,4 +1,7 @@
 import { lazy, Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
+import { TranslationScope } from './i18n/TranslationScope';
+import { routeNamespaces } from './i18n/routeNamespaces';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
@@ -232,15 +235,19 @@ function ThemedToaster() {
  * переходе на страницу, чей код ещё не загружен, — то есть один раз на
  * страницу за сеанс, и обычно на доли секунды.
  */
-const routeFallback = <div className="loading-state">Загружаем…</div>;
+function RouteFallback() {
+  const { t } = useTranslation();
+  return <div className="loading-state">{t('loading.route')}</div>;
+}
 
 function HelpRequestRoutes() {
+  const { t } = useTranslation();
   const enabled = useHelpRequestsEnabled();
-  if (enabled === undefined) return routeFallback;
+  if (enabled === undefined) return <RouteFallback />;
   if (enabled === null) {
     return (
       <p className="error-state" role="alert">
-        Не удалось проверить доступность раздела
+        {t('help.availabilityFailed')}
       </p>
     );
   }
@@ -248,6 +255,7 @@ function HelpRequestRoutes() {
 }
 
 function App() {
+  const { t } = useTranslation();
   const { isLoading } = useAuth();
 
   // Состояние восстанавливается автоматически через onRehydrateStorage
@@ -265,7 +273,7 @@ function App() {
             fontSize: '18px',
           }}
         >
-          Загрузка…
+          {t('loading.session')}
         </div>
       </ReadingPreferencesProvider>
     );
@@ -278,10 +286,24 @@ function App() {
         <BrowserRouter>
           <PageViewBeacon />
           <Layout>
-            <Suspense fallback={routeFallback}>
+            <Suspense fallback={<RouteFallback />}>
               <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route path="/join" element={<Join />} />
+                <Route
+                  path="/login"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/login']}>
+                      <Login />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/join"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/join']}>
+                      <Join />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/vne-sobraniy" element={<StandaloneEditions />} />
                 <Route path="/help" element={<Help />} />
@@ -306,7 +328,14 @@ function App() {
                   />
                 </Route>
                 <Route path="/feedback" element={<Feedback />} />
-                <Route path="/search" element={<Search />} />
+                <Route
+                  path="/search"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/search']}>
+                      <Search />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/catalog" element={<Catalog />} />
                 <Route
                   path="/compositions/new"

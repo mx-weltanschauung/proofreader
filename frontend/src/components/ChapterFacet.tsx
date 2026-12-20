@@ -1,5 +1,5 @@
+import { useTranslation } from 'react-i18next';
 import type { SearchChapterFacet } from '../types';
-import { plural } from '../utils/volumeLabel';
 import './ChapterFacet.css';
 
 interface ChapterFacetProps {
@@ -25,6 +25,8 @@ interface ChapterFacetProps {
  * дело.
  */
 export function ChapterFacet({ chapters, total, selected, onToggle }: ChapterFacetProps) {
+  const { t, i18n } = useTranslation('search');
+  const number = new Intl.NumberFormat(i18n.language);
   if (chapters.length <= 1) return null;
 
   const remainder = total - chapters.length;
@@ -39,12 +41,12 @@ export function ChapterFacet({ chapters, total, selected, onToggle }: ChapterFac
           aria-pressed={selected.includes(c.id)}
           onClick={() => onToggle(c.id)}
         >
-          {c.title} <span className="chapter-facet-hits">{c.hits}</span>
+          {c.title} <span className="chapter-facet-hits">{number.format(c.hits)}</span>
         </button>
       ))}
       {remainder > 0 && (
         <span className="chapter-facet-remainder">
-          и ещё {plural(remainder, ['глава', 'главы', 'глав'])}
+          {t('remainingChapters', { count: remainder })}
         </span>
       )}
     </div>

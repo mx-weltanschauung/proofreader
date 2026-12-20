@@ -1,3 +1,4 @@
+import { i18n } from '../i18n';
 import { describe, it, expect } from 'vitest';
 import { HINTS, HINT_IDS, HINT_APPEAR_MS, HINT_COUNT_MS, HINT_HIDE_MS } from './registry';
 
@@ -13,8 +14,8 @@ describe('реестр подсказок', () => {
 
   it('тексты непустые и умещаются в пузырёк', () => {
     for (const id of HINT_IDS) {
-      expect(HINTS[id].text.length, id).toBeGreaterThan(10);
-      expect(HINTS[id].text.length, id).toBeLessThanOrEqual(90);
+      expect(i18n.t(`hint.${id}`).length, id).toBeGreaterThan(10);
+      expect(i18n.t(`hint.${id}`).length, id).toBeLessThanOrEqual(90);
     }
   });
 

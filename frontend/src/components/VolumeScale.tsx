@@ -1,12 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Chapter, PageMapEntry, PageStatus, Work } from '../types';
-import {
-  PAGE_STATUS_LABEL,
-  PAGE_STATUS_MODIFIER,
-  PAGE_STATUS_ORDER,
-  countByStatus,
-} from '../utils/pageStatus';
+import { PAGE_STATUS_MODIFIER, PAGE_STATUS_ORDER, countByStatus } from '../utils/pageStatus';
+import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { FeatureHint } from './FeatureHint';
 import { chapterPath, pagePath } from '../utils/paths';
 import { pageAnchorId } from '../utils/pageAnchor';
@@ -34,6 +31,7 @@ export const VolumeScale: React.FC<Props> = ({
   highlight,
   onHighlight,
 }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [jump, setJump] = useState('');
   const [jumpError, setJumpError] = useState('');
@@ -132,7 +130,10 @@ export const VolumeScale: React.FC<Props> = ({
                   className={`vol-scale-swatch is-${PAGE_STATUS_MODIFIER[status]}`}
                   aria-hidden="true"
                 />
-                {PAGE_STATUS_LABEL[status]}, {counts[status]}
+                {t('status.legend', {
+                  status: pageStatusLabel(status, 'legend', t),
+                  count: counts[status],
+                })}
               </button>
             </li>
           ))}

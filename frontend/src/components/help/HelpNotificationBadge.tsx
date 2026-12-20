@@ -1,8 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { HELP_NOTIFICATIONS_READ, helpApi } from '../../services/help';
 
 export function HelpNotificationBadge() {
+  const { t } = useTranslation();
   const [count, setCount] = useState(0);
   const { key } = useLocation();
   useEffect(() => {
@@ -37,9 +39,10 @@ export function HelpNotificationBadge() {
     <Link
       to="/mine#help-activity"
       className="login-link header-replies"
-      aria-label={`Уведомления о просьбах: ${count}`}
+      aria-label={t('nav.helpNotifications', { count })}
     >
-      Помощь<span className="header-badge">{count}</span>
+      {t('nav.helpNotificationsLabel')}
+      <span className="header-badge">{count}</span>
     </Link>
   ) : null;
 }
