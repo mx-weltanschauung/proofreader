@@ -9,9 +9,15 @@
    .notes-group из ReadingSurface.css нет. */
 
 .document-cut {
+  --cut-folio-width: 2.75rem;
+  --cut-folio-gap: 0.5rem;
   border-left: 3px solid var(--color-border-strong);
   margin: 1.75rem 0;
   padding: 0.25rem 0 0.25rem 1.5rem;
+}
+
+.document-cut:has(> .document-cut-body > .document-cut-page > .document-cut-folio) {
+  padding-left: calc(var(--cut-folio-width) + 2 * var(--cut-folio-gap));
 }
 
 .document-cut-citation {
@@ -49,23 +55,21 @@
   }
 }
 
-/* Колонка колонцифр стоит в поле — слева от текста, внутри отступа, который
-   задаёт .document-cut своим padding-left. */
-.document-cut-page {
-  position: relative;
-}
-
+/* Длинная подпись полосы переносится внутри поля и может увеличить высоту
+   страницы, если на ней мало текста. */
 .document-cut-folio {
-  position: absolute;
-  left: -1.5rem;
-  top: 0.2em;
-  width: 1.25rem;
-  transform: translateX(-100%);
+  float: left;
+  width: var(--cut-folio-width);
+  margin-left: calc(-1 * (var(--cut-folio-width) + var(--cut-folio-gap)));
+  padding-top: 0.2em;
   color: var(--color-text-tertiary);
   font-size: 0.8125rem;
   font-weight: 400;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: right;
   text-decoration: none;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .document-cut--stale,

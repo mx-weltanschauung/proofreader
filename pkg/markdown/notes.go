@@ -200,6 +200,16 @@ func (r *Renderer) CollectPages(pages []PageContent) ([]string, NoteSet) {
 // non-empty scope per вклейка — that is the whole reason this function takes
 // one.
 func (r *Renderer) CollectPagesScoped(scope string, pages []PageContent) ([]string, NoteSet) {
+	return r.collectPagesScoped(scope, pages, true)
+}
+
+// CollectExcerptPagesScoped собирает только примечания, вызванные из текста
+// вклейки или из её примечаний, со сквозной нумерацией внутри вклейки.
+func (r *Renderer) CollectExcerptPagesScoped(scope string, pages []PageContent) ([]string, NoteSet) {
+	return r.collectPagesScoped(scope, pages, false)
+}
+
+func (r *Renderer) collectPagesScoped(scope string, pages []PageContent, includeOrphans bool) ([]string, NoteSet) {
 	pageHTML := make([]string, len(pages))
 	byRef := map[string]*Note{}
 	var inDefOrder []*Note
@@ -208,41 +218,8 @@ func (r *Renderer) CollectPagesScoped(scope string, pages []PageContent) ([]stri
 	for i, p := range pages {
 		html, items := r.renderPageNotes(scope, p.PageNumber, p.Content)
 		pageHTML[i] = html
-		pageNamePrefix := "fn:" + notePrefix(scope, p.PageNumber)
-
-		referenced := map[string]bool{}
-		for _, it := range items {
-			referenced[strings.TrimPrefix(it.AnchorID, pageNamePrefix)] = true
-		}
-
-		// Orphan recovery: gomarkdown drops a footnote definition from its
-		// output entirely when the page has no in-text reference to it, so it
-		// never reaches items above. Rather than hand-extracting the body
-		// (raw, unrendered, unescaped, single-line-only), re-render the page
-		// with one synthetic reference appended per orphan name so each
-		// definition goes through the exact same rendering path as a normal
-		// one — correct markdown formatting and HTML escaping, multi-line
-		// bodies, nested lists, return-link handling all come for free. Only
-		// the orphan-named items are kept from that second render; `html`
-		// above is untouched and already correct, since an orphan (by
-		// definition) never appeared in it.
-		if orphanNames := scanOrphanDefNames(p.Content, referenced); len(orphanNames) > 0 {
-			var augmented strings.Builder
-			augmented.WriteString(p.Content)
-			for _, name := range orphanNames {
-				fmt.Fprintf(&augmented, "\n\n[^%s]", name)
-			}
-			_, augmentedItems := r.renderPageNotes(scope, p.PageNumber, augmented.String())
-
-			orphanSet := make(map[string]bool, len(orphanNames))
-			for _, name := range orphanNames {
-				orphanSet[name] = true
-			}
-			for _, it := range augmentedItems {
-				if orphanSet[strings.TrimPrefix(it.AnchorID, pageNamePrefix)] {
-					items = append(items, it)
-				}
-			}
+		if includeOrphans {
+			items = r.recoverOrphanNotes(scope, p, items)
 		}
 
 		if p.Decorate != nil {
@@ -373,6 +350,35 @@ func (r *Renderer) CollectPagesScoped(scope string, pages []PageContent) ([]stri
 	}
 
 	return pageHTML, set
+}
+
+// gomarkdown отбрасывает определения без знака в тексте. Добавляем временные
+// знаки, чтобы обработать такие определения тем же рендерером.
+func (r *Renderer) recoverOrphanNotes(scope string, page PageContent, items []footnoteItem) []footnoteItem {
+	prefix := "fn:" + notePrefix(scope, page.PageNumber)
+	referenced := make(map[string]bool, len(items))
+	for _, item := range items {
+		referenced[strings.TrimPrefix(item.AnchorID, prefix)] = true
+	}
+	orphanNames := scanOrphanDefNames(page.Content, referenced)
+	if len(orphanNames) == 0 {
+		return items
+	}
+
+	var augmented strings.Builder
+	augmented.WriteString(page.Content)
+	orphanSet := make(map[string]bool, len(orphanNames))
+	for _, name := range orphanNames {
+		fmt.Fprintf(&augmented, "\n\n[^%s]", name)
+		orphanSet[name] = true
+	}
+	_, rendered := r.renderPageNotes(scope, page.PageNumber, augmented.String())
+	for _, item := range rendered {
+		if orphanSet[strings.TrimPrefix(item.AnchorID, prefix)] {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 // sortEndnotes orders a scope's endnotes by their book number, ascending. A
