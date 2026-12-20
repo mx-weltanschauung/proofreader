@@ -313,7 +313,14 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/help" element={<Help />} />
+                <Route
+                  path="/help"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/help']}>
+                      <Help />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/legal" element={<Legal />} />
                 <Route path="/releases" element={<Releases />} />
                 <Route element={<HelpRequestRoutes />}>

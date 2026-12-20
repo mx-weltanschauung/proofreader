@@ -21,6 +21,7 @@ export const routeNamespaces = {
   '/mine': 'personal',
   '/mine/comments': 'personal',
   '/reader-comments/review': 'personal',
+  '/help': 'help',
   '/mine/notes': 'personal',
   '/works/new': 'editor',
   '/works/:id': 'reader',
