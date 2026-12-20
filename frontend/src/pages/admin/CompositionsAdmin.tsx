@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CompositionReference } from '../../components/CompositionPublications';
@@ -5,26 +6,22 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import {
   compositionsApi,
-  compositionStates,
   type AdminCompositionOptions,
   type AdminCompositionResults,
 } from '../../services/compositions';
 import { apiErrorMessage } from '../../utils/apiError';
 import { translationLanguage } from '../../utils/translationPaths';
-import { plural } from '../../utils/volumeLabel';
 import '../Search.css';
 import '../../components/PublicationCatalog.css';
 
 const PATH = '/admin/compositions';
-const HEADING = 'Карточки произведений';
-const REVIEW = 'Нужна повторная сверка';
 const PAGE_SIZE = 50;
 const FILTERS = ['author', 'title', 'year', 'language', 'kind', 'edition_id', 'work_id'] as const;
 const EMPTY_OPTIONS: AdminCompositionOptions = { languages: [], editions: [], works: [] };
 const KINDS = [
-  { value: 'original_language', label: 'Текст на языке оригинала' },
-  { value: 'translation', label: 'Перевод' },
-  { value: 'unknown', label: 'Не указан' },
+  { value: 'original_language', label: 'compositions.relation.original' },
+  { value: 'translation', label: 'compositions.relation.translation' },
+  { value: 'unknown', label: 'compositions.relation.unknown' },
 ];
 
 function sourceFilterOptions(sources: AdminCompositionOptions['works']) {
@@ -49,12 +46,13 @@ function FilterSelect({
   initial: string;
   options: { value: string; label: string }[];
 }) {
+  const { t } = useTranslation('admin');
   const [value, setValue] = useState(initial);
   return (
     <label>
       {label}
       <select name={name} value={value} onChange={(event) => setValue(event.target.value)}>
-        <option value="">Все</option>
+        <option value="">{t('compositions.all')}</option>
         {value && !options.some((option) => option.value === value) && (
           <option value={value}>{value}</option>
         )}
@@ -75,8 +73,10 @@ function CompositionResults({
   query: string;
   onOptions: (options: AdminCompositionOptions) => void;
 }) {
+  const { t, i18n } = useTranslation('admin');
   const [data, setData] = useState<AdminCompositionResults>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('compositions.loadFailed')) : '';
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -88,7 +88,7 @@ function CompositionResults({
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          setError(apiErrorMessage(err, 'Не удалось загрузить карточки произведений'));
+          setFailure({ cause: err });
         }
       },
     );
@@ -105,15 +105,15 @@ function CompositionResults({
           type="button"
           className="btn btn-secondary"
           onClick={() => {
-            setError('');
+            setFailure(null);
             setAttempt((previous) => previous + 1);
           }}
         >
-          Попробовать снова
+          {t('compositions.retry')}
         </button>
       </>
     );
-  if (!data) return <p role="status">Загружаем карточки…</p>;
+  if (!data) return <p role="status">{t('compositions.loading')}</p>;
 
   const offset = Number(new URLSearchParams(query).get('offset')) || 0;
   const pageLink = (next: number) => {
@@ -124,32 +124,34 @@ function CompositionResults({
   };
 
   return (
-    <section className="search-catalog" aria-label="Результаты поиска">
+    <section className="search-catalog" aria-label={t('compositions.results')}>
       {data.compositions.length > 0 ? (
-        <ul className="search-catalog-list publication-list" aria-label={HEADING}>
+        <ul className="search-catalog-list publication-list" aria-label={t('compositions.heading')}>
           {data.compositions.map((card) => (
             <li key={card.id}>
               <CompositionReference card={card} />
               <div className="search-volume-meta">
                 {[
-                  card.state && compositionStates[card.state],
-                  card.languages.map((tag) => translationLanguage(tag)).join(', '),
-                  plural(card.publication_count, ['публикация', 'публикации', 'публикаций']),
+                  card.state && t(`compositions.state.${card.state}`),
+                  card.languages.map((tag) => translationLanguage(tag, i18n.language)).join(', '),
+                  t('compositions.publications', { count: card.publication_count }),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </div>
-              {card.needs_review && <div>{REVIEW}</div>}
+              {card.needs_review && <div>{t('compositions.recheck')}</div>}
             </li>
           ))}
         </ul>
       ) : (
-        <p>Карточки не найдены</p>
+        <p>{t('compositions.empty')}</p>
       )}
       {(offset > 0 || data.more) && (
-        <nav className="catalog-controls" aria-label="Страницы результатов">
-          {offset > 0 && <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>← Назад</Link>}
-          {data.more && <Link to={pageLink(offset + PAGE_SIZE)}>Дальше →</Link>}
+        <nav className="catalog-controls" aria-label={t('compositions.pagination')}>
+          {offset > 0 && (
+            <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>{t('compositions.previous')}</Link>
+          )}
+          {data.more && <Link to={pageLink(offset + PAGE_SIZE)}>{t('compositions.next')}</Link>}
         </nav>
       )}
     </section>
@@ -157,6 +159,7 @@ function CompositionResults({
 }
 
 function CompositionList() {
+  const { t, i18n } = useTranslation('admin');
   const [params, setParams] = useSearchParams();
   const [options, setOptions] = useState(EMPTY_OPTIONS);
   const [formReset, setFormReset] = useState(0);
@@ -184,16 +187,16 @@ function CompositionList() {
 
   return (
     <div className="search-container">
-      <h1>{HEADING}</h1>
+      <h1>{t('compositions.heading')}</h1>
       <div className="catalog-controls">
-        <fieldset className="catalog-modes" aria-label="Выборка карточек">
+        <fieldset className="catalog-modes" aria-label={t('compositions.filter')}>
           <label>
             <input type="radio" name="review" checked={!review} onChange={() => setReview(false)} />
-            Все карточки
+            {t('compositions.allRecords')}
           </label>
           <label>
             <input type="radio" name="review" checked={review} onChange={() => setReview(true)} />
-            {REVIEW}
+            {t('compositions.recheck')}
           </label>
         </fieldset>
       </div>
@@ -203,7 +206,7 @@ function CompositionList() {
         onSubmit={apply}
       >
         <label>
-          Автор
+          {t('compositions.author')}
           <input
             name="author"
             defaultValue={params.get('author') ?? ''}
@@ -212,7 +215,7 @@ function CompositionList() {
           />
         </label>
         <label>
-          Заглавие
+          {t('compositions.title')}
           <input
             name="title"
             defaultValue={params.get('title') ?? ''}
@@ -221,7 +224,7 @@ function CompositionList() {
           />
         </label>
         <label>
-          Год произведения
+          {t('compositions.year')}
           <input
             name="year"
             defaultValue={params.get('year') ?? ''}
@@ -233,30 +236,33 @@ function CompositionList() {
         </label>
         <FilterSelect
           name="language"
-          label="Язык публикации"
+          label={t('compositions.language')}
           initial={params.get('language') ?? ''}
-          options={options.languages.map((value) => ({ value, label: translationLanguage(value) }))}
+          options={options.languages.map((value) => ({
+            value,
+            label: translationLanguage(value, i18n.language),
+          }))}
         />
         <FilterSelect
           name="kind"
-          label="Вид публикации"
+          label={t('compositions.relation')}
           initial={params.get('kind') ?? ''}
-          options={KINDS}
+          options={KINDS.map(({ value, label }) => ({ value, label: t(label) }))}
         />
         <FilterSelect
           name="edition_id"
-          label="Собрание"
+          label={t('compositions.edition')}
           initial={params.get('edition_id') ?? ''}
           options={sourceFilterOptions(options.editions)}
         />
         <FilterSelect
           name="work_id"
-          label="Том"
+          label={t('compositions.volume')}
           initial={params.get('work_id') ?? ''}
           options={sourceFilterOptions(options.works)}
         />
         <button type="submit" className="btn btn-primary">
-          Применить
+          {t('compositions.apply')}
         </button>
         {query && (
           <button
@@ -267,7 +273,7 @@ function CompositionList() {
               setParams({});
             }}
           >
-            Сбросить фильтры
+            {t('compositions.reset')}
           </button>
         )}
       </form>
@@ -281,8 +287,9 @@ function CompositionList() {
 }
 
 export function CompositionsAdmin() {
+  const { t } = useTranslation('admin');
   const { user, isAuthenticated } = useAuth();
-  useDocumentTitle(HEADING);
+  useDocumentTitle(t('compositions.heading'));
   return isAuthenticated && user?.role === 'administrator' ? (
     <CompositionList key={user.id} />
   ) : null;

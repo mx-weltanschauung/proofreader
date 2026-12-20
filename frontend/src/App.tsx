@@ -894,7 +894,9 @@ function App() {
                   path="/admin/compositions"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <CompositionsAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/compositions']}>
+                        <CompositionsAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -902,7 +904,9 @@ function App() {
                   path="/admin/closures"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <ClosuresAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/closures']}>
+                        <ClosuresAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -910,7 +914,9 @@ function App() {
                   path="/admin/audio"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <AudioAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/audio']}>
+                        <AudioAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
