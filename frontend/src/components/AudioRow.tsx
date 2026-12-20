@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { usePlayer } from '../audio/playerStore';
 import { savedPosition } from '../audio/positions';
 import type { QueueItem } from '../audio/queue';
@@ -33,6 +34,7 @@ export function AudioRow({
   downloadLabel,
   children,
 }: Props) {
+  const { t, i18n } = useTranslation();
   const index = queue.findIndex((q) => q.key === itemKey);
   // Примитивы, а не объект: строка, которая не играет, не перерисовывается на
   // каждом timeupdate.
@@ -53,7 +55,7 @@ export function AudioRow({
         <button
           type="button"
           className="audio-row-play"
-          aria-label={`${busy ? 'Пауза' : 'Слушать'}: ${playLabel}`}
+          aria-label={t(busy ? 'player.pauseTrack' : 'player.playTrack', { title: playLabel })}
           onClick={() => (isCurrent ? toggle() : playQueue(queue, index))}
         >
           {status === 'loading' ? (
@@ -77,7 +79,9 @@ export function AudioRow({
         )}
       </div>
       <span className="audio-row-duration">
-        {at > 0 ? `${formatClock(at)} / ${formatClock(total)}` : formatDuration(durationMs)}
+        {at > 0
+          ? `${formatClock(at)} / ${formatClock(total)}`
+          : formatDuration(durationMs, i18n.language)}
       </span>
       <a className="audio-row-download" href={downloadUrl} download aria-label={downloadLabel}>
         <DownloadIcon size={18} />

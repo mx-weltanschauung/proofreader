@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { isAxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { usePlayer } from '../audio/playerStore';
 import { audioApi } from '../services/api';
-import { probeDuration, putWithProgress } from '../services/audioUpload';
+import { AudioUploadError, probeDuration, putWithProgress } from '../services/audioUpload';
 import type { AudioRecording } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { recordingContentType } from '../utils/audio';
@@ -33,7 +34,8 @@ const MAX_BYTES = 2 * 1024 * 1024 * 1024;
  *  разных папок иначе делили бы строку, и второй стирал бы итог первого. */
 interface StatusLine {
   n: number;
-  text: string;
+  name: string;
+  detail: { key: string; percent?: number } | { cause: unknown };
 }
 
 export const RecordingManager: React.FC<Props> = ({
@@ -43,6 +45,7 @@ export const RecordingManager: React.FC<Props> = ({
   onChanged,
   deps = DEFAULT_DEPS,
 }) => {
+  const { t } = useTranslation('reader');
   const [reader, setReader] = useState('');
   const [status, setStatus] = useState<StatusLine[]>([]);
   const [busy, setBusy] = useState(false);
@@ -50,12 +53,21 @@ export const RecordingManager: React.FC<Props> = ({
   const [editing, setEditing] = useState<{ id: number; draft: string } | null>(null);
 
   // Строка файла n — заменить, если есть, иначе дописать в конец.
-  const say = (n: number, text: string) =>
+  const say = (line: StatusLine) =>
     setStatus((prev) =>
-      prev.some((l) => l.n === n)
-        ? prev.map((l) => (l.n === n ? { n, text } : l))
-        : [...prev, { n, text }],
+      prev.some(({ n }) => n === line.n)
+        ? prev.map((current) => (current.n === line.n ? line : current))
+        : [...prev, line],
     );
+
+  const describeUpload = (detail: StatusLine['detail']) => {
+    if ('key' in detail) return t(detail.key, { percent: detail.percent });
+    const error = detail.cause;
+    if (error instanceof AudioUploadError)
+      return t(`audio.uploadError.${error.code}`, { status: error.status });
+    if (isAxiosError(error) && !error.response) return t('audio.uploadOffline');
+    return apiErrorMessage(error, t('audio.uploadFailed'));
+  };
 
   // Файлы — по одному: параллельная заливка делила бы канал и перемешала бы
   // порядок позиций (позиция — в конец главы на момент регистрации).
@@ -65,11 +77,11 @@ export const RecordingManager: React.FC<Props> = ({
     for (const [n, file] of files.entries()) {
       const type = recordingContentType(file.name);
       if (!type) {
-        say(n, `${file.name}: формат не поддерживается — годятся mp3, m4a, ogg, opus, flac`);
+        say({ n, name: file.name, detail: { key: 'audio.uploadFormat' } });
         continue;
       }
       if (file.size <= 0 || file.size > MAX_BYTES) {
-        say(n, `${file.name}: размер файла — от 1 байта до 2 ГБ`);
+        say({ n, name: file.name, detail: { key: 'audio.uploadSize' } });
         continue;
       }
       try {
@@ -79,7 +91,11 @@ export const RecordingManager: React.FC<Props> = ({
           bytes: file.size,
         });
         await deps.put(up.url, file, up.content_type, (loaded, total) =>
-          say(n, `${file.name}: ${Math.round((loaded / total) * 100)} %`),
+          say({
+            n,
+            name: file.name,
+            detail: { key: 'audio.uploadPercent', percent: loaded / total },
+          }),
         );
         await audioApi.registerRecording(workId, chapterId, {
           key: up.key,
@@ -88,19 +104,9 @@ export const RecordingManager: React.FC<Props> = ({
           duration_ms: Math.round(seconds * 1000),
           reader: reader.trim(),
         });
-        say(n, `${file.name}: прикреплена`);
+        say({ n, name: file.name, detail: { key: 'audio.uploaded' } });
       } catch (err: unknown) {
-        // Свои отказы (замер, заливка в хранилище) уже по-русски. У axios
-        // response есть только при ответе сервера: без него это обрыв связи
-        // или таймаут, и err.message — «Network Error» по-английски.
-        const text = !isAxiosError(err)
-          ? err instanceof Error
-            ? err.message
-            : 'не прикрепилась'
-          : err.response
-            ? apiErrorMessage(err, 'не прикрепилась')
-            : 'нет связи с сервером — запись не прикрепилась';
-        say(n, `${file.name}: ${text}`);
+        say({ n, name: file.name, detail: { cause: err } });
       }
     }
     setBusy(false);
@@ -125,7 +131,7 @@ export const RecordingManager: React.FC<Props> = ({
       next === r.reader ||
       (await run(
         () => audioApi.updateRecording(r.id, { reader: next }),
-        'Не удалось сохранить, кто читает',
+        t('audio.saveReaderFailed'),
       ))
     ) {
       setEditing(null);
@@ -133,16 +139,20 @@ export const RecordingManager: React.FC<Props> = ({
   };
 
   const remove = (r: AudioRecording) => {
-    const who = r.reader ? ` (читает ${r.reader})` : '';
     if (
-      window.confirm(`Удалить запись ${r.position}${who}? Файл удалится из хранилища безвозвратно.`)
+      window.confirm(
+        t(r.reader ? 'audio.deleteReaderConfirm' : 'audio.deleteConfirm', {
+          number: r.position,
+          reader: r.reader,
+        }),
+      )
     ) {
       void run(async () => {
         await audioApi.deleteRecording(r.id);
         // Удалённую запись проигрыватель доигрывал бы до 410 на перемотке.
         const player = usePlayer.getState();
         if (player.queue[player.index]?.key === `rec:${r.id}`) player.close();
-      }, 'Не удалось удалить запись');
+      }, t('audio.deleteRecordingFailed'));
     }
   };
 
@@ -156,7 +166,7 @@ export const RecordingManager: React.FC<Props> = ({
                 <span>{r.position}.</span>
                 <input
                   type="text"
-                  aria-label={`Кто читает запись ${r.position}`}
+                  aria-label={t('audio.readerLabel', { number: r.position })}
                   value={editing.draft}
                   autoFocus
                   onChange={(e) => setEditing({ id: r.id, draft: e.target.value })}
@@ -170,39 +180,39 @@ export const RecordingManager: React.FC<Props> = ({
                   className="btn btn-primary btn-sm"
                   onClick={() => void saveReader(r, editing.draft)}
                 >
-                  Сохранить
+                  {t('audio.save')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setEditing(null)}
                 >
-                  Отмена
+                  {t('audio.abortEditing')}
                 </button>
               </li>
             ) : (
               <li key={r.id} className="audio-recordings-manage-item">
                 <span>{r.position}.</span>
                 <span className="audio-recordings-reader">
-                  {r.reader ? `Читает: ${r.reader}` : 'Чтец не указан'}
+                  {r.reader ? t('audio.narrator', { reader: r.reader }) : t('audio.noReader')}
                 </span>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  aria-label={`Изменить чтеца записи ${r.position}`}
+                  aria-label={t('audio.editReaderLabel', { number: r.position })}
                   onClick={() => setEditing({ id: r.id, draft: r.reader })}
                 >
-                  Изменить
+                  {t('audio.editReader')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  aria-label="Выше"
+                  aria-label={t('audio.moveUp')}
                   disabled={i === 0}
                   onClick={() =>
                     void run(
                       () => audioApi.updateRecording(r.id, { position: r.position - 1 }),
-                      'Не удалось переставить',
+                      t('audio.moveFailed'),
                     )
                   }
                 >
@@ -211,12 +221,12 @@ export const RecordingManager: React.FC<Props> = ({
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  aria-label="Ниже"
+                  aria-label={t('audio.moveDown')}
                   disabled={i === recordings.length - 1}
                   onClick={() =>
                     void run(
                       () => audioApi.updateRecording(r.id, { position: r.position + 1 }),
-                      'Не удалось переставить',
+                      t('audio.moveFailed'),
                     )
                   }
                 >
@@ -225,10 +235,10 @@ export const RecordingManager: React.FC<Props> = ({
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
-                  aria-label={`Удалить запись ${r.position}`}
+                  aria-label={t('audio.deleteLabel', { number: r.position })}
                   onClick={() => remove(r)}
                 >
-                  Удалить
+                  {t('audio.deleteRecording')}
                 </button>
               </li>
             ),
@@ -238,11 +248,11 @@ export const RecordingManager: React.FC<Props> = ({
 
       <div className="audio-recordings-attach">
         <label>
-          Кто читает (для прикрепляемых файлов)
+          {t('audio.uploadReader')}
           <input type="text" value={reader} onChange={(e) => setReader(e.target.value)} />
         </label>
         <label className="btn btn-secondary">
-          Прикрепить запись
+          {t('audio.attach')}
           <input
             type="file"
             multiple
@@ -261,7 +271,9 @@ export const RecordingManager: React.FC<Props> = ({
       {status.length > 0 && (
         <ul className="audio-recordings-status" aria-live="polite">
           {status.map((line) => (
-            <li key={line.n}>{line.text}</li>
+            <li key={line.n}>
+              {t('audio.uploadStatus', { name: line.name, detail: describeUpload(line.detail) })}
+            </li>
           ))}
         </ul>
       )}

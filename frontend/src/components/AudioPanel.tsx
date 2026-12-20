@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { recordingQueue, synthQueue } from '../audio/queue';
@@ -23,9 +24,6 @@ interface Props {
   playlistHref: string;
 }
 
-export const UNSUPPORTED_TEXT =
-  'Ваш браузер не воспроизводит этот формат. Скачайте плейлист и откройте его в VLC или другом плеере.';
-
 export const AudioPanel: React.FC<Props> = ({
   work,
   audio,
@@ -36,6 +34,7 @@ export const AudioPanel: React.FC<Props> = ({
   staffSlot,
   playlistHref,
 }) => {
+  const { t } = useTranslation('reader');
   const opus = canPlay(OPUS_TYPE);
   const synth = useMemo(
     () => synthQueue(work, audio.tracks, allChapters),
@@ -48,9 +47,9 @@ export const AudioPanel: React.FC<Props> = ({
   // Отказ без ссылки заставлял бы искать плейлист в меню «Скачать».
   const unsupported = (
     <p className="audio-panel-unsupported">
-      {UNSUPPORTED_TEXT}{' '}
+      {t('audio.unsupported')}{' '}
       <a href={`${API_BASE_URL}${playlistHref}`} download>
-        Плейлист .m3u
+        {t('audio.playlist')}
       </a>
     </p>
   );
@@ -59,23 +58,31 @@ export const AudioPanel: React.FC<Props> = ({
       {recordings.length > 0 && (
         <section className="audio-panel-block" aria-labelledby="audio-human-title">
           <h3 id="audio-human-title" className="audio-panel-title">
-            Запись человека
+            {t('audio.human')}
           </h3>
           {recordings.some((r) => !canPlay(r.content_type)) && unsupported}
           <ol className="audio-panel-list">
             {recordings.map((r) => {
               const where = r.chapter_id !== chapter.id ? `${r.chapter_title}. ` : '';
-              const who = r.reader ? `Читает: ${r.reader}` : `Запись ${r.position}`;
+              const who = r.reader
+                ? t('audio.narrator', { reader: r.reader })
+                : t('audio.recording', { number: r.position });
               return (
                 <AudioRow
                   key={r.id}
                   itemKey={`rec:${r.id}`}
                   queue={human}
                   label={`${where}${who}`}
-                  playLabel={`запись ${r.position} «${r.chapter_title}»`}
+                  playLabel={t('audio.recordingTitle', {
+                    number: r.position,
+                    title: r.chapter_title,
+                  })}
                   durationMs={r.duration_ms}
                   downloadUrl={`${API_BASE_URL}${downloadHref(r.url)}`}
-                  downloadLabel={`Скачать запись ${r.position} «${r.chapter_title}»`}
+                  downloadLabel={t('audio.downloadRecording', {
+                    number: r.position,
+                    title: r.chapter_title,
+                  })}
                 />
               );
             })}
@@ -86,47 +93,46 @@ export const AudioPanel: React.FC<Props> = ({
       {tracks.length > 0 && (
         <section
           className="audio-panel-block"
-          aria-label={recordings.length > 0 ? undefined : 'Синтезированная версия'}
+          aria-label={recordings.length > 0 ? undefined : t('audio.synthesized')}
           aria-labelledby={recordings.length > 0 ? 'audio-synth-title' : undefined}
         >
           {recordings.length > 0 && (
             <h3 id="audio-synth-title" className="audio-panel-title">
-              Синтезированная версия
+              {t('audio.synthesized')}
             </h3>
           )}
           {!opus && unsupported}
           <ol className="audio-panel-list">
-            {tracks.map((t) => {
-              const companions = companionTitles(t, chapter, allChapters);
-              const caption = trackCaption(t, chapter, allChapters);
+            {tracks.map((track) => {
+              const companions = companionTitles(track, chapter, allChapters);
+              const caption = trackCaption(track, chapter, allChapters);
               return (
                 <AudioRow
-                  key={t.id}
-                  itemKey={`track:${t.id}`}
+                  key={track.id}
+                  itemKey={`track:${track.id}`}
                   queue={synth}
                   label={caption}
                   playLabel={caption}
-                  durationMs={t.duration_ms}
-                  downloadUrl={`${API_BASE_URL}${downloadHref(t.url)}`}
-                  downloadLabel={`Скачать «${caption}»`}
+                  durationMs={track.duration_ms}
+                  downloadUrl={`${API_BASE_URL}${downloadHref(track.url)}`}
+                  downloadLabel={t('audio.download', { title: caption })}
                 >
                   {companions.length > 0 && (
                     <p className="audio-panel-note">
-                      вместе с {companions.map((c) => `«${c}»`).join(', ')}
+                      {t('audio.companions', {
+                        titles: companions
+                          .map((title) => t('audio.quotedTitle', { title }))
+                          .join(', '),
+                      })}
                     </p>
                   )}
-                  {t.stale && (
-                    <p className="audio-panel-stale">
-                      Текст главы поправлен после озвучки, запись может расходиться с ним
-                    </p>
-                  )}
+                  {track.stale && <p className="audio-panel-stale">{t('audio.stale')}</p>}
                 </AudioRow>
               );
             })}
           </ol>
           <p className="audio-panel-note">
-            Озвучен основной текст; подстрочные и редакционные примечания в запись не вошли. Синтез
-            речи — Silero. <Link to="/help#audio">Подробнее</Link>
+            <Trans i18nKey="audio.credit" t={t} components={{ help: <Link to="/help#audio" /> }} />
           </p>
         </section>
       )}

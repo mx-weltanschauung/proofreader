@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { API_BASE_URL } from '../services/api';
 import type { AudioRecording, AudioTrack, Chapter, Work } from '../types';
 import { OPUS_TYPE, canPlay, downloadHref, trackCaption } from '../utils/audio';
@@ -12,11 +13,18 @@ export interface QueueItem {
   url: string;
   downloadUrl: string;
   title: string;
-  /** «Капитал, т. 1 · синтез» | «… · читает Иванов». */
-  subtitle: string;
+  workTitle: string;
+  narration: { kind: 'synthetic' } | { kind: 'human'; reader?: string };
   /** Адрес главы, где звук начинается: название в полосе ведёт к тексту. */
   href: string;
   durationMs: number;
+}
+
+export function queueSubtitle({ workTitle, narration }: QueueItem, t: TFunction): string {
+  if (narration.kind === 'synthetic') return t('player.subtitleSynthetic', { title: workTitle });
+  return narration.reader
+    ? t('player.subtitleReader', { title: workTitle, reader: narration.reader })
+    : t('player.subtitleHuman', { title: workTitle });
 }
 
 type QueueWork = Pick<Work, 'id' | 'slug' | 'title'>;
@@ -60,7 +68,8 @@ export function synthQueue(
         url: `${API_BASE_URL}${t.url}`,
         downloadUrl: `${API_BASE_URL}${downloadHref(t.url)}`,
         title: ch ? trackCaption(t, ch, chapters) : t.title,
-        subtitle: `${work.title} · синтез`,
+        workTitle: work.title,
+        narration: { kind: 'synthetic' },
         href: ch ? chapterUrl(work, ch) : workPath(work),
         durationMs: t.duration_ms,
       };
@@ -88,9 +97,8 @@ export function recordingQueue(
         url: `${API_BASE_URL}${r.url}`,
         downloadUrl: `${API_BASE_URL}${downloadHref(r.url)}`,
         title: r.chapter_title,
-        subtitle: r.reader
-          ? `${work.title} · читает ${r.reader}`
-          : `${work.title} · запись человека`,
+        workTitle: work.title,
+        narration: { kind: 'human', reader: r.reader },
         href: ch ? chapterUrl(work, ch) : workPath(work),
         durationMs: r.duration_ms,
       };

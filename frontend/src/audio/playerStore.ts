@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { forgetPosition, savePosition, savedPosition } from './positions';
-import type { QueueItem } from './queue';
+import { queueSubtitle, type QueueItem } from './queue';
+import { i18n } from '../i18n';
 import { currentSiteName } from '../services/site';
 
 /** Скорости столбика в полосе. Шаг 0,25 — привычный по проигрывателям книг. */
@@ -97,10 +98,13 @@ function showMetadata(item: QueueItem | null): void {
   }
   ms.metadata = new MediaMetadata({
     title: item.title,
-    artist: item.subtitle,
+    artist: queueSubtitle(item, i18n.t),
     album: currentSiteName(),
   });
 }
+
+// Обновляем системную подпись без обращения к звуковому элементу.
+i18n.on('languageChanged', () => showMetadata(current()));
 
 function syncPositionState(): void {
   const ms = mediaSession();

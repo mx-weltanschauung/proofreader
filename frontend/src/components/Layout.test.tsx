@@ -76,7 +76,8 @@ describe('Layout', () => {
       url: '/api/audio/1.opus',
       downloadUrl: '/api/audio/1.opus?download=1',
       title: 'Товар. Часть первая',
-      subtitle: 'Капитал, т. 1 · синтез',
+      workTitle: 'Капитал, т. 1',
+      narration: { kind: 'synthetic' as const },
       href: '/chapter',
       durationMs: 760_000,
     };

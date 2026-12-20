@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { queueSubtitle } from '../audio/queue';
 import { usePlayer } from '../audio/playerStore';
 import { formatClock, formatDuration } from '../utils/audio';
 import {
@@ -130,7 +131,7 @@ export function PlayerBar() {
           </span>
         ) : (
           <>
-            <span className="player-bar-sub player-bar-subtitle">{item.subtitle}</span>
+            <span className="player-bar-sub player-bar-subtitle">{queueSubtitle(item, t)}</span>
             <span className="player-bar-sub player-bar-clock">
               {formatClock(at)} / {formatClock(total)}
             </span>
