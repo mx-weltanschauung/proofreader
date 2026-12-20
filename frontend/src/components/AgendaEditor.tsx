@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { chaptersApi, eventsApi, worksApi } from '../services/api';
 import type { AgendaInput, EventSection } from '../types';
@@ -89,11 +90,13 @@ const TargetRow: React.FC<{
   t: TargetDraft;
   onChange: (t: TargetDraft) => void;
   onRemove: () => void;
-}> = ({ at, t, onChange, onRemove }) => {
+}> = ({ at, t: target, onChange, onRemove }) => {
+  const { t } = useTranslation('editor');
   const [workTitle, setWorkTitle] = useState('');
   const [chapters, setChapters] = useState<{ id: number; title: string; depth: number }[]>([]);
-  const [loadError, setLoadError] = useState('');
-  const id = workIdOf(t);
+  const [loadFailure, setLoadFailure] = useState<{ cause: unknown } | null>(null);
+  const loadError = loadFailure ? apiErrorMessage(loadFailure.cause, t('agenda.loadFailed')) : '';
+  const id = workIdOf(target);
 
   useEffect(() => {
     if (id === 0) return;
@@ -102,7 +105,7 @@ const TargetRow: React.FC<{
       try {
         const [w, c] = await Promise.all([worksApi.get(id), chaptersApi.list(id)]);
         if (ignore) return;
-        setLoadError('');
+        setLoadFailure(null);
         setWorkTitle(w.data.title);
         setChapters(
           pickableChapters(c.data ?? []).map((x) => ({
@@ -115,7 +118,7 @@ const TargetRow: React.FC<{
         if (ignore) return;
         setWorkTitle('');
         setChapters([]);
-        setLoadError(apiErrorMessage(err, 'Не удалось загрузить том'));
+        setLoadFailure({ cause: err });
       }
     };
     void load();
@@ -127,12 +130,12 @@ const TargetRow: React.FC<{
   return (
     <li className="agenda-target">
       <label>
-        id тома
+        {t('agenda.workId')}
         <input
-          aria-label={`id тома ${at}`}
-          value={t.workId}
+          aria-label={t('agenda.idAt', { at: at })}
+          value={target.workId}
           inputMode="numeric"
-          onChange={(e) => onChange({ ...t, workId: e.target.value, pick: '', broken: false })}
+          onChange={(e) => onChange({ ...target, workId: e.target.value, pick: '', broken: false })}
         />
       </label>
       {id !== 0 && (workTitle || loadError) && (
@@ -141,15 +144,15 @@ const TargetRow: React.FC<{
         </span>
       )}
       <select
-        aria-label={`Глава ${at}`}
-        value={t.pick}
+        aria-label={t('agenda.chapterAt', { at: at })}
+        value={target.pick}
         disabled={id === 0}
-        onChange={(e) => onChange({ ...t, pick: e.target.value, broken: false })}
+        onChange={(e) => onChange({ ...target, pick: e.target.value, broken: false })}
       >
         <option value="" disabled>
-          — выберите главу —
+          {t('agenda.chooseChapter')}
         </option>
-        <option value="work">весь том</option>
+        <option value="work">{t('agenda.wholeWork')}</option>
         {chapters.map((c) => (
           <option key={c.id} value={String(c.id)}>
             {'— '.repeat(c.depth)}
@@ -158,18 +161,19 @@ const TargetRow: React.FC<{
         ))}
       </select>
       <input
-        aria-label={`Подпись цели ${at}`}
-        value={t.label}
-        placeholder="Подпись цели"
-        onChange={(e) => onChange({ ...t, label: e.target.value })}
+        aria-label={t('agenda.targetAt', { at: at })}
+        value={target.label}
+        placeholder={t('agenda.targetLabel')}
+        onChange={(e) => onChange({ ...target, label: e.target.value })}
       />
-      <button type="button" onClick={onRemove} aria-label={`Удалить цель ${at}`}>
-        Удалить
+      <button type="button" onClick={onRemove} aria-label={t('agenda.removeTarget', { at: at })}>
+        {t('org.delete')}
       </button>
-      {t.broken && (
+      {target.broken && (
         <p className="agenda-error">
-          {t.pick === 'work' ? 'том не найден' : 'глава не найдена'}: {t.snapshot} — выберите главу
-          заново
+          {t(target.pick === 'work' ? 'agenda.noWork' : 'agenda.noChapter', {
+            title: target.snapshot,
+          })}
         </p>
       )}
     </li>
@@ -184,8 +188,10 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
   eventId,
   initial,
 }) => {
+  const { t } = useTranslation('editor');
   const [sections, setSections] = useState<SectionDraft[]>(() => fromServer(initial));
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('agenda.saveFailed')) : '';
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -205,12 +211,12 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
 
   const save = async () => {
     setSaving(true);
-    setError('');
+    setFailure(null);
     try {
       await eventsApi.replaceAgenda(eventId, toInput(sections));
       setDone(true);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить повестку'));
+      setFailure({ cause: err });
     } finally {
       setSaving(false);
     }
@@ -218,38 +224,38 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
 
   return (
     <section className="agenda-editor">
-      <h2>Повестка</h2>
+      <h2>{t('org.agenda')}</h2>
       {sections.map((s, si) => {
         const sn = si + 1;
         return (
           <div className="agenda-section" key={s.key}>
             <div className="agenda-row">
               <input
-                aria-label={`Заглавие пункта ${sn}`}
+                aria-label={t('agenda.titleAt', { at: sn })}
                 value={s.title}
-                placeholder="Заглавие пункта"
+                placeholder={t('agenda.sectionTitle')}
                 onChange={(e) => setSection(si, (x) => ({ ...x, title: e.target.value }))}
               />
               <button
                 type="button"
-                aria-label={`Пункт ${sn} вверх`}
+                aria-label={t('agenda.sectionUp', { at: sn })}
                 onClick={() => edit(move(sections, si, -1))}
               >
-                Вверх
+                {t('org.up')}
               </button>
               <button
                 type="button"
-                aria-label={`Пункт ${sn} вниз`}
+                aria-label={t('agenda.sectionDown', { at: sn })}
                 onClick={() => edit(move(sections, si, 1))}
               >
-                Вниз
+                {t('org.down')}
               </button>
               <button
                 type="button"
-                aria-label={`Удалить пункт ${sn}`}
+                aria-label={t('agenda.removeSection', { at: sn })}
                 onClick={() => edit(sections.filter((_, i) => i !== si))}
               >
-                Удалить
+                {t('org.delete')}
               </button>
             </div>
             <ul className="agenda-entries">
@@ -259,34 +265,34 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
                   <li key={e.key} className="agenda-entry">
                     <div className="agenda-row">
                       <input
-                        aria-label={`Подпись строки ${en}`}
+                        aria-label={t('agenda.entryAt', { at: en })}
                         value={e.label}
-                        placeholder="Подпись строки"
+                        placeholder={t('agenda.entryLabel')}
                         onChange={(ev) =>
                           setEntry(si, ei, (x) => ({ ...x, label: ev.target.value }))
                         }
                       />
                       <button
                         type="button"
-                        aria-label={`Строка ${en} вверх`}
+                        aria-label={t('agenda.entryUp', { at: en })}
                         onClick={() =>
                           setSection(si, (x) => ({ ...x, entries: move(x.entries, ei, -1) }))
                         }
                       >
-                        Вверх
+                        {t('org.up')}
                       </button>
                       <button
                         type="button"
-                        aria-label={`Строка ${en} вниз`}
+                        aria-label={t('agenda.entryDown', { at: en })}
                         onClick={() =>
                           setSection(si, (x) => ({ ...x, entries: move(x.entries, ei, 1) }))
                         }
                       >
-                        Вниз
+                        {t('org.down')}
                       </button>
                       <button
                         type="button"
-                        aria-label={`Удалить строку ${en}`}
+                        aria-label={t('agenda.removeEntry', { at: en })}
                         onClick={() =>
                           setSection(si, (x) => ({
                             ...x,
@@ -294,7 +300,7 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
                           }))
                         }
                       >
-                        Удалить
+                        {t('org.delete')}
                       </button>
                     </div>
                     <ul className="agenda-targets">
@@ -320,7 +326,7 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
                     </ul>
                     <button
                       type="button"
-                      aria-label={`Добавить цель в строку ${en}`}
+                      aria-label={t('agenda.addTargetAt', { at: en })}
                       onClick={() =>
                         setEntry(si, ei, (x) => ({
                           ...x,
@@ -338,7 +344,7 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
                         }))
                       }
                     >
-                      Добавить цель
+                      {t('agenda.addTarget')}
                     </button>
                   </li>
                 );
@@ -346,7 +352,7 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
             </ul>
             <button
               type="button"
-              aria-label={`Добавить строку в пункт ${sn}`}
+              aria-label={t('agenda.addEntryAt', { at: sn })}
               onClick={() =>
                 setSection(si, (x) => ({
                   ...x,
@@ -354,7 +360,7 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
                 }))
               }
             >
-              Добавить строку
+              {t('agenda.addEntry')}
             </button>
           </div>
         );
@@ -363,14 +369,14 @@ export const AgendaEditor: React.FC<{ eventId: number; initial: EventSection[] }
         type="button"
         onClick={() => edit([...sections, { key: uid(), title: '', entries: [] }])}
       >
-        Добавить пункт
+        {t('agenda.addSection')}
       </button>
       <div className="agenda-save">
         <button type="button" onClick={() => void save()} disabled={saving || blocked}>
-          Сохранить повестку
+          {t('agenda.save')}
         </button>
-        {hasBroken && <span className="agenda-error">выберите главу заново</span>}
-        {done && <span role="status">Повестка сохранена</span>}
+        {hasBroken && <span className="agenda-error">{t('agenda.chooseAgain')}</span>}
+        {done && <span role="status">{t('agenda.saved')}</span>}
       </div>
       {error && (
         <div className="agenda-error" role="alert">

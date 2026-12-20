@@ -699,7 +699,9 @@ function App() {
                   path="/organizations/:slug/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <OrganizationEdit />
+                      <TranslationScope namespace={routeNamespaces['/organizations/:slug/edit']}>
+                        <OrganizationEdit />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -707,7 +709,11 @@ function App() {
                   path="/organizations/:slug/:eventSlug/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <EventEdit />
+                      <TranslationScope
+                        namespace={routeNamespaces['/organizations/:slug/:eventSlug/edit']}
+                      >
+                        <EventEdit />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
