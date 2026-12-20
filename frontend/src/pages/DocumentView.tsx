@@ -150,8 +150,30 @@ export const DocumentView: React.FC = () => {
       }
     };
 
-    const onClick = (event: Event) => {
-      if (!(event.target instanceof Element)) return;
+    const onClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || event.defaultPrevented) return;
+      const body = event.target.closest('.document-cut-body');
+      if (body) {
+        // Сохраняем выделение для копирования и пометок. Ссылки и карточки
+        // внутри цитаты обрабатывают нажатия сами.
+        if (
+          event.button !== 0 ||
+          event.detail > 1 ||
+          window.getSelection()?.isCollapsed === false ||
+          event.target.closest(
+            'a, button, input, textarea, select, label, summary, [role="button"], [contenteditable], .footnote-ref, .margin-note-host',
+          )
+        )
+          return;
+        // Штатная ссылка уже содержит точный адрес, target и rel.
+        body
+          .closest('.document-cut')
+          ?.querySelector<HTMLAnchorElement>(
+            ':scope > .document-cut-actions > a.document-cut-citation[target="_blank"]',
+          )
+          ?.click();
+        return;
+      }
       const button = event.target.closest<HTMLButtonElement>('.document-cut-expand');
       const wrapper = button?.closest<HTMLElement>('.document-cut');
       const cutId = Number(button?.dataset.cutId);

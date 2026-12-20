@@ -358,3 +358,25 @@ it('сверяет печатный перенос через шов со сли
     'новое произведение целиком.',
   );
 });
+
+it('узнаёт отрывок между вторым и третьим листами одного абзаца', async () => {
+  const block = root(
+    '<p data-page="4">Начало абзаца. ' +
+      '<span class="page-seam" data-page="5">Дальше. Есть такой</span> ' +
+      '<span class="page-seam" data-page="6">пример<sup class="footnote-ref">(7)</sup>. Ещё текст.</span></p>',
+  );
+  const digest = async (text: string) => createHash('sha256').update(text).digest('hex');
+  const hash = await digest('5\nЕсть такой\n6\nпример.\n');
+  expect(
+    await markVerifiedQuote(
+      block,
+      { start: 'Есть', end: 'пример.', endPage: 6, cutHash: hash },
+      5,
+      new AbortController().signal,
+      digest,
+    ),
+  ).toBe('hit');
+  expect(Array.from(block.querySelectorAll('mark'), (mark) => mark.textContent).join('')).toBe(
+    'Есть такой пример.',
+  );
+});

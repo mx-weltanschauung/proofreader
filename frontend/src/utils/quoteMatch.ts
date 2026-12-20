@@ -262,11 +262,9 @@ function verifiedQuoteRange(
   for (let i = from; i < to; i++) {
     const n = flat.pages[i];
     if (n === page) continue;
-    // Пробельный узел между секциями полос не принадлежит ни одной из них.
-    if (n === null) {
-      if (flat.text[i] === ' ') continue;
-      return null;
-    }
+    // Пробел между двумя швами длинного абзаца наследует номер
+    // первой полосы абзаца. Границу определяет следующий знак текста.
+    if (flat.text[i] === ' ') continue;
     if (n !== page + 1) return null;
     const text = normalizeQuote(flat.text.slice(startAt, i));
     if (!text) return null;

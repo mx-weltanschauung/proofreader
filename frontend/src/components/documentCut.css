@@ -33,6 +33,22 @@
   gap: 1rem;
 }
 
+.document-html-content
+  .document-cut-body:has(~ .document-cut-actions > a.document-cut-citation[target='_blank'])
+  .document-cut-page {
+  cursor: pointer;
+}
+
+.document-html-content .document-cut-page .margin-note-host {
+  cursor: auto;
+}
+
+@media (hover: hover) {
+  .document-html-content .document-cut:has(.document-cut-body:hover) {
+    border-left-color: var(--color-text-secondary);
+  }
+}
+
 /* Колонка колонцифр стоит в поле — слева от текста, внутри отступа, который
    задаёт .document-cut своим padding-left. */
 .document-cut-page {
