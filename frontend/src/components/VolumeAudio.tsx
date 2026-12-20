@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -6,8 +7,6 @@ import { API_BASE_URL, audioApi } from '../services/api';
 import type { Chapter, Work, WorkAudio } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { OPUS_TYPE, canPlay, downloadHref } from '../utils/audio';
-import { plural } from '../utils/volumeLabel';
-import { UNSUPPORTED_TEXT } from './AudioPanel';
 import { AudioRow } from './AudioRow';
 import './AudioPanel.css';
 import './VolumeAudio.css';
@@ -24,6 +23,7 @@ interface Props {
 /** Раздел «Аудио» тома: все дорожки и записи человека, плейлист, кнопки
  *  сотрудника. Нет звука и не сотрудник — раздела нет (решает WorkDetail). */
 export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, onChanged }) => {
+  const { t } = useTranslation('reader');
   const [busy, setBusy] = useState(false);
   const staleCount = audio.tracks.filter((t) => t.stale).length;
   const opus = canPlay(OPUS_TYPE);
@@ -52,7 +52,7 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
   return (
     <section className="audio-volume" aria-labelledby="audio-volume-title">
       <h2 id="audio-volume-title" className="audio-volume-title">
-        Аудио
+        {t('audio.heading')}
       </h2>
 
       {audio.recordings.length > 0 && (
@@ -64,14 +64,18 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
               queue={human}
               label={
                 <>
-                  <span className="audio-volume-badge">запись человека</span> {r.chapter_title}
-                  {r.reader && ` — читает ${r.reader}`}
+                  <span className="audio-volume-badge">{t('audio.humanBadge')}</span>{' '}
+                  {r.chapter_title}
+                  {r.reader && t('audio.readerSuffix', { reader: r.reader })}
                 </>
               }
-              playLabel={`запись ${r.position} «${r.chapter_title}»`}
+              playLabel={t('audio.recordingTitle', { number: r.position, title: r.chapter_title })}
               durationMs={r.duration_ms}
               downloadUrl={`${API_BASE_URL}${downloadHref(r.url)}`}
-              downloadLabel={`Скачать запись ${r.position} «${r.chapter_title}»`}
+              downloadLabel={t('audio.downloadRecording', {
+                number: r.position,
+                title: r.chapter_title,
+              })}
             />
           ))}
         </ol>
@@ -79,24 +83,20 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
 
       {audio.tracks.length > 0 && (
         <>
-          {!opus && <p className="audio-volume-note">{UNSUPPORTED_TEXT}</p>}
+          {!opus && <p className="audio-volume-note">{t('audio.unsupported')}</p>}
           <ol className="audio-panel-list audio-volume-list">
-            {audio.tracks.map((t) => (
+            {audio.tracks.map((track) => (
               <AudioRow
-                key={t.id}
-                itemKey={`track:${t.id}`}
+                key={track.id}
+                itemKey={`track:${track.id}`}
                 queue={synth}
-                label={t.title}
-                playLabel={t.title}
-                durationMs={t.duration_ms}
-                downloadUrl={`${API_BASE_URL}${downloadHref(t.url)}`}
-                downloadLabel={`Скачать «${t.title}»`}
+                label={track.title}
+                playLabel={track.title}
+                durationMs={track.duration_ms}
+                downloadUrl={`${API_BASE_URL}${downloadHref(track.url)}`}
+                downloadLabel={t('audio.download', { title: track.title })}
               >
-                {t.stale && (
-                  <p className="audio-volume-stale">
-                    Текст главы поправлен после озвучки, запись может расходиться с ним
-                  </p>
-                )}
+                {track.stale && <p className="audio-volume-stale">{t('audio.stale')}</p>}
               </AudioRow>
             ))}
           </ol>
@@ -106,16 +106,15 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
       {(audio.tracks.length > 0 || audio.recordings.length > 0) && (
         <p className="audio-volume-note">
           <a href={`${API_BASE_URL}/api/works/${work.id}/download?format=m3u`} download>
-            Плейлист .m3u
+            {t('audio.playlist')}
           </a>{' '}
-          — для VLC и других плееров.
+          {t('audio.playlistHint')}
         </p>
       )}
 
       {audio.tracks.length > 0 && (
         <p className="audio-volume-note">
-          Озвучен основной текст; подстрочные и редакционные примечания в запись не вошли. Синтез
-          речи — Silero. <Link to="/help#audio">Подробнее</Link>
+          <Trans i18nKey="audio.credit" t={t} components={{ help: <Link to="/help#audio" /> }} />
         </p>
       )}
 
@@ -128,12 +127,12 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
             onClick={() =>
               act(
                 () => audioApi.enqueue(work.id),
-                'Том поставлен в озвучку',
-                'Не удалось поставить том',
+                t('audio.volumeQueued'),
+                t('audio.volumeQueueFailed'),
               )
             }
           >
-            Поставить весь том
+            {t('audio.queueVolume')}
           </button>
           {staleCount > 0 && (
             <button
@@ -143,12 +142,12 @@ export const VolumeAudio: React.FC<Props> = ({ work, audio, chapters, editable, 
               onClick={() =>
                 act(
                   () => audioApi.requeueStale(work.id),
-                  'Устаревшее поставлено заново',
-                  'Не удалось поставить заново',
+                  t('audio.staleQueued'),
+                  t('audio.staleQueueFailed'),
                 )
               }
             >
-              Устарело {plural(staleCount, ['дорожка', 'дорожки', 'дорожек'])} — поставить заново
+              {t('audio.requeueTracks', { count: staleCount })}
             </button>
           )}
         </div>

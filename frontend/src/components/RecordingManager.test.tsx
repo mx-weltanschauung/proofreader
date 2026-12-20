@@ -1,3 +1,4 @@
+import { AudioUploadError } from '../services/audioUpload';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -102,7 +103,9 @@ describe('RecordingManager', () => {
     vi.spyOn(audioApi, 'registerRecording').mockImplementation(() => ok(rec(1, 1)));
     const probe = vi
       .fn()
-      .mockRejectedValueOnce(new Error('браузер не определил длительность файла'))
+      .mockRejectedValueOnce(
+        new AudioUploadError('probeDuration', 'браузер не определил длительность файла'),
+      )
       .mockResolvedValue(10);
     render(
       <RecordingManager
@@ -137,7 +140,7 @@ describe('RecordingManager', () => {
       .mockImplementation(() => ok(rec(1, 1)));
     const put = vi
       .fn()
-      .mockRejectedValueOnce(new Error('заливка оборвалась'))
+      .mockRejectedValueOnce(new AudioUploadError('interrupted', 'заливка оборвалась'))
       .mockResolvedValue(undefined);
     render(
       <RecordingManager
@@ -221,7 +224,7 @@ describe('RecordingManager', () => {
     vi.spyOn(audioApi, 'registerRecording').mockImplementation(() => ok(rec(1, 1)));
     const put = vi
       .fn()
-      .mockRejectedValueOnce(new Error('заливка оборвалась'))
+      .mockRejectedValueOnce(new AudioUploadError('interrupted', 'заливка оборвалась'))
       .mockImplementation(
         (_u: string, _f: File, _t: string, onProgress: (l: number, t: number) => void) => {
           onProgress(1, 2);
@@ -391,7 +394,8 @@ describe('RecordingManager', () => {
       url: '',
       downloadUrl: '',
       title: '',
-      subtitle: '',
+      workTitle: 'Том',
+      narration: { kind: 'human' as const },
       href: '',
       durationMs: 1,
     };

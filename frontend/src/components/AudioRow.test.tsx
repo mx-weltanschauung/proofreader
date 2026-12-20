@@ -12,7 +12,8 @@ function item(n: number): QueueItem {
     url: `/api/audio/${n}.opus`,
     downloadUrl: `/api/audio/${n}.opus?download=1`,
     title: `Часть ${n}`,
-    subtitle: 'Капитал, т. 1 · синтез',
+    workTitle: 'Капитал, т. 1',
+    narration: { kind: 'synthetic' },
     href: '/works/4/chapters/1',
     durationMs: 760_000,
   };

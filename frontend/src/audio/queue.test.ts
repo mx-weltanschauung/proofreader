@@ -115,7 +115,8 @@ describe('synthQueue', () => {
       url: '/api/audio/3.opus',
       downloadUrl: '/api/audio/3.opus?download=1',
       title: 'Товар',
-      subtitle: 'Капитал, т. 1 · синтез',
+      workTitle: 'Капитал, т. 1',
+      narration: { kind: 'synthetic' },
       href: '/works/4-kapital-t1/chapters/11-g11',
       durationMs: 3000,
     });
@@ -164,11 +165,13 @@ describe('recordingQueue', () => {
       url: '/api/audio/rec/3',
       downloadUrl: '/api/audio/rec/3?download=1',
       title: 'Товар',
-      subtitle: 'Капитал, т. 1 · читает Иванов',
+      workTitle: 'Капитал, т. 1',
+      narration: { kind: 'human', reader: 'Иванов' },
       href: '/works/4-kapital-t1/chapters/1-g1',
       durationMs: 500,
     });
-    expect(q[2].subtitle).toBe('Капитал, т. 1 · запись человека');
+    expect(q[2].narration.kind).toBe('human');
+    expect(q[2].narration).not.toHaveProperty('reader', 'Иванов');
   });
 
   it('глава записи пропала из дерева — в конец, адрес тома', () => {
