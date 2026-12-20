@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
-    '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks}.tsx',
+    '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
-    '../pages/{Catalog,ChapterView,Dashboard,Join,Login,Search,StaffSections,WorkRead}.tsx',
+    '../pages/{Catalog,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );

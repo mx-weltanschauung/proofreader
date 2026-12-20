@@ -334,7 +334,14 @@ function App() {
                     element={<HelpSuggestionView />}
                   />
                 </Route>
-                <Route path="/feedback" element={<Feedback />} />
+                <Route
+                  path="/feedback"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/feedback']}>
+                      <Feedback />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/search"
                   element={
@@ -404,7 +411,14 @@ function App() {
                     экране приглашение записаться вместо списка правок. */}
                 <Route path="/mine" element={<MySuggestions />} />
                 <Route path="/mine/read-later" element={<MyReadLater />} />
-                <Route path="/mine/notes" element={<MyNotes />} />
+                <Route
+                  path="/mine/notes"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/mine/notes']}>
+                      <MyNotes />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/mine/comments" element={<MyComments />} />
                 <Route
                   path="/reader-comments/review"

@@ -5,6 +5,8 @@ export const routeNamespaces = {
   '/join': 'auth',
   '/search': 'search',
   '/catalog': 'catalog',
+  '/feedback': 'personal',
+  '/mine/notes': 'personal',
   '/works/:workId/read/:pageNumber': 'reader',
   '/works/:workId/chapters/:chapterId': 'reader',
   '/vne-sobraniy': 'catalog',

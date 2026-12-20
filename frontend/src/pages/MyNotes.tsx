@@ -1,7 +1,9 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { marginNotesApi, readerCommentsApi } from '../services/api';
 import type { MarginNote } from '../types';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useAuth } from '../hooks/useAuth';
 import { joinPathFor } from '../utils/returnUrl';
 import { noteHref } from '../utils/marginNoteHref';
@@ -13,22 +15,25 @@ import './MyNotes.css';
 
 const PAGE_SIZE = 50;
 
-type Load = { status: 'loading' } | { status: 'ok' } | { status: 'error'; message: string };
+type Load =
+  | { status: 'loading' }
+  | { status: 'ok' }
+  | { status: 'error'; cause: unknown; key: string };
 
 export const MyNotes: React.FC = () => {
+  const { t } = useTranslation('personal');
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
+  useDocumentTitle(t('notes.title'));
 
   if (!isAuthenticated) {
     return (
       <div className="my-notes-container">
-        <h1>Мои заметки</h1>
+        <h1>{t('notes.title')}</h1>
         <div className="my-notes-join-invite">
-          <p>
-            Заметки на полях видны только их автору — чтобы вести их, нужно записаться в читальню.
-          </p>
+          <p>{t('notes.joinInvite')}</p>
           <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
-            Записаться
+            {t('common:nav.join')}
           </Link>
         </div>
       </div>
@@ -39,6 +44,7 @@ export const MyNotes: React.FC = () => {
 };
 
 const NotesList: React.FC = () => {
+  const { t } = useTranslation('personal');
   const [items, setItems] = useState<MarginNote[]>([]);
   const [total, setTotal] = useState(0);
   const [workId, setWorkId] = useState<number | undefined>();
@@ -49,7 +55,7 @@ const NotesList: React.FC = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [downloading, setDownloading] = useState(false);
-  const [exportError, setExportError] = useState('');
+  const [exportFailure, setExportFailure] = useState<{ cause: unknown } | null>(null);
   const [editing, setEditing] = useState<number>();
   const seq = useRef(0);
   const invalidate = useCallback(() => {
@@ -77,7 +83,7 @@ const NotesList: React.FC = () => {
       })
       .catch((err: unknown) => {
         if (mine !== seq.current) return;
-        setLoad({ status: 'error', message: apiErrorMessage(err, 'Не удалось загрузить заметки') });
+        setLoad({ status: 'error', cause: err, key: 'notes.loadFailed' });
         setLoadingMore(false);
       });
   }, []);
@@ -109,12 +115,12 @@ const NotesList: React.FC = () => {
       else next.add(id);
       return next;
     });
-    setExportError('');
+    setExportFailure(null);
   };
 
   const download = async () => {
     const userId = useAuth.getState().user?.id;
-    setExportError('');
+    setExportFailure(null);
     setDownloading(true);
     try {
       const { data } = await marginNotesApi.forExport([...selected], true);
@@ -131,7 +137,7 @@ const NotesList: React.FC = () => {
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setExportError(apiErrorMessage(err, 'Не удалось скачать заметки'));
+      setExportFailure({ cause: err });
     } finally {
       setDownloading(false);
     }
@@ -139,17 +145,21 @@ const NotesList: React.FC = () => {
 
   return (
     <div className="my-notes-container">
-      <h1>Мои заметки</h1>
+      <h1>{t('notes.title')}</h1>
       <p>
-        <Link to="/mine/comments">Мои комментарии</Link>
+        <Link to="/mine/comments">{t('common:staff.myComments')}</Link>
       </p>
       <p className="my-notes-hint">
-        Заметки на полях видите только вы. <Link to="/help#notes">Как они устроены</Link>
+        <Trans
+          ns="personal"
+          i18nKey="notes.privacy"
+          components={{ help: <Link to="/help#notes" /> }}
+        />
       </p>
 
       <div className="my-notes-controls">
         <label className="my-notes-filter">
-          <span>Поиск по заметкам и цитатам</span>
+          <span>{t('notes.search')}</span>
           <input
             type="search"
             value={search}
@@ -161,7 +171,7 @@ const NotesList: React.FC = () => {
         </label>
         {(works.length > 0 || workId !== undefined) && (
           <label className="my-notes-filter">
-            <span>Том</span>
+            <span>{t('notes.volume')}</span>
             <select
               value={workId ?? ''}
               onChange={(e) => {
@@ -169,9 +179,9 @@ const NotesList: React.FC = () => {
                 setWorkId(e.target.value ? Number(e.target.value) : undefined);
               }}
             >
-              <option value="">Все тома</option>
+              <option value="">{t('notes.allVolumes')}</option>
               {workId !== undefined && !works.some((work) => work.id === workId) && (
-                <option value={workId}>Недоступный том</option>
+                <option value={workId}>{t('notes.unavailableVolume')}</option>
               )}
               {works.map(({ id, title }) => (
                 <option key={id} value={id}>
@@ -184,14 +194,14 @@ const NotesList: React.FC = () => {
       </div>
 
       <div className="my-notes-selection">
-        <span role="status">Выбрано: {selected.size}</span>
+        <span role="status">{t('notes.selected', { count: selected.size })}</span>
         <button
           type="button"
           className="btn btn-primary"
           disabled={!selected.size || downloading}
           onClick={() => void download()}
         >
-          {downloading ? 'Подготовка…' : 'Скачать Markdown'}
+          {downloading ? t('notes.exportPreparing') : t('notes.export')}
         </button>
         {selected.size > 0 && (
           <button
@@ -199,25 +209,29 @@ const NotesList: React.FC = () => {
             className="btn btn-secondary"
             onClick={() => {
               setSelected(new Set());
-              setExportError('');
+              setExportFailure(null);
             }}
           >
-            Снять выбор
+            {t('notes.clearSelection')}
           </button>
         )}
       </div>
-      {exportError && (
+      {exportFailure && (
         <div role="alert" className="error-state">
-          {exportError}
+          {apiErrorMessage(exportFailure.cause, t('notes.exportFailed'))}
         </div>
       )}
 
-      {load.status === 'loading' && <div className="loading-state">Загрузка…</div>}
-      {load.status === 'error' && <div className="error-state">{load.message}</div>}
+      {load.status === 'loading' && (
+        <div className="loading-state">{t('common:loading.session')}</div>
+      )}
+      {load.status === 'error' && (
+        <div className="error-state">{apiErrorMessage(load.cause, t(load.key))}</div>
+      )}
 
       {load.status === 'ok' && items.length === 0 && (
         <div className="my-notes-empty">
-          <p>{query || workId ? 'Заметки не найдены.' : 'Заметок пока нет.'}</p>
+          <p>{query || workId ? t('notes.noMatches') : t('notes.empty')}</p>
         </div>
       )}
 
@@ -241,7 +255,7 @@ const NotesList: React.FC = () => {
                 <div className="my-notes-place">
                   <input
                     type="checkbox"
-                    aria-label={`Выбрать заметку: ${n.body.slice(0, 80)}`}
+                    aria-label={t('notes.select', { excerpt: n.body.slice(0, 80) })}
                     checked={selected.has(n.id)}
                     onChange={() => toggle(n.id)}
                   />
@@ -251,27 +265,29 @@ const NotesList: React.FC = () => {
                         {n.document_anchor.title}
                       </Link>
                     ) : (
-                      <span>Источник недоступен</span>
+                      <span>{t('notes.sourceUnavailable')}</span>
                     )
                   ) : (
                     <Link to={to} className="my-notes-link">
                       {[
                         n.work_title,
                         deletedChapter ? '' : where,
-                        n.target === 'quote' && folio !== null ? `с. ${folio}` : '',
+                        n.target === 'quote' && folio !== null ? t('notes.page', { folio }) : '',
                       ]
                         .filter(Boolean)
                         .join(' · ')}
                     </Link>
                   )}
                   {n.document_anchor?.state === 'detached' && (
-                    <span>Фрагмент изменён или удалён</span>
+                    <span>{t('notes.fragmentChanged')}</span>
                   )}
                   {deletedChapter && (
-                    <span className="my-notes-missing">глава не найдена: {n.chapter_title}</span>
+                    <span className="my-notes-missing">
+                      {t('notes.chapterMissing', { chapter: n.chapter_title })}
+                    </span>
                   )}
                   {n.target === 'quote' && missing && (
-                    <span className="my-notes-missing">место не найдено</span>
+                    <span className="my-notes-missing">{t('notes.placeMissing')}</span>
                   )}
                 </div>
                 {n.target === 'quote' && n.quote_text && (
@@ -313,7 +329,7 @@ const NotesList: React.FC = () => {
                     className="btn btn-secondary btn-sm"
                     onClick={() => setEditing(n.id)}
                   >
-                    Изменить заметку
+                    {t('notes.edit')}
                   </button>
                 )}
                 {n.work_id !== undefined && Array.from(n.body).length <= 2000 && (
@@ -339,12 +355,13 @@ const NotesList: React.FC = () => {
                         .catch((e) =>
                           setLoad({
                             status: 'error',
-                            message: apiErrorMessage(e, 'Не удалось отправить комментарий'),
+                            cause: e,
+                            key: 'common:notes.editor.publishFailed',
                           }),
                         );
                     }}
                   >
-                    Сделать комментарием
+                    {t('common:notes.editor.convert')}
                   </button>
                 )}
               </li>
@@ -355,7 +372,7 @@ const NotesList: React.FC = () => {
 
       {items.length > 0 && items.length < total && (
         <button type="button" className="btn btn-secondary" disabled={loadingMore} onClick={onMore}>
-          Показать ещё
+          {t('notes.more')}
         </button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { readerCommentsApi } from '../services/api';
 import { useAuth, canEdit } from '../hooks/useAuth';
@@ -27,7 +28,7 @@ export interface MarginNoteEditorProps {
   documentNote?: MarginNote;
 }
 
-type Failure = { kind: 'auth' } | { kind: 'error'; message: string } | null;
+type Failure = { kind: 'auth' } | { kind: 'error'; cause: unknown; key: string } | null;
 
 /**
  * Поле заметки с «Сохранить», «Отмена» и — у записанной — «Удалить».
@@ -50,15 +51,16 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
   noteId,
   documentNote,
 }) => {
+  const { t } = useTranslation();
   const location = useLocation();
   const staff = useAuth((s) => canEdit(s.user));
   const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
 
-  const fail = (err: unknown, fallback: string) => {
+  const fail = (err: unknown, key: string) => {
     if (apiErrorStatus(err) === 401) setFailure({ kind: 'auth' });
-    else setFailure({ kind: 'error', message: apiErrorMessage(err, fallback) });
+    else setFailure({ kind: 'error', cause: err, key });
   };
 
   const onSave = async () => {
@@ -72,7 +74,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
       onSaved(saved);
     } catch (err) {
       setBusy(false);
-      fail(err, 'Не удалось сохранить заметку');
+      fail(err, 'notes.editor.saveFailed');
     }
   };
 
@@ -80,13 +82,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
     const body = text.trim();
     const rev = documentNote?.document_anchor?.publication_revision;
     if (busy || Array.from(body).length > 2000 || !body) return;
-    if (
-      documentNote &&
-      (!rev ||
-        !window.confirm(
-          `После отправки комментарий появится в обсуждении статьи, а личная заметка будет удалена.\n\n${body}`,
-        ))
-    )
+    if (documentNote && (!rev || !window.confirm(t('notes.editor.publishConfirm', { body }))))
       return;
     if (noteId === undefined && !documentNote) return;
     setBusy(true);
@@ -97,7 +93,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
       window.dispatchEvent(new Event('reader-comments-changed'));
       onRemoved?.();
     } catch (err) {
-      fail(err, 'Не удалось отправить комментарий');
+      fail(err, 'notes.editor.publishFailed');
     } finally {
       setBusy(false);
     }
@@ -105,7 +101,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
 
   const onRemove = async () => {
     if (!remove || busy) return;
-    if (!window.confirm('Удалить заметку?')) return;
+    if (!window.confirm(t('notes.editor.deleteConfirm'))) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -114,7 +110,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
       onRemoved?.();
     } catch (err) {
       setBusy(false);
-      fail(err, 'Не удалось удалить заметку');
+      fail(err, 'notes.editor.deleteFailed');
     }
   };
 
@@ -126,7 +122,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
     e.preventDefault();
     e.stopPropagation();
     if (busy) return;
-    if (text.trim() !== initial.trim() && !window.confirm('Закрыть заметку без сохранения?')) {
+    if (text.trim() !== initial.trim() && !window.confirm(t('notes.editor.discard'))) {
       return;
     }
     onCancel();
@@ -136,7 +132,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
     <div className="margin-note-editor" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
       <textarea
         className="margin-note-field"
-        aria-label={kind === 'comment' ? 'Текст комментария' : 'Текст заметки'}
+        aria-label={kind === 'comment' ? t('notes.editor.commentText') : t('notes.editor.noteText')}
         value={text}
         maxLength={kind === 'comment' ? 2000 : BODY_LIMIT}
         rows={4}
@@ -153,15 +149,13 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
       {failure?.kind === 'auth' && (
         <div className="margin-note-failure" role="alert">
           <Link to={joinPathFor(location.pathname, location.search)}>
-            {kind === 'comment'
-              ? 'Войдите, чтобы отправить комментарий'
-              : 'Войдите, чтобы сохранить заметку'}
+            {kind === 'comment' ? t('notes.editor.signInComment') : t('notes.editor.signInNote')}
           </Link>
         </div>
       )}
       {failure?.kind === 'error' && (
         <div className="margin-note-failure" role="alert">
-          {failure.message}
+          {apiErrorMessage(failure.cause, t(failure.key))}
         </div>
       )}
       <div className="margin-note-actions">
@@ -171,10 +165,14 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
           disabled={busy || text.trim() === ''}
           onClick={() => void onSave()}
         >
-          {kind === 'comment' ? (staff ? 'Опубликовать' : 'Отправить на проверку') : 'Сохранить'}
+          {kind === 'comment'
+            ? staff
+              ? t('notes.editor.publish')
+              : t('notes.editor.submit')
+            : t('notes.editor.save')}
         </button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
-          Отмена
+          {t('notes.editor.cancel')}
         </button>
         {remove && (
           <button
@@ -183,7 +181,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
             disabled={busy}
             onClick={() => void onRemove()}
           >
-            Удалить
+            {t('notes.editor.delete')}
           </button>
         )}
         {(noteId !== undefined || documentNote) && (
@@ -193,7 +191,7 @@ export const MarginNoteEditor: React.FC<MarginNoteEditorProps> = ({
             disabled={busy || text.trim() === '' || Array.from(text.trim()).length > 2000}
             onClick={() => void transfer()}
           >
-            Сделать комментарием
+            {t('notes.editor.convert')}
           </button>
         )}
       </div>

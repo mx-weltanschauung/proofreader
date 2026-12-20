@@ -1,7 +1,9 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { feedbackApi } from '../services/api';
 import { apiErrorMessage } from '../utils/apiError';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { internalPath } from '../utils/internalPath';
 import './Feedback.css';
 
@@ -20,13 +22,15 @@ function useSourcePath(): string {
 }
 
 export const Feedback: React.FC = () => {
+  const { t } = useTranslation('personal');
   const sourcePath = useSourcePath();
+  useDocumentTitle(t('feedback.title'));
 
   const [message, setMessage] = useState('');
   // Ловушка: человек этого поля не видит, бот заполняет всё подряд.
   const [bindingRef, setBindingRef] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [isSent, setIsSent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,7 +38,7 @@ export const Feedback: React.FC = () => {
     if (!message.trim() || isSending) return;
 
     setIsSending(true);
-    setError('');
+    setFailure(null);
     try {
       await feedbackApi.send({
         message: message.trim(),
@@ -45,7 +49,7 @@ export const Feedback: React.FC = () => {
     } catch (err: unknown) {
       // Текст сервера показывается как есть: он объясняет, что именно не так.
       // Написанное при этом остаётся в поле — иначе читатель потеряет письмо.
-      setError(apiErrorMessage(err, 'Не удалось отправить письмо. Попробуйте позже.'));
+      setFailure({ cause: err });
     } finally {
       setIsSending(false);
     }
@@ -54,10 +58,10 @@ export const Feedback: React.FC = () => {
   if (isSent) {
     return (
       <div className="feedback-page">
-        <h1>Письмо ушло</h1>
-        <p>Спасибо, мы его прочитаем. Ответить не сможем: письма анонимны.</p>
+        <h1>{t('feedback.sent')}</h1>
+        <p>{t('feedback.thanks')}</p>
         <p>
-          <Link to={sourcePath || '/'}>Вернуться к чтению</Link>
+          <Link to={sourcePath || '/'}>{t('feedback.back')}</Link>
         </p>
       </div>
     );
@@ -65,15 +69,17 @@ export const Feedback: React.FC = () => {
 
   return (
     <div className="feedback-page">
-      <h1>Написать нам</h1>
-      <p className="feedback-intro">
-        Нашли опечатку, не хватает тома, что-то не открывается — напишите. Читальню делают читатели.
-      </p>
+      <h1>{t('feedback.title')}</h1>
+      <p className="feedback-intro">{t('feedback.intro')}</p>
 
-      {error && <div className="error-message">{error}</div>}
+      {failure && (
+        <div className="error-message" role="alert">
+          {apiErrorMessage(failure.cause, t('feedback.failed'))}
+        </div>
+      )}
 
       <form className="feedback-form" onSubmit={handleSubmit}>
-        <label htmlFor="feedback-message">Сообщение</label>
+        <label htmlFor="feedback-message">{t('feedback.message')}</label>
         <textarea
           id="feedback-message"
           value={message}
@@ -97,22 +103,22 @@ export const Feedback: React.FC = () => {
         />
 
         <button type="submit" disabled={isSending}>
-          {isSending ? 'Отправка…' : 'Отправить'}
+          {isSending ? t('feedback.sending') : t('feedback.send')}
         </button>
 
         {/* Поля «как ответить» нет намеренно: читальня не собирает персональных
             данных, и предупреждение честнее галочки согласия — согласовывать
             нечего. Подробности — в правовой информации. */}
         <p className="feedback-consent">
-          Письма анонимны: обратного адреса читальня не спрашивает и ответить не сможет. Не пишите о
-          себе ничего лишнего. <Link to="/legal#personal-data">Почему так</Link>.
+          <Trans
+            ns="personal"
+            i18nKey="feedback.consent"
+            components={{ legal: <Link to="/legal#personal-data" /> }}
+          />
         </p>
       </form>
 
-      <p className="feedback-privacy">
-        От письма остаётся его текст и адрес страницы, с которой вы пришли. Ваш IP-адрес не
-        сохраняется: от него остаётся необратимая отметка, нужная только чтобы отбивать спам.
-      </p>
+      <p className="feedback-privacy">{t('feedback.privacy')}</p>
     </div>
   );
 };

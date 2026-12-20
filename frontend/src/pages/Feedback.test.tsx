@@ -1,5 +1,6 @@
+import { changeInterfaceLanguage, loadNamespace } from '../i18n';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -79,6 +80,36 @@ describe('форма обращения', () => {
     expect(await screen.findByText(/за последний час/i)).toBeInTheDocument();
     // Написанное не пропало: читателю есть что отправить повторно.
     expect(screen.getByLabelText(/сообщение/i)).toHaveValue('ещё одно');
+  });
+
+  it('при смене языка сохраняет письмо и путь, переводит ошибку и ссылку', async () => {
+    vi.mocked(feedbackApi.send)
+      .mockRejectedValueOnce({
+        response: { status: 429, data: { message: 'Попробуйте позже' } },
+      })
+      .mockReturnValueOnce(ok({ ok: true }));
+    renderAt('/feedback?from=/works/16/pages/412');
+    const field = screen.getByLabelText('Сообщение');
+    await userEvent.type(field, 'нашёл опечатку');
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Попробуйте позже');
+    await loadNamespace('en', 'personal');
+    await act(() => changeInterfaceLanguage('en'));
+    expect(screen.getByLabelText('Message')).toBe(field);
+    expect(field).toHaveValue('нашёл опечатку');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not send your message.');
+    expect(screen.getByRole('link', { name: 'Learn why' })).toHaveAttribute(
+      'href',
+      '/legal#personal-data',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('link', { name: 'Back to reading' })).toHaveAttribute(
+      'href',
+      '/works/16/pages/412',
+    );
+    expect(vi.mocked(feedbackApi.send).mock.calls[0]).toEqual(
+      vi.mocked(feedbackApi.send).mock.calls[1],
+    );
   });
 
   it('ловушка спрятана от читателя и уезжает пустой', async () => {
