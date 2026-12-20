@@ -11,7 +11,8 @@ const localizedComponents = import.meta.glob<string>(
     '../pages/admin/SettingsAdmin.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
-    '../pages/{AuthorDetail,Catalog,ChapterView,ConceptView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,PageRangeView,PageView,PrintedPageLink,Releases,Search,StaffSections,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
+    '../components/ReaderComments.tsx',
+    '../pages/{AuthorDetail,Catalog,ChapterView,CommentPages,ConceptView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,MySuggestions,PageRangeView,PageView,PrintedPageLink,Releases,Search,StaffSections,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );

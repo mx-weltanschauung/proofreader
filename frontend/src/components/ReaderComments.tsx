@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CommentRevision, ReaderComment } from '../types';
 import { readerCommentsApi } from '../services/api';
@@ -19,20 +20,22 @@ export function ReaderCommentCard({
   onDelete(id: number): void;
   onReply?(): void;
 }) {
+  const { t, i18n } = useTranslation();
   const userId = useAuth((s) => s.user?.id ?? null);
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState<CommentRevision[] | null>(null);
-  const [failure, setFailure] = useState('');
+  const [problem, setProblem] = useState<{ key: string; cause?: unknown }>();
+  const failure = problem ? apiErrorMessage(problem.cause, t(problem.key)) : '';
   const [busy, setBusy] = useState(false);
   const action = async (run: () => Promise<unknown>, done: () => void) => {
     if (busy) return;
     setBusy(true);
-    setFailure('');
+    setProblem(undefined);
     try {
       await run();
       done();
     } catch (e) {
-      setFailure(apiErrorMessage(e, 'Не удалось выполнить действие'));
+      setProblem({ cause: e, key: 'comment.actionFailed' });
     } finally {
       setBusy(false);
     }
@@ -40,26 +43,32 @@ export function ReaderCommentCard({
   return (
     <div className="reader-comment">
       {!c.thread_id && c.target === 'chapter' && c.chapter_id === null && (
-        <div>Глава не найдена: {c.chapter_title}</div>
+        <div>{t('comment.chapterMissing', { chapter: c.chapter_title })}</div>
       )}
-      {!c.removed && <div className="reader-comment-author">{c.author_nickname || 'Редакция'}</div>}
+      {!c.removed && (
+        <div className="reader-comment-author">{c.author_nickname || t('comment.staff')}</div>
+      )}
       {c.reply_to_nickname !== undefined && (
         <div className="reader-comment-status">
-          {c.reply_to_nickname ? `Ответ читателю ${c.reply_to_nickname}` : 'Ответ редакции'}
+          {c.reply_to_nickname
+            ? t('comment.replyToUser', { nickname: c.reply_to_nickname })
+            : t('comment.replyToStaff')}
         </div>
       )}
       {!c.removed && c.status && (
         <div className="reader-comment-status">
           {c.status === 'на_рассмотрении'
-            ? 'Ждёт проверки'
+            ? t('comment.pending')
             : c.status === 'отклонено'
-              ? `Отклонён${c.reject_reason ? `: ${c.reject_reason}` : ''}`
-              : 'Опубликован'}
+              ? c.reject_reason
+                ? t('comment.rejectedWithReason', { reason: c.reject_reason })
+                : t('comment.rejected')
+              : t('comment.published')}
         </div>
       )}
       {c.removed ? (
         <p className="reader-comment-status">
-          {c.removed === 'author' ? 'Комментарий удалён' : 'Снят модератором'}
+          {c.removed === 'author' ? t('comment.removedByAuthor') : t('comment.removedByStaff')}
         </p>
       ) : editing ? (
         <MarginNoteEditor
@@ -86,23 +95,25 @@ export function ReaderCommentCard({
         <p className="reader-comment-body">{c.body}</p>
       )}
       {!c.removed && c.edited_at && (
-        <small>Изменено {new Date(c.edited_at).toLocaleString('ru')}</small>
+        <small>
+          {t('comment.edited', { date: new Date(c.edited_at).toLocaleString(i18n.language) })}
+        </small>
       )}
       {!c.removed && c.published_body && c.published_body !== c.body && (
         <details>
-          <summary>Сейчас опубликовано</summary>
+          <summary>{t('comment.current')}</summary>
           <p className="reader-comment-body">{c.published_body}</p>
         </details>
       )}
       <div className="margin-note-actions">
         {onReply && !c.removed && c.published && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReply}>
-            Ответить
+            {t('comment.reply')}
           </button>
         )}
         {c.can_edit && !c.removed && !editing && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
-            Изменить
+            {t('comment.edit')}
           </button>
         )}
         {c.can_manage && !c.removed && (
@@ -111,14 +122,14 @@ export function ReaderCommentCard({
             className="btn btn-ghost btn-sm"
             disabled={busy}
             onClick={() => {
-              if (window.confirm('Удалить комментарий?'))
+              if (window.confirm(t('comment.deleteConfirm')))
                 void action(
                   () => readerCommentsApi.remove(c.id),
                   () => onDelete(c.id),
                 );
             }}
           >
-            Удалить
+            {t('comment.delete')}
           </button>
         )}
         {c.can_manage && (
@@ -137,7 +148,7 @@ export function ReaderCommentCard({
               );
             }}
           >
-            История
+            {t('comment.history')}
           </button>
         )}
         {c.can_edit && !c.removed && !c.thread_id && !c.published_revision && (
@@ -157,7 +168,7 @@ export function ReaderCommentCard({
               )
             }
           >
-            Вернуть в заметки
+            {t('comment.returnToNotes')}
           </button>
         )}
       </div>
@@ -166,7 +177,10 @@ export function ReaderCommentCard({
           {history.map((r) => (
             <li key={r.revision}>
               <small>
-                Редакция {r.revision}: {r.status}
+                {t('comment.revision', {
+                  number: r.revision,
+                  status: t(`comment.status.${r.status}`, { defaultValue: r.status }),
+                })}
                 {r.reason && ` — ${r.reason}`}
               </small>
               <p className="reader-comment-body">{r.body}</p>
@@ -223,12 +237,14 @@ export function ThreadedComment({
   state: ReaderCommentsState;
   visible?: boolean;
 }) {
+  const { t } = useTranslation();
   const viewerId = useAuth((s) => s.user?.id ?? null);
   const direct = state.requestedThread?.root.id === comment.id ? state.requestedThread : undefined;
   const [opened, setOpened] = useState<boolean | null>(null);
   const [loadedReplies, setLoadedReplies] = useState<ReaderComment[]>();
   const [recipient, setRecipient] = useState<ReaderComment | null>(null);
-  const [failure, setFailure] = useState('');
+  const [problem, setProblem] = useState<{ key: string; cause?: unknown }>();
+  const failure = problem ? apiErrorMessage(problem.cause, t(problem.key)) : '';
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   const repliesId = useId();
@@ -239,7 +255,7 @@ export function ThreadedComment({
   const load = async (removed = false, background = false) => {
     const current = ++request.current;
     if (!background) setBusy(true);
-    setFailure('');
+    setProblem(undefined);
     try {
       const documentId = comment.document_anchor?.document_id;
       const { data } = documentId
@@ -252,7 +268,7 @@ export function ThreadedComment({
           comment.document_anchor?.publication_revision
       ) {
         setLoadedReplies([]);
-        setFailure('Статья изменилась. Обновите страницу.');
+        setProblem({ key: 'comment.articleChanged' });
         return;
       }
       setLoadedReplies(data.replies);
@@ -263,7 +279,7 @@ export function ThreadedComment({
         state.drop(comment.id);
       } else {
         setLoadedReplies([]);
-        setFailure(apiErrorMessage(err, 'Не удалось загрузить ответы'));
+        setProblem({ cause: err, key: 'comment.repliesFailed' });
       }
     } finally {
       if (current === request.current) setBusy(false);
@@ -313,12 +329,16 @@ export function ThreadedComment({
             if (!open) void load();
           }}
         >
-          {open ? 'Скрыть ответы' : count > 0 ? `Ответы (${count})` : 'Ответы'}
+          {open
+            ? t('comment.hideReplies')
+            : count > 0
+              ? t('comment.replyCount', { count })
+              : t('comment.replies')}
         </button>
       )}
       {open && (
         <div className="reader-comment-replies" id={repliesId}>
-          {busy && <p role="status">Загрузка ответов…</p>}
+          {busy && <p role="status">{t('comment.loadingReplies')}</p>}
           {failure && <p role="alert">{failure}</p>}
           {!busy &&
             replies?.map((reply) => (
@@ -338,7 +358,9 @@ export function ThreadedComment({
           {recipient && (
             <div className="reader-comment-composer">
               <div className="reader-comment-status">
-                Ответ для {recipient.author_nickname || 'редакции'}
+                {recipient.author_nickname
+                  ? t('comment.composerFor', { nickname: recipient.author_nickname })
+                  : t('comment.composerForStaff')}
               </div>
               <MarginNoteEditor
                 key={recipient.id}
@@ -412,6 +434,7 @@ interface TargetCommentsProps {
 }
 
 function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: TargetCommentsProps) {
+  const { t } = useTranslation();
   const own = useReaderComments(readerComments ? null : workId, threadId);
   const state = readerComments ?? own;
   const user = useAuth((s) => s.user);
@@ -440,7 +463,9 @@ function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: Ta
               setExpanded(!open);
             }}
           >
-            Комментарии к {chapterId !== undefined ? 'главе' : 'тому'} ({items.length})
+            {t(chapterId !== undefined ? 'comment.chapterCount' : 'comment.volumeCount', {
+              count: items.length,
+            })}
           </summary>
           {items.map((c) => (
             <ThreadedComment key={c.id} comment={c} state={state} visible={open} />
@@ -449,7 +474,7 @@ function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: Ta
       )}
       {user && !adding && (
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}>
-          Комментарий к {chapterId !== undefined ? 'главе' : 'тому'}
+          {t(chapterId !== undefined ? 'comment.addChapter' : 'comment.addVolume')}
         </button>
       )}
       {adding && (

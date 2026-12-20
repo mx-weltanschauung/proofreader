@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { diffWords } from 'diff';
@@ -9,18 +10,20 @@ import { commentThreadHref, noteHref } from '../utils/marginNoteHref';
 import { apiErrorMessage } from '../utils/apiError';
 
 function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(): void }) {
+  const { t } = useTranslation('personal');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
+  const [problem, setProblem] = useState<{ key: string; cause?: unknown }>();
+  const failure = problem ? apiErrorMessage(problem.cause, t(problem.key)) : '';
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
-    setFailure('');
+    setProblem(undefined);
     try {
       await action();
       onDone();
     } catch (err) {
-      setFailure(apiErrorMessage(err, 'Не удалось рассмотреть комментарий'));
+      setProblem({ cause: err, key: 'comment.reviewFailed' });
     } finally {
       setBusy(false);
     }
@@ -28,7 +31,7 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
   return (
     <div>
       {c.published_body && c.published_body !== c.body && (
-        <div aria-label="Изменения">
+        <div aria-label={t('comment.changes')}>
           {diffWords(c.published_body, c.body).map((part, i) =>
             part.added ? (
               <ins key={i}>{part.value}</ins>
@@ -41,7 +44,7 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
         </div>
       )}
       <label>
-        Причина отказа (необязательно)
+        {t('comment.rejectionReason')}
         <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="margin-note-actions">
@@ -63,7 +66,7 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
             )
           }
         >
-          Одобрить
+          {t('comment.approve')}
         </button>
         <button
           type="button"
@@ -83,7 +86,7 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
             )
           }
         >
-          Отклонить
+          {t('comment.reject')}
         </button>
         {c.author_id && (
           <button
@@ -91,27 +94,25 @@ function ReviewActions({ comment: c, onDone }: { comment: ReaderComment; onDone(
             className="btn btn-ghost btn-sm"
             disabled={busy}
             onClick={() => {
-              if (
-                window.confirm(
-                  `Отклонить всё ожидающее от ${c.author_nickname} и запретить комментировать?`,
-                )
-              )
+              if (window.confirm(t('comment.banConfirm', { nickname: c.author_nickname })))
                 void run(() => readerCommentsApi.ban(c.id));
             }}
           >
-            Отклонить всё и запретить
+            {t('comment.rejectAllAndBan')}
           </button>
         )}
       </div>
-      <small>Отказов у автора: {c.rejections ?? 0}</small>
+      <small>{t('comment.rejections', { count: c.rejections ?? 0 })}</small>
       {failure && <p role="alert">{failure}</p>}
     </div>
   );
 }
 
 function BannedCommenters() {
+  const { t } = useTranslation('personal');
   const [items, setItems] = useState<{ id: number; nickname: string }[]>([]);
-  const [failure, setFailure] = useState('');
+  const [problem, setProblem] = useState<{ key: string; cause?: unknown }>();
+  const failure = problem ? apiErrorMessage(problem.cause, t(problem.key)) : '';
   useEffect(() => {
     let alive = true;
     void readerCommentsApi
@@ -120,7 +121,7 @@ function BannedCommenters() {
         if (alive) setItems(r.data);
       })
       .catch((e) => {
-        if (alive) setFailure(apiErrorMessage(e, 'Не удалось загрузить запреты'));
+        if (alive) setProblem({ cause: e, key: 'comment.loadBansFailed' });
       });
     return () => {
       alive = false;
@@ -128,7 +129,7 @@ function BannedCommenters() {
   }, []);
   return (
     <details>
-      <summary>Запреты комментирования ({items.length})</summary>
+      <summary>{t('comment.bans', { count: items.length })}</summary>
       {items.map((u) => (
         <p key={u.id}>
           {u.nickname}{' '}
@@ -139,10 +140,10 @@ function BannedCommenters() {
               void readerCommentsApi
                 .unban(u.id)
                 .then(() => setItems((s) => s.filter((x) => x.id !== u.id)))
-                .catch((e) => setFailure(apiErrorMessage(e, 'Не удалось снять запрет')));
+                .catch((e) => setProblem({ cause: e, key: 'comment.unbanFailed' }));
             }}
           >
-            Снять запрет
+            {t('comment.unban')}
           </button>
         </p>
       ))}
@@ -152,6 +153,7 @@ function BannedCommenters() {
 }
 
 function IncomingReplies() {
+  const { t } = useTranslation('personal');
   const [items, setItems] = useState<ReaderComment[]>([]);
   const [offset, setOffset] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -194,14 +196,16 @@ function IncomingReplies() {
 
   return (
     <section className="comment-inbox" id="replies">
-      <h2>Ответы на ваши комментарии</h2>
-      {status === 'loading' && <p role="status">Загрузка ответов…</p>}
-      {status === 'error' && <p role="alert">Не удалось загрузить ответы</p>}
-      {status === 'ready' && items.length === 0 && <p>Ответов пока нет</p>}
+      <h2>{t('comment.incoming')}</h2>
+      {status === 'loading' && <p role="status">{t('common:comment.loadingReplies')}</p>}
+      {status === 'error' && <p role="alert">{t('common:comment.repliesFailed')}</p>}
+      {status === 'ready' && items.length === 0 && <p>{t('comment.noReplies')}</p>}
       {items.map((reply) => (
         <article key={reply.id} className="comment-review">
-          <div className="reader-comment-author">{reply.author_nickname || 'Редакция'}</div>
-          {reply.unread && <div className="reader-comment-status">Новый ответ</div>}
+          <div className="reader-comment-author">
+            {reply.author_nickname || t('common:comment.staff')}
+          </div>
+          {reply.unread && <div className="reader-comment-status">{t('comment.newReply')}</div>}
           <p className="reader-comment-body">{reply.body}</p>
           {(reply.document_anchor?.text || reply.quote_text) && (
             <blockquote>{reply.document_anchor?.text || reply.quote_text}</blockquote>
@@ -210,7 +214,7 @@ function IncomingReplies() {
             {reply.document_anchor?.title || reply.work_title}
             {reply.chapter_title && ` — ${reply.chapter_title}`}
           </div>
-          <Link to={commentThreadHref(reply)}>Открыть обсуждение</Link>
+          <Link to={commentThreadHref(reply)}>{t('comment.openThread')}</Link>
         </article>
       ))}
       {more && (
@@ -223,7 +227,7 @@ function IncomingReplies() {
             setOffset((value) => value + 50);
           }}
         >
-          Ещё ответы
+          {t('comment.moreReplies')}
         </button>
       )}
     </section>
@@ -231,16 +235,18 @@ function IncomingReplies() {
 }
 
 function CommentListInner({ queue }: { queue: boolean }) {
+  const { t } = useTranslation('personal');
   const user = useAuth((s) => s.user);
   const [items, setItems] = useState<ReaderComment[]>([]);
-  const [failure, setFailure] = useState('');
+  const [problem, setProblem] = useState<{ key: string; cause?: unknown }>();
+  const failure = problem ? apiErrorMessage(problem.cause, t(problem.key)) : '';
   const [busy, setBusy] = useState(true);
   const [offset, setOffset] = useState(0);
   const [more, setMore] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => {
     setBusy(true);
-    setFailure('');
+    setProblem(undefined);
     setOffset(0);
     setRefresh((v) => v + 1);
     window.dispatchEvent(new Event('reader-comments-changed'));
@@ -259,7 +265,7 @@ function CommentListInner({ queue }: { queue: boolean }) {
       .catch((e) => {
         if (alive) {
           setItems([]);
-          setFailure(apiErrorMessage(e, 'Не удалось загрузить комментарии'));
+          setProblem({ cause: e, key: 'comment.loadFailed' });
           setBusy(false);
         }
       });
@@ -280,28 +286,28 @@ function CommentListInner({ queue }: { queue: boolean }) {
   if (!user)
     return (
       <div className="comment-list">
-        <h1>Мои комментарии</h1>
-        <Link to="/join">Войдите, чтобы видеть свои комментарии</Link>
+        <h1>{t('comment.mine')}</h1>
+        <Link to="/join">{t('comment.signIn')}</Link>
       </div>
     );
-  if (queue && !canEdit(user)) return <p>Нужны права сотрудника</p>;
+  if (queue && !canEdit(user)) return <p>{t('comment.staffOnly')}</p>;
   return (
     <main className="comment-list">
-      <h1>{queue ? 'Комментарии на проверку' : 'Мои комментарии'}</h1>
+      <h1>{queue ? t('comment.reviewQueue') : t('comment.mine')}</h1>
       {!queue && (
         <>
           <p>
-            <Link to="/mine/notes">Мои заметки</Link>
+            <Link to="/mine/notes">{t('comment.myNotes')}</Link>
           </p>
           <IncomingReplies />
-          <h2>Отправленные комментарии</h2>
+          <h2>{t('comment.sent')}</h2>
         </>
       )}
       {queue && isAdmin(user) && <BannedCommenters key={refresh} />}
       {failure && <p role="alert">{failure}</p>}
-      {busy && <p role="status">Загрузка…</p>}
+      {busy && <p role="status">{t('common:loading.route')}</p>}
       {!busy && items.length === 0 && !failure && (
-        <p>{queue ? 'Нет комментариев на проверку' : 'Вы ещё не отправляли комментарии'}</p>
+        <p>{queue ? t('comment.queueEmpty') : t('comment.mineEmpty')}</p>
       )}
       {items.map((c) => (
         <section
@@ -321,13 +327,13 @@ function CommentListInner({ queue }: { queue: boolean }) {
                   : noteHref(c).to
             }
           >
-            {c.document_anchor?.title || c.work_title || 'К тексту'}
+            {c.document_anchor?.title || c.work_title || t('comment.toText')}
             {c.chapter_title && ` — ${c.chapter_title}`}
           </Link>
           {(c.document_anchor?.text || c.quote_text) && (
             <blockquote>{c.document_anchor?.text || c.quote_text}</blockquote>
           )}
-          {c.thread_id && <small>Ответ</small>}
+          {c.thread_id && <small>{t('comment.response')}</small>}
           <ReaderCommentCard
             comment={c}
             onChange={(saved) => {
@@ -346,11 +352,11 @@ function CommentListInner({ queue }: { queue: boolean }) {
           disabled={busy}
           onClick={() => {
             setBusy(true);
-            setFailure('');
+            setProblem(undefined);
             setOffset((v) => v + 50);
           }}
         >
-          Ещё
+          {t('comment.more')}
         </button>
       )}
     </main>
