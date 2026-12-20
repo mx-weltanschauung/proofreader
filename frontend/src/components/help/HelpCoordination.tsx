@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { createHelpKey, helpApi } from '../../services/help';
 import type { HelpRequest } from '../../services/help';
@@ -14,9 +15,11 @@ export function HelpCoordination({
   signedIn: boolean;
   onChanged(): Promise<void>;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [form, setForm] = useState<Form>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const pending = useRef(new Map<string, string>());
   const questions = request.questions ?? [];
   const active =
@@ -30,14 +33,14 @@ export function HelpCoordination({
     if (form === undefined) return;
     const value = String(new FormData(event.currentTarget).get('value') ?? '').trim();
     if (!value) {
-      setError('Заполните поле перед отправкой');
+      setFailure({ key: 'coordination.required' });
       return;
     }
     const identity = JSON.stringify([form, value, request.revision]);
     const key = pending.current.get(identity) ?? createHelpKey();
     pending.current.set(identity, key);
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       if (form === 'question') {
         await helpApi.question(request.id, value, key);
@@ -55,7 +58,7 @@ export function HelpCoordination({
       setForm(undefined);
       await onChanged();
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить действие. Попробуйте ещё раз'));
+      setFailure({ cause: err, key: 'view.actionFailed' });
       const status = apiErrorStatus(err);
       if (status === 404 || status === 409) await onChanged();
     } finally {
@@ -65,12 +68,12 @@ export function HelpCoordination({
 
   function cancel() {
     setForm(undefined);
-    setError('');
+    setFailure(undefined);
   }
 
   function open(next: Form) {
     setForm(next);
-    setError('');
+    setFailure(undefined);
   }
 
   function renderForm(target: Form, label: string, button: string, limit = 4000) {
@@ -90,7 +93,7 @@ export function HelpCoordination({
             {button}
           </button>
           <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={cancel}>
-            Отмена
+            {t('cancel')}
           </button>
         </div>
       </form>
@@ -101,15 +104,17 @@ export function HelpCoordination({
     <>
       {(questions.length > 0 || canAsk) && (
         <section className="help-card" id="help-questions" aria-labelledby="help-questions-title">
-          <h2 id="help-questions-title">Вопросы по просьбе</h2>
+          <h2 id="help-questions-title">{t('coordination.questions')}</h2>
           {questions.map((question) => (
             <div className="help-offer" key={question.id}>
               <p className="help-text">
-                <strong>{question.mine ? 'Ваш вопрос' : question.author}</strong> · {question.body}
+                <strong>{question.mine ? t('coordination.yourQuestion') : question.author}</strong>{' '}
+                · {question.body}
               </p>
               {question.answer && (
                 <p className="help-text">
-                  <strong>{question.answered_by ?? 'Ответ'}</strong> · {question.answer}
+                  <strong>{question.answered_by ?? t('coordination.answer')}</strong> ·{' '}
+                  {question.answer}
                 </p>
               )}
               {active && request.is_leader && !question.answer && form !== question.id && (
@@ -118,10 +123,10 @@ export function HelpCoordination({
                   disabled={busy}
                   onClick={() => open(question.id)}
                 >
-                  Ответить
+                  {t('coordination.reply')}
                 </button>
               )}
-              {renderForm(question.id, 'Ответ на вопрос', 'Отправить ответ')}
+              {renderForm(question.id, t('coordination.replyText'), t('coordination.sendReply'))}
             </div>
           ))}
           {canAsk && form !== 'question' && (
@@ -130,10 +135,11 @@ export function HelpCoordination({
               disabled={busy}
               onClick={() => open('question')}
             >
-              Задать вопрос
+              {t('coordination.ask')}
             </button>
           )}
-          {canAsk && renderForm('question', 'Ваш вопрос', 'Отправить вопрос')}
+          {canAsk &&
+            renderForm('question', t('coordination.yourQuestion'), t('coordination.sendQuestion'))}
         </section>
       )}
       {(canExtend || canRemove) && (
@@ -145,7 +151,7 @@ export function HelpCoordination({
                 disabled={busy}
                 onClick={() => open('extend')}
               >
-                {request.due_date ? 'Продлить срок' : 'Указать срок'}
+                {request.due_date ? t('coordination.extend') : t('coordination.setDeadline')}
               </button>
             )}
             {canRemove && form !== 'remove' && (
@@ -154,12 +160,19 @@ export function HelpCoordination({
                 disabled={busy}
                 onClick={() => open('remove')}
               >
-                Снять просьбу
+                {t('coordination.remove')}
               </button>
             )}
           </div>
-          {canExtend && renderForm('extend', 'Новая желательная дата', 'Сохранить срок')}
-          {canRemove && renderForm('remove', 'Причина снятия', 'Подтвердить снятие', 1000)}
+          {canExtend &&
+            renderForm('extend', t('coordination.newDueDate'), t('coordination.saveDueDate'))}
+          {canRemove &&
+            renderForm(
+              'remove',
+              t('coordination.removeReason'),
+              t('coordination.confirmRemove'),
+              1000,
+            )}
         </>
       )}
       {error && <p role="alert">{error}</p>}
