@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useShelfGroupOptions } from '../hooks/useShelfGroupOptions';
 import { ShelfGroupField } from '../components/ShelfGroupField';
@@ -14,17 +15,20 @@ const EMPTY_EVENT = { slug: '', title: '', dates: '', place: '' };
 
 /** Правка организации: описание, виды и события (порядок, удаление, новое). */
 export const OrganizationEdit: React.FC = () => {
+  const { t } = useTranslation('editor');
   const { slug = '' } = useParams<{ slug: string }>();
   const [org, setOrg] = useState<EventOrganizationDetail | null>(null);
   const [head, setHead] = useState({ title: '', description: '', shelf_group: '' });
   const shelfGroupOptions = useShelfGroupOptions();
   const [newKind, setNewKind] = useState('');
   const [newEvent, setNewEvent] = useState<Record<number, typeof EMPTY_EVENT>>({});
-  const [loadError, setLoadError] = useState('');
-  const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<{ cause: unknown } | null>(null);
+  const loadError = loadFailure ? apiErrorMessage(loadFailure.cause, t('org.loadFailed')) : '';
+  const [failure, setFailure] = useState<{ key: string; cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [loading, setLoading] = useState(true);
 
-  useDocumentTitle(org ? `Правка — ${org.title}` : 'Правка организации');
+  useDocumentTitle(org ? t('org.editTitle', { title: org.title }) : t('org.edit'));
 
   // Слаг организации не меняется, поэтому после записи читаем её заново.
   const reload = async () => {
@@ -42,7 +46,7 @@ export const OrganizationEdit: React.FC = () => {
       try {
         await reload();
       } catch (err: unknown) {
-        setLoadError(apiErrorMessage(err, 'Не удалось загрузить организацию'));
+        setLoadFailure({ cause: err });
       } finally {
         setLoading(false);
       }
@@ -51,25 +55,26 @@ export const OrganizationEdit: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  if (loading) return <div className="loading-state">Загружаем организацию…</div>;
-  if (loadError || !org) return <div className="error-message">{loadError || 'Не найдено'}</div>;
+  if (loading) return <div className="loading-state">{t('org.loading')}</div>;
+  if (loadError || !org)
+    return <div className="error-message">{loadError || t('org.notFound')}</div>;
 
   // Любая запись: ошибку сервера — на экран; перечитываем и после провала,
   // иначе экран держал бы прежний порядок при частично записанном.
   const run = async (what: string, f: () => Promise<unknown>, ok?: string) => {
-    setError('');
+    setFailure(null);
     let failed = false;
     try {
       await f();
     } catch (err: unknown) {
       failed = true;
-      setError(apiErrorMessage(err, what));
+      setFailure({ cause: err, key: what });
     }
     try {
       await reload();
     } catch (err: unknown) {
       failed = true;
-      setError(apiErrorMessage(err, 'Не удалось перечитать организацию'));
+      setFailure({ cause: err, key: 'org.reloadFailed' });
     }
     if (ok && !failed) toast.success(ok);
   };
@@ -80,7 +85,7 @@ export const OrganizationEdit: React.FC = () => {
     if (!org.kinds[i] || !org.kinds[j]) return;
     const order = [...org.kinds];
     [order[i], order[j]] = [order[j], order[i]];
-    void run('Не удалось переставить вид', async () => {
+    void run('org.moveKindFailed', async () => {
       for (let p = 0; p < order.length; p++) {
         if (order[p].position === p) continue;
         await eventsApi.updateKind(order[p].id, { title: order[p].title, position: p });
@@ -95,7 +100,7 @@ export const OrganizationEdit: React.FC = () => {
     const list = org.kinds.find((k) => k.id === kindId)?.events ?? [];
     const j = i + d;
     if (!list[i] || !list[j]) return;
-    void run('Не удалось переставить событие', async () => {
+    void run('org.moveEventFailed', async () => {
       const heads = (await Promise.all(list.map((e) => eventsApi.event(org.slug, e.slug)))).map(
         (r) => r.data,
       );
@@ -116,13 +121,13 @@ export const OrganizationEdit: React.FC = () => {
   };
 
   const removeEvent = (id: number, title: string) => {
-    if (!window.confirm(`Удалить событие «${title}» вместе с повесткой?`)) return;
-    void run('Не удалось удалить событие', () => eventsApi.deleteEvent(id));
+    if (!window.confirm(t('org.deleteEventConfirm', { title: title }))) return;
+    void run('org.deleteEventFailed', () => eventsApi.deleteEvent(id));
   };
 
   const removeKind = (id: number, title: string) => {
-    if (!window.confirm(`Удалить вид «${title}»?`)) return;
-    void run('Не удалось удалить вид', () => eventsApi.deleteKind(id));
+    if (!window.confirm(t('org.deleteKindConfirm', { title: title }))) return;
+    void run('org.deleteKindFailed', () => eventsApi.deleteKind(id));
   };
 
   const draftOf = (kindId: number) => newEvent[kindId] ?? EMPTY_EVENT;
@@ -132,16 +137,16 @@ export const OrganizationEdit: React.FC = () => {
   return (
     <div className="org-edit">
       <p>
-        <Link to={organizationPath(org)}>← К организации</Link>
+        <Link to={organizationPath(org)}>{t('org.back')}</Link>
       </p>
-      <h1>Правка организации</h1>
+      <h1>{t('org.edit')}</h1>
       <div className="org-edit-head">
         <label>
-          Заглавие
+          {t('org.title')}
           <input value={head.title} onChange={(e) => setHead({ ...head, title: e.target.value })} />
         </label>
         <label>
-          Описание
+          {t('org.description')}
           <textarea
             rows={4}
             value={head.description}
@@ -158,18 +163,18 @@ export const OrganizationEdit: React.FC = () => {
           type="button"
           onClick={() =>
             void run(
-              'Не удалось сохранить организацию',
+              'org.saveFailed',
               () =>
                 eventsApi.updateOrganization(org.id, {
                   ...head,
                   shelf_group: head.shelf_group.trim(),
                   position: org.position,
                 }),
-              'Организация сохранена',
+              t('org.saved'),
             )
           }
         >
-          Сохранить организацию
+          {t('org.save')}
         </button>
       </div>
       {error && (
@@ -177,31 +182,31 @@ export const OrganizationEdit: React.FC = () => {
           {error}
         </div>
       )}
-      <h2>Виды</h2>
+      <h2>{t('org.kinds')}</h2>
       {org.kinds.map((k, ki) => (
         <section key={k.id} className="org-edit-kind">
           <div className="org-edit-row">
             <strong>{k.title}</strong>
             <button
               type="button"
-              aria-label={`Вид ${k.title} вверх`}
+              aria-label={t('org.moveKindUp', { title: k.title })}
               onClick={() => moveKind(ki, -1)}
             >
-              Вверх
+              {t('org.up')}
             </button>
             <button
               type="button"
-              aria-label={`Вид ${k.title} вниз`}
+              aria-label={t('org.moveKindDown', { title: k.title })}
               onClick={() => moveKind(ki, 1)}
             >
-              Вниз
+              {t('org.down')}
             </button>
             <button
               type="button"
-              aria-label={`Удалить вид ${k.title}`}
+              aria-label={t('org.deleteKindLabel', { title: k.title })}
               onClick={() => removeKind(k.id, k.title)}
             >
-              Удалить
+              {t('org.delete')}
             </button>
           </div>
           <ul>
@@ -212,46 +217,46 @@ export const OrganizationEdit: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  aria-label={`Событие ${e.title} вверх`}
+                  aria-label={t('org.moveEventUp', { title: e.title })}
                   onClick={() => moveEvent(k.id, ei, -1)}
                 >
-                  Вверх
+                  {t('org.up')}
                 </button>
                 <button
                   type="button"
-                  aria-label={`Событие ${e.title} вниз`}
+                  aria-label={t('org.moveEventDown', { title: e.title })}
                   onClick={() => moveEvent(k.id, ei, 1)}
                 >
-                  Вниз
+                  {t('org.down')}
                 </button>
                 <button
                   type="button"
-                  aria-label={`Удалить событие ${e.title}`}
+                  aria-label={t('org.deleteEventLabel', { title: e.title })}
                   onClick={() => removeEvent(e.id, e.title)}
                 >
-                  Удалить
+                  {t('org.delete')}
                 </button>
-                <Link to={eventEditPath(org.slug, e.slug)}>Повестка</Link>
+                <Link to={eventEditPath(org.slug, e.slug)}>{t('org.agenda')}</Link>
               </li>
             ))}
           </ul>
           <fieldset className="org-edit-new">
-            <legend>Новое событие в виде «{k.title}»</legend>
+            <legend>{t('org.newEvent', { title: k.title })}</legend>
             {(['slug', 'title', 'dates', 'place'] as const).map((f) => (
               <input
                 key={f}
-                aria-label={`${{ slug: 'Слаг', title: 'Заглавие', dates: 'Даты', place: 'Место' }[f]} (${k.title})`}
-                placeholder={{ slug: 'Слаг', title: 'Заглавие', dates: 'Даты', place: 'Место' }[f]}
+                aria-label={t('org.eventField', { field: t(`org.${f}`), type: k.title })}
+                placeholder={t(`org.${f}`)}
                 value={draftOf(k.id)[f]}
                 onChange={(e) => setDraft(k.id, { [f]: e.target.value })}
               />
             ))}
             <button
               type="button"
-              aria-label={`Создать событие (${k.title})`}
+              aria-label={t('org.createEventLabel', { title: k.title })}
               onClick={() =>
                 void run(
-                  'Не удалось создать событие',
+                  'org.eventCreateFailed',
                   async () => {
                     await eventsApi.createEvent(k.id, {
                       ...draftOf(k.id),
@@ -260,32 +265,32 @@ export const OrganizationEdit: React.FC = () => {
                     });
                     setNewEvent((m) => ({ ...m, [k.id]: EMPTY_EVENT }));
                   },
-                  'Событие создано',
+                  t('org.eventCreated'),
                 )
               }
             >
-              Создать
+              {t('org.create')}
             </button>
           </fieldset>
         </section>
       ))}
       <div className="org-edit-row">
         <input
-          aria-label="Новый вид"
-          placeholder="Заглавие нового вида"
+          aria-label={t('org.newKind')}
+          placeholder={t('org.kindTitle')}
           value={newKind}
           onChange={(e) => setNewKind(e.target.value)}
         />
         <button
           type="button"
           onClick={() =>
-            void run('Не удалось добавить вид', async () => {
+            void run('org.addKindFailed', async () => {
               await eventsApi.createKind(org.id, { title: newKind, position: org.kinds.length });
               setNewKind('');
             })
           }
         >
-          Добавить вид
+          {t('org.addKind')}
         </button>
       </div>
     </div>

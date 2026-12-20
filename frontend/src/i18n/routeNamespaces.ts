@@ -47,6 +47,8 @@ export const routeNamespaces = {
   '/vne-sobraniy': 'catalog',
   '/journals/:slug': 'catalog',
   '/editions/:id': 'catalog',
+  '/organizations/:slug/edit': 'editor',
+  '/organizations/:slug/:eventSlug/edit': 'editor',
   '/organizations/:slug': 'catalog',
   '/organizations/:slug/:eventSlug': 'catalog',
   '/authors/:slug': 'catalog',

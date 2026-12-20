@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -11,16 +12,21 @@ import './EventEdit.css';
 
 /** Правка события: шапка и повестка (повестка — отдельным сохранением). */
 export const EventEdit: React.FC = () => {
+  const { t } = useTranslation('editor');
   const { slug = '', eventSlug = '' } = useParams<{ slug: string; eventSlug: string }>();
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [org, setOrg] = useState<EventOrganizationDetail | null>(null);
   const [form, setForm] = useState({ title: '', dates: '', place: '', description: '', kindId: 0 });
-  const [error, setError] = useState('');
-  const [saveError, setSaveError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<{ cause: unknown } | null>(null);
+  const error = loadFailure ? apiErrorMessage(loadFailure.cause, t('org.event.loadFailed')) : '';
+  const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
+  const saveError = saveFailure
+    ? apiErrorMessage(saveFailure.cause, t('org.event.saveFailed'))
+    : '';
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useDocumentTitle(event ? `Правка — ${event.title}` : 'Правка события');
+  useDocumentTitle(event ? t('org.editTitle', { title: event.title }) : t('org.event.edit'));
 
   useEffect(() => {
     const load = async () => {
@@ -39,7 +45,7 @@ export const EventEdit: React.FC = () => {
           kindId: e.data.kind_id,
         });
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить событие'));
+        setLoadFailure({ cause: err });
       } finally {
         setLoading(false);
       }
@@ -47,15 +53,16 @@ export const EventEdit: React.FC = () => {
     void load();
   }, [slug, eventSlug]);
 
-  if (loading) return <div className="loading-state">Загружаем событие…</div>;
-  if (error || !event || !org) return <div className="error-message">{error || 'Не найдено'}</div>;
+  if (loading) return <div className="loading-state">{t('org.event.loading')}</div>;
+  if (error || !event || !org)
+    return <div className="error-message">{error || t('org.notFound')}</div>;
 
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   // PUT — полная замена: уходят все поля шапки.
   const save = async () => {
     setSaving(true);
-    setSaveError('');
+    setSaveFailure(null);
     try {
       await eventsApi.updateEvent(event.id, {
         kind_id: form.kindId,
@@ -65,9 +72,9 @@ export const EventEdit: React.FC = () => {
         description: form.description,
         position: event.position,
       });
-      toast.success('Событие сохранено');
+      toast.success(t('org.event.saved'));
     } catch (err: unknown) {
-      setSaveError(apiErrorMessage(err, 'Не удалось сохранить событие'));
+      setSaveFailure({ cause: err });
     } finally {
       setSaving(false);
     }
@@ -76,24 +83,24 @@ export const EventEdit: React.FC = () => {
   return (
     <div className="event-edit">
       <p>
-        <Link to={eventPath(slug, eventSlug)}>← К событию</Link>
+        <Link to={eventPath(slug, eventSlug)}>{t('org.event.back')}</Link>
       </p>
-      <h1>Правка события</h1>
+      <h1>{t('org.event.edit')}</h1>
       <div className="event-edit-header">
         <label>
-          Заглавие
+          {t('org.title')}
           <input value={form.title} onChange={(e) => set({ title: e.target.value })} />
         </label>
         <label>
-          Даты
+          {t('org.dates')}
           <input value={form.dates} onChange={(e) => set({ dates: e.target.value })} />
         </label>
         <label>
-          Место
+          {t('org.place')}
           <input value={form.place} onChange={(e) => set({ place: e.target.value })} />
         </label>
         <label>
-          Описание
+          {t('org.description')}
           <textarea
             rows={4}
             value={form.description}
@@ -101,7 +108,7 @@ export const EventEdit: React.FC = () => {
           />
         </label>
         <label>
-          Вид
+          {t('org.event.kind')}
           <select value={form.kindId} onChange={(e) => set({ kindId: Number(e.target.value) })}>
             {org.kinds.map((k) => (
               <option key={k.id} value={k.id}>
@@ -111,7 +118,7 @@ export const EventEdit: React.FC = () => {
           </select>
         </label>
         <button type="button" onClick={() => void save()} disabled={saving}>
-          Сохранить
+          {t('work.save')}
         </button>
         {saveError && (
           <div className="event-edit-error" role="alert">
