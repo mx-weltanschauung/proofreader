@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { audioApi } from '../../services/api';
@@ -5,17 +6,10 @@ import type { AudioQueue, AudioQueueItem } from '../../types';
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError';
 import './AudioAdmin.css';
 
-const TIME = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function when(iso: string | null): string {
+function when(iso: string | null, time: Intl.DateTimeFormat): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : TIME.format(d);
+  return Number.isNaN(d.getTime()) ? iso : time.format(d);
 }
 
 const isOpen = (i: AudioQueueItem) => i.status === 'в_очереди' || i.status === 'синтезируется';
@@ -29,23 +23,33 @@ function hasOpenTwin(items: AudioQueueItem[], failed: AudioQueueItem): boolean {
   );
 }
 
-function where(i: AudioQueueItem): string {
-  return `${i.work_title} — ${i.chapter_id === null ? 'весь том' : i.chapter_title}`;
-}
-
 /** Очередь озвучки (спека, «/admin/audio»): ждущие и синтезируемые, ошибки
  *  текстом целиком, устаревшее по томам. Завершённые не показываются. */
 export const AudioAdmin: React.FC = () => {
+  const { t, i18n } = useTranslation('admin');
+  const time = new Intl.DateTimeFormat(i18n.language, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const where = (item: AudioQueueItem) =>
+    t('speech.where', {
+      title: item.work_title,
+      chapter: item.chapter_id === null ? t('speech.entireVolume') : item.chapter_title,
+    });
+
   const [queue, setQueue] = useState<AudioQueue | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('speech.loadFailed')) : '';
 
   const load = useCallback(async () => {
     try {
       const response = await audioApi.queue();
       setQueue(response.data);
-      setError('');
+      setFailure(null);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось прочитать очередь озвучки'));
+      setFailure({ cause: err });
     }
   }, []);
 
@@ -63,7 +67,7 @@ export const AudioAdmin: React.FC = () => {
       // (в том числе открытую заявку той же главы у упавшей).
       if (apiErrorStatus(err) === 409) {
         await load();
-        toast.error('Заявка уже изменилась — список обновлён');
+        toast.error(t('speech.changed'));
         return;
       }
       toast.error(apiErrorMessage(err, fallback));
@@ -71,19 +75,19 @@ export const AudioAdmin: React.FC = () => {
   };
 
   if (error) return <div className="error-state">{error}</div>;
-  if (!queue) return <div className="loading-state">Загрузка…</div>;
+  if (!queue) return <div className="loading-state">{t('common:loading.route')}</div>;
 
   const open = queue.items.filter(isOpen);
   const failed = queue.items.filter((i) => i.status === 'ошибка');
 
   return (
     <div className="audio-admin">
-      <h1>Озвучка</h1>
+      <h1>{t('speech.heading')}</h1>
 
       <section aria-labelledby="audio-admin-queue">
-        <h2 id="audio-admin-queue">Очередь</h2>
+        <h2 id="audio-admin-queue">{t('speech.queue')}</h2>
         {open.length === 0 ? (
-          <p className="audio-admin-empty">Очередь пуста</p>
+          <p className="audio-admin-empty">{t('speech.empty')}</p>
         ) : (
           <ul className="audio-admin-list">
             {open.map((i) => (
@@ -91,17 +95,17 @@ export const AudioAdmin: React.FC = () => {
                 <span>{where(i)}</span>
                 <span className="audio-admin-meta">
                   {i.status === 'в_очереди'
-                    ? `ждёт с ${when(i.requested_at)}`
-                    : `синтезируется с ${when(i.claimed_at)}`}
-                  {i.requested_by && `, поставил ${i.requested_by}`}
+                    ? t('speech.waiting', { since: when(i.requested_at, time) })
+                    : t('speech.running', { since: when(i.claimed_at, time) })}
+                  {i.requested_by && t('speech.requestedBy', { name: i.requested_by })}
                 </span>
                 {i.status === 'в_очереди' && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => act(() => audioApi.cancel(i.id), 'Не удалось снять заявку')}
+                    onClick={() => act(() => audioApi.cancel(i.id), t('speech.removeFailed'))}
                   >
-                    снять
+                    {t('speech.remove')}
                   </button>
                 )}
               </li>
@@ -111,9 +115,9 @@ export const AudioAdmin: React.FC = () => {
       </section>
 
       <section aria-labelledby="audio-admin-errors">
-        <h2 id="audio-admin-errors">Ошибки</h2>
+        <h2 id="audio-admin-errors">{t('speech.errors')}</h2>
         {failed.length === 0 ? (
-          <p className="audio-admin-empty">Ошибок нет</p>
+          <p className="audio-admin-empty">{t('speech.noErrors')}</p>
         ) : (
           <ul className="audio-admin-list">
             {failed.map((i) => (
@@ -122,24 +126,23 @@ export const AudioAdmin: React.FC = () => {
                 <pre className="audio-admin-error">{i.error}</pre>
                 {hasOpenTwin(queue.items, i) ? (
                   <span className="audio-admin-meta">
-                    У {i.chapter_id === null ? 'тома' : 'главы'} уже стоит открытая заявка —
-                    повторять не нужно, эту можно снять
+                    {t(i.chapter_id === null ? 'speech.openVolume' : 'speech.openChapter')}
                   </span>
                 ) : (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => act(() => audioApi.retry(i.id), 'Не удалось повторить')}
+                    onClick={() => act(() => audioApi.retry(i.id), t('speech.retryFailed'))}
                   >
-                    повторить
+                    {t('speech.retry')}
                   </button>
                 )}
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => act(() => audioApi.cancel(i.id), 'Не удалось снять заявку')}
+                  onClick={() => act(() => audioApi.cancel(i.id), t('speech.removeFailed'))}
                 >
-                  снять
+                  {t('speech.remove')}
                 </button>
               </li>
             ))}
@@ -148,24 +151,22 @@ export const AudioAdmin: React.FC = () => {
       </section>
 
       <section aria-labelledby="audio-admin-stale">
-        <h2 id="audio-admin-stale">Устаревшее</h2>
+        <h2 id="audio-admin-stale">{t('speech.stale')}</h2>
         {queue.stale.length === 0 ? (
-          <p className="audio-admin-empty">Устаревших дорожек нет</p>
+          <p className="audio-admin-empty">{t('speech.noStale')}</p>
         ) : (
           <ul className="audio-admin-list">
             {queue.stale.map((s) => (
               <li key={s.work_id} className="audio-admin-row">
-                <span>
-                  {s.work_title}: {s.stale}
-                </span>
+                <span>{t('speech.staleCount', { title: s.work_title, count: s.stale })}</span>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() =>
-                    act(() => audioApi.requeueStale(s.work_id), 'Не удалось поставить заново')
+                    act(() => audioApi.requeueStale(s.work_id), t('speech.retryStaleFailed'))
                   }
                 >
-                  поставить заново
+                  {t('speech.queueAgain')}
                 </button>
               </li>
             ))}

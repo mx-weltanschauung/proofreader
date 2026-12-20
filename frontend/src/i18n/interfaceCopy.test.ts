@@ -21,6 +21,7 @@ const localizedComponents = import.meta.glob<string>(
     '../components/ReaderComments.tsx',
     '../pages/admin/{CacheAdmin,FeedbackList,ReadersList,UsersList}.tsx',
     '../components/MeetingQuestions.tsx',
+    '../pages/admin/{AudioAdmin,ClosuresAdmin,CompositionsAdmin}.tsx',
     '../components/help/{HelpContext,MeetingHelp}.tsx',
     '../components/{CopyMcpUrl,StaticArchiveSection}.tsx',
     '../pages/admin/{AdminInstructions,CorpusRelations}.tsx',
