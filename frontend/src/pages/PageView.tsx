@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { TranslationLinks } from '../components/TranslationLinks';
 import toast from 'react-hot-toast';
@@ -394,7 +395,7 @@ const SinglePageView: React.FC = () => {
               ref={contentRef}
               className="page-html-content"
               data-page={page.page_number}
-              lang={work.language || 'ru'}
+              lang={corpusLanguageTag(work.language)}
               dangerouslySetInnerHTML={{ __html: htmlContent }}
             />
             <NoteScans containerRef={contentRef} work={work} revision={htmlContent} />

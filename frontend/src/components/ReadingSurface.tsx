@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { i18n as interfaceI18n } from '../i18n';
 import { languagePreferenceEnabled } from '../i18n/languages';
@@ -159,7 +160,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   work,
   noteScanWork = work,
   header,
-  language = work.language || 'ru',
+  language = work.language,
   sourceAnnotations = true,
   footer,
   toolbarExtra,
@@ -186,6 +187,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   readerComments,
 }) => {
   const { t, i18n } = useTranslation();
+  const textLanguage = corpusLanguageTag(language);
   // Номера полос — настройка чтения, а не состояние экрана: своё состояние
   // забывалось при каждом переходе на соседнюю главу, и выключивший номера
   // читатель получал их обратно.
@@ -509,8 +511,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
         <div
           ref={contentRef}
           className={`chapter-pages-content ${showPageInfo ? 'show-page-info' : ''}`}
-          lang={language}
-          dir={language === 'ru' ? undefined : 'auto'}
+          lang={textLanguage}
+          dir={textLanguage === 'ru' ? undefined : 'auto'}
         >
           {pages.length === 0 ? (
             <div className="empty-state">{emptyState ?? <p>{t('reading.empty')}</p>}</div>
@@ -575,8 +577,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           <div
             ref={footnotesRef}
             className="chapter-footnotes"
-            lang={language}
-            dir={language === 'ru' ? undefined : 'auto'}
+            lang={textLanguage}
+            dir={textLanguage === 'ru' ? undefined : 'auto'}
             dangerouslySetInnerHTML={{ __html: footnotesHtml }}
           />
         )}

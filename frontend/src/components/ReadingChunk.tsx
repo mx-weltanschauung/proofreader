@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { memo, useCallback, useLayoutEffect, useRef, useMemo } from 'react';
 import 'katex/dist/katex.min.css';
@@ -92,6 +93,7 @@ export const ReadingChunk = memo(function ReadingChunk({
   highlightTerms,
 }: ReadingChunkProps) {
   const language = useTranslation().i18n.language;
+  const textLanguage = corpusLanguageTag(work.language);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useKatex(rootRef, [stitched]);
@@ -125,8 +127,8 @@ export const ReadingChunk = memo(function ReadingChunk({
       ref={rootRef}
       onClick={followFootnote}
       className={`reading-chunk chapter-pages-content ${showPageInfo ? 'show-page-info' : ''}`}
-      lang={work.language || 'ru'}
-      dir={work.language && work.language !== 'ru' ? 'auto' : undefined}
+      lang={textLanguage}
+      dir={textLanguage === 'ru' ? undefined : 'auto'}
     >
       {pages.map((page, i) => {
         const { html, seamed } = stitched[i];

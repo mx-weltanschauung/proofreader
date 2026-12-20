@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
@@ -394,6 +395,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
               <div
                 key={i}
                 className="electronic-preview-section"
+                lang={corpusLanguageTag(saved.language, '')}
                 dangerouslySetInnerHTML={{ __html: part.html }}
               />
             ))}

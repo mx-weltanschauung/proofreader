@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -156,8 +157,8 @@ export function TranslatedPage({
           <h1
             lang={
               selectedChapter?.original_title && !selectedChapter.title
-                ? work.language
-                : translation.language
+                ? corpusLanguageTag(work.language)
+                : corpusLanguageTag(translation.language, '')
             }
           >
             {selectedChapter?.title || selectedChapter?.original_title || translation.title}
@@ -282,7 +283,7 @@ function PageTranslationEditor({
                 after={record.current_source ?? ''}
               />
             ) : (
-              <pre className="translation-source" lang={work.language || undefined}>
+              <pre className="translation-source" lang={corpusLanguageTag(work.language)}>
                 <code>{record.current_source}</code>
               </pre>
             )}

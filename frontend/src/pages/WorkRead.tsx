@@ -432,6 +432,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       <ReadingPosition
         contentRef={contentRef}
         firstPage={paragraph.pages[0]?.page_number ?? firstPage?.page_number}
+        interfaceLanguage={i18n.language}
         visiblePage={visiblePage}
         onRestore={positionRestored}
         notice={

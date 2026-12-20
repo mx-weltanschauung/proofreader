@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useId, useMemo, useState } from 'react';
@@ -119,7 +120,7 @@ function PageComparison({
           <div
             className="cross-references-page-text page-html-content"
             tabIndex={0}
-            lang={location.language ?? ''}
+            lang={corpusLanguageTag(location.language, '')}
             aria-label={t('refs.textLabel', { page: location.page_number })}
             role="region"
             dangerouslySetInnerHTML={{ __html: html }}
