@@ -5,15 +5,15 @@
  */
 export interface SearchHint {
   query: string;
-  meaning: string;
+  meaningKey: string;
 }
 
 export const SEARCH_HINTS: SearchHint[] = [
   {
     query: 'прибавочная стоимость',
-    meaning: 'несколько слов — все они должны быть на одной странице, в любом порядке',
+    meaningKey: 'search.hint.all',
   },
-  { query: '"что делать"', meaning: 'в кавычках — точная фраза, слова подряд и в этом порядке' },
-  { query: 'партия -меньшевики', meaning: 'минус перед словом — выбросить страницы, где оно есть' },
-  { query: 'Плеханов or Аксельрод', meaning: 'or между словами — достаточно любого из них' },
+  { query: '"что делать"', meaningKey: 'search.hint.phrase' },
+  { query: 'партия -меньшевики', meaningKey: 'search.hint.exclude' },
+  { query: 'Плеханов or Аксельрод', meaningKey: 'search.hint.either' },
 ];

@@ -11,7 +11,7 @@ describe('searchHints', () => {
     expect(SEARCH_HINTS.length).toBeGreaterThan(0);
     for (const hint of SEARCH_HINTS) {
       expect(hint.query.length).toBeGreaterThan(0);
-      expect(hint.meaning.length).toBeGreaterThan(0);
+      expect(hint.meaningKey.length).toBeGreaterThan(0);
     }
   });
 

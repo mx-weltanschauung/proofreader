@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -10,6 +11,7 @@ import { numericId, workPath } from '../utils/paths';
 import './WorkForm.css';
 
 export const WorkEdit: React.FC = () => {
+  const { t } = useTranslation();
   const { id: idParam } = useParams<{ id: string }>();
   const id = numericId(idParam);
   const navigate = useNavigate();
@@ -270,7 +272,7 @@ export const WorkEdit: React.FC = () => {
             >
               {WORK_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {workStatusLabel(s)}
+                  {workStatusLabel(s, t)}
                 </option>
               ))}
             </select>

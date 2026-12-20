@@ -32,9 +32,17 @@ func TestSearchHandler_TooShortQueryIs400(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: code %d, body %s", c.url, rec.Code, rec.Body.String())
 		}
-		var body map[string]string
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["message"] == "" {
-			t.Errorf("%s: ошибка не в форме {message}: %s", c.url, rec.Body.String())
+		var body struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+			Params  struct {
+				Min int `json:"min"`
+			} `json:"params"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil ||
+			body.Message != models.SearchTooShortMessage || body.Code != "search.too_short" ||
+			body.Params.Min != models.MinSearchQueryRunes {
+			t.Errorf("%s: неожиданный ответ: %s", c.url, rec.Body.String())
 		}
 		// Короткий запрос не должен доходить до хранилища: весь смысл порога
 		// в том, чтобы скана не было.

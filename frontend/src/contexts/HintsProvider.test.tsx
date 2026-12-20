@@ -1,3 +1,4 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { useRef } from 'react';
@@ -6,7 +7,7 @@ import { MemoryRouter, Link } from 'react-router-dom';
 import { HintsProvider } from './HintsProvider';
 import { useHints } from './hintsContext';
 import { HINTS_KEY, readHints } from '../hints/hintsStorage';
-import { HINTS, HINT_APPEAR_MS, type HintId } from '../hints/registry';
+import { HINT_APPEAR_MS, type HintId } from '../hints/registry';
 import { Header } from '../components/Header';
 import { FeatureHint } from '../components/FeatureHint';
 import { ReadingPreferencesProvider } from './ReadingPreferencesContext';
@@ -436,6 +437,6 @@ describe('приоритет на дереве, похожем на карточ
     // ровно ситуация карточки тома, где шапка сайта всегда на экране.
     sayVisible(true);
     advance(HINT_APPEAR_MS + 100);
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS['outline-depth'].text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.outline-depth'));
   });
 });

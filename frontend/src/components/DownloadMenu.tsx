@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { canEdit, useAuth } from '../hooks/useAuth';
 import { downloadAttachment } from '../utils/downloadAttachment';
@@ -7,16 +8,15 @@ import './DownloadMenu.css';
 
 /** Форматы в порядке убывания пользы для читателя. */
 const FORMATS = [
-  { id: 'epub', name: 'EPUB', hint: 'читалки и телефоны' },
-  { id: 'fb2', name: 'FB2', hint: 'читалки, привычные по флибусте' },
-  { id: 'pdf', name: 'PDF', hint: 'постранично, для печати' },
-  { id: 'md', name: 'Markdown', hint: 'исходный текст по полосам' },
+  { id: 'epub', name: 'EPUB' },
+  { id: 'fb2', name: 'FB2' },
+  { id: 'pdf', name: 'PDF' },
+  { id: 'md', name: 'Markdown' },
   {
     id: 'md-printed-pages',
-    name: 'Markdown с печатными страницами',
-    hint: 'абзацы как при чтении',
+    name: 'Markdown',
   },
-  { id: 'html', name: 'HTML', hint: 'открыть в браузере' },
+  { id: 'html', name: 'HTML' },
 ] as const;
 
 const PROOFREADING_FORMAT = 'proofreading';
@@ -47,12 +47,13 @@ function readRememberedFormat(): string | null {
 
 export function DownloadMenu({
   href,
-  label = 'Скачать',
+  label,
   electronic = false,
   risHref,
   audio = false,
   withToken = false,
 }: DownloadMenuProps) {
+  const { t, i18n } = useTranslation();
   const staff = useAuth((s) => canEdit(s.user));
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -99,7 +100,7 @@ export function DownloadMenu({
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [open]);
+  }, [open, i18n.language]);
 
   const remember = (format: string) => {
     try {
@@ -141,7 +142,7 @@ export function DownloadMenu({
         disabled={loadingFormat !== null}
         onClick={() => setOpen((v) => !v)}
       >
-        {label}
+        {label ?? t('download.open')}
         <svg
           className="download-menu__caret"
           width="10"
@@ -157,7 +158,7 @@ export function DownloadMenu({
       {loadingFormat && (
         <span role="status" className="download-menu__progress">
           <span className="download-menu__spinner" aria-hidden="true" />
-          {loadingFormat === 'pdf' ? 'Готовим PDF…' : 'Скачиваем…'}
+          {loadingFormat === 'pdf' ? t('download.preparingPdf') : t('download.inProgress')}
         </span>
       )}
 
@@ -188,8 +189,12 @@ export function DownloadMenu({
                       remember(format.id);
                     }}
                   >
-                    <span className="download-menu__name">{format.name}</span>
-                    <span className="download-menu__hint">{format.hint}</span>
+                    <span className="download-menu__name">
+                      {format.id === 'md-printed-pages'
+                        ? t('download.printedMarkdown')
+                        : format.name}
+                    </span>
+                    <span className="download-menu__hint">{t(`download.${format.id}`)}</span>
                   </a>
                 </li>
               );
@@ -210,7 +215,7 @@ export function DownloadMenu({
                   );
                 }}
               >
-                <span className="download-menu__name">Скачать текст с&nbsp;пометками вычитки</span>
+                <span className="download-menu__name">{t('download.proofreading')}</span>
               </button>
             </li>
           )}
@@ -226,8 +231,8 @@ export function DownloadMenu({
                   setOpen(false);
                 }}
               >
-                <span className="download-menu__name">RIS для Zotero</span>
-                <span className="download-menu__hint">библиографическая запись</span>
+                <span className="download-menu__name">{t('download.ris')}</span>
+                <span className="download-menu__hint">{t('download.risHint')}</span>
               </a>
             </li>
           )}
@@ -243,8 +248,8 @@ export function DownloadMenu({
                   setOpen(false);
                 }}
               >
-                <span className="download-menu__name">Аудио — плейлист .m3u</span>
-                <span className="download-menu__hint">для VLC и других плееров</span>
+                <span className="download-menu__name">{t('download.audio')}</span>
+                <span className="download-menu__hint">{t('download.audioHint')}</span>
               </a>
             </li>
           )}
@@ -252,7 +257,7 @@ export function DownloadMenu({
       )}
       {failed && (
         <p role="alert" className="download-menu__error">
-          Не удалось скачать.
+          {t('download.failed')}
         </p>
       )}
     </div>

@@ -88,11 +88,18 @@ export function downloadHref(url: string): string {
 }
 
 /** «45 с», «2 мин 30 с», «1 ч 02 мин». */
-export function formatDuration(ms: number): string {
+export function formatDuration(ms: number, locale = 'ru'): string {
   const total = Math.round(ms / 1000);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
+  if (locale !== 'ru') {
+    const unit = (value: number, name: string) =>
+      new Intl.NumberFormat(locale, { style: 'unit', unit: name }).format(value);
+    if (h > 0) return `${unit(h, 'hour')} ${unit(m, 'minute')}`;
+    if (m > 0) return `${unit(m, 'minute')} ${unit(s, 'second')}`;
+    return unit(s, 'second');
+  }
   if (h > 0) return `${h} ч ${String(m).padStart(2, '0')} мин`;
   if (m > 0) return `${m} мин ${String(s).padStart(2, '0')} с`;
   return `${s} с`;
@@ -110,8 +117,8 @@ export function formatClock(seconds: number): string {
 }
 
 /** «1,25×» — десятичная запятая, как в остальных текстах читальни. */
-export function formatRate(rate: number): string {
-  return `${String(rate).replace('.', ',')}×`;
+export function formatRate(rate: number, locale = 'ru'): string {
+  return `${new Intl.NumberFormat(locale).format(rate)}×`;
 }
 
 /** Состояние озвучки главы для кнопки сотрудника. */

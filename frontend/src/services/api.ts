@@ -123,9 +123,17 @@ const api = axios.create({
   baseURL: API_BASE_URL ? `${API_BASE_URL}/api` : '/api',
 });
 
+function readSessionToken(): string | null {
+  try {
+    return localStorage.getItem('token');
+  } catch {
+    return null;
+  }
+}
+
 // Add auth token to requests
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = readSessionToken();
   if (config.sessionToken !== undefined && (!token || config.sessionToken !== token)) {
     throw new Error('Сессия изменилась в другой вкладке');
   }
@@ -159,17 +167,19 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const sessionToken = error.config?.sessionToken;
-      if (sessionToken !== undefined && sessionToken !== localStorage.getItem('token')) {
+      if (sessionToken !== undefined && sessionToken !== readSessionToken()) {
         return Promise.reject(error);
       }
       // Роли без сохранённого пользователя (первый заход) достаётся прежнее
       // поведение — на /login, хуже нынешнего не будет.
       const isReader = storedUserRole() === 'reader';
-      localStorage.removeItem('token');
-      // Also clear the persisted auth store (zustand persist key), otherwise the
-      // route guard still sees isAuthenticated=true and bounces back to /works,
-      // causing an infinite 401 redirect loop once the token expires.
-      localStorage.removeItem('auth-storage');
+      try {
+        localStorage.removeItem('token');
+        // Без этого guard увидит прежний isAuthenticated и вернёт на закрытый маршрут.
+        localStorage.removeItem('auth-storage');
+      } catch {
+        // Если чтение хранилища запрещено, запрос и так ушёл без токена.
+      }
       // Токен снят и здесь (он истёк — слать его дальше незачем), а уход со
       // страницы — нет: см. keepPageOn401.
       if (error.config?.keepPageOn401) return Promise.reject(error);
@@ -187,7 +197,7 @@ api.interceptors.response.use(
 // Auth API
 export const authApi = {
   login: (email: string, password: string) =>
-    api.post<AuthResponse>('/auth/login', { email, password }),
+    api.post<AuthResponse>('/auth/login', { email, password }, { keepPageOn401: true }),
 
   // Вход читателя равен регистрации: нет такого ника — заводится.
   join: (nickname: string, password: string) =>

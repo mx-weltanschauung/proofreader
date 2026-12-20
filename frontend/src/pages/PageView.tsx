@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { TranslationLinks } from '../components/TranslationLinks';
 import toast from 'react-hot-toast';
 import { lazy, useEffect, useState, useRef } from 'react';
@@ -65,6 +66,7 @@ export const PageView: React.FC = () => {
 };
 
 const SinglePageView: React.FC = () => {
+  const { t } = useTranslation();
   // workId остаётся сырым сегментом адреса — usePageByNumber/useChaptersForPage
   // сами делают Number(workId) внутри себя (frontend/src/hooks/usePageByNumber.ts,
   // useChaptersForPage.ts) — на слагованном сегменте это дало бы NaN, поэтому
@@ -348,7 +350,7 @@ const SinglePageView: React.FC = () => {
           <div className="meta-item">
             <span className="meta-label">Статус:</span>
             <span className={`page-status status-${page.status}`}>
-              {pageStatusLabel(page.status)}
+              {pageStatusLabel(page.status, 'page', t)}
             </span>
           </div>
           {page.text_edited_at && (

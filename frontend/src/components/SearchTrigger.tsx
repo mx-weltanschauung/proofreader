@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useRef, useState } from 'react';
 import { SearchPanel } from './SearchPanel';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
@@ -17,8 +18,6 @@ interface SearchTriggerProps {
   compact?: boolean;
 }
 
-const DEFAULT_LABEL = 'Поиск по читальне';
-
 /**
  * Затравка вместо формы (задача 12): кнопка, открывающая SearchPanel, а не
  * собственное поле ввода. Кнопкой, а не input — намеренно: символы, набранные
@@ -32,6 +31,7 @@ export const SearchTrigger: React.FC<SearchTriggerProps> = ({
   label,
   compact = false,
 }) => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const hotkeyId = useId();
@@ -57,8 +57,8 @@ export const SearchTrigger: React.FC<SearchTriggerProps> = ({
     return () => unregisterSearchHotkeyCandidate(hotkeyId);
   }, [hotkeyId, compact]);
 
-  const accessibleLabel = label ?? DEFAULT_LABEL;
-  const placeholder = compact ? 'Поиск' : 'Слово, имя или «фраза в кавычках»';
+  const accessibleLabel = label ?? t('search.open');
+  const placeholder = compact ? t('search.shortLabel') : t('search.example');
   // Затравка показывает то, что читателю сейчас интереснее всего: живой
   // запрос страницы выдачи, иначе подсказку области (том/собрание), иначе
   // общий плейсхолдер. aria-label остаётся постоянным (DEFAULT_LABEL или

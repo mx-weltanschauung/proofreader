@@ -119,3 +119,13 @@ export function SpinnerIcon(p: IconProps) {
     </Svg>
   );
 }
+
+export function GlobeIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" />
+      <ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" />
+      <path d="M3 12h18" stroke="currentColor" />
+    </Svg>
+  );
+}

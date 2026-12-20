@@ -87,7 +87,7 @@ func (h *CatalogHandler) JournalSearch(w http.ResponseWriter, r *http.Request) {
 	quoted := strings.NewReplacer("«", `"`, "»", `"`).Replace(r.URL.Query().Get("q"))
 	q := models.NormalizeSearchText(quoted)
 	if models.SearchTextTooShort(q) {
-		writeError(w, http.StatusBadRequest, models.SearchTooShortMessage)
+		writeSearchTooShort(w)
 		return
 	}
 	from, errFrom := strconv.Atoi(r.URL.Query().Get("from"))

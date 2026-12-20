@@ -4,10 +4,10 @@ import { PageHit } from './SearchPageHit';
 import { catalogApi, type JournalHit } from '../services/catalog';
 import type { JournalDetail } from '../types';
 import { useAuth, canEdit } from '../hooks/useAuth';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorMessage, searchTooShortMessage } from '../utils/apiError';
 import { printedFolio } from '../utils/folio';
 import { issueDesignation } from '../utils/issueDesignation';
-import { isTooShortQuery, TOO_SHORT_MESSAGE } from '../utils/searchQuery';
+import { isTooShortQuery, MIN_QUERY_LENGTH } from '../utils/searchQuery';
 import '../pages/Search.css';
 import './PublicationCatalog.css';
 
@@ -139,7 +139,7 @@ export function JournalSearch({ journal, years }: JournalDetail) {
       {periodError && <p role="alert">{periodError}</p>}
       {q &&
         (isTooShortQuery(q) ? (
-          <p>{TOO_SHORT_MESSAGE}</p>
+          <p>{searchTooShortMessage(MIN_QUERY_LENGTH)}</p>
         ) : (
           <JournalResults
             key={JSON.stringify([journal.slug, q, from, to, offset, staff])}

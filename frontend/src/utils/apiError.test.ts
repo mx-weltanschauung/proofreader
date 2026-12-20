@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { i18n, loadNamespace } from '../i18n';
 import { apiErrorMessage, apiErrorStatus } from './apiError';
 
 describe('apiErrorMessage', () => {
@@ -40,5 +41,41 @@ describe('apiErrorStatus', () => {
     expect(apiErrorStatus(new Error('сеть'))).toBeUndefined();
     expect(apiErrorStatus(null)).toBeUndefined();
     expect(apiErrorStatus({ response: { status: 'нет' } })).toBeUndefined();
+  });
+});
+
+const response = (data: unknown) => ({ response: { data, status: 400 } });
+const legacy = { message: 'Слишком короткий запрос: не меньше двух символов' };
+const coded = { ...legacy, code: 'search.too_short', params: { min: 2 } };
+
+describe('перевод ошибок API', () => {
+  it('понимает старый и новый ответ в русской версии', () => {
+    expect(apiErrorMessage(response(legacy), 'Поиск не удался')).toBe(legacy.message);
+    expect(apiErrorMessage(response(coded), 'Поиск не удался')).toBe(legacy.message);
+  });
+
+  it('переводит известный код с корректными параметрами', async () => {
+    await loadNamespace('en', 'common');
+    await i18n.changeLanguage('en');
+    expect(apiErrorMessage(response(coded), 'Could not search')).toBe(
+      'Enter at least two characters to search',
+    );
+    expect(apiErrorMessage(response({ ...coded, params: { min: 3 } }), 'Could not search')).toBe(
+      'Enter at least 3 characters to search',
+    );
+  });
+
+  it('использует подпись текущего действия для остальных ответов в английской версии', async () => {
+    await loadNamespace('en', 'common');
+    await i18n.changeLanguage('en');
+    for (const err of [
+      response(legacy),
+      response('Сбой'),
+      response({ ...coded, params: { min: '<script>' } }),
+      response({ ...legacy, code: 'future.error' }),
+      new Error('network error'),
+    ]) {
+      expect(apiErrorMessage(err, 'Could not search')).toBe('Could not search');
+    }
   });
 });

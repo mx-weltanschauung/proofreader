@@ -1,10 +1,11 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { useRef } from 'react';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { FeatureHint } from './FeatureHint';
 import { HintsProvider } from '../contexts/HintsProvider';
-import { HINTS, HINT_APPEAR_MS, HINT_COUNT_MS, HINT_HIDE_MS } from '../hints/registry';
+import { HINT_APPEAR_MS, HINT_COUNT_MS, HINT_HIDE_MS } from '../hints/registry';
 import { readHints } from '../hints/hintsStorage';
 import {
   installHintHarness,
@@ -78,7 +79,7 @@ describe('выноска', () => {
     advance(HINT_APPEAR_MS - 100);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     advance(200);
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS['page-numbers'].text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.page-numbers'));
   });
 
   it('не появляется, пока якорь не виден', () => {
@@ -203,7 +204,7 @@ describe('выноска', () => {
     act(() => screen.getByText('дальше').click());
 
     advance(HINT_APPEAR_MS + 100);
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS['outline-depth'].text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.outline-depth'));
   });
 
   it('крестик закрывает подсказку навсегда', async () => {

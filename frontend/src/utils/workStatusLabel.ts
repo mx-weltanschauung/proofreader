@@ -1,19 +1,10 @@
+import type { TFunction } from 'i18next';
 import type { WorkStatus } from '../types';
-
-/**
- * Подпись статуса работы. Значения (`draft`, `in_progress`, `completed`,
- * `archived`) — данные: они уходят в API и лежат в базе, переводится только
- * показанное человеку.
- */
-const LABELS: Record<string, string> = {
-  draft: 'Черновик',
-  in_progress: 'В работе',
-  completed: 'Завершена',
-  archived: 'В архиве',
-};
-
-export function workStatusLabel(status: WorkStatus): string {
-  return LABELS[status] ?? status;
-}
+import { i18n } from '../i18n';
 
 export const WORK_STATUSES: WorkStatus[] = ['draft', 'in_progress', 'completed', 'archived'];
+
+/** Значение статуса хранится в API и БД. Переводится его подпись. */
+export function workStatusLabel(status: WorkStatus, t: TFunction = i18n.t): string {
+  return WORK_STATUSES.includes(status) ? t(`status.work.${status}`) : status;
+}

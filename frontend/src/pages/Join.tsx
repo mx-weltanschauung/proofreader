@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -21,7 +23,18 @@ function byteLength(s: string): number {
 export const Join: React.FC = () => {
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const { t } = useTranslation('auth');
+  useDocumentTitle(t('join.title'));
+  const [failure, setFailure] = useState<
+    { cause: unknown } | { validation: 'short' | 'long' } | null
+  >(null);
+  const error = failure
+    ? 'cause' in failure
+      ? apiErrorMessage(failure.cause, t('join.failed'))
+      : failure.validation === 'short'
+        ? t('join.passwordShort', { min: MIN_PASSWORD_LENGTH })
+        : t('join.passwordLong', { max: MAX_PASSWORD_BYTES })
+    : null;
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -36,17 +49,14 @@ export const Join: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setFailure(null);
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Пароль должен быть не короче ${MIN_PASSWORD_LENGTH} знаков`);
+      setFailure({ validation: 'short' });
       return;
     }
     if (byteLength(password) > MAX_PASSWORD_BYTES) {
-      setError(
-        `Пароль длиннее ${MAX_PASSWORD_BYTES} байт (кириллица и другие не-латинские буквы ` +
-          'занимают по два байта на знак — сократите пароль)',
-      );
+      setFailure({ validation: 'long' });
       return;
     }
 
@@ -56,7 +66,7 @@ export const Join: React.FC = () => {
       await join(nickname, password);
       navigate(returnPath, { replace: true });
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось записаться'));
+      setFailure({ cause: err });
     } finally {
       setIsLoading(false);
     }
@@ -65,10 +75,10 @@ export const Join: React.FC = () => {
   return (
     <div className="join-container">
       <div className="join-card">
-        <h1>Записаться в читальню</h1>
+        <h1>{t('join.title')}</h1>
         <form onSubmit={handleSubmit} className="join-form">
           <div className="form-group">
-            <label htmlFor="nickname">Имя</label>
+            <label htmlFor="nickname">{t('join.nickname')}</label>
             <input
               type="text"
               id="nickname"
@@ -79,7 +89,7 @@ export const Join: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">Пароль</label>
+            <label htmlFor="password">{t('password')}</label>
             <input
               type="password"
               id="password"
@@ -90,17 +100,18 @@ export const Join: React.FC = () => {
             />
           </div>
 
-          {error && <div className="error-message">{error}</div>}
+          {error && (
+            <div className="error-message" role="alert">
+              {error}
+            </div>
+          )}
 
           <button type="submit" disabled={isLoading} className="join-button">
-            {isLoading ? 'Секунду…' : 'Записаться'}
+            {isLoading ? t('join.submitting') : t('join.submit')}
           </button>
         </form>
 
-        <p className="join-warning">
-          Пароль восстановить нечем: почты мы не спрашиваем и сброса не делаем. Запишите его. Если
-          такое имя уже есть — введите свой пароль и войдёте; если нет — читатель заведётся сейчас.
-        </p>
+        <p className="join-warning">{t('join.warning')}</p>
       </div>
     </div>
   );

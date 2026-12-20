@@ -1,10 +1,11 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ReadingStreamBar } from './ReadingStreamBar';
 import { HintsProvider } from '../contexts/HintsProvider';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
-import { HINTS, HINT_APPEAR_MS } from '../hints/registry';
+import { HINT_APPEAR_MS } from '../hints/registry';
 import {
   installHintHarness,
   removeHintHarness,
@@ -45,6 +46,6 @@ describe('выноски панели чтения', () => {
     say(true);
     advance(HINT_APPEAR_MS + 100);
     // Из двух выносок панели «№» приоритетнее «Aa» (100 против 90).
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS['page-numbers'].text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.page-numbers'));
   });
 });

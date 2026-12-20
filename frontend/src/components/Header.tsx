@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next';
+import { InterfaceLanguageSelector } from './InterfaceLanguageSelector';
+import { languagePreferenceEnabled } from '../i18n/languages';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth, isAdmin, canEdit, isReader } from '../hooks/useAuth';
@@ -26,8 +29,6 @@ const DIRECT_PATHS = [
   '/admin/stats',
   '/staff',
 ];
-
-const CATALOG_LABEL = 'Каталог публикаций';
 
 // Служебные страницы, чьи ссылки находятся за «Все разделы». Скрытые
 // /documents/review должны перекрыть публичный /documents.
@@ -62,6 +63,7 @@ const HeaderLink: React.FC<{ to: string; pathname: string; children: React.React
 );
 
 export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ actionsRef }) => {
+  const { t } = useTranslation();
   const { siteName, siteTagline } = useSite();
   const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const { user, logout, isAuthenticated } = useAuth();
@@ -245,24 +247,24 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
               {siteTagline && <span className="logo-tagline">{siteTagline}</span>}
             </span>
           </Link>
-          <nav className="header-nav" aria-label="Разделы">
+          <nav className="header-nav" aria-label={t('nav.sections')}>
             <HeaderLink to="/concepts" pathname={location.pathname}>
-              Указатель
+              {t('nav.index')}
             </HeaderLink>
             <HeaderLink to="/collections" pathname={location.pathname}>
-              Подборки
+              {t('nav.collections')}
             </HeaderLink>
             <HeaderLink to="/documents" pathname={location.pathname}>
-              Статьи
+              {t('nav.articles')}
             </HeaderLink>
             {helpRequestsEnabled && (
               <HeaderLink to="/help-requests" pathname={location.pathname}>
-                Нужна помощь
+                {t('nav.helpRequests')}
               </HeaderLink>
             )}
             {isAuthenticated && user && (
               <HeaderLink to="/mine/read-later" pathname={location.pathname}>
-                Отложено
+                {t('nav.readLater')}
               </HeaderLink>
             )}
           </nav>
@@ -281,17 +283,18 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
           <NavLink
             to="/catalog"
             className="header-nav-link header-catalog-link"
-            aria-label={CATALOG_LABEL}
+            aria-label={t('nav.catalog')}
           >
             <CatalogIcon />
             <span className="header-catalog-label" aria-hidden="true">
-              {CATALOG_LABEL}
+              {t('nav.catalog')}
             </span>
           </NavLink>
         </div>
 
         <div className="header-right">
           <ReadingSettings />
+          {languagePreferenceEnabled() && <InterfaceLanguageSelector />}
 
           {isAuthenticated && user ? (
             <>
@@ -305,9 +308,10 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
                     <Link
                       to="/mine/comments#replies"
                       className="login-link header-replies"
-                      aria-label={`Непрочитанные ответы: ${repliesCount}`}
+                      aria-label={t('nav.unreadReplies', { count: repliesCount })}
                     >
-                      Ответы<span className="header-badge">{repliesCount}</span>
+                      {t('nav.replies')}
+                      <span className="header-badge">{repliesCount}</span>
                     </Link>
                   )}
                 </>
@@ -321,12 +325,12 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
               )}
               {helpRequestsEnabled && <HelpNotificationBadge key={user.id} />}
               <button onClick={logout} className="btn btn-secondary btn-sm">
-                Выйти
+                {t('nav.signOut')}
               </button>
             </>
           ) : (
             <Link to={joinPathFor(location.pathname, location.search)} className="login-link">
-              Записаться
+              {t('nav.join')}
             </Link>
           )}
         </div>
@@ -335,10 +339,10 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
       {/* Частые служебные разделы остаются в шапке; остальные — на странице
           «Все разделы». Публичная навигация у сотрудника та же, что у читателя. */}
       {canEdit(user) && (
-        <nav className="header-staff" aria-label="Служебное">
+        <nav className="header-staff" aria-label={t('nav.staff')}>
           <div className="header-staff-content">
             <HeaderLink to="/suggestions/queue" pathname={location.pathname}>
-              Предложения
+              {t('nav.suggestions')}
               {pendingCount !== null && pendingCount > 0 && (
                 <span className="header-badge">{pendingCount}</span>
               )}
@@ -346,10 +350,10 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
             {admin && (
               <>
                 <HeaderLink to="/admin/readers" pathname={location.pathname}>
-                  Читатели
+                  {t('nav.readers')}
                 </HeaderLink>
                 <HeaderLink to="/admin/stats" pathname={location.pathname}>
-                  Статистика
+                  {t('nav.statistics')}
                 </HeaderLink>
               </>
             )}
@@ -389,10 +393,10 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
                 }
                 onClick={toggleMenu}
               >
-                Все разделы
+                {t('nav.allSections')}
                 {(commentCount > 0 || (admin && unreadFeedback > 0)) && (
                   <span className="header-staff-dot">
-                    <span className="visually-hidden">Есть новые записи</span>
+                    <span className="visually-hidden">{t('nav.newEntries')}</span>
                   </span>
                 )}
               </button>
@@ -401,14 +405,14 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
                   id="header-staff-menu-panel"
                   className="header-staff-menu-panel"
                   role="group"
-                  aria-label="Все служебные разделы"
+                  aria-label={t('nav.staffSections')}
                 >
                   {staffGroups(admin, helpRequestsEnabled).map((group) => (
-                    <section key={group.id} aria-label={group.title}>
-                      <h3>{group.title}</h3>
+                    <section key={group.id} aria-label={t(group.title)}>
+                      <h3>{t(group.title)}</h3>
                       {group.links.map((link) => (
                         <Link key={link.to} to={link.to} onClick={closeMenu}>
-                          {link.label}
+                          {t(link.label)}
                           {link.count && (menuCounts[link.count] ?? 0) > 0 && (
                             <span className="header-badge">{menuCounts[link.count]}</span>
                           )}
@@ -417,7 +421,7 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
                     </section>
                   ))}
                   <Link className="header-staff-all-link" to="/staff" onClick={closeMenu}>
-                    Открыть страницу всех разделов
+                    {t('nav.openStaffSections')}
                   </Link>
                 </div>
               )}

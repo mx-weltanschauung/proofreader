@@ -127,13 +127,20 @@ func searchRefusal(err error) (status int, msg string, retryAfter int, ok bool) 
 func writeSearchError(w http.ResponseWriter, err error) {
 	status, msg, retry, ok := searchRefusal(err)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "Поиск не удался")
+		writeCodedError(w, http.StatusInternalServerError, "Поиск не удался", "search.failed", nil)
 		return
 	}
 	if retry > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		writeCodedError(w, status, msg, "search.busy", nil)
+		return
 	}
-	writeError(w, status, msg)
+	writeCodedError(w, status, msg, "search.timeout", nil)
+}
+
+func writeSearchTooShort(w http.ResponseWriter) {
+	writeCodedError(w, http.StatusBadRequest, models.SearchTooShortMessage, "search.too_short",
+		map[string]any{"min": models.MinSearchQueryRunes})
 }
 
 // Search — GET /api/search?q=…[&edition_id=…][&terms_only=1].
@@ -146,7 +153,7 @@ func (h *SearchHandler) Search(w http.ResponseWriter, r *http.Request) {
 	// До ветки terms_only: подсветка в режиме чтения ходит тем же маршрутом,
 	// и гонять для неё разбор односимвольного запроса незачем.
 	if models.SearchTextTooShort(q) {
-		writeError(w, http.StatusBadRequest, models.SearchTooShortMessage)
+		writeSearchTooShort(w)
 		return
 	}
 	editions, ok := parseIDList(r, "editions")
@@ -241,7 +248,7 @@ func (h *SearchHandler) Pages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if models.SearchTextTooShort(q) {
-		writeError(w, http.StatusBadRequest, models.SearchTooShortMessage)
+		writeSearchTooShort(w)
 		return
 	}
 	workID, ok := optionalInt64(r, "work_id")

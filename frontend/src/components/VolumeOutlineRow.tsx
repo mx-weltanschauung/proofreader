@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useId, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { RowLinks } from '../utils/outlineTranslations';
@@ -45,6 +46,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   translations,
   onToggle,
 }) => {
+  const { t } = useTranslation();
   const [cellsOpen, setCellsOpen] = useState(false);
   const rowId = useId();
   const subchaptersLabel = node.isOpen ? 'Скрыть подглавы' : 'Показать подглавы';
@@ -133,7 +135,7 @@ export const VolumeOutlineRow: React.FC<Props> = ({
               правый край плясал бы от строки к строке. */}
           <span className="vol-toc-ready">
             {segments.length > 0 && (
-              <span className="vol-toc-ready-bar" role="img" aria-label={readinessLabel(pages)}>
+              <span className="vol-toc-ready-bar" role="img" aria-label={readinessLabel(pages, t)}>
                 {segments.map((segment) => (
                   <i
                     key={segment.status}

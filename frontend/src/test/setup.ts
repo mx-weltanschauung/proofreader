@@ -1,5 +1,38 @@
 import '@testing-library/jest-dom';
-import { beforeEach } from 'vitest';
+import { beforeEach, vi } from 'vitest';
+import { i18n } from '../i18n';
+import { UI_LANGUAGE_KEY } from '../i18n/languages';
+
+vi.mock('../i18n/dictionaries', () => {
+  const fixtures = import.meta.glob<Record<string, string>>('../i18n/locales/*/*.json', {
+    import: 'default',
+    eager: true,
+  });
+  return {
+    fetchDictionary: async (language: string, namespace: string) => {
+      const fixture = fixtures[`../i18n/locales/${language}/${namespace}.json`];
+      if (!fixture) throw new Error(`Missing test dictionary: ${language}/${namespace}`);
+      return fixture;
+    },
+  };
+});
+
+const dictionaries = import.meta.glob<Record<string, string>>('../i18n/locales/ru/*.json', {
+  import: 'default',
+  eager: true,
+});
+for (const [path, messages] of Object.entries(dictionaries)) {
+  const namespace = path
+    .split('/')
+    .pop()!
+    .replace(/\.json$/, '');
+  i18n.addResourceBundle('ru', namespace, messages);
+}
+
+beforeEach(async () => {
+  localStorage.removeItem(UI_LANGUAGE_KEY);
+  await i18n.changeLanguage('ru');
+});
 import { setHelpRequestsEnabled } from '../services/helpAvailability';
 
 // Компонентные тесты монтируются без Layout, который читает статус с сервера.

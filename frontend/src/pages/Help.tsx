@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { clearHints } from '../hints/hintsStorage';
@@ -5,8 +6,9 @@ import { useHints } from '../contexts/hintsContext';
 import { CopyMcpUrl } from '../components/CopyMcpUrl';
 import { StaticArchiveSection } from '../components/StaticArchiveSection';
 import { useSite } from '../services/site';
-import { PAGE_STATUS_LABEL, PAGE_STATUS_MODIFIER, PAGE_STATUS_ORDER } from '../utils/pageStatus';
+import { PAGE_STATUS_MODIFIER, PAGE_STATUS_ORDER } from '../utils/pageStatus';
 import { scrollBehavior } from '../utils/motion';
+import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { SEARCH_HINTS } from '../utils/searchHints';
 // Образцы цветов обреза живут в стилях самого обреза; на этой странице
 // VolumeScale не смонтирован, поэтому его стили подгружаются явно.
@@ -43,6 +45,7 @@ const HELP_TOPICS = [
 const PROOFREADER_REPOSITORY = 'https://github.com/mx-weltanschauung/proofreader';
 
 export const Help: React.FC = () => {
+  const { t } = useTranslation();
   const { supportUrl } = useSite();
   const [reset, setReset] = useState(false);
   const hints = useHints();
@@ -202,7 +205,7 @@ export const Help: React.FC = () => {
                 className={`vol-scale-swatch is-${PAGE_STATUS_MODIFIER[status]}`}
                 aria-hidden="true"
               />
-              {PAGE_STATUS_LABEL[status]}
+              {pageStatusLabel(status, 'legend', t)}
             </li>
           ))}
         </ul>
@@ -257,8 +260,8 @@ export const Help: React.FC = () => {
         <dl className="help-search-syntax">
           {SEARCH_HINTS.map((hint) => (
             <Fragment key={hint.query}>
-              <dt>{hint.query}</dt>
-              <dd>{hint.meaning}</dd>
+              <dt lang="ru">{hint.query}</dt>
+              <dd>{t(hint.meaningKey)}</dd>
             </Fragment>
           ))}
         </dl>

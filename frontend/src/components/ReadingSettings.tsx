@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -19,55 +20,55 @@ import { FeatureHint } from './FeatureHint';
 import './ReadingSettings.css';
 
 const THEMES: { key: ThemeSetting; label: string }[] = [
-  { key: 'light', label: 'Светлая' },
-  { key: 'sepia', label: 'Сепия' },
-  { key: 'gray-dim', label: 'Приглушённая' },
-  { key: 'dark', label: 'Тёмная' },
-  { key: 'oled', label: 'OLED' },
-  { key: 'high-contrast', label: 'Контрастная' },
-  { key: 'auto', label: 'Как в системе' },
+  { key: 'light', label: 'settings.theme.light' },
+  { key: 'sepia', label: 'settings.theme.sepia' },
+  { key: 'gray-dim', label: 'settings.theme.gray-dim' },
+  { key: 'dark', label: 'settings.theme.dark' },
+  { key: 'oled', label: 'settings.theme.oled' },
+  { key: 'high-contrast', label: 'settings.theme.high-contrast' },
+  { key: 'auto', label: 'settings.theme.auto' },
 ];
 
 const FONTS: { key: FontFamilySetting; label: string; note: string }[] = [
-  { key: 'literata', label: 'Literata', note: 'книжная антиква' },
-  { key: 'fira', label: 'Fira Sans', note: 'гротеск' },
-  { key: 'andika', label: 'Andika', note: 'максимально различимые буквы' },
+  { key: 'literata', label: 'settings.font.literata', note: 'settings.fontNote.literata' },
+  { key: 'fira', label: 'settings.font.fira', note: 'settings.fontNote.fira' },
+  { key: 'andika', label: 'settings.font.andika', note: 'settings.fontNote.andika' },
 ];
 
 const LINE_HEIGHTS: { key: LineHeightSetting; label: string }[] = [
-  { key: 'tight', label: 'Плотный' },
-  { key: 'normal', label: 'Обычный' },
-  { key: 'loose', label: 'Свободный' },
-  { key: 'x-loose', label: 'Очень свободный' },
+  { key: 'tight', label: 'settings.lineHeight.tight' },
+  { key: 'normal', label: 'settings.lineHeight.normal' },
+  { key: 'loose', label: 'settings.lineHeight.loose' },
+  { key: 'x-loose', label: 'settings.lineHeight.x-loose' },
 ];
 
 const MEASURES: { key: MeasureSetting; label: string }[] = [
-  { key: 'narrow', label: '55 знаков' },
-  { key: 'normal', label: '65 знаков' },
-  { key: 'wide', label: '75 знаков' },
-  { key: 'full', label: 'Во всю ширину' },
+  { key: 'narrow', label: 'settings.measure.narrow' },
+  { key: 'normal', label: 'settings.measure.normal' },
+  { key: 'wide', label: 'settings.measure.wide' },
+  { key: 'full', label: 'settings.measure.full' },
 ];
 
 const SPACINGS: { key: SpacingSetting; label: string }[] = [
-  { key: 'normal', label: 'Обычные' },
-  { key: 'roomy', label: 'Просторные' },
-  { key: 'x-roomy', label: 'Очень просторные' },
+  { key: 'normal', label: 'settings.spacing.normal' },
+  { key: 'roomy', label: 'settings.spacing.roomy' },
+  { key: 'x-roomy', label: 'settings.spacing.x-roomy' },
 ];
 
 const PARAGRAPHS: { key: ParagraphSetting; label: string }[] = [
-  { key: 'indent', label: 'Красная строка' },
-  { key: 'spaced', label: 'Отбивка' },
+  { key: 'indent', label: 'settings.paragraph.indent' },
+  { key: 'spaced', label: 'settings.paragraph.spaced' },
 ];
 
 /** Булева настройка в том же виде, что и остальные ряды выбора. */
 const PAGE_NUMBERS: { key: 'on' | 'off'; label: string }[] = [
-  { key: 'on', label: 'Показывать' },
-  { key: 'off', label: 'Скрывать' },
+  { key: 'on', label: 'settings.pageNumbers.on' },
+  { key: 'off', label: 'settings.pageNumbers.off' },
 ];
 
 const ALIGNS: { key: AlignSetting; label: string }[] = [
-  { key: 'left', label: 'По левому краю' },
-  { key: 'justify', label: 'По формату' },
+  { key: 'left', label: 'settings.align.left' },
+  { key: 'justify', label: 'settings.align.justify' },
 ];
 
 /** A labelled row of mutually exclusive choices, exposed as an ARIA radiogroup. */
@@ -84,6 +85,7 @@ function Choice<K extends string>({
   onChange: (key: K) => void;
   variant?: 'swatch' | 'font';
 }) {
+  const { t } = useTranslation();
   const id = useId();
   return (
     <div className="rs-group">
@@ -103,13 +105,13 @@ function Choice<K extends string>({
             aria-checked={value === o.key}
             // Without this the accessible name would swallow the note as well
             // ("Fira Sans гротеск"), which is not what anyone would call it.
-            aria-label={o.label}
+            aria-label={t(o.label)}
             className={`rs-choice${value === o.key ? ' is-active' : ''}`}
             data-value={o.key}
             onClick={() => onChange(o.key)}
           >
-            <span className="rs-choice-label">{o.label}</span>
-            {o.note && <span className="rs-choice-note">{o.note}</span>}
+            <span className="rs-choice-label">{t(o.label)}</span>
+            {o.note && <span className="rs-choice-note">{t(o.note)}</span>}
           </button>
         ))}
       </div>
@@ -118,6 +120,7 @@ function Choice<K extends string>({
 }
 
 export const ReadingSettings: React.FC = () => {
+  const { t } = useTranslation();
   const { prefs, setPref, reset } = useReadingPrefs();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -153,7 +156,7 @@ export const ReadingSettings: React.FC = () => {
         ref={toggleRef}
         type="button"
         className="reading-settings-toggle"
-        aria-label="Настройки чтения"
+        aria-label={t('settings.open')}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -183,23 +186,28 @@ export const ReadingSettings: React.FC = () => {
             >
               <div className="rs-head">
                 <h2 className="rs-title" id={titleId}>
-                  Как читать
+                  {t('settings.title')}
                 </h2>
-                <button type="button" className="rs-close" aria-label="Закрыть" onClick={close}>
+                <button
+                  type="button"
+                  className="rs-close"
+                  aria-label={t('action.close')}
+                  onClick={close}
+                >
                   <span aria-hidden="true">✕</span>
                 </button>
               </div>
 
               <div className="rs-body">
                 <Choice
-                  label="Тема"
+                  label={t('settings.theme')}
                   variant="swatch"
                   options={THEMES}
                   value={prefs.theme}
                   onChange={set('theme')}
                 />
                 <Choice
-                  label="Шрифт"
+                  label={t('settings.font')}
                   variant="font"
                   options={FONTS}
                   value={prefs.fontFamily}
@@ -208,13 +216,13 @@ export const ReadingSettings: React.FC = () => {
 
                 <div className="rs-group">
                   <div className="rs-label" id={`${titleId}-size`}>
-                    Кегль
+                    {t('settings.fontSize')}
                   </div>
                   <div className="rs-stepper" role="group" aria-labelledby={`${titleId}-size`}>
                     <button
                       type="button"
                       className="rs-step"
-                      aria-label="Уменьшить кегль"
+                      aria-label={t('settings.smaller')}
                       disabled={prefs.fontSize <= FONT_SIZE_MIN}
                       onClick={() => setSize(-1)}
                     >
@@ -224,7 +232,7 @@ export const ReadingSettings: React.FC = () => {
                     <button
                       type="button"
                       className="rs-step"
-                      aria-label="Увеличить кегль"
+                      aria-label={t('settings.larger')}
                       disabled={prefs.fontSize >= FONT_SIZE_MAX}
                       onClick={() => setSize(1)}
                     >
@@ -234,31 +242,31 @@ export const ReadingSettings: React.FC = () => {
                 </div>
 
                 <Choice
-                  label="Интерлиньяж"
+                  label={t('settings.lineHeight')}
                   options={LINE_HEIGHTS}
                   value={prefs.lineHeight}
                   onChange={set('lineHeight')}
                 />
                 <Choice
-                  label="Ширина колонки"
+                  label={t('settings.measure')}
                   options={MEASURES}
                   value={prefs.measure}
                   onChange={set('measure')}
                 />
                 <Choice
-                  label="Интервалы"
+                  label={t('settings.spacing')}
                   options={SPACINGS}
                   value={prefs.spacing}
                   onChange={set('spacing')}
                 />
                 <Choice
-                  label="Абзацы"
+                  label={t('settings.paragraph')}
                   options={PARAGRAPHS}
                   value={prefs.paragraph}
                   onChange={set('paragraph')}
                 />
                 <Choice
-                  label="Выключка"
+                  label={t('settings.align')}
                   options={ALIGNS}
                   value={prefs.align}
                   onChange={set('align')}
@@ -268,16 +276,16 @@ export const ReadingSettings: React.FC = () => {
                     своё состояние экрана. Здесь она названа полностью — в
                     панелях на подпись места нет. */}
                 <Choice
-                  label="Номера страниц"
+                  label={t('settings.pageNumbers')}
                   options={PAGE_NUMBERS}
                   value={prefs.pageNumbers ? 'on' : 'off'}
                   onChange={(key) => setPref('pageNumbers', key === 'on')}
                 />
                 <Choice
-                  label="Комментарии читателей"
+                  label={t('settings.comments')}
                   options={[
-                    { key: 'on', label: 'Включить' },
-                    { key: 'off', label: 'Выключить' },
+                    { key: 'on', label: 'settings.comments.on' },
+                    { key: 'off', label: 'settings.comments.off' },
                   ]}
                   value={prefs.readerComments ? 'on' : 'off'}
                   onChange={(key) => setPref('readerComments', key === 'on')}
@@ -286,10 +294,10 @@ export const ReadingSettings: React.FC = () => {
 
               <div className="rs-foot">
                 <Link className="rs-help-link" to="/help" onClick={close}>
-                  Возможности читальни
+                  {t('settings.help')}
                 </Link>
                 <button type="button" className="rs-reset" onClick={reset}>
-                  Сбросить всё
+                  {t('settings.reset')}
                 </button>
               </div>
             </div>

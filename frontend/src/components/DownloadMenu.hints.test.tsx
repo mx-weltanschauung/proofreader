@@ -1,9 +1,10 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DownloadMenu } from './DownloadMenu';
 import { HintsProvider } from '../contexts/HintsProvider';
-import { HINTS, HINT_APPEAR_MS } from '../hints/registry';
+import { HINT_APPEAR_MS } from '../hints/registry';
 import {
   installHintHarness,
   removeHintHarness,
@@ -30,6 +31,6 @@ describe('выноска скачивания', () => {
 
     say(true);
     advance(HINT_APPEAR_MS + 100);
-    expect(screen.getByRole('status')).toHaveTextContent(HINTS.download.text);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('hint.download'));
   });
 });
