@@ -5,13 +5,11 @@ const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
     '../components/FilterCombobox.tsx',
-    '../pages/{CollectionForm,CollectionProgramForm,CollectionProgramReviewQueue}.tsx',
     '../components/{BlockPicker,CutPicker,DocumentAnnotationEditor,DocumentAnnotations,DocumentNotes,DocumentToc}.tsx',
     '../components/{AudioPanel,AudioQueueControl,AudioRow,RecordingManager,VolumeAudio}.tsx',
     '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks,WorkVolumeFields}.tsx',
     '../components/{AskAiButton,AuthorBibliography,AuthorEvents,AuthorFilters,AuthorPublications,ConceptAddressPanel,ConceptArticleBlock,ConceptEntryExpand,ConceptFragmentBlock,ConceptFragmentStream}.tsx',
     '../components/{MarkdownEditor,TranslationScopeFields}.tsx',
-    '../pages/{PageEditor,PageSuggest,SuggestionQueue}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
     '../pages/admin/{DownloadsStats,SettingsAdmin,StatsAdmin,TrafficChart,VisiblePagesStats}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
@@ -27,7 +25,8 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{CopyMcpUrl,StaticArchiveSection}.tsx',
     '../pages/admin/{AdminInstructions,CorpusRelations}.tsx',
     '../pages/Help.tsx',
-    '../pages/{AuthorDetail,Catalog,ChapterView,CollectionList,CollectionRead,CollectionView,CommentPages,ConceptView,Dashboard,DocumentForm,DocumentList,DocumentReviewQueue,DocumentView,Feedback,Join,Login,MyNotes,MyReadLater,MySuggestions,PageRangeView,PageView,PrintedPageLink,Releases,Search,StaffSections,TranslatedPage,TranslationAlignment,TranslationContents,TranslationSettings,TranslationView,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
+    '../components/help/{HelpLists,HelpNotificationBadge}.tsx',
+    '../pages/{AuthorDetail,Catalog,ChapterView,CollectionForm,CollectionList,CollectionProgramForm,CollectionProgramReviewQueue,CollectionRead,CollectionView,CommentPages,ConceptView,Dashboard,DocumentForm,DocumentList,DocumentReviewQueue,DocumentView,Feedback,HelpBoard,HelpRequestForm,HelpRequestView,HelpReviewQueue,HelpSubscriptions,Join,Login,MyNotes,MyReadLater,MySuggestions,PageEditor,PageRangeView,PageSuggest,PageView,PrintedPageLink,Releases,Search,StaffSections,SuggestionQueue,TranslatedPage,TranslationAlignment,TranslationContents,TranslationSettings,TranslationView,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );

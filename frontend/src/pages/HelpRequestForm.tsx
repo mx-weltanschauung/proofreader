@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -47,6 +48,7 @@ export function HelpRequestForm() {
 }
 
 function RequestForm({ search }: { search: string }) {
+  const { t } = useTranslation('helpRequests');
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -67,13 +69,14 @@ function RequestForm({ search }: { search: string }) {
     numbering_style?: string;
   }>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const key = useRef('');
   const nextRange = useRef(0);
   const [work, chapter] = kind !== 'review' ? (chapterIds(material) ?? []) : [];
   const chapterKey = `${work}/${chapter}`;
   const limits = bounds?.key === chapterKey ? bounds : undefined;
-  useDocumentTitle('Попросить о помощи');
+  useDocumentTitle(t('board.create'));
 
   useEffect(() => {
     if (!work || !chapter) return;
@@ -100,9 +103,9 @@ function RequestForm({ search }: { search: string }) {
   if (!isAuthenticated) {
     return (
       <div className="help-page">
-        <h1>Попросить о помощи</h1>
+        <h1>{t('board.create')}</h1>
         {nearMaterial && <NearbyHelp material={nearMaterial} />}
-        <Link to={joinPathFor(location.pathname, location.search)}>Войти в Читальню</Link>
+        <Link to={joinPathFor(location.pathname, location.search)}>{t('form.signIn')}</Link>
       </div>
     );
   }
@@ -116,7 +119,7 @@ function RequestForm({ search }: { search: string }) {
   async function publish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    setError('');
+    setFailure(null);
     setBusy(true);
     try {
       if (!key.current) key.current = createHelpKey();
@@ -132,7 +135,7 @@ function RequestForm({ search }: { search: string }) {
       });
       navigate(helpPath(result.id));
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось отправить просьбу. Попробуйте ещё раз'));
+      setFailure({ cause: err, key: 'form.submitFailed' });
     } finally {
       setBusy(false);
     }
@@ -140,13 +143,13 @@ function RequestForm({ search }: { search: string }) {
 
   return (
     <div className="help-page">
-      <Link to="/help-requests">К доске просьб</Link>
-      <h1>Попросить о помощи</h1>
+      <Link to="/help-requests">{t('board.back')}</Link>
+      <h1>{t('board.create')}</h1>
       {nearMaterial && <NearbyHelp material={nearMaterial} />}
-      <p>Просьба появится на доске после проверки редакцией.</p>
+      <p>{t('form.reviewNotice')}</p>
       <form className="help-form" onSubmit={(event) => void publish(event)}>
         <label>
-          <span id="help-kind-label">Вид помощи</span>
+          <span id="help-kind-label">{t('board.kind')}</span>
           <select
             aria-labelledby="help-kind-label"
             value={kind}
@@ -156,23 +159,23 @@ function RequestForm({ search }: { search: string }) {
               if (next === 'review') setRanges([]);
             }}
           >
-            {Object.entries(HELP_KINDS).map(([value, name]) => (
+            {Object.keys(HELP_KINDS).map((value) => (
               <option key={value} value={value}>
-                {name}
+                {t(`kind.${value}`)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Заголовок
-          <input name="title" required maxLength={160} placeholder="Сверить сноски в главе" />
+          {t('form.title')}
+          <input name="title" required maxLength={160} placeholder={t('form.titleExample')} />
         </label>
         <label>
           {kind === 'review'
-            ? 'Ссылка на вашу статью'
+            ? t('form.articleLink')
             : kind === 'source'
-              ? 'Ссылка на материал (необязательно)'
-              : 'Ссылка на материал'}
+              ? t('form.optionalLink')
+              : t('form.link')}
           <input
             value={material}
             required={kind !== 'source'}
@@ -186,55 +189,49 @@ function RequestForm({ search }: { search: string }) {
           />
           <span className="help-meta" id="help-material-hint">
             {kind === 'review'
-              ? 'Если статья ещё в черновике, ссылку увидите только вы'
+              ? t('form.privateDraft')
               : kind === 'source'
-                ? 'Если адрес неизвестен, оставьте поле пустым и приведите цитату или вопрос ниже'
-                : 'Скопируйте адрес материала в Читальне. Для работы по диапазонам нужна ссылка на главу'}
+                ? t('form.noLink')
+                : t('form.chapterLinkHelp')}
           </span>
         </label>
         <label>
-          <span id="help-description-label">Что нужно сделать и какой результат вы ждёте</span>
+          <span id="help-description-label">{t('form.summary')}</span>
           <textarea
             aria-labelledby="help-description-label"
             name="description"
             rows={5}
             required
             maxLength={4000}
-            placeholder={
-              kind === 'source'
-                ? 'В каком журнале и номере впервые напечатали эту цитату?'
-                : 'Сверить сноски на с. 24–28 и отметить расхождения'
-            }
+            placeholder={kind === 'source' ? t('form.sourceExample') : t('form.proofreadExample')}
           />
-          {kind === 'review' && (
-            <span className="help-meta">
-              Описание увидят все читатели. Оставьте текст черновика в статье
-            </span>
-          )}
+          {kind === 'review' && <span className="help-meta">{t('form.publicDescription')}</span>}
         </label>
         <div className="help-range">
           <label>
-            Объём работы (необязательно)
-            <input name="workload" maxLength={160} placeholder="Пять полос, около получаса" />
+            {t('form.workload')}
+            <input name="workload" maxLength={160} placeholder={t('form.workloadExample')} />
           </label>
           <label>
-            Желательная дата (необязательно)
+            {t('form.date')}
             <input name="due_date" type="date" />
           </label>
         </div>
         {!!chapter && (
           <fieldset>
-            <legend>Диапазоны по главе</legend>
+            <legend>{t('form.ranges')}</legend>
             {limits && (
               <p className="help-meta">
-                Полосы главы {limits.start}–{limits.end}
+                {t('form.pageRange', { from: limits.start, to: limits.end })}
                 {(limits.page_offset !== 0 || limits.numbering_style === 'roman') &&
                   printedFolio(limits.start, limits) &&
                   printedFolio(limits.end, limits) && (
                     <>
                       {' '}
-                      · Печатные страницы {printedFolio(limits.start, limits)}–
-                      {printedFolio(limits.end, limits)}
+                      {t('form.printedRange', {
+                        from: printedFolio(limits.start, limits),
+                        to: printedFolio(limits.end, limits),
+                      })}
                     </>
                   )}
               </p>
@@ -242,9 +239,9 @@ function RequestForm({ search }: { search: string }) {
             {ranges.map((range, index) => (
               <div className="help-range" key={range.id}>
                 <label>
-                  Первая полоса
+                  {t('form.first')}
                   <input
-                    aria-label={`Первая полоса, часть ${index + 1}`}
+                    aria-label={t('form.firstAt', { number: index + 1 })}
                     type="number"
                     min={limits?.start ?? 1}
                     max={limits?.end}
@@ -254,9 +251,9 @@ function RequestForm({ search }: { search: string }) {
                   />
                 </label>
                 <label>
-                  Последняя полоса
+                  {t('form.last')}
                   <input
-                    aria-label={`Последняя полоса, часть ${index + 1}`}
+                    aria-label={t('form.lastAt', { number: index + 1 })}
                     type="number"
                     min={range.start || limits?.start || 1}
                     max={limits?.end}
@@ -270,7 +267,7 @@ function RequestForm({ search }: { search: string }) {
                   type="button"
                   onClick={() => setRanges((items) => items.filter((item) => item.id !== range.id))}
                 >
-                  Убрать диапазон
+                  {t('form.removeRange')}
                 </button>
               </div>
             ))}
@@ -283,7 +280,7 @@ function RequestForm({ search }: { search: string }) {
                   setRanges((items) => [...items, { id, start: '', end: '' }]);
                 }}
               >
-                Добавить диапазон
+                {t('form.addRange')}
               </button>
             )}
           </fieldset>
@@ -291,7 +288,7 @@ function RequestForm({ search }: { search: string }) {
         {error && <p role="alert">{error}</p>}
         <div>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Отправляем…' : 'Отправить на проверку'}
+            {busy ? t('form.submitting') : t('form.submit')}
           </button>
         </div>
       </form>
@@ -300,13 +297,14 @@ function RequestForm({ search }: { search: string }) {
 }
 
 function NearbyHelp({ material }: { material: string }) {
+  const { t } = useTranslation('helpRequests');
   return (
     <section aria-labelledby="help-nearby-title">
-      <h2 id="help-nearby-title">Открытые просьбы по материалу</h2>
+      <h2 id="help-nearby-title">{t('board.openForMaterial')}</h2>
       <HelpList
         key={material}
         filters={{ material, only_open: true }}
-        emptyLabel="Открытых просьб по этому материалу пока нет"
+        emptyLabel={t('form.noNearby')}
       />
     </section>
   );

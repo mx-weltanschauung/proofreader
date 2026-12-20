@@ -251,7 +251,13 @@ function HelpRequestRoutes() {
       </p>
     );
   }
-  return enabled ? <Outlet /> : <Navigate to="/" replace />;
+  return enabled ? (
+    <TranslationScope namespace={routeNamespaces['/help-requests']}>
+      <Outlet />
+    </TranslationScope>
+  ) : (
+    <Navigate to="/" replace />
+  );
 }
 
 function App() {
