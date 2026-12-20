@@ -131,7 +131,7 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Чтец', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
 
     expect(await screen.findByRole('link', { name: 'Ранний Маркс' })).toHaveAttribute(
       'href',
@@ -151,7 +151,7 @@ describe('читатели глазами администратора', () => {
     vi.mocked(collectionsApi.remove).mockReturnValue(ok(undefined));
     renderList();
     await screen.findByText('Чтец');
-    await userEvent.click(screen.getByRole('button', { name: 'Чтец', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
     await screen.findByRole('link', { name: 'Ранний Маркс' });
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Снять' })[0]);
@@ -185,7 +185,7 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Чтец', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
 
     expect(await screen.findByText('снята с публикации')).toBeInTheDocument();
     expect(screen.queryByText('черновик')).toBeNull();
@@ -220,8 +220,8 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Чтец', exact: true }));
-    await userEvent.click(screen.getByRole('button', { name: 'книгочей', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
+    await userEvent.click(screen.getByRole('button', { name: 'книгочей' }));
     await screen.findByText('Книгочеева');
 
     releaseFirst();
