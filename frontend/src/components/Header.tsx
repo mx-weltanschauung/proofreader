@@ -9,6 +9,7 @@ import { readerCommentsApi, suggestionsApi } from '../services/api';
 import { HelpNotificationBadge } from './help/HelpNotificationBadge';
 import { ReadingSettings } from './ReadingSettings';
 import { feedbackApi } from '../services/api';
+import { endReaderImpersonation, readerImpersonation } from '../services/session';
 import { roleLabel } from '../utils/roleLabel';
 import { joinPathFor } from '../utils/returnUrl';
 import { STAFF_GROUPS, staffGroups } from '../utils/staffNavigation';
@@ -67,6 +68,12 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
   const { siteName, siteTagline } = useSite();
   const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const { user, logout, isAuthenticated } = useAuth();
+  useEffect(() => {
+    if (!readerImpersonation) return;
+    const remaining = Date.parse(readerImpersonation.expires_at) - Date.now();
+    const timer = window.setTimeout(endReaderImpersonation, Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, []);
   const headerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -324,9 +331,11 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
                 </span>
               )}
               {helpRequestsEnabled && <HelpNotificationBadge key={user.id} />}
-              <button onClick={logout} className="btn btn-secondary btn-sm">
-                {t('nav.signOut')}
-              </button>
+              {!readerImpersonation && (
+                <button onClick={logout} className="btn btn-secondary btn-sm">
+                  {t('nav.signOut')}
+                </button>
+              )}
             </>
           ) : (
             <Link to={joinPathFor(location.pathname, location.search)} className="login-link">
@@ -335,6 +344,19 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
           )}
         </div>
       </div>
+
+      {readerImpersonation && (
+        <div className="header-reader-session">
+          <span>{t('impersonation.active', { nickname: readerImpersonation.user.nickname })}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={endReaderImpersonation}
+          >
+            {t('impersonation.return')}
+          </button>
+        </div>
+      )}
 
       {/* Частые служебные разделы остаются в шапке; остальные — на странице
           «Все разделы». Публичная навигация у сотрудника та же, что у читателя. */}

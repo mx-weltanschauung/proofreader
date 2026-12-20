@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gorilla/mux"
 
 	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
@@ -324,6 +327,64 @@ func (h *AuthHandler) respondWithToken(w http.ResponseWriter, user *models.User)
 	})
 }
 
+// Impersonate starts a temporary reader session for a current administrator.
+func (h *AuthHandler) Impersonate(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.GetUserFromContext(r.Context())
+	if !ok || claims.Role != models.RoleAdministrator || claims.ImpersonatorID != 0 {
+		writeError(w, http.StatusForbidden, "Войти как читатель может только администратор")
+		return
+	}
+	id, err := strconv.ParseInt(mux.Vars(r)["id"], 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "Некорректный номер читателя")
+		return
+	}
+	// Роль в обычном токене может устареть после изменения учётной записи.
+	actor, err := h.userRepo.GetByID(r.Context(), claims.UserID)
+	switch {
+	case storageNotFound(err):
+		writeError(w, http.StatusForbidden, "Войти как читатель может только администратор")
+		return
+	case err != nil:
+		log.Printf("load impersonating administrator: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось проверить права администратора")
+		return
+	case actor.Role != models.RoleAdministrator:
+		writeError(w, http.StatusForbidden, "Войти как читатель может только администратор")
+		return
+	}
+	reader, err := h.userRepo.GetByID(r.Context(), id)
+	switch {
+	case storageNotFound(err):
+		writeError(w, http.StatusNotFound, "Читатель не найден")
+		return
+	case err != nil:
+		log.Printf("load impersonated reader: %v", err)
+		writeError(w, http.StatusInternalServerError, "Не удалось открыть учётную запись читателя")
+		return
+	case reader.Role != models.RoleReader:
+		writeError(w, http.StatusNotFound, "Читатель не найден")
+		return
+	}
+	token, expires, err := h.authService.GenerateImpersonationToken(reader, claims)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "Сеанс администратора истёк")
+		return
+	}
+	log.Printf("reader impersonation started: administrator_id=%d reader_id=%d expires_at=%s",
+		actor.ID, reader.ID, expires.Format(time.RFC3339))
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSONStatus(w, http.StatusOK, struct {
+		User      UserResponse `json:"user"`
+		Token     string       `json:"token"`
+		ExpiresAt time.Time    `json:"expires_at"`
+	}{
+		User:      UserResponse{ID: reader.ID, Role: reader.Role, Nickname: reader.Nickname},
+		Token:     token,
+		ExpiresAt: expires,
+	})
+}
+
 // Me returns the current authenticated user
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	// Ключ контекста берём у middleware, а не строкой: там он объявлен
@@ -348,7 +409,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	// достаточно редко, чтобы не мешать, и достаточно часто, чтобы
 	// девяностосуточный срок не истёк у живого читателя.
 	const refreshAfter = 7 * 24 * time.Hour
-	if claims.Role == models.RoleReader && claims.IssuedAt != nil &&
+	if claims.ImpersonatorID == 0 && claims.Role == models.RoleReader && claims.IssuedAt != nil &&
 		time.Since(claims.IssuedAt.Time) > refreshAfter {
 		// БЛОКЕР рецензии: токен раньше перевыпускался прямо из claims, без
 		// обращения к базе. Читатель, чья учётка на этой неделе удалена
@@ -406,6 +467,10 @@ func (h *AuthHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	if claims.Role != models.RoleReader {
 		writeError(w, http.StatusForbidden,
 			"Учётную запись сотрудника снимает администратор")
+		return
+	}
+	if claims.ImpersonatorID != 0 {
+		writeError(w, http.StatusForbidden, "Удалить учётную запись может только её владелец")
 		return
 	}
 	if err := h.userRepo.DeleteReader(context.Background(), claims.UserID); err != nil {

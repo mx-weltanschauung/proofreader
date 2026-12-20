@@ -8,6 +8,7 @@ import {
   authApi,
   marginNotesApi,
 } from '../services/api';
+import { readerImpersonation } from '../services/session';
 import type { Collection, Document, RejectReason, SuggestionRow } from '../types';
 import { useAuth } from '../hooks/useAuth';
 import { ReadLaterShelf } from '../components/ReadLaterShelf';
@@ -376,7 +377,7 @@ export const MySuggestions: React.FC = () => {
         </Link>
       </div>
 
-      {user?.role === 'reader' && (
+      {user?.role === 'reader' && !readerImpersonation && (
         <section className="mine-section mine-leave">
           <h2 className="my-suggestions-section-title">Уйти из читальни</h2>
           <p>

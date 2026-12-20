@@ -418,6 +418,7 @@ var routeAccess = map[string]access{
 	// данные, поэтому не staff, а admin — и проверяется роль, а не факт входа.
 	"GET /api/readers":                        accessAdmin,
 	"GET /api/readers/{nickname}/collections": accessAdmin,
+	"POST /api/readers/{id}/impersonate":      accessAdmin,
 	"GET /api/feedback":                       accessAdmin,
 	"GET /api/feedback/unread-count":          accessAdmin,
 	"PATCH /api/feedback/{id}":                accessAdmin,

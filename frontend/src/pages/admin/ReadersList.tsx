@@ -1,7 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { readersApi, collectionsApi } from '../../services/api';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../../hooks/useAuth';
+import { authApi, readersApi, collectionsApi } from '../../services/api';
+import { readSessionToken, startReaderImpersonation } from '../../services/session';
 import type { AdminReader, AdminReaderCollection } from '../../types';
 import { apiErrorMessage } from '../../utils/apiError';
 import { russianDate } from '../../utils/russianDate';
@@ -14,11 +17,11 @@ const READER_LIST_CAP = 200;
 
 /**
  * Читатели глазами администратора: путь по жалобе от имени из письма до кнопки
- * снятия подборки.
+ * снятия подборки. Вход как читатель открывает временный сеанс.
  *
  * Экран отдельный от «Пользователей» намеренно: там заводят и разжалуют
- * сотрудников, здесь только смотрят. Учётной записью читателя администратор не
- * распоряжается вовсе — ни роли, ни пароля, ни удаления:
+ * сотрудников. Роль, пароль и удаление учётной записи остаются за пределами
+ * управления читателями:
  *
  * - сброса пароля читальня не умеет (почты у читателя нет, восстанавливать
  *   нечем), и кнопка обещала бы то, чего нет;
@@ -32,6 +35,9 @@ const READER_LIST_CAP = 200;
  * ни удаления читателя».
  */
 export const ReadersList: React.FC = () => {
+  const { t } = useTranslation();
+  const token = useAuth((state) => state.token);
+  const [startingSession, setStartingSession] = useState(false);
   const [query, setQuery] = useState('');
   // Отправленная строка поиска. Отдельно от поля ввода: список перезапрашивается
   // по «Найти», а не на каждую букву — читателей ищут по имени из письма целиком.
@@ -113,6 +119,23 @@ export const ReadersList: React.FC = () => {
     setOpenNickname(nickname);
     setCollections(null);
     await loadCollections(nickname);
+  };
+
+  const handleImpersonate = async (id: number) => {
+    if (!token || startingSession) return;
+    setStartingSession(true);
+    try {
+      const { data } = await authApi.impersonate(id, token);
+      if (readSessionToken() !== token) {
+        toast.error(t('impersonation.sessionChanged'));
+        return;
+      }
+      startReaderImpersonation(data);
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, t('impersonation.failed')));
+    } finally {
+      setStartingSession(false);
+    }
   };
 
   const handleTakedown = async (collection: AdminReaderCollection, nickname: string) => {
@@ -225,6 +248,7 @@ export const ReadersList: React.FC = () => {
                 <th>Имя</th>
                 <th>Заведён</th>
                 <th>Подборок</th>
+                <th scope="col">{t('impersonation.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -243,10 +267,21 @@ export const ReadersList: React.FC = () => {
                     </td>
                     <td>{russianDate(reader.created_at)}</td>
                     <td>{reader.collections_count}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        aria-label={t('impersonation.signInAs', { nickname: reader.nickname })}
+                        disabled={startingSession}
+                        onClick={() => void handleImpersonate(reader.id)}
+                      >
+                        {t('impersonation.signIn')}
+                      </button>
+                    </td>
                   </tr>
                   {openNickname === reader.nickname && (
                     <tr className="readers-collections-row">
-                      <td colSpan={3}>{renderCollections(reader.nickname)}</td>
+                      <td colSpan={4}>{renderCollections(reader.nickname)}</td>
                     </tr>
                   )}
                 </Fragment>

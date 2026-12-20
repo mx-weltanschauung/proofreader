@@ -1,3 +1,5 @@
+import { readSessionToken } from '../services/session';
+
 /** Имя файла из Content-Disposition; без него — запасное. */
 function filenameFrom(header: string | null, fallback: string): string {
   const star = header?.match(/filename\*=UTF-8''([^;]+)/i);
@@ -17,14 +19,7 @@ export async function downloadAttachment(
   fallbackName: string,
   authenticated: boolean,
 ) {
-  let token: string | null = null;
-  if (authenticated) {
-    try {
-      token = localStorage.getItem('token');
-    } catch {
-      // Если хранилище закрыто, запрос остаётся анонимным.
-    }
-  }
+  const token = authenticated ? readSessionToken() : null;
   const response = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) {
     const data = await response.json().catch(() => null);

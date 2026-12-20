@@ -23,7 +23,8 @@ type Claims struct {
 	Email  string          `json:"email"`
 	Role   models.UserRole `json:"role"`
 	// Nickname нужен фронту в шапке и обработчикам — для подписи подборки.
-	Nickname string `json:"nickname,omitempty"`
+	Nickname       string `json:"nickname,omitempty"`
+	ImpersonatorID int64  `json:"impersonator_id,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -81,15 +82,40 @@ func (s *Service) VerifyPassword(password, hash string) bool {
 
 // GenerateToken generates a new JWT token for a user
 func (s *Service) GenerateToken(user *models.User) (string, error) {
+	now := time.Now()
+	return s.signAccessToken(user, now, now.Add(s.tokenTTL(user.Role)), 0)
+}
+
+// GenerateImpersonationToken issues a reader token bounded by the originating
+// administrator's session. Its actor ID is for auditing.
+func (s *Service) GenerateImpersonationToken(reader *models.User, actor *Claims) (string, time.Time, error) {
+	now := time.Now()
+	if reader.Role != models.RoleReader || actor.Role != models.RoleAdministrator ||
+		actor.ImpersonatorID != 0 || actor.UserID <= 0 || actor.ExpiresAt == nil {
+		return "", time.Time{}, ErrInvalidToken
+	}
+	expires := jwt.NewNumericDate(now.Add(min(30*time.Minute, s.readerExpiration))).Time
+	if actor.ExpiresAt.Before(expires) {
+		expires = actor.ExpiresAt.Time
+	}
+	if !expires.After(now) {
+		return "", time.Time{}, ErrExpiredToken
+	}
+	token, err := s.signAccessToken(reader, now, expires, actor.UserID)
+	return token, expires, err
+}
+
+func (s *Service) signAccessToken(user *models.User, now, expires time.Time, impersonatorID int64) (string, error) {
 	claims := &Claims{
-		UserID:   user.ID,
-		Email:    user.Email,
-		Role:     user.Role,
-		Nickname: nicknameOf(user),
+		UserID:         user.ID,
+		Email:          user.Email,
+		Role:           user.Role,
+		Nickname:       nicknameOf(user),
+		ImpersonatorID: impersonatorID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(s.tokenTTL(user.Role))),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now()),
+			ExpiresAt: jwt.NewNumericDate(expires),
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now),
 		},
 	}
 
@@ -129,7 +155,8 @@ func (s *Service) ValidateToken(tokenString string) (*Claims, error) {
 	}
 
 	claims, ok := token.Claims.(*Claims)
-	if !ok || !token.Valid {
+	if !ok || !token.Valid || claims.ExpiresAt == nil ||
+		(claims.ImpersonatorID != 0 && claims.Role != models.RoleReader) {
 		return nil, ErrInvalidToken
 	}
 
