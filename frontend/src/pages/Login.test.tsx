@@ -73,7 +73,7 @@ describe('Login', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('переводит форму и уже показанную ошибку, сохраняет поля, next и выбранный язык', async () => {
-    vi.stubEnv('VITE_INTERFACE_I18N', 'true');
+    vi.stubEnv('VITE_INTERFACE_I18N', undefined);
     const entry = `/login?next=${encodeURIComponent(TARGET)}`;
     vi.mocked(authApi.login).mockRejectedValueOnce({
       response: { status: 401, data: { message: 'Проверьте почту и пароль' } },

@@ -15,9 +15,8 @@ offline copy of the whole reading room.
 Stack: Go backend (JSON API, PostgreSQL), React SPA, any S3-compatible
 storage (SeaweedFS locally).
 
-The interface, code comments and documentation are in **Russian** — the
-platform was built for Russian-language collected works. There is no i18n
-layer yet.
+The platform was built for Russian-language collected works. Most code
+comments and documentation are in Russian.
 
 ## Quick start
 
@@ -31,11 +30,13 @@ Open http://localhost:3100 and sign in as `admin@proofreader.local` /
 icons and legal page are configuration, not code — is described in
 [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
-## Interface language preview
+## Interface language
 
-Run `VITE_INTERFACE_I18N=true npm run dev` in `frontend/` to try the English
-interface. The header offers Russian and English, and the browser remembers
-your choice. Some screens still use Russian. The default build uses Russian.
+Choose Russian or English from the header or the reading toolbar. The interface
+starts in Russian and the browser remembers your choice. Corpus texts retain
+their own languages.
+
+To add another language, follow the [translation guide](CONTRIBUTING.md#переводы-интерфейса).
 
 ## License
 

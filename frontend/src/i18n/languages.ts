@@ -13,7 +13,7 @@ export function isInterfaceLanguage(value: unknown): value is InterfaceLanguage 
 }
 
 export function languagePreferenceEnabled(): boolean {
-  return import.meta.env.VITE_INTERFACE_I18N === 'true';
+  return import.meta.env.VITE_INTERFACE_I18N !== 'false';
 }
 
 export function readInterfaceLanguage(): InterfaceLanguage {
