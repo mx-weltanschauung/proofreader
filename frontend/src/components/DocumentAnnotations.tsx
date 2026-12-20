@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
@@ -12,6 +13,7 @@ import { DocumentNotes, type DocumentAnnotationProps } from './DocumentNotes';
 import { ThreadedComment } from './ReaderComments';
 
 export function DocumentAnnotations(props: DocumentAnnotationProps) {
+  const { t } = useTranslation('articles');
   const { id, revision, contentRef, domVersion, renderToken } = props;
   const [params] = useSearchParams();
   const threadId = commentThreadId(params);
@@ -27,15 +29,15 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
     <>
       {user && <DocumentNotes {...props} adding={note} setAdding={setNote} />}
       {(user || discussion.comments.length > 0) && (
-        <section className="document-discussion" aria-label="Обсуждение">
-          <h2>Обсуждение</h2>
+        <section className="document-discussion" aria-label={t('discussion')}>
+          <h2>{t('discussion')}</h2>
           {user && !comment && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => setComment('article')}
             >
-              Комментарий к статье
+              {t('addComment')}
             </button>
           )}
           {comment && (
@@ -60,7 +62,7 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
             deepLink={threadId ? { id: threadId, anchor: `thread-${threadId}` } : undefined}
             renderCard={(item) => (
               <div className="document-annotation-card" id={`thread-${item.id}`} tabIndex={-1}>
-                {item.document_anchor?.state === 'detached' && <p>Фрагмент изменён или удалён</p>}
+                {item.document_anchor?.state === 'detached' && <p>{t('detached')}</p>}
                 <ThreadedComment
                   key={`${user?.id}:${token}:${revision}:${threadId}:${item.id}`}
                   comment={item}
@@ -87,7 +89,7 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => setNote(selected)}
                 >
-                  Заметка
+                  {t('note')}
                 </button>
                 <button
                   type="button"
@@ -95,7 +97,7 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => setComment(selected)}
                 >
-                  Комментарий
+                  {t('comment')}
                 </button>
               </>
             )}

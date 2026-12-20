@@ -535,18 +535,48 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/documents" element={<DocumentList />} />
+                <Route
+                  path="/documents"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/documents']}>
+                      <DocumentList />
+                    </TranslationScope>
+                  }
+                />
                 {/* Создание и правка своего разбора доступны любому вошедшему,
                     не только персоналу — mayEditDocument на сервере решает по
                     нику, а не по роли; RequireRole тут не подходит, форма сама
                     показывает приглашение записаться гостю (см.
                     DocumentForm.tsx, тот же приём, что у CollectionForm). */}
-                <Route path="/documents/new" element={<DocumentForm />} />
+                <Route
+                  path="/documents/new"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/documents/new']}>
+                      <DocumentForm />
+                    </TranslationScope>
+                  }
+                />
                 {/* Длинный (читательский) адрес несёт ник впереди слага — см.
                     utils/documentPaths.ts. Короткий (сотруднический) остаётся
                     без ника, тем же выбором, что у подборок в App.tsx выше. */}
-                <Route path="/documents/:nickname/:slug/edit" element={<DocumentForm />} />
-                <Route path="/documents/:slug/edit" element={<DocumentForm />} />
+                <Route
+                  path="/documents/:nickname/:slug/edit"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/documents/:nickname/:slug/edit']}
+                    >
+                      <DocumentForm />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/documents/:slug/edit"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/documents/:slug/edit']}>
+                      <DocumentForm />
+                    </TranslationScope>
+                  }
+                />
                 {/* Не ловушка порядка, как у router.go на сервере (gorilla/mux
                     подроутеры честно порядковые): React Router v6 ранжирует
                     маршруты по специфичности сам (computeScore/
@@ -560,12 +590,28 @@ function App() {
                   path="/documents/review"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <DocumentReviewQueue />
+                      <TranslationScope namespace={routeNamespaces['/documents/review']}>
+                        <DocumentReviewQueue />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
-                <Route path="/documents/:nickname/:slug" element={<DocumentView />} />
-                <Route path="/documents/:slug" element={<DocumentView />} />
+                <Route
+                  path="/documents/:nickname/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/documents/:nickname/:slug']}>
+                      <DocumentView />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/documents/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/documents/:slug']}>
+                      <DocumentView />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/editions/new"
                   element={

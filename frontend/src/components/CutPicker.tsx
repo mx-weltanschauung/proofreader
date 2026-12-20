@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import {
   shelfApi,
@@ -41,22 +42,39 @@ export interface CutPickerProps {
  * рендер умели всегда, а прежний подборщик — нет.
  */
 export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onClose }) => {
+  const { t } = useTranslation('articles');
   const [shelf, setShelf] = useState<Shelf | null>(null);
-  const [shelfError, setShelfError] = useState<string | null>(null);
+  const [shelfErrorFailure, setShelfError] = useState<{ key: string; cause?: unknown } | null>(
+    null,
+  );
+  const shelfError = shelfErrorFailure
+    ? apiErrorMessage(shelfErrorFailure.cause, t(shelfErrorFailure.key))
+    : null;
 
   const [workId, setWorkId] = useState('');
   const [work, setWork] = useState<Work | null>(null);
-  const [workError, setWorkError] = useState<string | null>(null);
+  const [workErrorFailure, setWorkError] = useState<{ key: string; cause?: unknown } | null>(null);
+  const workError = workErrorFailure
+    ? apiErrorMessage(workErrorFailure.cause, t(workErrorFailure.key))
+    : null;
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [pageMap, setPageMap] = useState<PageMapEntry[]>([]);
 
   const [pageNumberInput, setPageNumberInput] = useState('');
   const [page, setPage] = useState<Page | null>(null);
-  const [pageError, setPageError] = useState<string | null>(null);
+  const [pageErrorFailure, setPageError] = useState<{ key: string; cause?: unknown } | null>(null);
+  const pageError = pageErrorFailure
+    ? apiErrorMessage(pageErrorFailure.cause, t(pageErrorFailure.key))
+    : null;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchVolume[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchErrorFailure, setSearchError] = useState<{ key: string; cause?: unknown } | null>(
+    null,
+  );
+  const searchError = searchErrorFailure
+    ? apiErrorMessage(searchErrorFailure.cause, t(searchErrorFailure.key))
+    : null;
 
   // Начало и конец вклейки ставятся порознь и могут лежать на РАЗНЫХ полосах
   // одного тома — этим закрыта многостраничная вклейка. Смена полосы внутри
@@ -65,7 +83,12 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
   const [startMark, setStartMark] = useState<BlockMark | null>(null);
   const [endMark, setEndMark] = useState<BlockMark | null>(null);
   const [edgeHint, setEdgeHint] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createErrorFailure, setCreateError] = useState<{ key: string; cause?: unknown } | null>(
+    null,
+  );
+  const createError = createErrorFailure
+    ? apiErrorMessage(createErrorFailure.cause, t(createErrorFailure.key))
+    : null;
   const [isCreating, setIsCreating] = useState(false);
 
   // Полка — вся навигация первым путём (эдиции + тома вне собраний), одним
@@ -74,7 +97,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     shelfApi
       .get()
       .then((res) => setShelf(res.data))
-      .catch((err: unknown) => setShelfError(apiErrorMessage(err, 'Не удалось загрузить полку')));
+      .catch((err: unknown) => setShelfError({ key: 'cut.shelfFailed', cause: err }));
   }, []);
 
   function selectWork(idStr: string) {
@@ -101,7 +124,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     worksApi
       .get(id)
       .then((res) => setWork(res.data))
-      .catch((err: unknown) => setWorkError(apiErrorMessage(err, 'Не удалось загрузить том')));
+      .catch((err: unknown) => setWorkError({ key: 'cut.workFailed', cause: err }));
 
     // Главы и карта страниц — вспомогательная навигация, а не содержимое:
     // их отказ не должен мешать выбрать полосу вручную по номеру.
@@ -120,7 +143,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     if (!work) return;
     const n = Number(pageNumberInput);
     if (!Number.isInteger(n) || n <= 0) {
-      setPageError('Введите номер страницы');
+      setPageError({ key: 'cut.enterPage' });
       return;
     }
     setPageError(null);
@@ -131,14 +154,14 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       setPage(res.data);
     } catch (err) {
       setPage(null);
-      setPageError(apiErrorMessage(err, 'Не удалось загрузить страницу'));
+      setPageError({ key: 'cut.pageFailed', cause: err });
     }
   }
 
   async function runSearch() {
     const q = searchQuery.trim();
     if (q.length < 2) {
-      setSearchError('Минимум два знака');
+      setSearchError({ key: 'cut.shortQuery' });
       return;
     }
     setSearchError(null);
@@ -146,7 +169,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       const res = await searchApi.search(q);
       setSearchResults(res.data.volumes);
     } catch (err) {
-      setSearchError(apiErrorMessage(err, 'Поиск не удался'));
+      setSearchError({ key: 'common:error.search.failed', cause: err });
     }
   }
 
@@ -195,7 +218,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       // вне полосы» — про другое. Автор оперирует блоками, а не байтами, и
       // сообщение обязано сказать ему про перепутанный порядок отметок, а не
       // про границы полосы.
-      setCreateError('Конец вклейки раньше её начала — переставьте границы.');
+      setCreateError({ key: 'cut.reversed' });
       return;
     }
 
@@ -214,30 +237,35 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       });
       onInsert(res.data.id);
     } catch (err) {
-      setCreateError(apiErrorMessage(err, 'Не удалось создать вклейку'));
+      setCreateError({ key: 'cut.createFailed', cause: err });
     } finally {
       setIsCreating(false);
     }
   }
 
   return (
-    <div className="cut-picker" role="dialog" aria-label="Подборщик вклейки">
+    <div className="cut-picker" role="dialog" aria-label={t('cut.picker')}>
       <div className="cut-picker-header">
-        <h3>Вклейка из корпуса</h3>
-        <button type="button" className="cut-picker-close" aria-label="закрыть" onClick={onClose}>
+        <h3>{t('cut.corpus')}</h3>
+        <button
+          type="button"
+          className="cut-picker-close"
+          aria-label={t('cut.close')}
+          onClick={onClose}
+        >
           ×
         </button>
       </div>
 
       <div className="cut-picker-section">
-        <label htmlFor="cut-picker-work">Том</label>
+        <label htmlFor="cut-picker-work">{t('cut.volume')}</label>
         <select
           id="cut-picker-work"
           className="cut-picker-work-select"
           value={workId}
           onChange={(e) => selectWork(e.target.value)}
         >
-          <option value="">— выбрать —</option>
+          <option value="">{t('cut.choose')}</option>
           {shelf?.editions.map((se) => (
             <optgroup key={se.edition.id} label={se.edition.title}>
               {se.volumes.map((v) => (
@@ -248,7 +276,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
             </optgroup>
           ))}
           {shelf && shelf.loose_works.length > 0 && (
-            <optgroup label="Отдельные работы">
+            <optgroup label={t('cut.standalone')}>
               {shelf.loose_works.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.title}
@@ -262,7 +290,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       </div>
 
       <div className="cut-picker-section">
-        <label htmlFor="cut-picker-search">Поиск по корпусу</label>
+        <label htmlFor="cut-picker-search">{t('cut.search')}</label>
         <div className="cut-picker-search">
           <input
             id="cut-picker-search"
@@ -271,7 +299,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           <button type="button" onClick={() => void runSearch()}>
-            Искать
+            {t('cut.find')}
           </button>
         </div>
         {searchError && <p className="cut-picker-error">{searchError}</p>}
@@ -295,7 +323,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
 
       {work && (
         <div className="cut-picker-section">
-          <label htmlFor="cut-picker-page-number">Номер страницы</label>
+          <label htmlFor="cut-picker-page-number">{t('cut.pageNumber')}</label>
           <div className="cut-picker-page-controls">
             <input
               id="cut-picker-page-number"
@@ -312,7 +340,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
               ))}
             </datalist>
             <button type="button" onClick={() => void loadPage()}>
-              Загрузить
+              {t('cut.load')}
             </button>
           </div>
           {pageError && <p className="cut-picker-error">{pageError}</p>}
@@ -321,10 +349,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
 
       {page && work && (
         <div className="cut-picker-section">
-          <p className="cut-picker-hint">
-            Отметьте первый и последний блок вклейки. Начало и конец могут быть на разных полосах —
-            смените номер страницы между жестами.
-          </p>
+          <p className="cut-picker-hint">{t('cut.instruction')}</p>
           <BlockPicker
             workId={work.id}
             pageId={page.id}
@@ -339,20 +364,22 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       {work && (
         <div className="cut-picker-section cut-picker-footer">
           <p className="cut-picker-marks">
-            Начало: {startMark ? `с. ${startMark.pageNumber}` : '—'}; конец:{' '}
-            {endMark ? `с. ${endMark.pageNumber}` : '—'}
+            {t('cut.bounds', {
+              start: startMark ? t('cut.folio', { page: startMark.pageNumber }) : '—',
+              end: endMark ? t('cut.folio', { page: endMark.pageNumber }) : '—',
+            })}
           </p>
-          {edgeHint && <p className="cut-picker-error">Отметьте начало и конец вклейки.</p>}
+          {edgeHint && <p className="cut-picker-error">{t('cut.markHint')}</p>}
           {createError && <p className="cut-picker-error">{createError}</p>}
           {sourceTitle && (
             <>
               <p>{sourceTitle}</p>
-              <p>Подпись со ссылкой появится под цитатой.</p>
+              <p>{t('cut.citationHint')}</p>
             </>
           )}
           <div className="cut-picker-actions">
             <button type="button" onClick={() => void onMakeCut()} disabled={isCreating}>
-              Вклеить
+              {t('cut.insert')}
             </button>
           </div>
         </div>

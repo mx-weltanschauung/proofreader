@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -7,12 +8,13 @@ import { CutPicker } from '../components/CutPicker';
 import { apiErrorMessage } from '../utils/apiError';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor } from '../utils/returnUrl';
-import { documentStateLabel, DOCUMENT_REJECT_LABEL } from '../utils/documentLabels';
+import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
 import { documentPath } from '../utils/documentPaths';
 import type { Document } from '../types';
 import './DocumentForm.css';
 
 export const DocumentForm: React.FC = () => {
+  const { t } = useTranslation('articles');
   const navigate = useNavigate();
   const location = useLocation();
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
@@ -22,7 +24,8 @@ export const DocumentForm: React.FC = () => {
   const [markdownContent, setMarkdownContent] = useState('');
   const [isLoading, setIsLoading] = useState(isEdit);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [notice, setNotice] = useState('');
   const [showCutPicker, setShowCutPicker] = useState(false);
   // Полный документ с сервера — источник полей состояния (review_status,
@@ -44,7 +47,7 @@ export const DocumentForm: React.FC = () => {
         setTitle(response.data.title);
         setMarkdownContent(response.data.markdown_content);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить статью'));
+        setFailure({ cause: err, key: 'loadFailed' });
       } finally {
         setIsLoading(false);
       }
@@ -57,11 +60,11 @@ export const DocumentForm: React.FC = () => {
 
   const handleSubmit = async () => {
     if (!title.trim()) {
-      setError('Нужно заглавие');
+      setFailure({ key: 'form.needTitle' });
       return;
     }
 
-    setError('');
+    setFailure(undefined);
     setNotice('');
     setIsSaving(true);
 
@@ -76,7 +79,7 @@ export const DocumentForm: React.FC = () => {
           },
         );
         setDoc(response.data);
-        toast.success('Черновик сохранён');
+        toast.success(t('form.draftSaved'));
         // Update() на сервере молча откатывает «на_рассмотрении» в
         // «черновик» при любой правке тела — интерфейс обязан сказать об
         // этом автору, а не промолчать: иначе заявка исчезает из очереди
@@ -84,7 +87,7 @@ export const DocumentForm: React.FC = () => {
         // уводим автора на страницу просмотра, — иначе предупреждение
         // мелькнёт и пропадёт незамеченным.
         if (wasQueued && response.data.review_status !== 'на_рассмотрении') {
-          setNotice('Вы изменили статью. Отправьте её на проверку ещё раз.');
+          setNotice('form.changed');
           return;
         }
         navigate(documentPath(response.data));
@@ -93,13 +96,11 @@ export const DocumentForm: React.FC = () => {
           title,
           markdown_content: markdownContent,
         });
-        toast.success('Черновик сохранён');
+        toast.success(t('form.draftSaved'));
         navigate(documentPath(response.data));
       }
     } catch (err: unknown) {
-      setError(
-        apiErrorMessage(err, isEdit ? 'Не удалось сохранить статью' : 'Не удалось создать статью'),
-      );
+      setFailure({ cause: err, key: isEdit ? 'form.saveFailed' : 'form.createFailed' });
     } finally {
       setIsSaving(false);
     }
@@ -107,7 +108,7 @@ export const DocumentForm: React.FC = () => {
 
   const handleSubmitForReview = async () => {
     if (!slug) return;
-    setError('');
+    setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
@@ -115,16 +116,11 @@ export const DocumentForm: React.FC = () => {
       setDoc(response.data);
       toast.success(
         response.data.review_status === 'на_рассмотрении'
-          ? 'Статья отправлена на проверку'
-          : 'Статья опубликована',
+          ? t('form.submitted')
+          : t('form.published'),
       );
     } catch (err: unknown) {
-      setError(
-        apiErrorMessage(
-          err,
-          editorial ? 'Не удалось опубликовать статью' : 'Не удалось отправить статью на проверку',
-        ),
-      );
+      setFailure({ cause: err, key: editorial ? 'form.publishFailed' : 'form.submitFailed' });
     } finally {
       setIsReviewActionPending(false);
     }
@@ -132,7 +128,7 @@ export const DocumentForm: React.FC = () => {
 
   const handleUnpublish = async () => {
     if (!slug) return;
-    setError('');
+    setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
@@ -141,9 +137,9 @@ export const DocumentForm: React.FC = () => {
       // публикации» для нового doc — отдельное уведомление тут было бы
       // дублем тех же слов.
       setDoc(response.data);
-      toast.success('Статья снята с публикации');
+      toast.success(t('form.unpublished'));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось снять статью с публикации'));
+      setFailure({ cause: err, key: 'form.unpublishFailed' });
     } finally {
       setIsReviewActionPending(false);
     }
@@ -174,15 +170,15 @@ export const DocumentForm: React.FC = () => {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
-          ← К статьям
+          {t('back')}
         </Link>
         <div className="document-form-header">
-          <h1>{isEdit ? 'Изменить статью' : 'Новая статья'}</h1>
+          <h1>{isEdit ? t('form.edit') : t('form.new')}</h1>
         </div>
         <div className="document-form-join-invite">
-          <p>Войдите в читальню, чтобы написать статью.</p>
+          <p>{t('form.signIn')}</p>
           <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
-            Записаться
+            {t('form.join')}
           </Link>
         </div>
       </div>
@@ -190,7 +186,7 @@ export const DocumentForm: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка статьи…</div>;
+    return <div className="loading-state">{t('loading')}</div>;
   }
 
   // Чужой разбор правит только его автор — то же правило, что стоит на
@@ -203,15 +199,15 @@ export const DocumentForm: React.FC = () => {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
-          ← К статьям
+          {t('back')}
         </Link>
         <div className="document-form-header">
-          <h1>Изменить статью</h1>
+          <h1>{t('form.edit')}</h1>
         </div>
         <div className="document-form-join-invite">
-          <p>Эту статью написал другой читатель. Править её может только автор.</p>
+          <p>{t('form.ownerOnly')}</p>
           <Link to={documentPath(doc)} className="btn btn-primary">
-            Читать статью
+            {t('form.read')}
           </Link>
         </div>
       </div>
@@ -227,21 +223,21 @@ export const DocumentForm: React.FC = () => {
   return (
     <div className="document-form-container">
       <div className="document-form-header">
-        <h1>{isEdit ? 'Изменить статью' : 'Новая статья'}</h1>
+        <h1>{isEdit ? t('form.edit') : t('form.new')}</h1>
       </div>
 
       {doc && (
         <div className="document-state">
-          <p className="document-state-label">{documentStateLabel(doc)}</p>
+          <p className="document-state-label">{documentStateLabel(doc, t)}</p>
           {doc.review_status === 'отклонено' && doc.reject_reason && (
             <p className="document-state-reject-reason">
-              Отклонена редактором: {DOCUMENT_REJECT_LABEL[doc.reject_reason]}
+              {t('form.rejection', { reason: documentRejectLabel(doc.reject_reason, t) })}
             </p>
           )}
         </div>
       )}
 
-      {notice && <div className="document-form-notice">{notice}</div>}
+      {notice && <div className="document-form-notice">{t(notice)}</div>}
       {error && <div className="error-message">{error}</div>}
 
       {doc && (showSubmitForReview || showUnpublish) && (
@@ -255,13 +251,13 @@ export const DocumentForm: React.FC = () => {
             >
               {isReviewActionPending
                 ? editorial
-                  ? 'Публикуем…'
-                  : 'Отправляем…'
+                  ? t('form.publishing')
+                  : t('form.submitting')
                 : editorial
-                  ? 'Опубликовать'
+                  ? t('form.publish')
                   : doc.published_at
-                    ? 'Отправить правку на проверку'
-                    : 'Отправить на проверку'}
+                    ? t('form.submitChanges')
+                    : t('form.submit')}
             </button>
           )}
           {showUnpublish && (
@@ -271,7 +267,7 @@ export const DocumentForm: React.FC = () => {
               disabled={isReviewActionPending}
               onClick={() => void handleUnpublish()}
             >
-              {isReviewActionPending ? 'Снимаем…' : 'Снять с публикации'}
+              {isReviewActionPending ? t('form.unpublishing') : t('form.unpublish')}
             </button>
           )}
         </div>
@@ -279,21 +275,21 @@ export const DocumentForm: React.FC = () => {
 
       <div className="document-form">
         <div className="form-group">
-          <label htmlFor="title">Заглавие *</label>
+          <label htmlFor="title">{t('form.title')}</label>
           <input
             type="text"
             id="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            placeholder="Заглавие статьи"
+            placeholder={t('form.titleExample')}
             className="title-input"
           />
         </div>
 
         <div className="form-group">
-          <label htmlFor="content">Текст статьи (Markdown)</label>
-          {!isEdit && <p>Сохраните черновик, чтобы добавить цитату из книги.</p>}
+          <label htmlFor="content">{t('form.markdown')}</label>
+          {!isEdit && <p>{t('form.addCutHint')}</p>}
           {isEdit && slug && (
             <div className="form-group">
               <button
@@ -301,7 +297,7 @@ export const DocumentForm: React.FC = () => {
                 className="cancel-button"
                 onClick={() => setShowCutPicker((v) => !v)}
               >
-                {showCutPicker ? 'Скрыть подборщик' : 'Вклейка'}
+                {showCutPicker ? t('form.hideCutPicker') : t('form.cut')}
               </button>
             </div>
           )}
@@ -312,11 +308,11 @@ export const DocumentForm: React.FC = () => {
               onClose={() => setShowCutPicker(false)}
             />
           )}
-          <p>Полная вёрстка статьи видна после сохранения.</p>
+          <p>{t('form.previewHint')}</p>
           <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
             <MarkdownEditor
               previewDocumentCuts
-              textareaLabel="Текст статьи (Markdown)"
+              textareaLabel={t('form.markdown')}
               initialContent={markdownContent}
               onChange={setMarkdownContent}
               onSubmit={handleSubmit}
@@ -331,7 +327,7 @@ export const DocumentForm: React.FC = () => {
             className="cancel-button"
             disabled={isSaving}
           >
-            Отмена
+            {t('form.cancel')}
           </button>
           <button
             type="button"
@@ -341,11 +337,11 @@ export const DocumentForm: React.FC = () => {
           >
             {isSaving
               ? isEdit
-                ? 'Сохранение…'
-                : 'Создание…'
+                ? t('form.saving')
+                : t('form.creating')
               : isEdit
-                ? 'Сохранить'
-                : 'Создать черновик'}
+                ? t('form.save')
+                : t('form.createDraft')}
           </button>
         </div>
       </div>

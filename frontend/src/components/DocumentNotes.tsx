@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, type RefObject } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -30,6 +31,7 @@ export function DocumentNotes({
   adding,
   setAdding,
 }: DocumentNotesProps) {
+  const { t } = useTranslation('articles');
   const user = useAuth((state) => state.user);
   const state = useMarginNotes(null, { id, revision });
   const { hash } = useLocation();
@@ -40,8 +42,8 @@ export function DocumentNotes({
   function noteCard(note: MarginNote) {
     return (
       <div className="document-annotation-card" id={`note-${note.id}`} tabIndex={-1}>
-        {note.document_anchor?.state === 'unavailable' && <p>Источник недоступен</p>}
-        {note.document_anchor?.state === 'detached' && <p>Фрагмент изменён или удалён</p>}
+        {note.document_anchor?.state === 'unavailable' && <p>{t('unavailable')}</p>}
+        {note.document_anchor?.state === 'detached' && <p>{t('detached')}</p>}
         {editing === note.id ? (
           <MarginNoteEditor
             initial={note.body}
@@ -66,7 +68,7 @@ export function DocumentNotes({
               className="btn btn-ghost btn-sm"
               onClick={() => setEditing(note.id)}
             >
-              Изменить заметку
+              {t('editNote')}
             </button>
           </>
         )}
@@ -75,8 +77,8 @@ export function DocumentNotes({
   }
 
   return (
-    <section className="document-notes" aria-label="Мои заметки">
-      <h2>Мои заметки</h2>
+    <section className="document-notes" aria-label={t('myNotes')}>
+      <h2>{t('myNotes')}</h2>
       {!adding && (
         <div className="document-annotation-controls">
           <button
@@ -84,7 +86,7 @@ export function DocumentNotes({
             className="btn btn-secondary btn-sm"
             onClick={() => setAdding('article')}
           >
-            Заметка к статье
+            {t('addNote')}
           </button>
         </div>
       )}
