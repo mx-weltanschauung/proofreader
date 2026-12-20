@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   compositionPath,
@@ -13,7 +14,8 @@ import { publicationCoordinates } from '../utils/publicationCoordinates';
 import './PublicationCatalog.css';
 
 export function CompositionMetadata({ card }: { card: CompositionSummary }) {
-  const date = compositionDate(card.date_text);
+  const { i18n } = useTranslation();
+  const date = compositionDate(card.date_text, i18n.language);
   if (card.authors.every((author) => !author.slug)) {
     const text = [card.authors.map((author) => author.name).join(', '), date]
       .filter(Boolean)

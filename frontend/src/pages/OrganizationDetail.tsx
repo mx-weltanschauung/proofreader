@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { eventsApi } from '../services/api';
@@ -5,7 +6,6 @@ import type { EventOrganizationDetail } from '../types';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { apiErrorMessage } from '../utils/apiError';
 import { eventPath, organizationEditPath } from '../utils/paths';
-import { plural } from '../utils/volumeLabel';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import './OrganizationDetail.css';
 
@@ -16,13 +16,15 @@ import './OrganizationDetail.css';
  * отсюда не распознать, и пометки у него нет.
  */
 function HiddenMark() {
-  return <span className="org-hidden-mark">читателям не видно</span>;
+  const { t } = useTranslation('catalog');
+  return <span className="org-hidden-mark">{t('event.hidden')}</span>;
 }
 
 export function OrganizationDetail() {
+  const { t } = useTranslation('catalog');
   const { slug = '' } = useParams<{ slug: string }>();
   const [org, setOrg] = useState<EventOrganizationDetail | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { user } = useAuth();
   useDocumentTitle(org?.title);
@@ -31,12 +33,12 @@ export function OrganizationDetail() {
     let alive = true;
     const load = async () => {
       setIsLoading(true);
-      setError('');
+      setFailure(null);
       try {
         const { data } = await eventsApi.organization(slug);
         if (alive) setOrg(data);
       } catch (err: unknown) {
-        if (alive) setError(apiErrorMessage(err, 'Организация не найдена'));
+        if (alive) setFailure({ cause: err });
       } finally {
         if (alive) setIsLoading(false);
       }
@@ -48,13 +50,13 @@ export function OrganizationDetail() {
   }, [slug]);
 
   const staff = canEdit(user);
-  if (isLoading) return <div className="org-state">Загрузка…</div>;
-  if (error || !org) {
+  if (isLoading) return <div className="org-state">{t('common:loading.session')}</div>;
+  if (failure || !org) {
     return (
       <div className="org-state org-state-error">
-        <div>{error || 'Организация не найдена'}</div>
+        <div>{apiErrorMessage(failure?.cause, t('organization.notFound'))}</div>
         <Link to="/" className="org-back-link">
-          ← В читальню
+          {t('backHome')}
         </Link>
       </div>
     );
@@ -62,13 +64,13 @@ export function OrganizationDetail() {
   return (
     <div className="org-page">
       <Link to="/" className="org-back-link">
-        ← В читальню
+        {t('backHome')}
       </Link>
       <header className="org-header">
         <h1 className="org-title">{org.title}</h1>
         {staff && (
           <Link to={organizationEditPath(org.slug)} className="org-edit-link">
-            Править
+            {t('edit')}
           </Link>
         )}
         {org.description && <p className="org-description">{org.description}</p>}
@@ -85,7 +87,7 @@ export function OrganizationDetail() {
                 </Link>
                 {ev.dates && <span className="org-event-meta">{ev.dates}</span>}
                 <span className="org-event-meta">
-                  {plural(ev.materials_total, ['материал', 'материала', 'материалов'])}
+                  {t('event.materials', { count: ev.materials_total })}
                 </span>
                 {staff && ev.materials_total === 0 && <HiddenMark />}
               </li>

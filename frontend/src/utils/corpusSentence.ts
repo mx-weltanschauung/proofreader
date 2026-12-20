@@ -1,7 +1,7 @@
+import type { TFunction } from 'i18next';
+import { i18n } from '../i18n';
 import type { VolumeSummary } from '../types';
 import { editionStats } from './editionStats';
-import { groupThousands } from './groupThousands';
-import { nounForm } from './volumeLabel';
 
 /**
  * Первая фраза главной для того, кто попал сюда впервые: чтó это за место и
@@ -15,7 +15,10 @@ import { nounForm } from './volumeLabel';
  * Считается по данным, а не вписано руками: тома приезжают каждую неделю, и
  * вписанное число устарело бы к первому же прогону.
  */
-export function corpusSentence(shelves: { volumes: VolumeSummary[] }[]): string {
+export function corpusSentence(
+  shelves: { volumes: VolumeSummary[] }[],
+  t: TFunction = i18n.t,
+): string {
   // Тем же счётом, что подписи собраний: иначе верх страницы и карточки
   // разошлись бы в числах (185 книг против 179 томов).
   const volumes = shelves.reduce((sum, s) => {
@@ -29,9 +32,8 @@ export function corpusSentence(shelves: { volumes: VolumeSummary[] }[]): string 
     0,
   );
 
-  return (
-    `${volumes} ${nounForm(volumes, ['том', 'тома', 'томов'])}, ` +
-    `${groupThousands(pages)} ${nounForm(pages, ['страница', 'страницы', 'страниц'])}. ` +
-    'В тексте сохранена печатная нумерация страниц.'
-  );
+  return t('home.corpusSummary', {
+    volumes: t('edition.volumeCount', { count: volumes }),
+    pages: t('edition.pageCount', { count: pages }),
+  });
 }

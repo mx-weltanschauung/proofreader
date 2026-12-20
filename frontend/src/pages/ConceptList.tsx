@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { conceptsApi } from '../services/api';
@@ -10,11 +11,12 @@ import './ConceptList.css';
 export const PAGE_SIZE = 100;
 
 export const ConceptList: React.FC = () => {
+  const { t } = useTranslation('catalog');
   // Тот же заголовок, что печатает internal/seo/render_index.go (ConceptList):
   // «Предметный указатель — Читальня». Без него JS ставил бы просто
   // «Читальня» — расхождение с отданным краулеру HTML на индексируемой
   // странице.
-  useDocumentTitle('Предметный указатель');
+  useDocumentTitle(t('concepts.title'));
 
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
@@ -23,7 +25,8 @@ export const ConceptList: React.FC = () => {
   const [concepts, setConcepts] = useState<ConceptSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [isAppending, setIsAppending] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure && apiErrorMessage(failure.cause, t('concepts.failed'));
 
   // Ввод отражается сразу, а в API уезжает через паузу: иначе каждый символ
   // названия — отдельный ILIKE по таблице.
@@ -66,12 +69,12 @@ export const ConceptList: React.FC = () => {
         const page = response.data ?? [];
         setConcepts(page);
         setHasMore(page.length === PAGE_SIZE);
-        setError('');
+        setFailure(null);
         setLoaded({ query, letter });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(apiErrorMessage(err, 'Не удалось загрузить понятия'));
+        setFailure({ cause: err });
         setConcepts([]);
         setHasMore(false);
         setLoaded({ query, letter });
@@ -122,7 +125,7 @@ export const ConceptList: React.FC = () => {
       ) {
         return;
       }
-      setError(apiErrorMessage(err, 'Не удалось загрузить понятия'));
+      setFailure({ cause: err });
     } finally {
       setIsAppending(false);
     }
@@ -130,7 +133,7 @@ export const ConceptList: React.FC = () => {
 
   return (
     <div className="concept-list-container">
-      <h1>Предметный указатель</h1>
+      <h1>{t('concepts.title')}</h1>
 
       <form
         className="concept-search-form"
@@ -140,7 +143,7 @@ export const ConceptList: React.FC = () => {
           setSearchParams(draft ? { q: draft } : {}, { replace: true });
         }}
       >
-        <label htmlFor="concept-search">Поиск по названию понятия</label>
+        <label htmlFor="concept-search">{t('concepts.input')}</label>
         <div className="concept-search-fields">
           <input
             id="concept-search"
@@ -150,7 +153,7 @@ export const ConceptList: React.FC = () => {
             onChange={(event) => setDraft(event.target.value)}
           />
           <button type="submit" className="btn btn-primary">
-            Найти
+            {t('common:search.submit')}
           </button>
         </div>
       </form>
@@ -171,7 +174,7 @@ export const ConceptList: React.FC = () => {
             setSearchParams({});
           }}
         >
-          Все
+          {t('concepts.all')}
         </button>
         {CONCEPT_ALPHABET.map((ch) => (
           <button
@@ -195,10 +198,10 @@ export const ConceptList: React.FC = () => {
       {error && <div className="error-message">{error}</div>}
 
       {isLoading ? (
-        <div className="loading-state">Загрузка понятий…</div>
+        <div className="loading-state">{t('concepts.loading')}</div>
       ) : concepts.length === 0 && !error ? (
         <div className="empty-state">
-          <p>Ничего не найдено.</p>
+          <p>{t('concepts.empty')}</p>
         </div>
       ) : (
         <>
@@ -206,7 +209,9 @@ export const ConceptList: React.FC = () => {
             {concepts.map((concept) => (
               <li key={concept.id}>
                 <Link to={`/concepts/${concept.slug}`}>{concept.title}</Link>
-                {concept.kind === 'redirect' && <span className="concept-redirect-mark">см.</span>}
+                {concept.kind === 'redirect' && (
+                  <span className="concept-redirect-mark">{t('concepts.redirect')}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -218,7 +223,7 @@ export const ConceptList: React.FC = () => {
               onClick={() => void loadMore()}
               disabled={isAppending}
             >
-              {isAppending ? 'Загрузка…' : 'Показать ещё'}
+              {isAppending ? t('concepts.loadingMore') : t('concepts.more')}
             </button>
           )}
         </>

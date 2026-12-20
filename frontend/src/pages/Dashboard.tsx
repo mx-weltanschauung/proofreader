@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { shelfApi } from '../services/api';
@@ -18,7 +19,6 @@ import { apiErrorMessage } from '../utils/apiError';
 import { splitEditionVolumes } from '../utils/editionStats';
 import { corpusSentence } from '../utils/corpusSentence';
 import { buildHomeLayout, DEFAULT_SECTION } from '../utils/homeLayout';
-import { plural } from '../utils/volumeLabel';
 import { chapterPath, editionPath } from '../utils/paths';
 
 import { useAuthorPortraits, useSite } from '../services/site';
@@ -27,7 +27,12 @@ import './Dashboard.css';
 const emptyShelf: Shelf = { editions: [], loose_works: [] };
 
 export const Dashboard: React.FC = () => {
-  const [response, setResponse] = useState<{ staff: boolean; data?: Shelf; error?: string }>();
+  const { t } = useTranslation();
+  const [response, setResponse] = useState<{
+    staff: boolean;
+    data?: Shelf;
+    failure?: { cause: unknown };
+  }>();
   const [recent, setRecent] = useState<LastRead[]>(() => readRecent());
   const { user } = useAuth();
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
@@ -46,7 +51,7 @@ export const Dashboard: React.FC = () => {
         if (active)
           setResponse({
             staff: canEdit,
-            error: apiErrorMessage(err, 'Не удалось загрузить каталог'),
+            failure: { cause: err },
           });
       },
     );
@@ -57,7 +62,8 @@ export const Dashboard: React.FC = () => {
 
   const current = response?.staff === canEdit ? response : undefined;
   const data = current?.data ?? emptyShelf;
-  const error = current?.error;
+  const error =
+    current?.failure && apiErrorMessage(current.failure.cause, t('home.catalogLoadFailed'));
   const { editions: shelves, loose_works: looseWorks } = data;
 
   // Предваряющие работы (предисловие ко всему собранию или к его части) не
@@ -87,7 +93,7 @@ export const Dashboard: React.FC = () => {
   useHashAnchor(layout);
 
   if (!current) {
-    return <div className="loading-state">Загружаем каталог…</div>;
+    return <div className="loading-state">{t('home.catalogLoading')}</div>;
   }
 
   return (
@@ -108,7 +114,7 @@ export const Dashboard: React.FC = () => {
         // Читатель ведёт несколько книг разом, поэтому мест здесь столько,
         // сколько начато, а не одно последнее. Первое — свежее и главное, у
         // него кнопка в полный рост.
-        <section className="continue-reading" aria-label="Продолжить чтение">
+        <section className="continue-reading" aria-label={t('home.continue')}>
           <ul className="continue-reading-list">
             {recent.map((entry, i) => {
               const title = entry.chapterTitle || entry.workTitle;
@@ -117,8 +123,9 @@ export const Dashboard: React.FC = () => {
                   <div className="continue-reading-text">
                     <strong>{title}</strong>
                     <span>
-                      {entry.workTitle}
-                      {entry.pageNumber !== null && `, стр. ${entry.pageNumber}`}
+                      {entry.pageNumber === null
+                        ? entry.workTitle
+                        : t('home.progress', { title: entry.workTitle, page: entry.pageNumber })}
                     </span>
                   </div>
                   <Link
@@ -130,17 +137,17 @@ export const Dashboard: React.FC = () => {
                     className={i === 0 ? 'btn btn-primary' : 'btn btn-secondary btn-sm'}
                     // Пять одинаковых «Продолжить» подряд читалка экрана не
                     // различила бы — имя несёт главу.
-                    aria-label={`Продолжить: ${title}`}
+                    aria-label={t('home.continueAt', { title })}
                   >
-                    Продолжить
+                    {t('home.continueButton')}
                   </Link>
                   {/* Дочитанное список не убирает сам — по прокрутке «дочитал»
                       не определить. Лишнее читатель снимает крестиком. */}
                   <button
                     type="button"
                     className="continue-reading-forget"
-                    aria-label={`Убрать «${title}» из списка`}
-                    title="Убрать из списка"
+                    aria-label={t('home.removeProgress', { title })}
+                    title={t('home.remove')}
                     onClick={() => {
                       forgetRead(entry.workId, entry.chapterId);
                       setRecent(readRecent());
@@ -155,7 +162,7 @@ export const Dashboard: React.FC = () => {
         </section>
       ) : (
         // У пустой читальни размера нет, и фраза про него была бы про ноль.
-        allShelves.length > 0 && <p className="shelf-intro">{corpusSentence(allShelves)}</p>
+        allShelves.length > 0 && <p className="shelf-intro">{corpusSentence(allShelves, t)}</p>
       )}
 
       <HomeToc layout={layout} />
@@ -169,16 +176,20 @@ export const Dashboard: React.FC = () => {
         >
           <div className="home-section-head">
             <h2 id={`${section.anchor}-heading`} className="home-section-title">
-              {section.authors.length && section.name === DEFAULT_SECTION ? 'Авторы' : section.name}
+              {section.authors.length && section.name === DEFAULT_SECTION
+                ? t('home.authors')
+                : section.defaultLabel
+                  ? t('home.defaultSection')
+                  : section.name}
             </h2>
             {section.authors.length > 0 ? (
               <span className="home-section-note">
-                {plural(section.authors.length, ['автор', 'автора', 'авторов'])}
+                {t('home.authorCount', { count: section.authors.length })}
               </span>
             ) : (
               section.shelves.length > 0 && (
                 <span className="home-section-note">
-                  {plural(section.shelves.length, ['собрание', 'собрания', 'собраний'])}
+                  {t('home.editionCount', { count: section.shelves.length })}
                 </span>
               )
             )}
@@ -189,7 +200,7 @@ export const Dashboard: React.FC = () => {
           )}
           {section.authors.length > 0 && section.shelves.length > 0 && (
             <h3 id={`${section.anchor}-more`} className="home-section-head">
-              Другие собрания
+              {t('home.otherEditions')}
             </h3>
           )}
           {section.shelves.map(({ edition, volumes, anchor, shortTitle }) => (
@@ -205,10 +216,10 @@ export const Dashboard: React.FC = () => {
                 // Собрание без томов не пропускается молча: администратор должен
                 // видеть, что оно заведено.
                 <div className="empty-state">
-                  <p>Пока ни одного тома.</p>
+                  <p>{t('home.volumeEmpty')}</p>
                   {canEdit && (
                     <Link to="/works/new" className="btn btn-primary">
-                      Загрузить первый
+                      {t('home.uploadFirst')}
                     </Link>
                   )}
                 </div>
@@ -243,10 +254,10 @@ export const Dashboard: React.FC = () => {
 
       {looseWorks.length > 0 && (
         <section className="shelf-section" id="vne-sobraniy">
-          <h2 className="shelf-loose-heading">Вне собраний</h2>
+          <h2 className="shelf-loose-heading">{t('home.standalone')}</h2>
           <StandaloneWorksList works={looseWorks} />
           <Link className="shelf-loose-all" to="/vne-sobraniy">
-            Все издания вне собраний
+            {t('home.allStandalone')}
           </Link>
         </section>
       )}
@@ -262,7 +273,7 @@ export const Dashboard: React.FC = () => {
         !data.organizations?.length &&
         !error && (
           <div className="empty-state">
-            <p>Пока ни одного собрания.</p>
+            <p>{t('home.empty')}</p>
           </div>
         )}
 
@@ -273,10 +284,10 @@ export const Dashboard: React.FC = () => {
       {canEdit && !error && (
         <div className="shelf-actions">
           <Link to="/works/new" className="btn btn-primary">
-            Добавить том
+            {t('home.volumeAdd')}
           </Link>
           <Link to="/editions/new" className="btn btn-secondary">
-            Создать собрание
+            {t('home.editionAdd')}
           </Link>
         </div>
       )}

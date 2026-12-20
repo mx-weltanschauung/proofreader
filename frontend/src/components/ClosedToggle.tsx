@@ -1,34 +1,26 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useAuth, isAdmin } from '../hooks/useAuth';
 import type { ChapterClosedPlan } from '../types';
 
-const CONFIRM = {
-  work: 'Закрытый том увидят только редакторы. Если он есть в выложенном статическом архиве, пересоберите и выложите архив.',
-  edition:
-    'Закрытое собрание увидят только редакторы. Если оно есть в выложенном статическом архиве, пересоберите и выложите архив.',
-  journal:
-    'Закрытый журнал увидят только редакторы. Если он есть в выложенном статическом архиве, пересоберите и выложите архив.',
-} as const;
-
-const REASON_PROMPT = 'Причина (обязательно): письмо, от кого, о чём';
-
 /** Откуда пришло закрытие работы; пусто и «work» — закрыта сама, её можно открыть здесь. */
 const INHERITED: Record<string, string> = {
-  edition: 'закрыт вместе с изданием',
-  journal: 'закрыт вместе с журналом',
-  parent: 'закрыт вместе с томом',
+  edition: 'closed.inherited.edition',
+  journal: 'closed.inherited.journal',
+  parent: 'closed.inherited.parent',
 };
 
 /** У главы «parent» — глава выше, а не том. */
 const INHERITED_CHAPTER: Record<string, string> = {
-  parent: 'закрыта вместе с главой выше',
+  parent: 'closed.inherited.parentChapter',
 };
 
-function planText(plan: ChapterClosedPlan): string {
-  let text = `Закроются: глав — ${plan.chapters}, полос — ${plan.pages}.`;
+function planText(plan: ChapterClosedPlan, t: TFunction): string {
+  let text = t('closed.plan', { chapters: plan.chapters, pages: plan.pages });
   const neighbors = [...new Set(plan.shared.flatMap((s) => s.neighbors))];
   if (neighbors.length > 0) {
-    text += ` На общих полосах потеряют кусок: ${neighbors.join(', ')}.`;
+    text += ` ${t('closed.planNeighbors', { neighbors: neighbors.join(', ') })}`;
   }
   return text;
 }
@@ -39,13 +31,14 @@ interface Props {
   closedBy?: string;
   onToggle: (next: boolean, reason: string) => Promise<void>;
   /** Что закрываем — от этого зависит текст подтверждения; по умолчанию том. */
-  kind?: keyof typeof CONFIRM | 'chapter';
+  kind?: 'work' | 'edition' | 'journal' | 'chapter';
   /** Только для главы: план закрытия, который показывается перед вопросом о причине. */
   loadPlan?: () => Promise<ChapterClosedPlan>;
 }
 
 /** Кнопка «Закрыть»/«Открыть»; рисуется только администратору, причина обязательна. */
 export function ClosedToggle({ closed, closedBy = '', onToggle, kind = 'work', loadPlan }: Props) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   if (!isAdmin(user)) return null;
@@ -62,13 +55,13 @@ export function ClosedToggle({ closed, closedBy = '', onToggle, kind = 'work', l
         let question: string;
         if (kind === 'chapter') {
           if (!loadPlan) return;
-          question = planText(await loadPlan());
+          question = planText(await loadPlan(), t);
         } else {
-          question = CONFIRM[kind];
+          question = t(`closed.confirm.${kind}`);
         }
         if (!window.confirm(question)) return;
       }
-      const reason = window.prompt(REASON_PROMPT)?.trim();
+      const reason = window.prompt(t('closed.reason'))?.trim();
       if (!reason) return;
       await onToggle(next, reason);
     } finally {
@@ -79,9 +72,9 @@ export function ClosedToggle({ closed, closedBy = '', onToggle, kind = 'work', l
   return (
     <span className="closed-toggle">
       <button type="button" onClick={() => void click()} disabled={busy || !!inherited}>
-        {closed ? 'Открыть' : 'Закрыть'}
+        {closed ? t('closed.open') : t('closed.close')}
       </button>
-      {inherited && <span className="closed-toggle-note">{inherited}</span>}
+      {inherited && <span className="closed-toggle-note">{t(inherited)}</span>}
     </span>
   );
 }

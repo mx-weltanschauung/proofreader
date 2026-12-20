@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { changeInterfaceLanguage, loadNamespace } from '../i18n';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -117,4 +118,22 @@ it('открывает редактор из каталога сотрудник
     'href',
     '/compositions/new',
   );
+});
+
+it('при смене языка сохраняет фильтры, ввод и уже загруженную выдачу', async () => {
+  show('?mode=compositions&title=Rede');
+  const result = await screen.findByRole('link', { name: card.title });
+  const title = screen.getByLabelText('Заглавие');
+  await userEvent.type(title, ' 1923');
+  await loadNamespace('en', 'catalog');
+  await act(() => changeInterfaceLanguage('en'));
+
+  expect(screen.getByRole('radio', { name: 'Literary works' })).toBeChecked();
+  expect(screen.getByLabelText('Title')).toBe(title);
+  expect(title).toHaveValue('Rede 1923');
+  expect(screen.getByRole('link', { name: card.title })).toBe(result);
+  expect(screen.getByText('3 publications')).toBeVisible();
+  expect(screen.getByText(/June 20, 1923/)).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('?mode=compositions&title=Rede');
+  expect(compositionsApi.search).toHaveBeenCalledTimes(1);
 });

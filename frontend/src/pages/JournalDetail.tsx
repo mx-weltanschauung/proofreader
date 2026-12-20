@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -16,9 +17,10 @@ import { HelpContext } from '../components/help/HelpContext';
 import './JournalDetail.css';
 
 export function JournalDetail() {
+  const { t } = useTranslation('catalog');
   const { slug = '' } = useParams<{ slug: string }>();
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { user } = useAuth();
   useDocumentTitle(detail?.journal.title);
@@ -27,12 +29,12 @@ export function JournalDetail() {
     let alive = true;
     const load = async () => {
       setIsLoading(true);
-      setError('');
+      setFailure(null);
       try {
         const { data } = await journalsApi.get(slug);
         if (alive) setDetail(data);
       } catch (err: unknown) {
-        if (alive) setError(apiErrorMessage(err, 'Журнал не найден'));
+        if (alive) setFailure({ cause: err });
       } finally {
         if (alive) setIsLoading(false);
       }
@@ -43,13 +45,13 @@ export function JournalDetail() {
     };
   }, [slug]);
 
-  if (isLoading) return <div className="loading-state">Загрузка журнала…</div>;
-  if (error || !detail) {
+  if (isLoading) return <div className="loading-state">{t('journal.loading')}</div>;
+  if (failure || !detail) {
     return (
       <div className="error-state">
-        <div>{error || 'Журнал не найден'}</div>
+        <div>{apiErrorMessage(failure?.cause, t('journal.notFound'))}</div>
         <Link to="/" className="back-link">
-          ← В читальню
+          {t('backHome')}
         </Link>
       </div>
     );
@@ -58,7 +60,7 @@ export function JournalDetail() {
   return (
     <div className="journal-page">
       <Link to="/" className="back-link">
-        ← В читальню
+        {t('backHome')}
       </Link>
       <header className="journal-header">
         <h1 className="journal-title">
@@ -74,7 +76,7 @@ export function JournalDetail() {
                 await journalsApi.setClosed(journal.id, next, reason);
                 setDetail({ ...detail, journal: { ...journal, closed: next } });
               } catch (err: unknown) {
-                toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к журналу'));
+                toast.error(apiErrorMessage(err, t('journal.accessFailed')));
               }
             }}
           />
@@ -88,9 +90,9 @@ export function JournalDetail() {
                 await journalsApi.setScansHidden(journal.id, next, reason);
                 const { data } = await journalsApi.get(slug);
                 setDetail(data);
-                toast.success(next ? 'Сканы журнала скрыты' : 'Сканы журнала открыты');
+                toast.success(next ? t('journal.scansHidden') : t('journal.scansVisible'));
               } catch (err: unknown) {
-                toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к сканам'));
+                toast.error(apiErrorMessage(err, t('journal.scansFailed')));
               }
             }}
           />
@@ -101,7 +103,7 @@ export function JournalDetail() {
       {!journal.closed && <HelpContext material={journalPath(journal)} kind="source" />}
       {years.length > 0 && <JournalSearch key={journal.slug} journal={journal} years={years} />}
       {years.length === 0 ? (
-        <div className="empty-state">Номеров пока нет</div>
+        <div className="empty-state">{t('journal.empty')}</div>
       ) : (
         <ol className="journal-years">
           {years.map((y) => (

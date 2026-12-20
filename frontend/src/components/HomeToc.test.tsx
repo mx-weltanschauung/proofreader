@@ -1,5 +1,6 @@
+import { changeInterfaceLanguage } from '../i18n';
 import { describe, it, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { HomeToc } from './HomeToc';
 import { buildHomeLayout } from '../utils/homeLayout';
@@ -139,6 +140,30 @@ describe('HomeToc', () => {
   it('без работ вне собраний нет и колонки', () => {
     renderToc(buildHomeLayout([{ edition: edition(1, 'X'), volumes: [volume(1)] }], [], [], []));
     expect(titles()).toEqual(['Собрания сочинений']);
+  });
+
+  it('переводит подпись раздела по умолчанию, сохраняет заглавия и якоря', async () => {
+    renderToc(
+      buildHomeLayout(
+        [
+          { edition: edition(1, 'Название собрания'), volumes: [volume(1)] },
+          {
+            edition: edition(2, 'Раздел Б. Отчёты', { shelf_group: 'Раздел Б' }),
+            volumes: [volume(2)],
+          },
+        ],
+        [],
+        [],
+        [],
+      ),
+    );
+    const link = screen.getByRole('link', { name: 'Название собрания' });
+    await act(() => changeInterfaceLanguage('en'));
+    expect(screen.getByText('Collected works')).toBeVisible();
+    expect(screen.getByText('Раздел Б')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Название собрания' })).toBe(link);
+    expect(link).toHaveAttribute('href', '#ed-e1');
+    expect(link.closest('li')).toHaveTextContent('1 volume');
   });
 
   it('пустая раскладка — оглавления нет', () => {

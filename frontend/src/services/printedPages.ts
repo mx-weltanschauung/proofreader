@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { worksApi } from './api';
 import type { ShelfEdition, VolumeSummary, Work } from '../types';
 import { apiErrorStatus } from '../utils/apiError';
@@ -43,7 +44,18 @@ async function findVolumeMatches(volume: VolumeSummary, page: string): Promise<P
   return matches.filter((match) => match !== null);
 }
 
-export function printedPageMatchLabel({ volume, work }: PrintedPageMatch, page: string): string {
+export function printedPageMatchLabel(
+  { volume, work }: PrintedPageMatch,
+  page: string,
+  t?: TFunction,
+): string {
+  if (t) {
+    return t(volume.volume_part ? 'lookup.matchWithPart' : 'lookup.match', {
+      part: volume.volume_part,
+      title: work.title,
+      page,
+    });
+  }
   const part = volume.volume_part ? 'Часть ' + volume.volume_part + ' · ' : '';
   return part + work.title + ', с. ' + page;
 }

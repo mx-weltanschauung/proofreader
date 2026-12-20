@@ -1,8 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { JournalSummary } from '../types';
 import { ClosedBadge } from './ClosedBadge';
 import { journalPath } from '../utils/paths';
-import { plural } from '../utils/volumeLabel';
 import './JournalShelf.css';
 
 /** Годы загруженных номеров: «1922—1935», один год — без тире. */
@@ -12,6 +12,7 @@ function years(j: JournalSummary): string {
 }
 
 export function JournalShelf({ journals, id }: { journals: JournalSummary[]; id?: string }) {
+  const { t } = useTranslation();
   if (journals.length === 0) return null;
   return (
     <section
@@ -20,7 +21,7 @@ export function JournalShelf({ journals, id }: { journals: JournalSummary[]; id?
       aria-labelledby="journal-shelf-heading"
     >
       <h2 id="journal-shelf-heading" className="journal-shelf-heading">
-        Журналы
+        {t('home.journals')}
       </h2>
       <ul className="journal-shelf-list">
         {journals.map((j) => (
@@ -31,7 +32,7 @@ export function JournalShelf({ journals, id }: { journals: JournalSummary[]; id?
                 {j.closed && <ClosedBadge />}
               </span>
               <span className="journal-spine-meta">
-                {[years(j), plural(j.issues_total, ['номер', 'номера', 'номеров'])]
+                {[years(j), t('home.journalIssues', { count: j.issues_total })]
                   .filter(Boolean)
                   .join(' · ')}
               </span>

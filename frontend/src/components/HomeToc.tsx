@@ -1,9 +1,10 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ClosedBadge } from './ClosedBadge';
 import type { EventOrganizationSummary } from '../types';
 import type { HomeLayout } from '../utils/homeLayout';
 import { DEFAULT_SECTION, organizationAnchor, splitAuthor } from '../utils/homeLayout';
 import { volumeCountLabel } from '../utils/editionCaption';
-import { plural } from '../utils/volumeLabel';
 import './HomeToc.css';
 
 interface Row {
@@ -21,35 +22,42 @@ interface Column {
   rows: Row[];
 }
 
-const events = (n: number) => plural(n, ['событие', 'события', 'событий']);
-
-const orgRow = (o: EventOrganizationSummary): Row => ({
+const orgRow = (o: EventOrganizationSummary, t: TFunction): Row => ({
   key: `org-${o.id}`,
   href: `#${organizationAnchor(o)}`,
   author: o.title,
-  count: events(o.events_total),
+  count: t('home.eventsCount', { count: o.events_total }),
 });
 
 /** Карточки уже показывают, какие собрания доступны. Над ними нужны только переходы к разделам. */
 function SectionLinks({ layout }: { layout: HomeLayout }) {
+  const { t } = useTranslation();
   const links = [];
   for (const section of layout.sections) {
     const main = section.name === DEFAULT_SECTION && section.authors.length > 0;
-    links.push({ anchor: section.anchor, title: main ? 'Авторы' : section.name });
+    links.push({
+      anchor: section.anchor,
+      title: main
+        ? t('home.authors')
+        : section.defaultLabel
+          ? t('home.defaultSection')
+          : section.name,
+    });
     if (section.authors.length && section.shelves.length) {
       links.push({
         anchor: `${section.anchor}-more`,
-        title: main ? 'Другие собрания' : `Собрания · ${section.name}`,
+        title: main
+          ? t('home.otherEditions')
+          : t('home.editionsInSection', { section: section.name }),
       });
     }
   }
-  if (layout.journals.length) links.push({ anchor: 'zhurnaly', title: 'Журналы' });
-  if (layout.looseOrganizations.length)
-    links.push({ anchor: 'sezdy', title: 'Съезды и конгрессы' });
-  if (layout.looseWorks.length) links.push({ anchor: 'vne-sobraniy', title: 'Вне собраний' });
+  if (layout.journals.length) links.push({ anchor: 'zhurnaly', title: t('home.journals') });
+  if (layout.looseOrganizations.length) links.push({ anchor: 'sezdy', title: t('home.events') });
+  if (layout.looseWorks.length) links.push({ anchor: 'vne-sobraniy', title: t('home.standalone') });
   if (links.length < 2) return null;
   return (
-    <nav className="home-section-links" aria-label="Оглавление читальни">
+    <nav className="home-section-links" aria-label={t('home.contents')}>
       {links.map(({ anchor, title }) => (
         <a key={anchor} href={`#${anchor}`}>
           {title}
@@ -60,11 +68,12 @@ function SectionLinks({ layout }: { layout: HomeLayout }) {
 }
 
 export function HomeToc({ layout }: { layout: HomeLayout }) {
+  const { t } = useTranslation();
   if (layout.sections.some((section) => section.authors.length))
     return <SectionLinks layout={layout} />;
   const columns: Column[] = layout.sections.map((section) => ({
     key: section.anchor,
-    title: section.name,
+    title: section.defaultLabel ? t('home.defaultSection') : section.name,
     rows: [
       ...section.shelves.map(({ edition, volumes, anchor, shortTitle }) => {
         const { author, rest } = splitAuthor(shortTitle);
@@ -73,22 +82,22 @@ export function HomeToc({ layout }: { layout: HomeLayout }) {
           href: `#${anchor}`,
           author,
           rest,
-          count: volumeCountLabel(volumes),
+          count: volumeCountLabel(volumes, t),
           closed: edition.closed,
         };
       }),
-      ...section.organizations.map(orgRow),
+      ...section.organizations.map((org) => orgRow(org, t)),
     ],
   }));
   if (layout.journals.length > 0) {
     columns.push({
       key: 'zhurnaly',
-      title: 'Журналы',
+      title: t('home.journals'),
       rows: layout.journals.map((j) => ({
         key: `j-${j.id}`,
         href: '#zhurnaly',
         author: j.title,
-        count: plural(j.issues_total, ['номер', 'номера', 'номеров']),
+        count: t('home.journalIssues', { count: j.issues_total }),
         closed: j.closed,
       })),
     });
@@ -96,14 +105,14 @@ export function HomeToc({ layout }: { layout: HomeLayout }) {
   if (layout.looseOrganizations.length > 0) {
     columns.push({
       key: 'sezdy',
-      title: 'Съезды и конгрессы',
-      rows: layout.looseOrganizations.map(orgRow),
+      title: t('home.events'),
+      rows: layout.looseOrganizations.map((org) => orgRow(org, t)),
     });
   }
   if (layout.looseWorks.length > 0) {
     columns.push({
       key: 'vne-sobraniy',
-      title: 'Вне собраний',
+      title: t('home.standalone'),
       rows: layout.looseWorks.map((w) => ({
         key: `w-${w.id}`,
         href: '#vne-sobraniy',
@@ -114,7 +123,7 @@ export function HomeToc({ layout }: { layout: HomeLayout }) {
   if (columns.length === 0) return null;
 
   return (
-    <nav className="home-toc" aria-label="Оглавление читальни">
+    <nav className="home-toc" aria-label={t('home.contents')}>
       {columns.map((column) => (
         <div className="home-toc-col" key={column.key}>
           {/* Не заголовок: оглавление стоит выше разделов, и те же имена

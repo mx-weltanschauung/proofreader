@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { citationLinkHtml, citationLinkMarkdown } from '../utils/citation';
 
@@ -27,6 +28,7 @@ interface ShareButtonProps {
  * на Linux) — буфер теми же двумя гранями, что у «Ссылки».
  */
 export function ShareButton({ title, path, className }: ShareButtonProps) {
+  const { t } = useTranslation();
   const onClick = async () => {
     const url = `${window.location.origin}${path}`;
     const data = { title, text: title, url };
@@ -39,7 +41,7 @@ export function ShareButton({ title, path, className }: ShareButtonProps) {
         // отказа нет намеренно: `await share` уже израсходовал жест
         // пользователя, и запись в буфер браузер отклонил бы тоже.
         if (!(err instanceof DOMException && err.name === 'AbortError')) {
-          toast.error('Не удалось поделиться');
+          toast.error(t('share.failed'));
         }
       }
       return;
@@ -53,9 +55,9 @@ export function ShareButton({ title, path, className }: ShareButtonProps) {
           'text/html': new Blob([citationLinkHtml(title, url)], { type: 'text/html' }),
         }),
       ]);
-      toast.success('Ссылка скопирована');
+      toast.success(t('share.copied'));
     } catch {
-      toast.error('Не удалось скопировать');
+      toast.error(t('share.copyFailed'));
     }
   };
 
@@ -65,7 +67,7 @@ export function ShareButton({ title, path, className }: ShareButtonProps) {
       className={className ?? 'btn btn-secondary'}
       onClick={() => void onClick()}
     >
-      Поделиться
+      {t('share.action')}
     </button>
   );
 }

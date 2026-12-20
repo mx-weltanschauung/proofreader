@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { Work } from '../types';
 import { shownVolumeNumber } from './shownVolume';
 
@@ -16,13 +17,19 @@ import { shownVolumeNumber } from './shownVolume';
  * У собрания с условной нумерацией (`volume_order_only`) координаты нет —
  * пустая строка, и вызывающий её не печатает.
  */
-export function volumeCoordinates(work: Work): string {
+export function volumeCoordinates(work: Work, t?: TFunction): string {
   // Условная нумерация собрания: номер есть, но читателю он не печатается, а
   // «справочным» такой том не назовёшь — координаты нет вовсе.
   if (work.volume_order_only) return '';
   const number = shownVolumeNumber(work);
   if (number === undefined) {
-    return 'справочный том';
+    return t ? t('edition.referenceVolume') : 'справочный том';
+  }
+  if (t) {
+    return t(work.volume_part ? 'edition.coordinateWithPart' : 'edition.coordinate', {
+      number,
+      part: work.volume_part,
+    });
   }
   return work.volume_part ? `т. ${number}, ${work.volume_part}` : `т. ${number}`;
 }

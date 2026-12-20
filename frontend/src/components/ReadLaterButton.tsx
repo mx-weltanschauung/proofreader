@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useContext } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -28,6 +29,7 @@ export function ReadLaterButton(props: Props) {
 }
 
 function Toggle({ target, title, compact, userId }: Props & { userId: number }) {
+  const { t } = useTranslation();
   const shelf = useReadLater(userId);
   const change = useChangeReadLater(userId, target);
   const saved =
@@ -36,7 +38,7 @@ function Toggle({ target, title, compact, userId }: Props & { userId: number }) 
         ? entry.chapter_id === target.id
         : entry.chapter_id === undefined && entry.work_id === target.id,
     ) ?? false;
-  const label = saved ? 'Убрать из отложенного' : 'Отложить';
+  const label = saved ? t('readLater.remove') : t('readLater.add');
 
   return (
     <button
@@ -49,12 +51,12 @@ function Toggle({ target, title, compact, userId }: Props & { userId: number }) 
             : 'btn btn-secondary'
       }
       title={label}
-      aria-label={`${label}: ${title}`}
+      aria-label={t(saved ? 'readLater.removeTitle' : 'readLater.addTitle', { title })}
       aria-pressed={saved}
       disabled={shelf.isPending || change.isPending}
       onClick={() =>
         change.mutate(!saved, {
-          onError: (error) => toast.error(apiErrorMessage(error, 'Не удалось обновить полку')),
+          onError: (error) => toast.error(apiErrorMessage(error, t('readLater.failed'))),
         })
       }
     >
@@ -69,9 +71,9 @@ function Toggle({ target, title, compact, userId }: Props & { userId: number }) 
           />
         </svg>
       ) : saved ? (
-        'Отложено'
+        t('readLater.saved')
       ) : (
-        'Отложить'
+        t('readLater.add')
       )}
     </button>
   );

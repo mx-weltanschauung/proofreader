@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -23,6 +24,7 @@ import { authorPath, editionPath, numericId } from '../utils/paths';
 import './EditionDetail.css';
 
 export const EditionDetail: React.FC = () => {
+  const { t } = useTranslation('catalog');
   const { id: idParam } = useParams<{ id: string }>();
   const id = numericId(idParam);
   const navigate = useNavigate();
@@ -35,7 +37,7 @@ export const EditionDetail: React.FC = () => {
   const [highlights, setHighlights] = useState<EditionHighlight[]>([]);
   const [view, setView] = useState<VolumeView>(() => readVolumeView());
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
 
   useDocumentTitle(edition?.title);
 
@@ -75,7 +77,7 @@ export const EditionDetail: React.FC = () => {
         // title) — клиент не пересортировывает.
         setVolumes(worksResponse.data ?? []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить собрание'));
+        setFailure({ cause: err });
       } finally {
         setIsLoading(false);
       }
@@ -113,31 +115,32 @@ export const EditionDetail: React.FC = () => {
     // (edition_front_matter): для неё edition_id обязателен по CHECK, и
     // попытка обнулить его при удалении собрания провалит саму операцию —
     // такое собрание сначала нужно избавить от предваряющей работы.
-    const confirmed = window.confirm(
-      `Удалить собрание «${edition.title}»? Работы останутся, но потеряют привязку к собранию, ` +
-        'и ссылки указателя на их тома перестанут открываться.',
-    );
+    const confirmed = window.confirm(t('edition.deleteAsk', { title: edition.title }));
     if (!confirmed) return;
 
     try {
       await editionsApi.remove(edition.id);
-      toast.success('Собрание удалено');
+      toast.success(t('edition.deleted'));
       navigate('/');
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось удалить собрание'));
+      toast.error(apiErrorMessage(err, t('edition.deleteFailed')));
     }
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка собрания…</div>;
+    return <div className="loading-state">{t('edition.loading')}</div>;
   }
 
-  if (error || !edition) {
+  if (failure || !edition) {
     return (
       <div className="error-state">
-        <div>{error || 'Собрание не найдено'}</div>
+        <div>
+          {failure
+            ? apiErrorMessage(failure.cause, t('edition.loadFailed'))
+            : t('edition.notFound')}
+        </div>
         <Link to="/" className="back-link">
-          ← В читальню
+          {t('backHome')}
         </Link>
       </div>
     );
@@ -146,7 +149,7 @@ export const EditionDetail: React.FC = () => {
   return (
     <div className="edition-list-container">
       <Link to="/" className="back-link">
-        ← В читальню
+        {t('backHome')}
       </Link>
 
       <EditionSummary edition={edition} volumes={shelf} />
@@ -176,9 +179,9 @@ export const EditionDetail: React.FC = () => {
               try {
                 await editionsApi.setClosed(edition.id, next, reason);
                 setEdition({ ...edition, closed: next });
-                toast.success(next ? 'Собрание закрыто' : 'Собрание открыто');
+                toast.success(next ? t('edition.closed') : t('edition.opened'));
               } catch (err: unknown) {
-                toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к собранию'));
+                toast.error(apiErrorMessage(err, t('edition.accessFailed')));
               }
             }}
           />
@@ -192,9 +195,9 @@ export const EditionDetail: React.FC = () => {
                 await editionsApi.setScansHidden(edition.id, next, reason);
                 const { data } = await editionsApi.get(edition.id);
                 setEdition(data);
-                toast.success(next ? 'Сканы собрания скрыты' : 'Сканы собрания открыты');
+                toast.success(next ? t('edition.scansHidden') : t('edition.scansVisible'));
               } catch (err: unknown) {
-                toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к сканам'));
+                toast.error(apiErrorMessage(err, t('edition.scansFailed')));
               }
             }}
           />
@@ -210,7 +213,7 @@ export const EditionDetail: React.FC = () => {
         <div className="edition-search">
           <SearchTrigger
             scope={{ editions: [edition.id], works: [], chapters: [] }}
-            label="Искать в собрании"
+            label={t('edition.search')}
           />
         </div>
       )}
@@ -224,14 +227,14 @@ export const EditionDetail: React.FC = () => {
       {(shelf.length > 0 || editable) && (
         <div className="edition-toolbar">
           {shelf.length > 0 && (
-            <div className="edition-view-switch" role="group" aria-label="Вид списка томов">
+            <div className="edition-view-switch" role="group" aria-label={t('edition.view')}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 aria-pressed={view === 'spines'}
                 onClick={() => chooseView('spines')}
               >
-                Корешки
+                {t('edition.spines')}
               </button>
               <button
                 type="button"
@@ -239,7 +242,7 @@ export const EditionDetail: React.FC = () => {
                 aria-pressed={view === 'list'}
                 onClick={() => chooseView('list')}
               >
-                Список
+                {t('edition.list')}
               </button>
             </div>
           )}
@@ -247,20 +250,20 @@ export const EditionDetail: React.FC = () => {
           {editable && (
             <div className="edition-actions">
               <Link to="/works/new" className="btn btn-primary btn-sm">
-                Добавить том
+                {t('common:home.volumeAdd')}
               </Link>
               <Link to={`${editionPath(edition)}/edit`} className="btn btn-secondary btn-sm">
-                Изменить
+                {t('edition.edit')}
               </Link>
               <Link to={`${editionPath(edition)}/highlights`} className="btn btn-secondary btn-sm">
-                Избранное
+                {t('edition.highlights')}
               </Link>
               {edition.cross_references_enabled && (
                 <Link
                   to={`${editionPath(edition)}/cross-references`}
                   className="btn btn-secondary btn-sm"
                 >
-                  Сверка отсылок
+                  {t('edition.crossReferences')}
                 </Link>
               )}
               <button
@@ -268,7 +271,7 @@ export const EditionDetail: React.FC = () => {
                 className="btn btn-danger btn-sm"
                 onClick={() => void handleDelete()}
               >
-                Удалить
+                {t('edition.delete')}
               </button>
             </div>
           )}
@@ -277,7 +280,7 @@ export const EditionDetail: React.FC = () => {
 
       {shelf.length === 0 ? (
         <div className="empty-state">
-          <p>В собрании пока нет работ.</p>
+          <p>{t('edition.empty')}</p>
         </div>
       ) : view === 'spines' ? (
         <VolumeShelf volumes={shelf} volumesPlanned={edition.volumes_planned} />
