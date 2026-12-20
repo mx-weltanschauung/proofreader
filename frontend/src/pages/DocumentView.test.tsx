@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { documentsApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -40,7 +40,7 @@ interface DocumentViewFixtureOpts {
   published_at?: string | null;
 }
 
-function renderViewWith(opts: DocumentViewFixtureOpts = {}) {
+function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/razbor') {
   vi.mocked(documentsApi.view)
     .mockReset()
     .mockReturnValue(
@@ -64,11 +64,23 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}) {
     vi.mocked(documentsApi.cut).mockImplementation(opts.cut);
   }
   return render(
-    <MemoryRouter initialEntries={['/documents/razbor']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/documents/:slug" element={<DocumentView />} />
+        <Route path="/documents/:nickname/:slug" element={<DocumentView />} />
       </Routes>
+      <HistoryButtons />
     </MemoryRouter>,
+  );
+}
+
+function HistoryButtons() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button onClick={() => navigate(-1)}>Назад по истории</button>
+      <button onClick={() => navigate(1)}>Вперёд по истории</button>
+    </>
   );
 }
 
@@ -455,5 +467,123 @@ describe('DocumentView — прогресс чтения', () => {
     expect(await screen.findByText('≈ 1 мин чтения')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Развернуть здесь' }));
     expect(await screen.findByText('≈ 3 мин чтения')).toBeInTheDocument();
+  });
+});
+
+describe('DocumentView — оглавление', () => {
+  beforeEach(() => {
+    useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const headingHtml =
+    '<h2 id="nachalo">Начало</h2><p data-document-block="author-1">Текст статьи.</p>' +
+    '<h4><em>Точный</em> <a href="/example">ответ</a></h4>';
+
+  it('не показывает кнопку для одного авторского раздела', async () => {
+    renderViewWith({
+      html_content: '<h2>Начало</h2><div class="document-cut"><h3>Заголовок вклейки</h3></div>',
+    });
+    await screen.findByRole('heading', { name: 'Начало' });
+    expect(screen.queryByRole('button', { name: 'Оглавление' })).toBeNull();
+  });
+
+  it('открывает список клавиатурой, возвращает фокус и оставляет адрес настоящей ссылкой', async () => {
+    const user = userEvent.setup();
+    const path = '/documents/anna/razbor?edition=draft&from=list';
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) => ({ matches: true, media: query }) as MediaQueryList,
+    );
+
+    renderViewWith({ html_content: headingHtml }, path);
+    const toggle = await screen.findByRole('button', { name: 'Оглавление' });
+    expect(documentsApi.view).toHaveBeenCalledWith({ nickname: 'anna', slug: 'razbor' }, 'draft');
+    const heading = screen.getByRole('heading', { name: 'Точный ответ' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    const panel = screen.getByRole('dialog', { name: 'Оглавление статьи' });
+    const nested = within(panel).getByRole('link', { name: 'Точный ответ' });
+    expect(nested.closest('ul')?.parentElement?.tagName).toBe('LI');
+    expect(nested).toHaveAttribute('href', path + '#' + encodeURIComponent('section-Точный-ответ'));
+    nested.focus();
+    await user.tab();
+    expect(within(panel).getByRole('button', { name: 'Закрыть' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(nested).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(panel).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+
+    await user.click(toggle);
+    const link = screen.getByRole('link', { name: 'Точный ответ' });
+    link.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(scroll).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    scroll.mockClear();
+    await user.click(screen.getByRole('link', { name: 'Точный ответ' }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(heading).toHaveFocus();
+  });
+
+  it('переходит к разделу по входящей ссылке и при навигации назад и вперёд', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = this.matches('h4') ? 900 : 0;
+      return new DOMRect(0, top, 300, 20);
+    });
+    renderViewWith(
+      { html_content: headingHtml },
+      '/documents/razbor?edition=published#' + encodeURIComponent('section-Начало'),
+    );
+
+    const start = await screen.findByRole('heading', { name: 'Начало' });
+    await waitFor(() => expect(start).toHaveFocus());
+    expect(start.id).toBe('nachalo');
+    await user.click(screen.getByRole('button', { name: 'Оглавление' }));
+    const current = screen.getByRole('link', { name: 'Начало' });
+    expect(current).toHaveAttribute('aria-current', 'location');
+    const next = screen.getByRole('heading', { name: 'Точный ответ' });
+    await user.click(screen.getByRole('link', { name: 'Точный ответ' }));
+    await waitFor(() => expect(next).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Назад по истории' }));
+    await waitFor(() => expect(start).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Вперёд по истории' }));
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(documentsApi.view).toHaveBeenCalledTimes(1);
+  });
+
+  it('после раскрытия вклейки сохраняет состав оглавления и якоря пометок', async () => {
+    const user = userEvent.setup();
+    const cut = (body: string) => `<div class="document-cut" data-cut-id="1">${body}</div>`;
+    const articleText = 'слово '.repeat(177).trim();
+    const { container } = renderViewWith(
+      {
+        html_content:
+          headingHtml.replace('Текст статьи.', articleText) +
+          cut('<button class="document-cut-expand" data-cut-id="1">Развернуть здесь</button>'),
+        cut: vi.fn().mockResolvedValue({ data: { html: cut('<h2>Заголовок из вклейки</h2>') } }),
+      },
+      '/documents/razbor#fn:a-1',
+    );
+    const toggle = await screen.findByRole('button', { name: 'Оглавление' });
+    expect(screen.getByRole('heading', { name: 'Начало' })).not.toHaveFocus();
+    const block = container.querySelector('[data-document-block="author-1"]');
+    expect(block?.textContent).toBe(articleText);
+    await screen.findByText('≈ 1 мин чтения');
+    await user.click(screen.getByRole('button', { name: 'Развернуть здесь' }));
+    await screen.findByRole('heading', { name: 'Заголовок из вклейки' });
+    await user.click(toggle);
+    const links = within(screen.getByRole('dialog')).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Начало', 'Точный ответ']);
+    expect(screen.getByText('≈ 1 мин чтения')).toBeInTheDocument();
+    expect(container.querySelector('[data-document-block="author-1"]')).toBe(block);
   });
 });

@@ -121,7 +121,7 @@
 
 /* Текущее место читателя. Полоска нарисована внутренней тенью, а не рамкой:
    рамка сдвинула бы текст строки на свою ширину. */
-.ctoc-row.is-active .ctoc-jump {
+.ctoc-row.is-active > .ctoc-jump {
   background-color: var(--color-bg-tertiary);
   box-shadow: inset 2px 0 0 var(--color-button-primary);
   font-weight: 600;

@@ -265,3 +265,22 @@
     font-size: 1.75em;
   }
 }
+
+.document-html-content :is(h1, h2, h3, h4, h5, h6):has(> .document-section-anchor),
+.document-section-anchor {
+  scroll-margin-top: calc(var(--site-header-height) + var(--document-toolbar-height, 0px) + 1rem);
+}
+
+.document-toc-panel .ctoc-list {
+  overscroll-behavior: contain;
+}
+
+.document-toc-panel .ctoc-row {
+  display: block;
+}
+
+.document-toc-children {
+  list-style: none;
+  margin: 0;
+  padding-inline-start: 0.875rem;
+}
