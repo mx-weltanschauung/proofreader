@@ -6,5 +6,5 @@ export const WORK_STATUSES: WorkStatus[] = ['draft', 'in_progress', 'completed',
 
 /** Значение статуса хранится в API и БД. Переводится его подпись. */
 export function workStatusLabel(status: WorkStatus, t: TFunction = i18n.t): string {
-  return WORK_STATUSES.includes(status) ? t(`status.work.${status}`) : status;
+  return WORK_STATUSES.includes(status) ? t(`common:status.work.${status}`) : status;
 }

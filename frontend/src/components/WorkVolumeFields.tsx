@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { Edition } from '../types';
 import { partsForVolume } from '../utils/volumeParts';
 import './WorkVolumeFields.css';
@@ -29,6 +30,7 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
   shelfLabel,
   onChange,
 }) => {
+  const { t } = useTranslation('editor');
   const parts = partsForVolume(volumeNumber);
 
   const handleVolumeNumber = (raw: string) => {
@@ -49,10 +51,10 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
 
   return (
     <fieldset className="work-volume-fields">
-      <legend>Собрание и том</legend>
+      <legend>{t('volume.legend')}</legend>
 
       <div className="form-group">
-        <label htmlFor="work-edition">Собрание</label>
+        <label htmlFor="work-edition">{t('volume.edition')}</label>
         <select
           id="work-edition"
           value={editionId ?? ''}
@@ -60,7 +62,7 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
             onChange({ editionId: e.target.value === '' ? null : parseInt(e.target.value, 10) })
           }
         >
-          <option value="">— вне собраний —</option>
+          <option value="">{t('volume.noEdition')}</option>
           {editions.map((edition) => (
             <option key={edition.id} value={edition.id}>
               {edition.title}
@@ -71,7 +73,7 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
 
       <div className="form-row">
         <div className="form-group">
-          <label htmlFor="work-volume-number">Номер тома</label>
+          <label htmlFor="work-volume-number">{t('volume.number')}</label>
           <input
             id="work-volume-number"
             type="number"
@@ -80,11 +82,11 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
             onChange={(e) => handleVolumeNumber(e.target.value)}
             placeholder="—"
           />
-          <p className="form-help-text">Пусто — справочный том, например указатель.</p>
+          <p className="form-help-text">{t('volume.numberNote')}</p>
         </div>
 
         <div className="form-group">
-          <label htmlFor="work-volume-part">Полутом</label>
+          <label htmlFor="work-volume-part">{t('volume.part')}</label>
           <select
             id="work-volume-part"
             value={volumePart ?? ''}
@@ -100,11 +102,11 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
               </option>
             ))}
           </select>
-          <p className="form-help-text">Есть только у томов 25 и 26.</p>
+          <p className="form-help-text">{t('volume.partNote')}</p>
         </div>
 
         <div className="form-group">
-          <label htmlFor="work-page-offset">Смещение страниц</label>
+          <label htmlFor="work-page-offset">{t('volume.offset')}</label>
           <input
             id="work-page-offset"
             type="number"
@@ -114,12 +116,12 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
               onChange({ pageOffset: Number.isNaN(parsed) ? 0 : parsed });
             }}
           />
-          <p className="form-help-text">печатная страница = номер + смещение</p>
+          <p className="form-help-text">{t('volume.offsetNote')}</p>
         </div>
       </div>
 
       <div className="form-group">
-        <label htmlFor="work-shelf-label">Подпись корешка</label>
+        <label htmlFor="work-shelf-label">{t('volume.spine')}</label>
         <input
           id="work-shelf-label"
           type="text"
@@ -128,9 +130,7 @@ export const WorkVolumeFields: React.FC<WorkVolumeFieldsProps> = ({
           onChange={(e) => onChange({ shelfLabel: e.target.value })}
           placeholder="—"
         />
-        <p className="form-help-text">
-          Чем подписан том на полке. Пусто — подпись собирается из работ тома.
-        </p>
+        <p className="form-help-text">{t('volume.spineNote')}</p>
       </div>
     </fieldset>
   );

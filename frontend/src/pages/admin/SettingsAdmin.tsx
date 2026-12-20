@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useEffect, useState, type FormEvent } from 'react';
 import { settingsApi } from '../../services/api';
 import { setHelpRequestsEnabled, useHelpRequestsEnabled } from '../../services/helpAvailability';
@@ -13,13 +15,15 @@ function positiveLimit(raw: string): number | null {
 }
 
 export const SettingsAdmin: React.FC = () => {
+  const { t } = useTranslation('admin');
+  useDocumentTitle(t('settings.title'));
   const helpRequestsEnabled = useHelpRequestsEnabled();
   const [isSavingHelp, setIsSavingHelp] = useState(false);
-  const [helpError, setHelpError] = useState('');
+  const [helpFailure, setHelpFailure] = useState<{ cause: unknown } | null>(null);
   const [raw, setRaw] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [saveError, setSaveError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<{ cause: unknown } | null>(null);
+  const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -33,7 +37,7 @@ export const SettingsAdmin: React.FC = () => {
       },
       (err: unknown) => {
         if (!alive) return;
-        setLoadError(apiErrorMessage(err, 'Не удалось загрузить настройки'));
+        setLoadFailure({ cause: err });
         setIsLoading(false);
       },
     );
@@ -47,14 +51,14 @@ export const SettingsAdmin: React.FC = () => {
     const value = positiveLimit(raw);
     if (value === null || isSaving) return;
     setIsSaving(true);
-    setSaveError('');
+    setSaveFailure(null);
     setSaved(false);
     try {
       const response = await settingsApi.update(value);
       setRaw(String(response.data.suggestions_per_hour));
       setSaved(true);
     } catch (err: unknown) {
-      setSaveError(apiErrorMessage(err, 'Не удалось сохранить настройки'));
+      setSaveFailure({ cause: err });
     } finally {
       setIsSaving(false);
     }
@@ -62,37 +66,37 @@ export const SettingsAdmin: React.FC = () => {
 
   const saveHelp = async (enabled: boolean) => {
     setIsSavingHelp(true);
-    setHelpError('');
+    setHelpFailure(null);
     try {
       const { data } = await settingsApi.setHelpRequestsEnabled(enabled);
       setHelpRequestsEnabled(data.help_requests_enabled);
     } catch (err: unknown) {
-      setHelpError(apiErrorMessage(err, 'Не удалось сохранить состояние раздела'));
+      setHelpFailure({ cause: err });
     } finally {
       setIsSavingHelp(false);
     }
   };
 
-  if (isLoading) return <div className="loading-state">Загрузка…</div>;
-  if (loadError)
+  if (isLoading) return <div className="loading-state">{t('common:loading.session')}</div>;
+  if (loadFailure)
     return (
       <div className="error-state" role="alert">
-        {loadError}
+        {apiErrorMessage(loadFailure.cause, t('settings.loadFailed'))}
       </div>
     );
 
   const helpStatus =
     helpRequestsEnabled === undefined
-      ? 'Проверяем состояние…'
+      ? t('settings.helpChecking')
       : helpRequestsEnabled === null
-        ? 'Не удалось проверить состояние'
+        ? t('settings.helpCheckFailed')
         : helpRequestsEnabled
-          ? 'Включён'
-          : 'Выключен';
+          ? t('settings.helpOn')
+          : t('settings.helpOff');
 
   return (
     <div className="settings-admin">
-      <h1>Настройки</h1>
+      <h1>{t('settings.title')}</h1>
       <div className="settings-admin-help">
         <label>
           <input
@@ -103,21 +107,22 @@ export const SettingsAdmin: React.FC = () => {
             disabled={isSavingHelp || typeof helpRequestsEnabled !== 'boolean'}
             onChange={(event) => void saveHelp(event.currentTarget.checked)}
           />
-          Раздел «Нужна помощь»
+          {t('settings.helpTitle')}
         </label>
         <p id="help-requests-setting-note" className="settings-admin-note">
-          При выключении доска и&nbsp;уведомления скрываются у&nbsp;всех. Просьбы и&nbsp;подписки
-          сохраняются.
+          {t('settings.helpNote')}
         </p>
-        <p role="status">{isSavingHelp ? 'Сохранение…' : helpStatus}</p>
-        {helpError && <p role="alert">{helpError}</p>}
+        <p role="status">{isSavingHelp ? t('settings.saving') : helpStatus}</p>
+        {helpFailure && (
+          <p role="alert">{apiErrorMessage(helpFailure.cause, t('settings.helpStateFailed'))}</p>
+        )}
       </div>
       <form
         onSubmit={(event) => {
           void save(event);
         }}
       >
-        <label htmlFor="suggestions-per-hour">Предложений правок за час</label>
+        <label htmlFor="suggestions-per-hour">{t('settings.limit')}</label>
         <input
           id="suggestions-per-hour"
           type="number"
@@ -130,21 +135,18 @@ export const SettingsAdmin: React.FC = () => {
           onChange={(event) => {
             setRaw(event.target.value);
             setSaved(false);
-            setSaveError('');
+            setSaveFailure(null);
           }}
         />
-        <p className="settings-admin-note">
-          Число предложений от одного адреса за скользящий час. Новый предел начинает действовать не
-          позднее чем через минуту.
-        </p>
-        {saveError && (
+        <p className="settings-admin-note">{t('settings.limitNote')}</p>
+        {saveFailure && (
           <p className="error-state" role="alert">
-            {saveError}
+            {apiErrorMessage(saveFailure.cause, t('settings.saveFailed'))}
           </p>
         )}
-        {saved && <p role="status">Сохранено</p>}
+        {saved && <p role="status">{t('settings.saved')}</p>}
         <button type="submit" disabled={positiveLimit(raw) === null || isSaving}>
-          {isSaving ? 'Сохранение…' : 'Сохранить'}
+          {isSaving ? t('settings.saving') : t('settings.save')}
         </button>
       </form>
     </div>

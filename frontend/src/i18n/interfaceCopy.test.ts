@@ -4,12 +4,30 @@ import { describe, expect, it } from 'vitest';
 const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
-    '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks}.tsx',
+    '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks,WorkVolumeFields}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
-    '../pages/{Catalog,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkRead}.tsx',
+    '../pages/admin/SettingsAdmin.tsx',
+    '../pages/{Catalog,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );
+
+const copyAttributes = new Set([
+  'alt',
+  'aria-label',
+  'aria-description',
+  'label',
+  'placeholder',
+  'title',
+]);
+
+function isCopyAttribute(node: ts.Node): boolean {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isJsxAttribute(parent)) return copyAttributes.has(parent.name.getText());
+    if (ts.isJsxElement(parent) || ts.isJsxSelfClosingElement(parent)) break;
+  }
+  return false;
+}
 
 describe('интерфейсные строки', () => {
   for (const [file, contents] of Object.entries(localizedComponents)) {
@@ -18,7 +36,9 @@ describe('интерфейсные строки', () => {
       const unexpected: string[] = [];
       function visit(node: ts.Node) {
         const isJsxText = ts.isJsxText(node);
-        const isJsxAttributeValue = ts.isStringLiteral(node) && ts.isJsxAttribute(node.parent);
+        const isJsxAttributeValue =
+          (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
+          isCopyAttribute(node);
         if (
           file.endsWith('/PrintedPageLookup.tsx') &&
           isJsxAttributeValue &&

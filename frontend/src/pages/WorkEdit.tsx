@@ -7,11 +7,13 @@ import type { Edition, Work, WorkStatus } from '../types';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { WorkVolumeFields, type WorkVolumePatch } from '../components/WorkVolumeFields';
 import { workStatusLabel, WORK_STATUSES } from '../utils/workStatusLabel';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { numericId, workPath } from '../utils/paths';
 import './WorkForm.css';
 
 export const WorkEdit: React.FC = () => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('editor');
+  useDocumentTitle(t('work.edit'));
   const { id: idParam } = useParams<{ id: string }>();
   const id = numericId(idParam);
   const navigate = useNavigate();
@@ -33,7 +35,7 @@ export const WorkEdit: React.FC = () => {
   const [description, setDescription] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown; key: string } | null>(null);
 
   useEffect(() => {
     const loadWork = async () => {
@@ -68,7 +70,7 @@ export const WorkEdit: React.FC = () => {
         setShelfLabel(workData.shelf_label ?? '');
         setDescription(workData.description ?? '');
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить работу'));
+        setFailure({ cause: err, key: 'work.loadFailed' });
       } finally {
         setIsLoading(false);
       }
@@ -110,7 +112,7 @@ export const WorkEdit: React.FC = () => {
     e.preventDefault();
     if (id === null) return;
 
-    setError('');
+    setFailure(null);
     setIsSaving(true);
 
     try {
@@ -137,7 +139,7 @@ export const WorkEdit: React.FC = () => {
         // иначе стереть описание с карточки будет нечем.
         description: description,
       });
-      toast.success('Работа сохранена!');
+      toast.success(t('work.saved'));
       // Слаг берётся из ответа сервера, а не из уже загруженного work: правка
       // могла поменять заглавие, от которого сервер выводит слаг.
       navigate(workPath(response.data));
@@ -145,10 +147,10 @@ export const WorkEdit: React.FC = () => {
       // Тело ответа приходит строкой от http.Error, а apiErrorMessage читает
       // JSON-поле message — серверный текст до формы не доходит. Единственный
       // надёжный признак «том занят» — код 409.
-      setError(
+      setFailure(
         apiErrorStatus(err) === 409
-          ? 'Этот том уже занят другой работой в собрании'
-          : apiErrorMessage(err, 'Не удалось сохранить работу'),
+          ? { cause: null, key: 'work.coordinateTaken' }
+          : { cause: err, key: 'work.saveFailed' },
       );
     } finally {
       setIsSaving(false);
@@ -156,25 +158,29 @@ export const WorkEdit: React.FC = () => {
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка работы…</div>;
+    return <div className="loading-state">{t('work.loading')}</div>;
   }
 
   if (!work) {
-    return <div className="error-state">Работа не найдена</div>;
+    return <div className="error-state">{t('work.notFound')}</div>;
   }
 
   return (
     <div className="form-container">
       <div className="form-header">
-        <h1>Изменить работу</h1>
-        <p>Правка сведений о работе.</p>
+        <h1>{t('work.edit')}</h1>
+        <p>{t('work.editHelp')}</p>
       </div>
 
-      {error && <div className="error-message">{error}</div>}
+      {failure && (
+        <div className="error-message" role="alert">
+          {apiErrorMessage(failure.cause, t(failure.key))}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="work-form">
         <div className="form-group">
-          <label htmlFor="title">Заглавие *</label>
+          <label htmlFor="title">{t('work.title')}</label>
           <input
             type="text"
             id="title"
@@ -185,7 +191,7 @@ export const WorkEdit: React.FC = () => {
         </div>
 
         <div className="form-group">
-          <label htmlFor="author">Автор *</label>
+          <label htmlFor="author">{t('work.author')}</label>
           <input
             type="text"
             id="author"
@@ -196,7 +202,7 @@ export const WorkEdit: React.FC = () => {
         </div>
 
         <div className="form-group">
-          <label htmlFor="description">Описание</label>
+          <label htmlFor="description">{t('work.description')}</label>
           <textarea
             id="description"
             value={description}
@@ -204,12 +210,12 @@ export const WorkEdit: React.FC = () => {
             maxLength={2000}
             rows={4}
           />
-          <p className="form-help-text">Текст увидит читатель на карточке тома.</p>
+          <p className="form-help-text">{t('work.descriptionHelp')}</p>
         </div>
 
         <div className="form-row">
           <div className="form-group">
-            <label htmlFor="language">Язык *</label>
+            <label htmlFor="language">{t('work.language')}</label>
             <input
               type="text"
               id="language"
@@ -220,7 +226,7 @@ export const WorkEdit: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="country">Страна *</label>
+            <label htmlFor="country">{t('work.country')}</label>
             <input
               type="text"
               id="country"
@@ -233,7 +239,7 @@ export const WorkEdit: React.FC = () => {
 
         <div className="form-row">
           <div className="form-group">
-            <label htmlFor="publicationPlace">Место издания</label>
+            <label htmlFor="publicationPlace">{t('work.publicationPlace')}</label>
             <input
               id="publicationPlace"
               value={publicationPlace}
@@ -241,7 +247,7 @@ export const WorkEdit: React.FC = () => {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="publisher">Издательство</label>
+            <label htmlFor="publisher">{t('work.publisher')}</label>
             <input
               id="publisher"
               value={publisher}
@@ -252,10 +258,10 @@ export const WorkEdit: React.FC = () => {
 
         <div className="form-row">
           <div className="form-group">
-            <label htmlFor="publicationDate">Год или дата издания</label>
+            <label htmlFor="publicationDate">{t('work.yearOrDate')}</label>
             <input
               type="text"
-              placeholder="1922 или 1922-03-01"
+              placeholder={t('work.yearOrDateExample')}
               id="publicationDate"
               value={publicationDate}
               onChange={(e) => setPublicationDate(e.target.value)}
@@ -263,7 +269,7 @@ export const WorkEdit: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="status">Статус *</label>
+            <label htmlFor="status">{t('work.status')}</label>
             <select
               id="status"
               value={status}
@@ -291,10 +297,10 @@ export const WorkEdit: React.FC = () => {
 
         <div className="form-actions">
           <button type="button" onClick={() => navigate(workPath(work))} className="cancel-button">
-            Отмена
+            {t('work.cancel')}
           </button>
           <button type="submit" disabled={isSaving} className="submit-button">
-            {isSaving ? 'Сохранение…' : 'Сохранить'}
+            {isSaving ? t('work.saving') : t('work.save')}
           </button>
         </div>
       </form>

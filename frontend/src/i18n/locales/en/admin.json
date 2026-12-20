@@ -1,0 +1,17 @@
+{
+  "settings.title": "Settings",
+  "settings.loadFailed": "Could not load settings",
+  "settings.saveFailed": "Could not save settings",
+  "settings.helpStateFailed": "Could not save the section setting",
+  "settings.helpChecking": "Checking status…",
+  "settings.helpCheckFailed": "Could not check status",
+  "settings.helpOn": "Enabled",
+  "settings.helpOff": "Disabled",
+  "settings.helpTitle": "Help requests section",
+  "settings.helpNote": "Turning this section off hides the board and its notifications for everyone. Requests and subscriptions are retained.",
+  "settings.saving": "Saving…",
+  "settings.limit": "Edit suggestions per hour",
+  "settings.limitNote": "Maximum suggestions from one address in a rolling hour. The new limit takes effect within a minute.",
+  "settings.saved": "Saved",
+  "settings.save": "Save"
+}

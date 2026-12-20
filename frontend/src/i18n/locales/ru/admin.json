@@ -1,0 +1,17 @@
+{
+  "settings.title": "Настройки",
+  "settings.loadFailed": "Не удалось загрузить настройки",
+  "settings.saveFailed": "Не удалось сохранить настройки",
+  "settings.helpStateFailed": "Не удалось сохранить состояние раздела",
+  "settings.helpChecking": "Проверяем состояние…",
+  "settings.helpCheckFailed": "Не удалось проверить состояние",
+  "settings.helpOn": "Включён",
+  "settings.helpOff": "Выключен",
+  "settings.helpTitle": "Раздел «Нужна помощь»",
+  "settings.helpNote": "При выключении доска и уведомления скрываются у всех. Просьбы и подписки сохраняются.",
+  "settings.saving": "Сохранение…",
+  "settings.limit": "Предложений правок за час",
+  "settings.limitNote": "Число предложений от одного адреса за скользящий час. Новый предел начинает действовать не позднее чем через минуту.",
+  "settings.saved": "Сохранено",
+  "settings.save": "Сохранить"
+}
