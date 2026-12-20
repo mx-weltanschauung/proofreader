@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 
 interface AskAiButtonProps {
@@ -12,6 +13,7 @@ interface AskAiButtonProps {
  * /help#ask-ai.
  */
 export function AskAiButton({ prompt }: AskAiButtonProps) {
+  const { t } = useTranslation();
   const onClick = async () => {
     try {
       // Между нажатием и записью в буфер нет ни одного await: иначе браузер
@@ -20,16 +22,16 @@ export function AskAiButton({ prompt }: AskAiButtonProps) {
       await navigator.clipboard.writeText(prompt());
       toast.success(
         <span>
-          Скопировано — вставьте в чат нейросети. <a href="/help#ask-ai">Как это работает</a>
+          <Trans i18nKey="askAi.copied" t={t} components={{ help: <a href="/help#ask-ai" /> }} />
         </span>,
       );
     } catch {
-      toast.error('Не удалось скопировать');
+      toast.error(t('share.copyFailed'));
     }
   };
   return (
     <button type="button" className="btn btn-secondary" onClick={() => void onClick()}>
-      Спросить нейросеть
+      {t('askAi.action')}
     </button>
   );
 }

@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Fragment } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
@@ -9,6 +11,7 @@ import {
   hasPathPrefix,
   pathOf,
   referenceLabel,
+  referenceVolumeLabel,
   rubricOptions,
   type RubricGroup,
 } from '../utils/conceptReferences';
@@ -41,16 +44,14 @@ interface ConceptArticleBlockProps {
 }
 
 /** Тома, встреченные в адресах: значение фильтра и подпись. */
-function volumesOf(refs: ConceptReference[]): { value: string; label: string }[] {
+function volumesOf(refs: ConceptReference[], t: TFunction): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = [];
   for (const ref of refs) {
     const value = volumeFilterValue(ref.volume_number, ref.volume_part);
     if (out.some((v) => v.value === value)) continue;
     out.push({
       value,
-      label: ref.volume_part
-        ? `т. ${ref.volume_number}, ${ref.volume_part}`
-        : `т. ${ref.volume_number}`,
+      label: referenceVolumeLabel(ref.volume_number, ref.volume_part, t),
     });
   }
   return out;
@@ -103,6 +104,7 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
   loadedRefs,
   showEdition = false,
 }) => {
+  const { t } = useTranslation('catalog');
   const all = article.references;
   const shown = all.filter((ref) => matchesFilter(ref, rubric, rubricPath, volume));
   const groups = groupByRubric(shown);
@@ -149,25 +151,27 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
     <li key={ref.id}>
       {ref.resolved && ref.work_id !== undefined && ref.page_number !== undefined ? (
         loadedRefs.has(ref.id) ? (
-          <a href={`#${entryAnchorId(ref.id)}`}>{referenceLabel(ref)}</a>
+          <a href={`#${entryAnchorId(ref.id)}`}>{referenceLabel(ref, t)}</a>
         ) : (
           // Запись ещё не пришла в поток — якоря в документе нет, ведём на
           // страницу тома, как до этой ветки.
           <Link to={pagePath({ id: ref.work_id, slug: ref.work_slug }, ref.page_number)}>
-            {referenceLabel(ref)}
+            {referenceLabel(ref, t)}
           </Link>
         )
       ) : (
         <>
-          <span className="concept-ref-unresolved">{referenceLabel(ref)}</span>{' '}
-          <span className="concept-ref-note">— том не загружен</span>
+          <span className="concept-ref-unresolved">{referenceLabel(ref, t)}</span>{' '}
+          <span className="concept-ref-note">{t('concept.volumeUnavailable')}</span>
         </>
       )}
       {ref.is_uncertain && (
         <span
           className="concept-ref-uncertain"
           title={ref.note}
-          aria-label={ref.note ? `Адрес сомнителен: ${ref.note}` : 'Адрес сомнителен'}
+          aria-label={
+            ref.note ? t('concept.uncertainWithNote', { note: ref.note }) : t('concept.uncertain')
+          }
         >
           {' '}
           ⚠
@@ -210,12 +214,12 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
           to={pagePath({ id: article.work_id, slug: undefined }, article.source_page_start)}
           className="concept-source-link"
         >
-          Указатель, стр. {sourcePages}
+          {t('concept.sourcePages', { pages: sourcePages })}
         </Link>
       )}
 
       {tocGroups.length > 0 && (
-        <nav className="concept-rubric-toc" aria-label="Подрубрики">
+        <nav className="concept-rubric-toc" aria-label={t('concept.subheadings')}>
           <ul>
             {tocGroups.map((group) => {
               // Выбран ровно этот раздел — повторный клик снимает фильтр.
@@ -250,7 +254,7 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
         <section className="concept-panel-section">
           <div className="concept-panel-filters">
             <label>
-              подрубрика
+              {t('concept.subheading')}
               <select
                 value={
                   rubricPath.length > 0
@@ -271,7 +275,7 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
                   })
                 }
               >
-                <option value="">все</option>
+                <option value="">{t('concept.all')}</option>
                 {/* Пришедшая закладка со старым ?rubric= получает СВОЮ
                     опцию: иначе список показывает «все» при сужённой выдаче,
                     а снять фильтр нажатием «все» нельзя — опция уже
@@ -314,13 +318,13 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
               </select>
             </label>
             <label>
-              том
+              {t('concept.volume')}
               <select
                 value={volume}
                 onChange={(e) => onFilterChange({ rubric, rubricPath, volume: e.target.value })}
               >
-                <option value="">все</option>
-                {volumesOf(all).map((v) => (
+                <option value="">{t('concept.all')}</option>
+                {volumesOf(all, t).map((v) => (
                   <option key={v.value} value={v.value}>
                     {v.label}
                   </option>
@@ -329,20 +333,23 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
             </label>
           </div>
 
-          <h2>Адреса</h2>
+          <h2>{t('concept.references')}</h2>
           {groups.map((group) => renderGroup(group, true))}
 
           <p className="concept-panel-note">
             {filtered
-              ? `показано ${shown.length} из ${all.length} адресов`
-              : `всего ${all.length} адресов`}
+              ? t('concept.filteredReferences', {
+                  shown: shown.length,
+                  addresses: t('concept.ofAddresses', { count: all.length }),
+                })
+              : t('concept.totalReferences', { count: all.length })}
           </p>
         </section>
       )}
 
       {article.article_markdown !== '' && (
         <section className="concept-panel-section">
-          <h2>Статья указателя</h2>
+          <h2>{t('concept.entry')}</h2>
           <div className="concept-panel-article">
             <ReactMarkdown>{article.article_markdown}</ReactMarkdown>
           </div>
@@ -351,14 +358,14 @@ export const ConceptArticleBlock: React.FC<ConceptArticleBlockProps> = ({
 
       {article.links.length > 0 && (
         <section className="concept-panel-section">
-          <h2>Отсылки</h2>
+          <h2>{t('concept.crossReferences')}</h2>
           <ul className="concept-link-list">
             {[...article.links]
               .sort((a, b) => a.order_number - b.order_number)
               .map((link) => (
                 <li key={link.id}>
                   <span className="concept-link-kind">
-                    {link.kind === 'see' ? 'см.' : 'см. также'}
+                    {link.kind === 'see' ? t('concept.see') : t('concept.seeAlso')}
                   </span>{' '}
                   {link.target_slug ? (
                     <Link to={`/concepts/${link.target_slug}`}>{link.target_title}</Link>

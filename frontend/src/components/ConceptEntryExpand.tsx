@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../hooks/useAuth';
@@ -75,21 +77,18 @@ function cutToInput(cut: ConceptCut): ConceptCutInput | null {
  * увидеть состав набора до нажатия «сохранить», а не заметить пропажу
  * вырезки на другой странице после.
  */
-function saveSummary(editableCount: number, foreignCount: number): string {
+function saveSummary(editableCount: number, foreignCount: number, t: TFunction): string {
   const total = editableCount + foreignCount;
   if (foreignCount === 0) {
-    return `Сохранится ${total} вырезок этой страницы.`;
+    return t('concept.saveOnPage', { count: total });
   }
-  return (
-    `Сохранится ${total} вырезок адреса: ${editableCount} этой страницы, ` +
-    `${foreignCount} с других страниц или разворотов — без изменений.`
-  );
+  return t('concept.saveAcrossPages', { count: total, editableCount, foreignCount });
 }
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'ok'; page: ConceptExpandedPage }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 /**
  * Страница адреса целиком: куски приходят с сервера уже размеченными
@@ -105,6 +104,7 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
   staleCuts = [],
   replaceEntry,
 }) => {
+  const { t } = useTranslation('catalog');
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [editing, setEditing] = useState(false);
   const sourceRef = useRef<HTMLPreElement>(null);
@@ -130,7 +130,7 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
         if (!cancelled) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить страницу'),
+            cause: err,
           });
         }
       });
@@ -174,7 +174,7 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
         if (mountedRef.current) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить страницу'),
+            cause: err,
           });
         }
       }
@@ -182,10 +182,14 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
   }, [editor.isSaving, editor.error, referenceId, replaceEntry, slug, pageId]);
 
   if (state.status === 'loading') {
-    return <div className="concept-cut-expand-note">Загружаем страницу…</div>;
+    return <div className="concept-cut-expand-note">{t('concept.loadingPage')}</div>;
   }
   if (state.status === 'error') {
-    return <div className="concept-cut-expand-error">{state.message}</div>;
+    return (
+      <div className="concept-cut-expand-error">
+        {apiErrorMessage(state.cause, t('concept.pageFailed'))}
+      </div>
+    );
   }
 
   const onMarkSelection = () => {
@@ -206,17 +210,17 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
           <div className="concept-cut-save-summary">
             {/* Запись заменяет набор вырезок адреса целиком — человек должен
                 видеть, что уйдёт на сервер, до нажатия, а не после. */}
-            {saveSummary(editor.cuts.length, editor.foreignCount)}
+            {saveSummary(editor.cuts.length, editor.foreignCount, t)}
           </div>
           <div className="concept-cut-editor-actions">
             <button type="button" onClick={onMarkSelection}>
-              сделать вырезкой
+              {t('concept.markExcerpt')}
             </button>
             <button type="button" onClick={() => void editor.save()} disabled={editor.isSaving}>
-              {editor.isSaving ? 'сохраняем…' : 'сохранить границы'}
+              {editor.isSaving ? t('concept.saving') : t('concept.saveBounds')}
             </button>
             <button type="button" onClick={() => setEditing(false)}>
-              закончить правку
+              {t('concept.finishEditing')}
             </button>
           </div>
           <ul className="concept-cut-list">
@@ -226,7 +230,7 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
                 <button
                   type="button"
                   onClick={() => editor.removeCut(i)}
-                  aria-label="убрать вырезку"
+                  aria-label={t('concept.removeExcerpt')}
                 >
                   ×
                 </button>
@@ -252,7 +256,7 @@ export const ConceptEntryExpand: React.FC<ConceptEntryExpandProps> = ({
           </div>
           {isAuthenticated && (
             <button type="button" className="concept-cut-expand" onClick={() => setEditing(true)}>
-              править границы
+              {t('concept.editBounds')}
             </button>
           )}
         </>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { AuthorPublications } from '../components/AuthorPublications';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -11,6 +12,7 @@ import { apiErrorMessage } from '../utils/apiError';
 import { articleKindLabel } from '../utils/credits';
 import { chapterPath, editionPath, journalPath, workPath } from '../utils/paths';
 import { issueDesignation } from '../utils/issueDesignation';
+import { pageRange } from '../utils/pageRange';
 import { splitEditionVolumes } from '../utils/editionStats';
 import { shownVolumeNumber } from '../utils/shownVolume';
 import { spineNumberParts, volumeLabel, volumeName } from '../utils/volumeLabel';
@@ -19,37 +21,38 @@ import { AuthorBibliography } from '../components/AuthorBibliography';
 import { AuthorEvents } from '../components/AuthorEvents';
 import './AuthorDetail.css';
 
-const tabs = [
-  ['works', 'Произведения'],
-  ['editions', 'Собрания сочинений'],
-  ['events', 'События'],
-  ['journals', 'В журналах'],
-] as const;
+const tabs = ['works', 'editions', 'events', 'journals'] as const;
 
 const shelfLimit = 16;
 
 function AuthorVolumeShelf({ volumes }: { volumes: VolumeSummary[] }) {
-  const [peek, setPeek] = useState('');
+  const { t } = useTranslation();
+  const [peek, setPeek] = useState<number>();
   useEffect(() => {
     if (!peek) return;
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPeek('');
+      if (event.key === 'Escape') setPeek(undefined);
     };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [peek]);
 
+  const accessibleName = (volume: VolumeSummary) => {
+    const label = volumeLabel(volume, t);
+    const name = volumeName(volume, t);
+    return label ? `${name}. ${label}` : name;
+  };
+  const hovered = volumes.find(({ id }) => id === peek);
   return (
     <div className="author-volume-shelf">
-      {peek && (
+      {hovered && (
         <span className="author-volume-peek" aria-hidden="true">
-          {peek}
+          {accessibleName(hovered)}
         </span>
       )}
       {volumes.map((volume) => {
-        const { number, part } = spineNumberParts(volume);
-        const label = volumeLabel(volume);
-        const name = label ? `${volumeName(volume)}. ${label}` : volumeName(volume);
+        const { number, part } = spineNumberParts(volume, t);
+        const name = accessibleName(volume);
         return (
           <Link
             key={volume.id}
@@ -57,13 +60,13 @@ function AuthorVolumeShelf({ volumes }: { volumes: VolumeSummary[] }) {
             to={workPath(volume)}
             aria-label={name}
             onPointerEnter={(event) => {
-              if (event.pointerType !== 'touch') setPeek(name);
+              if (event.pointerType !== 'touch') setPeek(volume.id);
             }}
-            onPointerLeave={() => setPeek('')}
+            onPointerLeave={() => setPeek(undefined)}
             onFocus={(event) => {
-              if (event.currentTarget.matches(':focus-visible')) setPeek(name);
+              if (event.currentTarget.matches(':focus-visible')) setPeek(volume.id);
             }}
-            onBlur={() => setPeek('')}
+            onBlur={() => setPeek(undefined)}
           >
             <span aria-hidden="true">{number}</span>
             {part && (
@@ -87,6 +90,7 @@ function AuthorEditionRow({
   showVolumes: boolean;
   worksLink?: string;
 }) {
+  const { t } = useTranslation('catalog');
   const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
   useEffect(() => {
     if (!showVolumes) return;
@@ -112,14 +116,14 @@ function AuthorEditionRow({
         <span className="author-edition-title">{edition.title}</span>
         {showVolumes && (
           <span className="author-edition-action">
-            {volumes.length > shelfLimit ? 'Все тома' : 'Открыть собрание'}&nbsp;→
+            {t(volumes.length > shelfLimit ? 'author.allVolumes' : 'author.openEdition')}
           </span>
         )}
       </Link>
       {volumes.length > 0 && <AuthorVolumeShelf volumes={volumes.slice(0, shelfLimit)} />}
       {worksLink && (
         <Link className="author-edition-works" to={worksLink}>
-          Произведения в&nbsp;собрании
+          {t('author.worksInEdition')}
         </Link>
       )}
     </li>
@@ -134,11 +138,12 @@ export function AuthorDetail() {
 
 function AuthorProfile({ slug }: { slug: string }) {
   const { user } = useAuth();
+  const { t } = useTranslation('catalog');
   const [params] = useSearchParams();
   const portraits = useAuthorPortraits();
   const canEdit = canEditUser(user);
   const [detail, setDetail] = useState<PersonDetail | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Person[]>([]);
   const [name, setName] = useState('');
@@ -155,9 +160,9 @@ function AuthorProfile({ slug }: { slug: string }) {
         if (controller.signal.aborted) return;
         setDetail(data);
         setName(data.person.name);
-        setError('');
+        setFailure(undefined);
       } catch (err: unknown) {
-        if (!controller.signal.aborted) setError(apiErrorMessage(err, 'Автор не найден'));
+        if (!controller.signal.aborted) setFailure({ cause: err });
       }
     };
     void load();
@@ -181,18 +186,16 @@ function AuthorProfile({ slug }: { slug: string }) {
   const mergeHere = async (other: Person) => {
     if (!detail) return;
     if (
-      !window.confirm(
-        `Слить «${other.name}» в «${detail.person.name}»? Сюда перейдут произведения, собрания и\u00a0подписи.`,
-      )
+      !window.confirm(t('author.mergeConfirm', { source: other.name, target: detail.person.name }))
     )
       return;
     try {
       await personsApi.merge(detail.person.id, other.id);
-      toast.success('Авторы слиты');
+      toast.success(t('author.merged'));
       setQuery('');
       reload();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось слить авторов'));
+      toast.error(apiErrorMessage(err, t('author.mergeFailed')));
     }
   };
 
@@ -202,24 +205,24 @@ function AuthorProfile({ slug }: { slug: string }) {
     if (!next || next === detail.person.name) return;
     try {
       await personsApi.update(detail.person.id, { name: next });
-      toast.success('Имя сохранено');
+      toast.success(t('author.nameSaved'));
       reload();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось сохранить имя'));
+      toast.error(apiErrorMessage(err, t('author.nameFailed')));
     }
   };
 
-  if (error) {
+  if (failure) {
     return (
       <div className="error-state">
-        <div>{error}</div>
+        <div>{apiErrorMessage(failure.cause, t('author.notFound'))}</div>
         <Link to="/" className="back-link">
-          ← В читальню
+          {t('author.back')}
         </Link>
       </div>
     );
   }
-  if (!detail) return <div className="loading-state">Загрузка автора…</div>;
+  if (!detail) return <div className="loading-state">{t('author.loading')}</div>;
 
   // Группы: журнал -> статьи в порядке ответа (сервер уже сортирует).
   const groups: { slug: string; title: string; items: typeof detail.articles }[] = [];
@@ -239,8 +242,8 @@ function AuthorProfile({ slug }: { slug: string }) {
     events: detail.has_events,
     journals: groups.length > 0,
   };
-  const visibleTabs = tabs.filter(([id]) => available[id]);
-  const active = visibleTabs.find(([id]) => id === params.get('tab'))?.[0] ?? visibleTabs[0]?.[0];
+  const visibleTabs = tabs.filter((id) => available[id]);
+  const active = visibleTabs.find((id) => id === params.get('tab')) ?? visibleTabs[0];
   const tabLink = (tab: string, edition?: number) => {
     const next = new URLSearchParams(params);
     next.set('tab', tab);
@@ -270,32 +273,32 @@ function AuthorProfile({ slug }: { slug: string }) {
                 strokeLinecap="round"
               />
             </svg>
-            Публикации в&nbsp;каталоге
+            {t('author.catalog')}
           </Link>
           {canEdit && (
             <Link
               className="btn btn-secondary btn-sm"
               to={`/compositions/new?person_id=${detail.person.id}`}
             >
-              Добавить произведение
+              {t('catalog:createComposition')}
             </Link>
           )}
         </div>
       </header>
       {portrait && (
         <details className="author-portrait-credit">
-          <summary>Источник портрета</summary>
+          <summary>{t('author.portrait')}</summary>
           <p>
             {portrait.caption} {portrait.rights}{' '}
-            <a href={portrait.source}>Смотреть в&nbsp;источнике</a>
+            <a href={portrait.source}>{t('author.portraitLink')}</a>
           </p>
         </details>
       )}
       {visibleTabs.length > 0 && (
-        <nav className="author-tabs" aria-label="Материалы автора">
-          {visibleTabs.map(([id, label]) => (
+        <nav className="author-tabs" aria-label={t('author.materials')}>
+          {visibleTabs.map((id) => (
             <Link key={id} to={tabLink(id)} aria-current={active === id ? 'page' : undefined}>
-              {label}
+              {t(`author.${id}`)}
             </Link>
           ))}
         </nav>
@@ -326,7 +329,7 @@ function AuthorProfile({ slug }: { slug: string }) {
           <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
         </>
       )}
-      {!active && <p>У&nbsp;автора пока нет материалов</p>}
+      {!active && <p>{t('author.empty')}</p>}
       {active === 'journals' &&
         groups.map((g) => (
           <section key={g.slug} className="author-journal">
@@ -347,11 +350,13 @@ function AuthorProfile({ slug }: { slug: string }) {
                   <span className="author-article-meta">
                     {[
                       // Статья на одной полосе — «с. 5», а не «с. 5—5».
-                      `${a.year}, ${issueDesignation(a.label)}, с. ${
-                        a.start_page === a.end_page ? a.start_page : `${a.start_page}—${a.end_page}`
-                      }`,
-                      articleKindLabel(a.article_kind),
-                      a.role === 'translator' ? 'перевод' : '',
+                      t('author.journalLocation', {
+                        year: a.year,
+                        issue: issueDesignation(a.label),
+                        pages: pageRange(a.start_page, a.end_page),
+                      }),
+                      articleKindLabel(a.article_kind, t),
+                      a.role === 'translator' ? t('author.translator') : '',
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -369,18 +374,18 @@ function AuthorProfile({ slug }: { slug: string }) {
       {canEdit && (
         <section className="author-edit">
           <div className="author-field">
-            <label htmlFor="author-name-input">Имя автора</label>
+            <label htmlFor="author-name-input">{t('author.name')}</label>
             <input id="author-name-input" value={name} onChange={(e) => setName(e.target.value)} />
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => void rename()}
             >
-              Сохранить имя
+              {t('author.saveName')}
             </button>
           </div>
           <div className="author-field">
-            <label htmlFor="author-merge-query">Найти автора для слияния</label>
+            <label htmlFor="author-merge-query">{t('author.findToMerge')}</label>
             <input
               id="author-merge-query"
               value={query}
@@ -395,7 +400,7 @@ function AuthorProfile({ slug }: { slug: string }) {
                   className="btn btn-secondary btn-sm"
                   onClick={() => void mergeHere(p)}
                 >
-                  Слить «{p.name}» сюда
+                  {t('author.mergeHere', { name: p.name })}
                 </button>
               </li>
             ))}

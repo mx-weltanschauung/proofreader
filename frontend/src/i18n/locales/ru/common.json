@@ -410,5 +410,7 @@
   "notes.editor.save": "Сохранить",
   "notes.editor.cancel": "Отмена",
   "notes.editor.delete": "Удалить",
-  "notes.editor.convert": "Сделать комментарием"
+  "notes.editor.convert": "Сделать комментарием",
+  "askAi.action": "Спросить нейросеть",
+  "askAi.copied": "Скопировано — вставьте в чат нейросети. <help>Как это работает</help>"
 }

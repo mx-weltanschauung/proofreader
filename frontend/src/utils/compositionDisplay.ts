@@ -1,5 +1,3 @@
-const languages = new Intl.DisplayNames('ru', { type: 'language' });
-
 export function compositionDate(value: string, locale = 'ru') {
   if (value.length < 7) return value;
   const [year, month, day] = value.split('-');
@@ -14,10 +12,4 @@ export function compositionDate(value: string, locale = 'ru') {
   return locale === 'ru' ? `${text} ${year} года` : text;
 }
 
-export function languageName(code: string) {
-  try {
-    return languages.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
+export { translationLanguage as languageName } from './translationPaths';

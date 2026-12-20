@@ -5,9 +5,10 @@ const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
     '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks,WorkVolumeFields}.tsx',
+    '../components/{AskAiButton,AuthorBibliography,AuthorEvents,AuthorFilters,AuthorPublications,ConceptAddressPanel,ConceptArticleBlock,ConceptEntryExpand,ConceptFragmentBlock,ConceptFragmentStream}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
     '../pages/admin/SettingsAdmin.tsx',
-    '../pages/{Catalog,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkEdit,WorkForm,WorkRead}.tsx',
+    '../pages/{AuthorDetail,Catalog,ConceptView,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );

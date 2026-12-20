@@ -1,3 +1,4 @@
+import { i18n } from '../i18n';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -125,11 +126,17 @@ function renderConcept() {
 
 describe('referenceLabel', () => {
   it('подписывает том, полутом и диапазон печатными номерами', () => {
-    expect(referenceLabel(ref({ volume_number: 4, page_start: 85, page_end: 85 }))).toBe(
-      'т. 4 · с. 85',
-    );
     expect(
-      referenceLabel(ref({ volume_number: 26, volume_part: 'II', page_start: 448, page_end: 449 })),
+      referenceLabel(
+        ref({ volume_number: 4, page_start: 85, page_end: 85 }),
+        i18n.getFixedT('ru', 'catalog'),
+      ),
+    ).toBe('т. 4 · с. 85');
+    expect(
+      referenceLabel(
+        ref({ volume_number: 26, volume_part: 'II', page_start: 448, page_end: 449 }),
+        i18n.getFixedT('ru', 'catalog'),
+      ),
     ).toBe('т. 26, II · с. 448—449');
   });
 });

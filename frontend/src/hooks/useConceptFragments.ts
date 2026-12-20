@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { conceptsApi } from '../services/api';
 import type { ConceptEntry, ConceptOrder } from '../types';
@@ -39,7 +40,7 @@ interface StreamState {
   total: number;
   loaded: boolean;
   pending: boolean;
-  error: string;
+  failure?: { cause: unknown };
   offset: number;
   attempt: number;
 }
@@ -51,7 +52,6 @@ function initial(key: string, pending: boolean): StreamState {
     total: 0,
     loaded: false,
     pending,
-    error: '',
     offset: 0,
     attempt: 0,
   };
@@ -96,6 +96,7 @@ export function useConceptFragments(
   order: ConceptOrder,
   edition?: number,
 ): ConceptFragmentsResult {
+  const { t } = useTranslation('catalog');
   // Путь входит в ключ и в зависимости эффекта СТРОКОЙ: массив даёт новую
   // ссылку на каждый рендер, и эффект перезапрашивал бы поток без конца.
   const pathParam = encodeRubricPath(rubricPath);
@@ -135,7 +136,7 @@ export function useConceptFragments(
             total: res.data.total,
             loaded: true,
             pending: false,
-            error: '',
+            failure: undefined,
           };
         });
       })
@@ -146,7 +147,7 @@ export function useConceptFragments(
           return {
             ...prev,
             pending: false,
-            error: apiErrorMessage(err, 'Не удалось загрузить записи понятия'),
+            failure: { cause: err },
           };
         });
       });
@@ -160,14 +161,16 @@ export function useConceptFragments(
 
   const loadMore = useCallback(() => {
     setState((prev) => {
-      if (prev.pending || prev.error !== '' || !hasMoreSlots(prev.offset, prev.total)) return prev;
+      if (prev.pending || prev.failure || !hasMoreSlots(prev.offset, prev.total)) return prev;
       return { ...prev, pending: true, offset: prev.offset + BATCH };
     });
   }, []);
 
   const retry = useCallback(() => {
     setState((prev) =>
-      prev.error === '' ? prev : { ...prev, pending: true, error: '', attempt: prev.attempt + 1 },
+      prev.failure
+        ? { ...prev, pending: true, failure: undefined, attempt: prev.attempt + 1 }
+        : prev,
     );
   }, []);
 
@@ -212,7 +215,7 @@ export function useConceptFragments(
     total: state.total,
     isLoading: state.pending && !state.loaded,
     isLoadingMore: state.pending && state.loaded,
-    error: state.error,
+    error: state.failure ? apiErrorMessage(state.failure.cause, t('concept.fragmentsFailed')) : '',
     hasMore: state.loaded && hasMoreSlots(state.offset, state.total),
     loadMore,
     retry,

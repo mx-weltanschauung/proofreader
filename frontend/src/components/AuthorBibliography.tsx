@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { authorBibliographyApi, type BibliographyText } from '../services/authorBibliography';
@@ -8,7 +10,7 @@ import { AuthorFilters, AuthorListingStatus, AuthorPagination } from './AuthorFi
 import { compositionDate, languageName } from '../utils/compositionDisplay';
 import { chapterPath } from '../utils/paths';
 
-const membership = { in: 'В собраниях', out: 'Вне собраний', '': '' };
+const membership = { in: 'author.membershipIn', out: 'author.membershipOut' } as const;
 
 export function AuthorBibliography({
   slug,
@@ -19,6 +21,7 @@ export function AuthorBibliography({
   name: string;
   editions: AuthorEdition[];
 }) {
+  const { t, i18n } = useTranslation('catalog');
   const { pathname, search } = useLocation();
   const listing = useAuthorListing(slug, 'works', authorBibliographyApi.compositions);
   const language = listing.filters.get('language') ?? '';
@@ -30,53 +33,53 @@ export function AuthorBibliography({
     <>
       <AuthorFilters
         filters={listing.filters}
-        searchLabel="Заглавие на любом языке"
+        searchLabel={t('author.titleAnyLanguage')}
         apply={listing.apply}
       >
         <label>
-          Язык
+          {t('author.language')}
           <select
             name="language"
             value={language}
             onChange={(e) => listing.applyForm(e.currentTarget.form)}
           >
-            <option value="">Все языки</option>
+            <option value="">{t('author.allLanguages')}</option>
             {language && !languages.includes(language) && (
               <option key={language} value={language}>
-                {languageName(language)}
+                {languageName(language, i18n.language)}
               </option>
             )}
             {languages.map((code) => (
               <option key={code} value={code}>
-                {languageName(code)}
+                {languageName(code, i18n.language)}
               </option>
             ))}
           </select>
         </label>
-        <label title="Учитываются публикации, связанные с собраниями в Читальне">
-          Состав собраний
+        <label title={t('author.membershipHint')}>
+          {t('author.membership')}
           <select
             name="membership"
             value={listing.filters.get('membership') ?? ''}
             onChange={(e) => listing.applyForm(e.currentTarget.form)}
           >
-            <option value="">Все произведения</option>
+            <option value="">{t('author.allWorks')}</option>
             <option value="in">{membership.in}</option>
             <option value="out">{membership.out}</option>
           </select>
         </label>
         {(visibleEditions.length > 0 || book) && (
           <label>
-            Собрание
+            {t('author.edition')}
             <select
               name="edition_id"
               value={book}
               onChange={(e) => listing.applyForm(e.currentTarget.form)}
             >
-              <option value="">Все собрания</option>
+              <option value="">{t('author.allEditions')}</option>
               {book && !visibleEditions.some(({ id }) => String(id) === book) && (
                 <option key={book} value={book}>
-                  Выбранное собрание
+                  {t('author.selectedEdition')}
                 </option>
               )}
               {visibleEditions.map((edition) => (
@@ -90,9 +93,9 @@ export function AuthorBibliography({
         <div className="author-filter-flags">
           {(
             [
-              ['readable', 'Есть текст'],
-              ['original', 'Есть оригинал'],
-              ['translation', 'Есть перевод'],
+              ['readable', t('author.hasText')],
+              ['original', t('author.hasOriginal')],
+              ['translation', t('author.hasTranslation')],
             ] as const
           ).map(([field, label]) => (
             <label key={field}>
@@ -110,16 +113,16 @@ export function AuthorBibliography({
       <AuthorListingStatus
         error={listing.error}
         retry={listing.retry}
-        loading="Загружаем произведения…"
-        empty={
-          listing.data ? listing.data.compositions.length === 0 && 'Произведения не найдены' : ''
-        }
+        loading={t('author.loadingWorks')}
+        empty={listing.data ? listing.data.compositions.length === 0 && t('author.noWorks') : ''}
       />
       {listing.data && listing.data.compositions.length > 0 && (
         <ul className="author-works">
           {listing.data.compositions.map((work) => (
             <li className="author-work" key={work.id}>
-              <span className="author-work-date">{compositionDate(work.dates.display)}</span>
+              <span className="author-work-date">
+                {compositionDate(work.dates.display, i18n.language)}
+              </span>
               <div>
                 <Link
                   to={compositionPath(work.id)}
@@ -135,15 +138,18 @@ export function AuthorBibliography({
                 ) : (
                   <div className="author-article-meta">
                     {work.texts === undefined && work.readable
-                      ? [...work.languages.map(languageName), work.in_house && 'Перевод Читальни']
+                      ? [
+                          ...work.languages.map((code) => languageName(code, i18n.language)),
+                          work.in_house && t('author.inHouse'),
+                        ]
                           .filter(Boolean)
                           .join(' · ')
-                      : 'Текста пока нет'}
+                      : t('author.noText')}
                   </div>
                 )}
               </div>
               {work.membership && (
-                <small className="author-work-membership">{membership[work.membership]}</small>
+                <small className="author-work-membership">{t(membership[work.membership])}</small>
               )}
             </li>
           ))}
@@ -154,30 +160,38 @@ export function AuthorBibliography({
   );
 }
 
-function textLabel(text: BibliographyText) {
+function textLabel(text: BibliographyText, t: TFunction, locale: string) {
   switch (text.kind) {
     case 'original_language':
-      return 'Оригинал';
+      return t('author.original');
     case 'author_revision':
-      return 'Авторская редакция';
+      return t('author.revision');
     case 'translation':
-      return `${text.in_house ? 'Перевод Читальни' : 'Перевод'} на\u00a0${languageName(text.language)}`;
+      return t(text.in_house ? 'author.inHouseLanguage' : 'author.translationLanguage', {
+        language: languageName(text.language, locale),
+      });
     default:
-      return 'Читать';
+      return t('author.read');
   }
 }
 
 function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; title: string }) {
+  const { t, i18n } = useTranslation('catalog');
   const [expanded, setExpanded] = useState(false);
   const moreId = useId();
-  const links = texts.map((text) => ({ ...text, label: textLabel(text) }));
+  const links = texts.map((text) => ({ ...text, label: textLabel(text, t, i18n.language) }));
   const first = links[0];
-  const second = links.find((link) => link.label !== first.label) ?? links[1];
+  // Выбор ссылок и уточнений не зависит от текста перевода подписи.
+  const textGroup = (text: BibliographyText) =>
+    text.kind === 'translation'
+      ? JSON.stringify([text.kind, text.in_house, text.language])
+      : text.kind;
+  const second = links.find((link) => textGroup(link) !== textGroup(first)) ?? links[1];
   const featured = second ? [first, second] : [first];
   const more = links.filter((link) => !featured.includes(link));
 
   const renderLink = (text: (typeof links)[number], detailed = false) => {
-    const sameLabel = links.filter(({ label }) => label === text.label);
+    const sameLabel = links.filter((link) => textGroup(link) === textGroup(text));
     const source = [text.source, text.year].filter(Boolean).join(', ');
     const detail = [
       text.translator,
@@ -197,7 +211,7 @@ function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; titl
         title={detail}
       >
         {text.label}
-        {text.extent === 'abridged' && ' (сокр.)'}
+        {text.extent === 'abridged' && t('author.abridged')}
         {detailed && detail ? ` · ${detail}` : edition && ` · ${edition}`}
         <span className="visually-hidden"> · {title}</span>
       </Link>
@@ -216,7 +230,7 @@ function AuthorWorkTextLinks({ texts, title }: { texts: BibliographyText[]; titl
             aria-controls={moreId}
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? 'Свернуть' : `Ещё\u00a0${more.length}`}
+            {expanded ? t('author.collapse') : t('author.more', { count: more.length })}
             <span className="visually-hidden"> · {title}</span>
           </button>
         )}

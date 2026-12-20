@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { authorBibliographyApi } from '../services/authorBibliography';
 import { compositionPath } from '../services/compositions';
@@ -7,6 +8,7 @@ import { AuthorFilters, AuthorListingStatus, AuthorPagination } from './AuthorFi
 import { ClosedBadge } from './ClosedBadge';
 
 export function AuthorEvents({ slug, name }: { slug: string; name: string }) {
+  const { t } = useTranslation('catalog');
   const { pathname, search } = useLocation();
   const listing = useAuthorListing(slug, 'events', authorBibliographyApi.events);
   const kind = listing.filters.get('kind_id') ?? '';
@@ -16,20 +18,20 @@ export function AuthorEvents({ slug, name }: { slug: string; name: string }) {
     <>
       <AuthorFilters
         filters={listing.filters}
-        searchLabel="Событие, пункт или выступление"
+        searchLabel={t('author.searchEvent')}
         apply={listing.apply}
       >
         <label>
-          Вид события
+          {t('author.eventKind')}
           <select
             name="kind_id"
             value={kind}
             onChange={(e) => listing.applyForm(e.currentTarget.form)}
           >
-            <option value="">Все события</option>
+            <option value="">{t('author.allEvents')}</option>
             {kind && !kinds.some(({ id }) => String(id) === kind) && (
               <option key={kind} value={kind}>
-                Выбранный вид
+                {t('author.selectedKind')}
               </option>
             )}
             {kinds.map(({ id, title }) => (
@@ -43,8 +45,8 @@ export function AuthorEvents({ slug, name }: { slug: string; name: string }) {
       <AuthorListingStatus
         error={listing.error}
         retry={listing.retry}
-        loading="Загружаем события…"
-        empty={listing.data ? listing.data.events.length === 0 && 'События не найдены' : ''}
+        loading={t('author.loadingEvents')}
+        empty={listing.data ? listing.data.events.length === 0 && t('author.noEvents') : ''}
       />
       {events.map((event, index) => {
         const path = eventPath(event.organization.slug, event.slug);
@@ -73,10 +75,12 @@ export function AuthorEvents({ slug, name }: { slug: string; name: string }) {
                           <li key={target.chapter_id}>
                             {target.label && <span>{target.label} · </span>}
                             <Link
-                              aria-label={`Читать: ${target.title}`}
+                              aria-label={t('author.readTitle', { title: target.title })}
                               to={chapterPath({ id: target.work_id }, { id: target.chapter_id })}
                             >
-                              Читать{card.targets.length > 1 && ` «${target.title}»`}
+                              {card.targets.length > 1
+                                ? t('author.readQuoted', { title: target.title })
+                                : t('author.read')}
                             </Link>
                             {target.closed && <ClosedBadge />}
                           </li>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiErrorMessage } from '../utils/apiError';
@@ -25,12 +26,13 @@ export function useAuthorListing<T extends { more: boolean }>(
   tab: FilterTab,
   load: (slug: string, query: string, signal: AbortSignal) => Promise<{ data: T }>,
 ) {
+  const { t } = useTranslation('catalog');
   const [params, setParams] = useSearchParams();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
     query: string;
     data?: T;
-    error?: string;
+    failure?: { cause: unknown };
     attempt: number;
   }>();
   const keys = filterKeys[tab];
@@ -56,7 +58,7 @@ export function useAuthorListing<T extends { more: boolean }>(
         if (!controller.signal.aborted) {
           setResponse((prev) => ({
             query: serialized,
-            error: apiErrorMessage(err, 'Не удалось загрузить список'),
+            failure: { cause: err },
             data: prev?.data,
             attempt,
           }));
@@ -87,8 +89,11 @@ export function useAuthorListing<T extends { more: boolean }>(
   };
 
   const current = response?.query === serialized && response.attempt === attempt;
-  const data = current && !response.error ? response.data : undefined;
-  const error = current ? response.error : undefined;
+  const data = current && !response.failure ? response.data : undefined;
+  const error =
+    current && response.failure
+      ? apiErrorMessage(response.failure.cause, t('author.listFailed'))
+      : undefined;
   return {
     filters,
     options: response?.data,

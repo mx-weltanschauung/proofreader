@@ -1,5 +1,6 @@
+import type { TFunction } from 'i18next';
 import type { ConceptEntry } from '../types';
-import { pageRange } from './pageRange';
+import { referenceAddressLabel } from './conceptReferences';
 
 /**
  * Якорь записи потока. Ключ — адрес, а не страница: два адреса на одну
@@ -11,11 +12,14 @@ export function entryAnchorId(referenceId: number): string {
 }
 
 /** Адрес записи печатными номерами — теми, что стоят в указателе. */
-export function entryAddressLabel(entry: ConceptEntry): string {
-  const volume = entry.volume_part
-    ? `т. ${entry.volume_number}, ${entry.volume_part}`
-    : `т. ${entry.volume_number}`;
-  return `${volume} · с. ${pageRange(entry.printed_start, entry.printed_end)}`;
+export function entryAddressLabel(entry: ConceptEntry, t: TFunction): string {
+  return referenceAddressLabel(
+    entry.volume_number,
+    entry.volume_part,
+    entry.printed_start,
+    entry.printed_end,
+    t,
+  );
 }
 
 /** Один заголовок группы в потоке: уровень пути, название и ключ для React. */

@@ -1,3 +1,4 @@
+import { i18n } from '../i18n';
 import { describe, it, expect } from 'vitest';
 import { entryAnchorId, entryAddressLabel, changedLevels } from './conceptEntries';
 import type { ConceptEntry } from '../types';
@@ -37,19 +38,25 @@ describe('entryAnchorId', () => {
 
 describe('entryAddressLabel', () => {
   it('печатный диапазон одной страницы не дублируется', () => {
-    expect(entryAddressLabel(entry({ printed_start: 730, printed_end: 730 }))).toBe(
-      'т. 12 · с. 730',
-    );
+    expect(
+      entryAddressLabel(
+        entry({ printed_start: 730, printed_end: 730 }),
+        i18n.getFixedT('ru', 'catalog'),
+      ),
+    ).toBe('т. 12 · с. 730');
   });
 
   it('диапазон показывается через тире', () => {
-    expect(entryAddressLabel(entry())).toBe('т. 12 · с. 730—731');
+    expect(entryAddressLabel(entry(), i18n.getFixedT('ru', 'catalog'))).toBe('т. 12 · с. 730—731');
   });
 
   it('часть тома входит в подпись', () => {
-    expect(entryAddressLabel(entry({ volume_number: 25, volume_part: 'II' }))).toBe(
-      'т. 25, II · с. 730—731',
-    );
+    expect(
+      entryAddressLabel(
+        entry({ volume_number: 25, volume_part: 'II' }),
+        i18n.getFixedT('ru', 'catalog'),
+      ),
+    ).toBe('т. 25, II · с. 730—731');
   });
 });
 
