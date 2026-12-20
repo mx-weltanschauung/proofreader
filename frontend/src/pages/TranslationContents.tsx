@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -180,7 +181,7 @@ export function TranslationContents({
                 <li key={chapter.id} style={{ marginInlineStart: `${chapter.depth * 1.25}rem` }}>
                   <Link
                     to={translatedPagePath(work, translation.id, chapter.first_page!, chapter.id)}
-                    lang={chapter.title ? translation.language : work.language}
+                    lang={corpusLanguageTag(chapter.title ? translation.language : work.language)}
                   >
                     {title}
                   </Link>

@@ -4,13 +4,13 @@
   z-index: 10;
   background: var(--color-bg-primary);
   border-bottom: 1px solid var(--color-border);
-  transition: transform 160ms ease;
+  transition: opacity 160ms ease;
 }
 
-/* Сдвиг, а не display:none: панель обязана уметь вернуться на место, а
-   выключенный из потока элемент возвращался бы рывком. */
-.reading-stream-bar.is-hidden {
-  transform: translateY(-100%);
+/* Оставляем кнопки на месте для фокуса с клавиатуры. */
+.reading-stream-bar.is-hidden:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .reading-stream-progress {

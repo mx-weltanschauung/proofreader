@@ -1,3 +1,4 @@
+import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -135,7 +136,7 @@ function TranslationScreen({
     <div className="translation-view">
       <Link to={workPath(work)}>← {work.title}</Link>
       <header>
-        <h1 lang={translation.language}>{translation.title}</h1>
+        <h1 lang={corpusLanguageTag(translation.language, '')}>{translation.title}</h1>
         <p>{credits}</p>
       </header>
       {translation.target_work_id ? (

@@ -61,8 +61,10 @@ function textTop(node: Text, offset: number): number | undefined {
 }
 
 function visibleLine(root: HTMLElement) {
-  const barBottom =
-    document.querySelector('.reading-stream-bar')?.getBoundingClientRect().bottom ?? 0;
+  const bar = document.querySelector(
+    '.reading-stream-bar:not(.is-hidden), .reading-stream-bar:focus-within',
+  );
+  const barBottom = bar?.getBoundingClientRect().bottom ?? 0;
   const x = window.innerWidth / 2;
   for (let y = Math.max(0, barBottom) + 10; y < window.innerHeight * 0.65; y += 14) {
     if (!document.elementFromPoint?.(x, y)?.closest('.page-html-content')) continue;
@@ -80,6 +82,7 @@ function visibleLine(root: HTMLElement) {
 interface PositionProps {
   contentRef: RefObject<HTMLElement>;
   firstPage: number | undefined;
+  interfaceLanguage: string;
   visiblePage: number | null;
   notice: ReactNode;
   onRestore: () => void;
@@ -94,11 +97,12 @@ interface Snapshot {
   focusId: string | undefined;
 }
 
-/** Снимает координаты перед тем, как React перенесёт начало полосы в общий абзац. */
+/** Сохраняет место чтения при склейке полос и изменении раскладки панели. */
 export class ReadingPosition extends Component<PositionProps, object, Snapshot | null> {
   getSnapshotBeforeUpdate(previous: PositionProps): Snapshot | null {
     if (
       previous.firstPage === this.props.firstPage &&
+      previous.interfaceLanguage === this.props.interfaceLanguage &&
       Boolean(previous.notice) === Boolean(this.props.notice)
     )
       return null;
