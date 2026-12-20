@@ -134,8 +134,9 @@ function migrateLegacy(storage: Storage): Partial<ReadingPrefs> | null {
   return migrated;
 }
 
-export function loadPrefs(storage: Storage): ReadingPrefs {
+export function loadPrefs(storage?: Storage): ReadingPrefs {
   try {
+    storage ??= localStorage;
     const stored = storage.getItem(PREFS_KEY);
     if (stored !== null) {
       return sanitizePrefs(JSON.parse(stored));
@@ -143,7 +144,7 @@ export function loadPrefs(storage: Storage): ReadingPrefs {
     const legacy = migrateLegacy(storage);
     if (legacy) {
       const prefs = sanitizePrefs({ ...DEFAULT_PREFS, ...legacy });
-      savePrefs(storage, prefs);
+      savePrefs(prefs, storage);
       return prefs;
     }
   } catch {
@@ -153,9 +154,9 @@ export function loadPrefs(storage: Storage): ReadingPrefs {
   return DEFAULT_PREFS;
 }
 
-export function savePrefs(storage: Storage, prefs: ReadingPrefs): void {
+export function savePrefs(prefs: ReadingPrefs, storage?: Storage): void {
   try {
-    storage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    (storage ?? localStorage).setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {
     // Storage full or denied. Preferences stay in memory for this session.
   }

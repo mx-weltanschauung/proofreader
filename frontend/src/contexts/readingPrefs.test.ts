@@ -94,7 +94,7 @@ describe('loadPrefs', () => {
 
   it('round-trips through savePrefs', () => {
     const prefs = { ...DEFAULT_PREFS, theme: 'dark' as const, fontSize: 20 };
-    savePrefs(localStorage, prefs);
+    savePrefs(prefs, localStorage);
     expect(loadPrefs(localStorage)).toEqual(prefs);
   });
 
@@ -123,7 +123,7 @@ describe('loadPrefs', () => {
   });
 
   it('prefers the new key over legacy keys', () => {
-    savePrefs(localStorage, { ...DEFAULT_PREFS, theme: 'oled' });
+    savePrefs({ ...DEFAULT_PREFS, theme: 'oled' }, localStorage);
     localStorage.setItem('app-theme', 'sepia');
     expect(loadPrefs(localStorage).theme).toBe('oled');
   });
@@ -141,6 +141,6 @@ describe('loadPrefs', () => {
       },
     } as unknown as Storage;
     expect(loadPrefs(hostile)).toEqual(DEFAULT_PREFS);
-    expect(() => savePrefs(hostile, DEFAULT_PREFS)).not.toThrow();
+    expect(() => savePrefs(DEFAULT_PREFS, hostile)).not.toThrow();
   });
 });
