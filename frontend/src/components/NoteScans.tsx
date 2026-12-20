@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { bindNoteScanButton } from '../hooks/noteScanButtons';
@@ -88,6 +89,7 @@ function NoteScanDialog({
   work: NoteScanWork;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [index, setIndex] = useState(0);
@@ -112,7 +114,7 @@ function NoteScanDialog({
     <dialog
       ref={dialogRef}
       aria-modal="true"
-      aria-label="Скан примечания"
+      aria-label={t('scan.note')}
       className="note-scan-dialog"
       onCancel={(event) => {
         event.preventDefault();
@@ -127,9 +129,9 @@ function NoteScanDialog({
       }}
     >
       <header className="note-scan-toolbar">
-        <strong>Скан примечания</strong>
+        <strong>{t('scan.note')}</strong>
         <button ref={closeRef} type="button" className="btn btn-secondary" onClick={onClose}>
-          Закрыть
+          {t('action.close')}
         </button>
       </header>
       {targets.length > 1 && (
@@ -140,10 +142,10 @@ function NoteScanDialog({
             disabled={index === 0}
             onClick={() => setIndex(index - 1)}
           >
-            Предыдущий скан
+            {t('scan.previous')}
           </button>
           <span aria-live="polite">
-            {index + 1} из&nbsp;{targets.length}
+            {t('scan.place', { index: index + 1, total: targets.length })}
           </span>
           <button
             type="button"
@@ -151,7 +153,7 @@ function NoteScanDialog({
             disabled={index === targets.length - 1}
             onClick={() => setIndex(index + 1)}
           >
-            Следующий скан
+            {t('scan.next')}
           </button>
         </div>
       )}
@@ -160,7 +162,7 @@ function NoteScanDialog({
           key={index}
           workId={workId}
           pageNumber={pageNumber}
-          alt={folio ? `Скан примечания, с.\u00a0${folio}` : 'Скан примечания'}
+          alt={folio ? t('scan.noteAt', { page: folio }) : t('scan.note')}
         />
       </div>
     </dialog>,
@@ -177,6 +179,7 @@ function NoteScanImage({
   pageNumber: number;
   alt: string;
 }) {
+  const { t } = useTranslation();
   const [src, setSrc] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -198,7 +201,7 @@ function NoteScanImage({
     };
   }, [workId, pageNumber]);
 
-  if (src === undefined) return <p role="status">Загрузка скана…</p>;
-  if (src === null) return <p role="alert">Скан недоступен</p>;
+  if (src === undefined) return <p role="status">{t('scan.loading')}</p>;
+  if (src === null) return <p role="alert">{t('scan.unavailable')}</p>;
   return <ScanViewer src={src} alt={alt} inDialog onImageError={() => setSrc(null)} />;
 }

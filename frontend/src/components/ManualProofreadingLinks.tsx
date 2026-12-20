@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -11,8 +12,10 @@ import { manualTaskStatus, pageLabel } from '../utils/manualProofreadingLabels';
 import './ManualProofreading.css';
 
 export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
+  const { t } = useTranslation();
   const [tasks, setTasks] = useState<ManualTask[]>([]);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t('manual.historyFailed')) : '';
   useEffect(() => {
     let cancelled = false;
     const load = forEditor ? manualProofreading.questions : manualProofreading.mine;
@@ -21,7 +24,7 @@ export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
         if (!cancelled) setTasks(result);
       },
       (err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось получить результаты вычитки'));
+        if (!cancelled) setFailure({ cause: err });
       },
     );
     return () => {
@@ -31,7 +34,7 @@ export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
   if (!tasks.length && !error) return null;
   return (
     <section className="manual-history">
-      <h2>{forEditor ? 'Спорные строки' : 'Ручная вычитка'}</h2>
+      <h2>{forEditor ? t('manual.questions') : t('manual.history')}</h2>
       {error && <p role="alert">{error}</p>}
       <ul className="manual-list">
         {tasks.map((task) => (
@@ -40,7 +43,7 @@ export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
               {task.work_title} · {pageLabel(task.page_number, task.page_offset)}
             </Link>
             <span>{forEditor ? task.question : manualTaskStatus(task)}</span>
-            {task.stale && <span>Текст изменился</span>}
+            {task.stale && <span>{t('manual.stale')}</span>}
           </li>
         ))}
       </ul>
@@ -49,9 +52,11 @@ export function ManualHistory({ forEditor = false }: { forEditor?: boolean }) {
 }
 
 export function ManualStarterToggle({ target, id }: { target: ManualStarterTarget; id: number }) {
+  const { t } = useTranslation();
   const [enabled, setEnabled] = useState<boolean>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const chapter = target === 'chapter';
 
   useEffect(() => {
@@ -61,7 +66,7 @@ export function ManualStarterToggle({ target, id }: { target: ManualStarterTarge
         if (!cancelled) setEnabled(status);
       },
       (err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить настройки сверки'));
+        if (!cancelled) setFailure({ key: 'manual.settingsLoadFailed', cause: err });
       },
     );
     return () => {
@@ -71,11 +76,11 @@ export function ManualStarterToggle({ target, id }: { target: ManualStarterTarge
 
   async function toggle() {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       setEnabled(await manualProofreading.setStarter(target, id, !enabled));
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить настройки сверки'));
+      setFailure({ key: 'manual.settingsSaveFailed', cause: err });
     } finally {
       setBusy(false);
     }
@@ -86,9 +91,7 @@ export function ManualStarterToggle({ target, id }: { target: ManualStarterTarge
       {enabled !== undefined && (
         <label>
           <input type="checkbox" checked={enabled} disabled={busy} onChange={() => void toggle()} />{' '}
-          {chapter
-            ? 'Предлагать полосы этой главы для быстрой сверки'
-            : 'Предлагать эту полосу для быстрой сверки'}
+          {chapter ? t('manual.starterChapter') : t('manual.starterPage')}
         </label>
       )}
       {error && <p role="alert">{error}</p>}

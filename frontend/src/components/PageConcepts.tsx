@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageConcepts } from '../hooks/usePageConcepts';
@@ -16,6 +17,7 @@ interface PageConceptsProps {
 const SHOWN = 5;
 
 export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId, editionId }) => {
+  const { t } = useTranslation('reader');
   const { backlinks, isLoading, failed } = usePageConcepts(workId, pageId);
   const [expanded, setExpanded] = useState(false);
 
@@ -45,10 +47,10 @@ export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId, edit
       {/* Счётчик рядом с признанием «не знаю» читается как «нашли 0» —
           в ветке ошибки заголовок его не показывает. Число здесь — счёт
           ВСЕХ понятий полосы, экранный потолок его не касается. */}
-      <h2>Понятия указателя{failed ? '' : ` (${groups.length})`}</h2>
+      <h2>{failed ? t('page.concepts') : t('page.conceptsCount', { count: groups.length })}</h2>
 
       {failed ? (
-        <p className="page-concepts-error">Не удалось загрузить понятия этой страницы</p>
+        <p className="page-concepts-error">{t('page.conceptsFailed')}</p>
       ) : (
         <>
           <ul className="page-concepts-list">
@@ -69,7 +71,7 @@ export const PageConcepts: React.FC<PageConceptsProps> = ({ workId, pageId, edit
           </ul>
           {hidden > 0 && (
             <button type="button" className="page-concepts-more" onClick={() => setExpanded(true)}>
-              ещё {hidden}
+              {t('page.moreConcepts', { count: hidden })}
             </button>
           )}
         </>

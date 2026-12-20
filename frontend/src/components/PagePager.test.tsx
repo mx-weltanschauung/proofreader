@@ -15,11 +15,11 @@ describe('PagePager', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: '← 2' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '← 2. Предыдущая' })).toHaveAttribute(
       'href',
       '/works/41-lenin-t06/pages/2',
     );
-    expect(screen.getByRole('link', { name: '4 →' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '4. Следующая →' })).toHaveAttribute(
       'href',
       '/works/41-lenin-t06/pages/4',
     );
@@ -57,7 +57,10 @@ describe('PagePager', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: '← 2' })).toHaveAttribute('href', '/works/41/pages/2');
+    expect(screen.getByRole('link', { name: '← 2. Предыдущая' })).toHaveAttribute(
+      'href',
+      '/works/41/pages/2',
+    );
   });
 
   it('на краю не рисует ссылку в никуда', () => {

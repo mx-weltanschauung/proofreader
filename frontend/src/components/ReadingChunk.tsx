@@ -58,7 +58,7 @@ export interface ReadingChunkProps {
    * перекрёстная ссылка на примечание выйдет голым номером (легально, но
    * хуже, если слаг под рукой).
    */
-  work: FolioSource & { id: number; slug?: string };
+  work: FolioSource & { id: number; slug?: string; language?: string };
   marker: SeamMarker;
   /** Показывать ли маркеры печатных номеров: тумблер живёт в панели потока. */
   showPageInfo: boolean;
@@ -125,7 +125,8 @@ export const ReadingChunk = memo(function ReadingChunk({
       ref={rootRef}
       onClick={followFootnote}
       className={`reading-chunk chapter-pages-content ${showPageInfo ? 'show-page-info' : ''}`}
-      lang="ru"
+      lang={work.language || 'ru'}
+      dir={work.language && work.language !== 'ru' ? 'auto' : undefined}
     >
       {pages.map((page, i) => {
         const { html, seamed } = stitched[i];

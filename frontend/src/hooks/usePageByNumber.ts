@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { pagesApi } from '../services/api';
 import type { Page } from '../types';
@@ -20,7 +21,7 @@ type ResolveState =
   | { status: 'loading' }
   | { status: 'ok'; page: Page }
   | { status: 'notfound' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 function isValidRequest(
   workId: string | undefined,
@@ -49,6 +50,7 @@ export function usePageByNumber(
   pageNumber: string | undefined,
   verifiedPageId: string | null = null,
 ): PageByNumberResult {
+  const { t } = useTranslation();
   const requestKey = JSON.stringify([workId, pageNumber, verifiedPageId]);
   const valid = isValidRequest(workId, pageNumber, verifiedPageId);
   const [state, setState] = useState<ResolveState>(() =>
@@ -92,7 +94,7 @@ export function usePageByNumber(
         if (apiErrorStatus(err) === 404) {
           setState({ status: 'notfound' });
         } else {
-          setState({ status: 'error', message: apiErrorMessage(err, 'Failed to load page') });
+          setState({ status: 'error', cause: err });
         }
       });
 
@@ -104,7 +106,7 @@ export function usePageByNumber(
   const page = state.status === 'ok' ? state.page : null;
   const isLoading = state.status === 'loading';
   const notFound = state.status === 'invalid' || state.status === 'notfound';
-  const error = state.status === 'error' ? state.message : '';
+  const error = state.status === 'error' ? apiErrorMessage(state.cause, t('page.loadFailed')) : '';
 
   return { page, isLoading, notFound, error };
 }

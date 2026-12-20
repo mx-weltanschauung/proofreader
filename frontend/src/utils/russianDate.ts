@@ -10,13 +10,20 @@
  * рассчитывать на отсутствие суффикса у чужой реализации ICU — рискованно:
  * суффикс добавляется, только если форматтер сам его не поставил.
  */
-const FORMATTER = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
+const format = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+const RUSSIAN = format('ru-RU');
 
 export function russianDate(iso: string): string {
+  return formatLongDate(iso, 'ru');
+}
+
+export function formatLongDate(iso: string, locale: string): string {
   const date = new Date(iso);
   // Кривая или пустая строка с сервера не должна ронять экран целиком:
   // Intl.DateTimeFormat.format на Invalid Date бросает RangeError, а на
@@ -24,6 +31,7 @@ export function russianDate(iso: string): string {
   // экран, а не только дата правки. Возвращаем исходную строку как есть:
   // это честнее пустого места и не выдаёт date за настоящую.
   if (Number.isNaN(date.getTime())) return iso;
-  const formatted = FORMATTER.format(date);
+  if (locale !== 'ru') return format(locale).format(date);
+  const formatted = RUSSIAN.format(date);
   return formatted.endsWith('г.') ? formatted : `${formatted} г.`;
 }

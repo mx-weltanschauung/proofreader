@@ -38,7 +38,7 @@ import { printedFolio } from '../utils/folio';
 import { citationPlaceFromLevels } from '../utils/citationPlace';
 import { pageNeighbours } from '../utils/pageNeighbours';
 import { pageStatusLabel } from '../utils/pageStatusLabel';
-import { russianDate } from '../utils/russianDate';
+import { formatLongDate } from '../utils/russianDate';
 import { numericId, pagePath, printedPagePath, workPath } from '../utils/paths';
 import { commentThreadId } from '../utils/marginNoteHref';
 
@@ -48,7 +48,7 @@ const PageRangeView = lazy(() =>
 
 type PageContent =
   | { pageId: number; status: 'ok'; work: Work; html: string }
-  | { pageId: number; status: 'error'; message: string };
+  | { pageId: number; status: 'error'; cause: unknown };
 
 export const PageView: React.FC = () => {
   const { workId, pageNumber } = useParams<{ workId: string; pageNumber: string }>();
@@ -66,7 +66,8 @@ export const PageView: React.FC = () => {
 };
 
 const SinglePageView: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation('reader');
+  const { t: translateCommon } = useTranslation();
   // workId остаётся сырым сегментом адреса — usePageByNumber/useChaptersForPage
   // сами делают Number(workId) внутри себя (frontend/src/hooks/usePageByNumber.ts,
   // useChaptersForPage.ts) — на слагованном сегменте это дало бы NaN, поэтому
@@ -96,7 +97,8 @@ const SinglePageView: React.FC = () => {
   const work = current?.status === 'ok' ? current.work : null;
   const sectionTitle = chapterLevels[chapterLevels.length - 1]?.[0]?.title;
   const htmlContent = current?.status === 'ok' ? current.html : '';
-  const error = current?.status === 'error' ? current.message : '';
+  const error =
+    current?.status === 'error' ? apiErrorMessage(current.cause, t('common:page.loadFailed')) : '';
 
   // Печатный номер — как на бумаге и как считает internal/seo/render_text.go
   // (ReadPage): page_number + page_offset, а не голый номер из адреса.
@@ -104,7 +106,10 @@ const SinglePageView: React.FC = () => {
     content?.status === 'ok'
       ? content.work.electronic
         ? (sectionTitle ?? content.work.title)
-        : `${content.work.title}, с. ${Number(pageNumber) + content.work.page_offset}`
+        : t('titleWithPage', {
+            title: content.work.title,
+            page: Number(pageNumber) + content.work.page_offset,
+          })
       : null,
   );
 
@@ -136,7 +141,7 @@ const SinglePageView: React.FC = () => {
         setContent({
           pageId,
           status: 'error',
-          message: apiErrorMessage(err, 'Не удалось загрузить страницу'),
+          cause: err,
         });
       });
 
@@ -199,18 +204,18 @@ const SinglePageView: React.FC = () => {
   );
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка страницы…</div>;
+    return <div className="loading-state">{t('page.loading')}</div>;
   }
 
   if (notFound) {
     return (
       <div className="error-state">
-        <div>Страница {pageNumber} не найдена в этой работе</div>
+        <div>{t('page.missingInWork', { page: pageNumber })}</div>
         <Link
           to={parsedWorkId !== null ? workPath({ id: parsedWorkId, slug: work?.slug }) : '/'}
           className="back-link"
         >
-          ← К работе
+          {t('page.backToWork')}
         </Link>
       </div>
     );
@@ -219,12 +224,12 @@ const SinglePageView: React.FC = () => {
   if (error || pageError || !page || !work) {
     return (
       <div className="error-state">
-        <div>{error || pageError || 'Страница не найдена'}</div>
+        <div>{error || pageError || t('page.missing')}</div>
         <Link
           to={parsedWorkId !== null ? workPath({ id: parsedWorkId, slug: work?.slug }) : '/'}
           className="back-link"
         >
-          ← Назад
+          {t('chapter.back')}
         </Link>
       </div>
     );
@@ -246,9 +251,9 @@ const SinglePageView: React.FC = () => {
   const folioLabel: string | null = work.electronic
     ? null
     : folio === null
-      ? 'б/н'
+      ? t('page.unnumbered')
       : folio !== String(page.page_number)
-        ? `стр. ${folio}`
+        ? t('page.folio', { page: folio })
         : null;
 
   return (
@@ -282,13 +287,13 @@ const SinglePageView: React.FC = () => {
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(window.location.origin + shortPath);
-                  toast.success('Короткая ссылка скопирована');
+                  toast.success(t('page.shortCopied'));
                 } catch {
-                  toast.error('Не удалось скопировать ссылку');
+                  toast.error(t('common:share.copyFailed'));
                 }
               }}
             >
-              Скопировать короткую ссылку
+              {t('page.copyShort')}
             </button>
           )}
           {/* Заметка к выделенной цитате; видна только вошедшему. */}
@@ -299,14 +304,14 @@ const SinglePageView: React.FC = () => {
             className="btn btn-secondary btn-sm"
           />
           <Link to={`${pagePath(work, page.page_number)}/suggest`} className="suggest-link">
-            Предложить исправление
+            {t('common:reading.suggest')}
           </Link>
           {editable && (
             <Link
               to={`${pagePath(work, page.page_number)}/edit`}
               className="btn btn-primary btn-sm"
             >
-              Править
+              {t('page.edit')}
             </Link>
           )}
         </div>
@@ -314,7 +319,9 @@ const SinglePageView: React.FC = () => {
 
       <div className="page-info-card">
         <h1>
-          {work.electronic ? (sectionTitle ?? work.title) : `Страница ${page.page_number}`}
+          {work.electronic
+            ? (sectionTitle ?? work.title)
+            : t('common:reading.marker.page', { number: page.page_number })}
           {folioLabel !== null && <span className="page-folio"> · {folioLabel}</span>}
         </h1>
         {editable && !work.electronic && (
@@ -322,41 +329,43 @@ const SinglePageView: React.FC = () => {
         )}
         <div className="page-meta">
           <div className="meta-item">
-            <span className="meta-label">Работа:</span>
+            <span className="meta-label">{t('page.work')}</span>
             <Link to={workPath(work)} className="meta-link">
               {work.title}
             </Link>
           </div>
           {work.author && (
             <div className="meta-item">
-              <span className="meta-label">Автор:</span>
+              <span className="meta-label">{t('page.author')}</span>
               <span className="meta-value">{work.author}</span>
             </div>
           )}
           {!work.electronic && work.volume_number !== undefined && work.volume_number !== null && (
             <div className="meta-item">
-              <span className="meta-label">В томе:</span>
+              <span className="meta-label">{t('page.inVolume')}</span>
               <span className="meta-value">
-                печатная стр. {page.page_number + (work.page_offset ?? 0)}
+                {t('page.printedFolio', { page: page.page_number + (work.page_offset ?? 0) })}
               </span>
             </div>
           )}
           {chapterLevels.length > 0 && (
             <div className="meta-item">
-              <span className="meta-label">Главы:</span>
+              <span className="meta-label">{t('page.chapters')}</span>
               <ChapterBreadcrumb work={work} levels={chapterLevels} />
             </div>
           )}
           <div className="meta-item">
-            <span className="meta-label">Статус:</span>
+            <span className="meta-label">{t('page.status')}</span>
             <span className={`page-status status-${page.status}`}>
-              {pageStatusLabel(page.status, 'page', t)}
+              {pageStatusLabel(page.status, 'page', translateCommon)}
             </span>
           </div>
           {page.text_edited_at && (
             <div className="meta-item">
-              <span className="meta-label">Правлено:</span>
-              <span className="meta-value">{russianDate(page.text_edited_at)}</span>
+              <span className="meta-label">{t('page.edited')}</span>
+              <span className="meta-value">
+                {formatLongDate(page.text_edited_at, i18n.language)}
+              </span>
             </div>
           )}
         </div>
@@ -367,7 +376,7 @@ const SinglePageView: React.FC = () => {
       <div className="page-view-two-columns">
         <div className="page-view-left">
           <div className="content-section">
-            <h2>Содержимое</h2>
+            <h2>{t('page.content')}</h2>
             <QuoteNotice match={quoteMatch} editedAt={page.text_edited_at} />
             {/* Слой полей: карточки заметок этой полосы; контейнер ниже уже
                 несёт data-page и .page-html-content, которых слой ищет. */}
@@ -385,6 +394,7 @@ const SinglePageView: React.FC = () => {
               ref={contentRef}
               className="page-html-content"
               data-page={page.page_number}
+              lang={work.language || 'ru'}
               dangerouslySetInnerHTML={{ __html: htmlContent }}
             />
             <NoteScans containerRef={contentRef} work={work} revision={htmlContent} />
@@ -400,16 +410,16 @@ const SinglePageView: React.FC = () => {
         <div className="page-view-right">
           {page.scan_restricted && (
             <div className="preview-section">
-              <h2>Изображение страницы</h2>
-              <p>Изображение доступно только администратору</p>
+              <h2>{t('page.image')}</h2>
+              <p>{t('page.imageRestricted')}</p>
             </div>
           )}
           {previewUrl && (
             <div className="preview-section">
-              <h2>{workImageCaption(work.sources?.image_kind)}</h2>
+              <h2>{workImageCaption(work.sources?.image_kind, t)}</h2>
               <ScanViewer
                 src={previewUrl}
-                alt={`Страница ${page.page_number}`}
+                alt={t('common:reading.marker.page', { number: page.page_number })}
                 onOpenChange={setScanOpen}
               />
             </div>

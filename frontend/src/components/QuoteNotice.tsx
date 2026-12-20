@@ -1,5 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import type { QuoteMatch } from '../utils/quoteMatch';
-import { russianDate } from '../utils/russianDate';
+import { formatLongDate } from '../utils/russianDate';
 import './QuoteNotice.css';
 
 export interface QuoteNoticeProps {
@@ -29,21 +30,21 @@ export interface QuoteNoticeProps {
  * тогда, когда она подтверждена этой же датой.
  */
 export const QuoteNotice: React.FC<QuoteNoticeProps> = ({ match, editedAt }) => {
+  const { t, i18n } = useTranslation();
   if (match === null || match === 'hit') return null;
 
   if (match === 'unverified') {
     return (
       <div className="quote-notice quote-notice-miss" role="status">
-        Не удалось точно найти отрывок.
+        {t('quote.unverified')}
       </div>
     );
   }
 
   if (match === 'miss') {
     const text = editedAt
-      ? 'Цитата не нашлась: текст этой полосы изменился с тех пор, как на неё сослались.' +
-        ` Последняя правка — ${russianDate(editedAt)}`
-      : 'Цитата не нашлась на этой полосе — возможно, текст с тех пор поправили.';
+      ? t('quote.missEdited', { date: formatLongDate(editedAt, i18n.language) })
+      : t('quote.miss');
     return (
       <div className="quote-notice quote-notice-miss" role="alert">
         {text}
@@ -60,9 +61,8 @@ export const QuoteNotice: React.FC<QuoteNoticeProps> = ({ match, editedAt }) => 
     // того же отрисованного текста, что и ключ начала, поэтому «промахнулся
     // без правки» (случай head_quote вырезки указателя) здесь невозможен.
     const text = editedAt
-      ? 'Конец цитаты не нашёлся — текст полосы правили, подсвечено начало.' +
-        ` Последняя правка — ${russianDate(editedAt)}`
-      : 'Конец цитаты не нашёлся — подсвечено начало.';
+      ? t('quote.partialEdited', { date: formatLongDate(editedAt, i18n.language) })
+      : t('quote.partial');
     return (
       <div className="quote-notice quote-notice-partial" role="status">
         {text}
@@ -72,7 +72,7 @@ export const QuoteNotice: React.FC<QuoteNoticeProps> = ({ match, editedAt }) => 
 
   return (
     <div className="quote-notice quote-notice-multiple" role="status">
-      Цитата встречается на полосе несколько раз — подсвечено первое.
+      {t('quote.multiple')}
     </div>
   );
 };

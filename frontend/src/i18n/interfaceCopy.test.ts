@@ -8,11 +8,9 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{AskAiButton,AuthorBibliography,AuthorEvents,AuthorFilters,AuthorPublications,ConceptAddressPanel,ConceptArticleBlock,ConceptEntryExpand,ConceptFragmentBlock,ConceptFragmentStream}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
     '../pages/admin/SettingsAdmin.tsx',
-    '../pages/{AuthorDetail,Catalog,ConceptView,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkEdit,WorkForm,WorkRead}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
-    '../components/help/HelpNotificationBadge.tsx',
-    '../pages/admin/SettingsAdmin.tsx',
-    '../pages/{Catalog,ChapterView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,Releases,Search,StaffSections,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
+    '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
+    '../pages/{AuthorDetail,Catalog,ChapterView,ConceptView,Dashboard,Feedback,Join,Login,MyNotes,MyReadLater,PageRangeView,PageView,PrintedPageLink,Releases,Search,StaffSections,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );
