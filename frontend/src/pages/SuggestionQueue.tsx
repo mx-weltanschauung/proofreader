@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -20,38 +21,27 @@ import { ManualHistory } from '../components/ManualProofreadingLinks';
 import './SuggestionQueue.css';
 
 const LIMIT = 20;
-const CONFLICT_MESSAGE = 'Предложение уже разобрано';
 
 const REJECT_LABEL: Record<RejectReason, string> = {
-  так_в_оригинале: 'Так в оригинале',
-  уже_исправлено: 'Уже исправлено',
-  не_по_теме: 'Не по теме',
+  так_в_оригинале: 'queue.reason.original',
+  уже_исправлено: 'queue.reason.fixed',
+  не_по_теме: 'queue.reason.offTopic',
 };
 
 const STATUS_LABEL: Record<SuggestionStatus, string> = {
-  новое: 'Новые',
-  принято: 'Принятые',
-  отклонено: 'Отклонённые',
+  новое: 'queue.status.new',
+  принято: 'queue.status.accepted',
+  отклонено: 'queue.status.rejected',
 };
-
-function formatDelta(delta: number): string {
-  return delta > 0 ? `+${delta}` : `${delta}`;
-}
-
-/** Ошибка resolve-действия (accept/reject): 409 значит, что предложение уже
- *  разобрал кто-то другой — это не поломка, а гонка редакторов. */
-function resolveErrorMessage(err: unknown, fallback: string): string {
-  return apiErrorStatus(err) === 409
-    ? apiErrorMessage(err, CONFLICT_MESSAGE)
-    : apiErrorMessage(err, fallback);
-}
 
 type ListState =
   | { status: 'loading' }
   | { status: 'ok'; items: SuggestionRow[]; total: number }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 function QueueList() {
+  const { t, i18n } = useTranslation('editor');
+  const delta = new Intl.NumberFormat(i18n.language, { signDisplay: 'exceptZero' });
   const [filter, setFilter] = useState<SuggestionStatus | ''>('новое');
   const [offset, setOffset] = useState(0);
   const [state, setState] = useState<ListState>({ status: 'loading' });
@@ -85,7 +75,7 @@ function QueueList() {
         if (!cancelled) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить очередь'),
+            cause: err,
           });
         }
       });
@@ -95,36 +85,36 @@ function QueueList() {
   }, [filter, offset, reloadKey]);
 
   const isLoading = state.status === 'loading';
-  const loadError = state.status === 'error' ? state.message : '';
+  const loadError =
+    state.status === 'error' ? apiErrorMessage(state.cause, t('queue.loadFailed')) : '';
   const items = state.status === 'ok' ? state.items : [];
   const total = state.status === 'ok' ? state.total : 0;
 
   const handleRowDelete = async (row: SuggestionRow) => {
-    if (!window.confirm(`Удалить отклонённое предложение к стр. ${row.page_number}? Это навсегда.`))
-      return;
+    if (!window.confirm(t('queue.deleteRowConfirm', { page: row.page_number }))) return;
     setIsDeleting(true);
     try {
       await suggestionsApi.remove(row.id);
-      toast.success('Предложение удалено');
+      toast.success(t('queue.deleted'));
       setReloadKey((k) => k + 1);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось удалить предложение'));
+      toast.error(apiErrorMessage(err, t('queue.deleteFailed')));
     } finally {
       setIsDeleting(false);
     }
   };
 
   const handlePurge = async () => {
-    if (!window.confirm(`Удалить все отклонённые предложения (${total})? Это навсегда.`)) return;
+    if (!window.confirm(t('queue.purgeConfirm', { count: total }))) return;
     setIsDeleting(true);
     try {
       const response = await suggestionsApi.purgeRejected();
-      toast.success(`Удалено предложений: ${response.data.deleted}`);
+      toast.success(t('queue.purged', { count: response.data.deleted }));
       // Хвост списка после чистки заведомо пуст — возвращаемся к началу.
       setOffset(0);
       setReloadKey((k) => k + 1);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось удалить отклонённые предложения'));
+      toast.error(apiErrorMessage(err, t('queue.purgeFailed')));
     } finally {
       setIsDeleting(false);
     }
@@ -133,7 +123,7 @@ function QueueList() {
   return (
     <div>
       <div className="suggestion-queue-filter">
-        <label htmlFor="queue-status-filter">Статус</label>
+        <label htmlFor="queue-status-filter">{t('queue.status')}</label>
         <select
           id="queue-status-filter"
           value={filter}
@@ -145,10 +135,10 @@ function QueueList() {
             setOffset(0);
           }}
         >
-          <option value="">Все</option>
+          <option value="">{t('queue.all')}</option>
           {(Object.keys(STATUS_LABEL) as SuggestionStatus[]).map((s) => (
             <option key={s} value={s}>
-              {STATUS_LABEL[s]}
+              {t(STATUS_LABEL[s])}
             </option>
           ))}
         </select>
@@ -160,16 +150,16 @@ function QueueList() {
             disabled={isDeleting}
             onClick={() => void handlePurge()}
           >
-            Удалить все отклонённые
+            {t('queue.purge')}
           </button>
         )}
       </div>
 
-      {isLoading && <div className="loading-state">Загрузка…</div>}
+      {isLoading && <div className="loading-state">{t('common:loading.route')}</div>}
       {loadError && <div className="error-state">{loadError}</div>}
 
       {!isLoading && !loadError && items.length === 0 && (
-        <div className="suggestion-queue-empty">В очереди пока нет предложений.</div>
+        <div className="suggestion-queue-empty">{t('queue.empty')}</div>
       )}
 
       {!isLoading && !loadError && items.length > 0 && (
@@ -178,17 +168,19 @@ function QueueList() {
             {items.map((row) => {
               const folio = printedFolio(row.page_number, { page_offset: row.page_offset });
               const folioLabel =
-                folio !== null && folio !== String(row.page_number) ? ` (стр. ${folio})` : '';
+                folio !== null && folio !== String(row.page_number)
+                  ? t('page.printedSuffix', { folio })
+                  : '';
               return (
                 <li key={row.id} className="suggestion-queue-item">
                   <Link to={`?id=${row.id}`} className="suggestion-queue-row">
                     <span className="suggestion-queue-work">{row.work_title}</span>
                     <span className="suggestion-queue-page">
-                      стр. {row.page_number}
+                      {t('page.short', { page: row.page_number })}
                       {folioLabel}
                     </span>
                     <span className="suggestion-queue-date">
-                      {new Date(row.created_at).toLocaleDateString()}
+                      {new Date(row.created_at).toLocaleDateString(i18n.language)}
                     </span>
                     <span
                       className={
@@ -197,9 +189,11 @@ function QueueList() {
                           : 'suggestion-queue-delta suggestion-queue-delta-negative'
                       }
                     >
-                      {formatDelta(row.length_delta)}
+                      {delta.format(row.length_delta)}
                     </span>
-                    {row.stale && <span className="suggestion-queue-stale">устарело</span>}
+                    {row.stale && (
+                      <span className="suggestion-queue-stale">{t('queue.stale')}</span>
+                    )}
                   </Link>
                   {/* Кнопка стоит РЯДОМ со ссылкой, а не внутри неё: кнопка
                       внутри <a> — недопустимая разметка, и клик по ней
@@ -208,8 +202,8 @@ function QueueList() {
                     <button
                       type="button"
                       className="btn btn-danger btn-sm suggestion-queue-delete"
-                      aria-label="Удалить предложение"
-                      title="Удалить предложение"
+                      aria-label={t('queue.deleteSuggestion')}
+                      title={t('queue.deleteSuggestion')}
                       disabled={isDeleting}
                       onClick={() => void handleRowDelete(row)}
                     >
@@ -223,7 +217,11 @@ function QueueList() {
 
           <div className="suggestion-queue-pagination">
             <span>
-              Показано {offset + 1}–{Math.min(offset + LIMIT, total)} из {total}
+              {t('queue.pagination', {
+                from: offset + 1,
+                to: Math.min(offset + LIMIT, total),
+                total,
+              })}
             </span>
             <button
               type="button"
@@ -231,7 +229,7 @@ function QueueList() {
               disabled={offset === 0}
               onClick={() => setOffset(Math.max(0, offset - LIMIT))}
             >
-              Назад
+              {t('queue.previous')}
             </button>
             <button
               type="button"
@@ -239,7 +237,7 @@ function QueueList() {
               disabled={offset + LIMIT >= total}
               onClick={() => setOffset(offset + LIMIT)}
             >
-              Дальше
+              {t('queue.next')}
             </button>
           </div>
         </>
@@ -251,9 +249,10 @@ function QueueList() {
 type DetailState =
   | { status: 'loading' }
   | { status: 'ok'; detail: SuggestionDetail }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void }) {
+  const { t, i18n } = useTranslation('editor');
   const [state, setState] = useState<DetailState>({ status: 'loading' });
 
   const [prevId, setPrevId] = useState(id);
@@ -273,7 +272,7 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
         if (!cancelled) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить предложение'),
+            cause: err,
           });
         }
       });
@@ -317,11 +316,12 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
   const [comment, setComment] = useState('');
   const [rejectReason, setRejectReason] = useState<RejectReason | ''>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause: unknown } | null>(null);
+  const actionError = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   const handleAccept = async () => {
     setIsSubmitting(true);
-    setActionError('');
+    setFailure(null);
     try {
       if (detail?.manual_current_sha256) {
         await suggestionsApi.accept(
@@ -334,15 +334,14 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
       } else {
         await suggestionsApi.accept(id, content, comment);
       }
-      toast.success('Предложение принято');
+      toast.success(t('queue.acceptedNotice'));
       onBack();
     } catch (err: unknown) {
-      const message = resolveErrorMessage(err, 'Не удалось принять предложение');
       if (apiErrorStatus(err) === 409) {
-        toast.error(message);
+        toast.error(apiErrorMessage(err, t('queue.conflict')));
         onBack();
       } else {
-        setActionError(message);
+        setFailure({ key: 'queue.acceptFailed', cause: err });
       }
     } finally {
       setIsSubmitting(false);
@@ -352,18 +351,17 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
   const handleReject = async () => {
     if (!rejectReason) return;
     setIsSubmitting(true);
-    setActionError('');
+    setFailure(null);
     try {
       await suggestionsApi.reject(id, rejectReason);
-      toast.success('Предложение отклонено');
+      toast.success(t('queue.rejectedNotice'));
       onBack();
     } catch (err: unknown) {
-      const message = resolveErrorMessage(err, 'Не удалось отклонить предложение');
       if (apiErrorStatus(err) === 409) {
-        toast.error(message);
+        toast.error(apiErrorMessage(err, t('queue.conflict')));
         onBack();
       } else {
-        setActionError(message);
+        setFailure({ key: 'queue.rejectFailed', cause: err });
       }
     } finally {
       setIsSubmitting(false);
@@ -373,31 +371,35 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
   // Удалить можно только отклонённое, и удаление физическое: строка исчезнет
   // и из «Моих предложений» читателя. Для мусора и спама это и есть цель.
   const handleDelete = async () => {
-    if (!window.confirm('Удалить отклонённое предложение? Это навсегда.')) return;
+    if (!window.confirm(t('queue.deleteConfirm'))) return;
     setIsSubmitting(true);
-    setActionError('');
+    setFailure(null);
     try {
       await suggestionsApi.remove(id);
-      toast.success('Предложение удалено');
+      toast.success(t('queue.deleted'));
       onBack();
     } catch (err: unknown) {
-      setActionError(apiErrorMessage(err, 'Не удалось удалить предложение'));
+      setFailure({ key: 'queue.deleteFailed', cause: err });
     } finally {
       setIsSubmitting(false);
     }
   };
 
   if (state.status === 'loading') {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.route')}</div>;
   }
   if (state.status === 'error') {
-    return <div className="error-state">{state.message}</div>;
+    return (
+      <div className="error-state">{apiErrorMessage(state.cause, t('queue.detailFailed'))}</div>
+    );
   }
   if (!detail) return null;
 
   const folio = printedFolio(detail.page_number, { page_offset: detail.page_offset });
   const folioLabel =
-    folio !== null && folio !== String(detail.page_number) ? ` (стр. ${folio})` : '';
+    folio !== null && folio !== String(detail.page_number)
+      ? t('page.printedSuffix', { folio })
+      : '';
   const previewUrl = page
     ? (page.preview_url ?? getPreviewUrl(page.preview_path) ?? undefined)
     : undefined;
@@ -414,17 +416,17 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
   return (
     <div className="suggestion-queue-detail">
       <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
-        ← К очереди
+        {t('queue.back')}
       </button>
 
       <h2>
-        {detail.work_title} · стр. {detail.page_number}
+        {t('queue.detailHeading', { title: detail.work_title, page: detail.page_number })}
         {folioLabel}
       </h2>
 
       {detail.note && (
         <div className="suggestion-queue-note">
-          <h3>Записка читателя</h3>
+          <h3>{t('queue.readerNote')}</h3>
           <p>{detail.note}</p>
         </div>
       )}
@@ -434,19 +436,22 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
           {isDecided ? (
             <>
               <div className="suggestion-queue-note">
-                <h3>Решение</h3>
+                <h3>{t('queue.decision')}</h3>
                 <p>
-                  {detail.status === 'принято' ? 'Принято' : 'Отклонено'}
-                  {detail.resolved_at && ` · ${new Date(detail.resolved_at).toLocaleString()}`}
+                  {detail.status === 'принято' ? t('queue.accepted') : t('queue.rejected')}
+                  {detail.resolved_at &&
+                    ` · ${new Date(detail.resolved_at).toLocaleString(i18n.language)}`}
                 </p>
                 {detail.status === 'отклонено' && detail.reject_reason && (
-                  <p>Причина: {REJECT_LABEL[detail.reject_reason]}</p>
+                  <p>{t('queue.reason', { reason: t(REJECT_LABEL[detail.reject_reason]) })}</p>
                 )}
                 {detail.status === 'принято' && (
                   <p>
-                    Ниже — то, что прислал читатель, не обязательно то, что редактор применил
-                    дословно: итоговый текст в самом предложении не хранится.{' '}
-                    <Link to={pageHref}>Открыть применённый текст на полосе</Link>.
+                    <Trans
+                      t={t}
+                      i18nKey="queue.appliedHelp"
+                      components={{ page: <Link to={pageHref} /> }}
+                    />
                   </p>
                 )}
                 {detail.status === 'отклонено' && (
@@ -456,13 +461,13 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
                     disabled={isSubmitting}
                     onClick={() => void handleDelete()}
                   >
-                    Удалить
+                    {t('queue.delete')}
                   </button>
                 )}
                 {actionError && <div className="suggestion-queue-error">{actionError}</div>}
               </div>
               <h3>
-                {detail.status === 'принято' ? 'Что предложил читатель' : 'Предложенная правка'}
+                {detail.status === 'принято' ? t('queue.originalSuggestion') : t('queue.proposed')}
               </h3>
               <MarkdownDiff before={detail.base_markdown} after={detail.proposed_markdown} />
             </>
@@ -470,41 +475,38 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
             <>
               {detail.stale ? (
                 <>
-                  <div className="suggestion-queue-stale-warning">
-                    Полоса изменилась, пока предложение ждало в очереди — вероятно, прошёл прогон
-                    машинной вычитки. Поле ниже предзаполнено текущим текстом полосы, а не тем, что
-                    прислал читатель.
-                  </div>
-                  <h3>Предложил читатель</h3>
+                  <div className="suggestion-queue-stale-warning">{t('queue.staleHelp')}</div>
+                  <h3>{t('queue.proposedByReader')}</h3>
                   <MarkdownDiff before={detail.base_markdown} after={detail.proposed_markdown} />
-                  <h3>Изменилось тем временем</h3>
+                  <h3>{t('queue.changed')}</h3>
                   <MarkdownDiff before={detail.base_markdown} after={detail.current_markdown} />
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => setContent(detail.proposed_markdown)}
                   >
-                    Подставить предложенное
+                    {t('queue.useProposed')}
                   </button>
                 </>
               ) : (
                 <>
-                  <h3>Предложенная правка</h3>
+                  <h3>{t('queue.proposed')}</h3>
                   <MarkdownDiff before={detail.base_markdown} after={detail.proposed_markdown} />
                 </>
               )}
 
               <div className="suggestion-queue-editor">
-                <h3>Итоговый текст</h3>
+                <h3>{t('queue.finalText')}</h3>
                 <MarkdownEditor
                   initialContent={content}
+                  textareaLabel={t('queue.finalText')}
                   onChange={setContent}
                   sanitizeUntrustedContent
                 />
               </div>
 
               <div className="suggestion-queue-comment">
-                <label htmlFor="queue-comment">Комментарий (необязательно)</label>
+                <label htmlFor="queue-comment">{t('queue.comment')}</label>
                 <textarea
                   id="queue-comment"
                   value={comment}
@@ -522,20 +524,20 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
                   disabled={isSubmitting}
                   onClick={() => void handleAccept()}
                 >
-                  Принять
+                  {t('queue.accept')}
                 </button>
 
                 <select
                   id="queue-reject-reason"
-                  aria-label="Причина отказа"
+                  aria-label={t('queue.rejectReason')}
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value as RejectReason | '')}
                   disabled={isSubmitting}
                 >
-                  <option value="">Причина отказа…</option>
+                  <option value="">{t('queue.selectReason')}</option>
                   {(Object.keys(REJECT_LABEL) as RejectReason[]).map((r) => (
                     <option key={r} value={r}>
-                      {REJECT_LABEL[r]}
+                      {t(REJECT_LABEL[r])}
                     </option>
                   ))}
                 </select>
@@ -545,7 +547,7 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
                   disabled={isSubmitting || !rejectReason}
                   onClick={() => void handleReject()}
                 >
-                  Отклонить
+                  {t('queue.reject')}
                 </button>
               </div>
             </>
@@ -555,8 +557,8 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
         <div className="suggestion-queue-right">
           {previewUrl && (
             <div className="suggestion-queue-preview-section">
-              <h3>Скан полосы</h3>
-              <ScanViewer src={previewUrl} alt={`Страница ${detail.page_number}`} />
+              <h3>{t('queue.scan')}</h3>
+              <ScanViewer src={previewUrl} alt={t('page.heading', { page: detail.page_number })} />
             </div>
           )}
         </div>
@@ -572,6 +574,7 @@ function SuggestionDetailPanel({ id, onBack }: { id: number; onBack: () => void 
  * позволяет дать редактору прямую ссылку на конкретное предложение.
  */
 export const SuggestionQueue: React.FC = () => {
+  const { t } = useTranslation('editor');
   const [searchParams, setSearchParams] = useSearchParams();
   const idParam = searchParams.get('id');
   const selectedId = idParam ? Number(idParam) : null;
@@ -584,7 +587,7 @@ export const SuggestionQueue: React.FC = () => {
 
   return (
     <div className="suggestion-queue-container">
-      <h1>Очередь предложений</h1>
+      <h1>{t('queue.heading')}</h1>
       {selectedId !== null ? (
         <SuggestionDetailPanel id={selectedId} onBack={goBack} />
       ) : (

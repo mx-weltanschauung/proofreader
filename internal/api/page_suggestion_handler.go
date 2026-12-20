@@ -152,8 +152,8 @@ func (h *PageSuggestionHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if pageSHA256(page.ContentMarkdown) != req.BaseSHA256 {
-		writeError(w, http.StatusConflict,
-			"Полосу успели поправить, пока вы правили её у себя. Обновите основу — ваш текст не потерян.")
+		writeCodedError(w, http.StatusConflict,
+			"Полосу успели поправить, пока вы правили её у себя. Обновите основу — ваш текст не потерян.", "suggestion.stale_base", nil)
 		return
 	}
 
@@ -195,8 +195,8 @@ func (h *PageSuggestionHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !accepted {
-		writeError(w, http.StatusTooManyRequests,
-			"Слишком много предложений за час. Попробуйте позже.")
+		writeCodedError(w, http.StatusTooManyRequests,
+			"Слишком много предложений за час. Попробуйте позже.", "suggestion.rate_limit", nil)
 		return
 	}
 
@@ -406,7 +406,7 @@ func (h *PageSuggestionHandler) Accept(w http.ResponseWriter, r *http.Request) {
 	// отказать надо до того, как текст полосы изменён.
 	if err := h.suggestions.Resolve(ctx, id, models.SuggestionAccepted, nil, claims.UserID); err != nil {
 		if errors.Is(err, repository.ErrSuggestionResolved) {
-			writeError(w, http.StatusConflict, "Предложение уже разобрано")
+			writeCodedError(w, http.StatusConflict, "Предложение уже разобрано", "suggestion.resolved", nil)
 			return
 		}
 		log.Printf("resolve suggestion %d: %v", id, err)
@@ -457,7 +457,7 @@ func (h *PageSuggestionHandler) Reject(w http.ResponseWriter, r *http.Request) {
 	err = h.suggestions.Resolve(context.Background(), id,
 		models.SuggestionRejected, &reason, claims.UserID)
 	if errors.Is(err, repository.ErrSuggestionResolved) {
-		writeError(w, http.StatusConflict, "Предложение уже разобрано")
+		writeCodedError(w, http.StatusConflict, "Предложение уже разобрано", "suggestion.resolved", nil)
 		return
 	}
 	if err != nil {
@@ -485,7 +485,7 @@ func (h *PageSuggestionHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	err = h.suggestions.Delete(r.Context(), id)
 	if errors.Is(err, repository.ErrSuggestionNotDeletable) {
-		writeError(w, http.StatusConflict, "Удалить можно только отклонённое предложение")
+		writeCodedError(w, http.StatusConflict, "Удалить можно только отклонённое предложение", "suggestion.not_deletable", nil)
 		return
 	}
 	if err != nil {

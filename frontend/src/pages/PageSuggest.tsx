@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import { pagesApi, worksApi, suggestionsApi } from '../services/api';
@@ -17,6 +18,7 @@ import './PageSuggest.css';
 const NOTE_MAX = 2000;
 
 export const PageSuggest: React.FC = () => {
+  const { t } = useTranslation('editor');
   // workId остаётся сырым сегментом адреса — используется для ссылок ниже.
   // usePageByNumber сам делает Number(workId) внутри себя, поэтому ему
   // передаётся уже очищенная строка с разобранным номером, а не сырой сегмент
@@ -39,7 +41,8 @@ export const PageSuggest: React.FC = () => {
   const [base, setBase] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause: unknown } | null>(null);
+  const submitError = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [conflict, setConflict] = useState(false);
   const [freshText, setFreshText] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -91,7 +94,7 @@ export const PageSuggest: React.FC = () => {
     if (!page) return;
 
     setIsSubmitting(true);
-    setSubmitError('');
+    setFailure(null);
     setConflict(false);
 
     try {
@@ -107,9 +110,9 @@ export const PageSuggest: React.FC = () => {
     } catch (err: unknown) {
       if (apiErrorStatus(err) === 409) {
         setConflict(true);
-        setSubmitError(apiErrorMessage(err, 'Полосу успели поправить, пока вы её редактировали'));
+        setFailure({ key: 'suggest.conflict', cause: err });
       } else {
-        setSubmitError(apiErrorMessage(err, 'Не удалось отправить предложение'));
+        setFailure({ key: 'suggest.submitFailed', cause: err });
       }
     } finally {
       setIsSubmitting(false);
@@ -125,7 +128,7 @@ export const PageSuggest: React.FC = () => {
       setFreshText(response.data.content_markdown);
       setBase(await pageSha256(response.data.content_markdown));
     } catch (err: unknown) {
-      setSubmitError(apiErrorMessage(err, 'Не удалось обновить основу'));
+      setFailure({ key: 'suggest.refreshFailed', cause: err });
     } finally {
       setIsRefreshing(false);
     }
@@ -134,34 +137,34 @@ export const PageSuggest: React.FC = () => {
   if (!isAuthenticated) {
     return (
       <div className="page-suggest-join-invite">
-        <p>Чтобы предложить правку, нужно записаться в читальню.</p>
+        <p>{t('suggest.joinRequired')}</p>
         <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
-          Записаться
+          {t('suggest.join')}
         </Link>
       </div>
     );
   }
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка страницы…</div>;
+    return <div className="loading-state">{t('page.loading')}</div>;
   }
 
   if (notFound) {
     return (
       <div className="error-state">
-        <div>Страница {pageNumber} не найдена в этой работе</div>
+        <div>{t('page.missingInWork', { page: pageNumber })}</div>
         <Link
           to={parsedWorkId !== null ? workPath({ id: parsedWorkId, slug: work?.slug }) : '/'}
           className="back-link"
         >
-          ← К работе
+          {t('page.backWork')}
         </Link>
       </div>
     );
   }
 
   if (!page) {
-    return <div className="error-state">{loadError || 'Страница не найдена'}</div>;
+    return <div className="error-state">{loadError || t('page.missing')}</div>;
   }
 
   const previewUrl = page.scan_restricted
@@ -173,7 +176,11 @@ export const PageSuggest: React.FC = () => {
   // страницы, либо там, где полоса вовсе вне печатного счёта («б/н»).
   const folio = work ? printedFolio(page.page_number, work) : null;
   const folioLabel: string | null =
-    folio === null ? null : folio !== String(page.page_number) ? `стр. ${folio}` : null;
+    folio === null
+      ? null
+      : folio !== String(page.page_number)
+        ? t('page.printed', { folio })
+        : null;
 
   return (
     <div className="page-suggest-container">
@@ -192,34 +199,31 @@ export const PageSuggest: React.FC = () => {
             to={pagePath({ id: parsedWorkId ?? 0, slug: work?.slug }, page.page_number)}
             className="page-suggest-page-link"
           >
-            Страница {page.page_number}
+            {t('page.heading', { page: page.page_number })}
             {folioLabel !== null && <span className="page-suggest-folio"> · {folioLabel}</span>}
           </Link>
         </h1>
-        <p className="page-suggest-intro">
-          Нашли опечатку или ошибку распознавания? Поправьте текст полосы целиком и отправьте —
-          редактор рассмотрит предложение.
-        </p>
+        <p className="page-suggest-intro">{t('suggest.intro')}</p>
       </div>
 
       {submitted ? (
         <div className="page-suggest-success">
-          <p>Предложение отправлено. Спасибо!</p>
+          <p>{t('suggest.success')}</p>
           <Link to="/mine" className="btn btn-primary btn-sm">
-            Мои предложения
+            {t('suggest.mine')}
           </Link>
         </div>
       ) : (
         <div className="page-suggest-two-columns">
           <div className="page-suggest-left">
             <div className="page-suggest-note-section">
-              <label htmlFor="suggest-note">Записка редактору (необязательно):</label>
+              <label htmlFor="suggest-note">{t('suggest.note')}</label>
               <textarea
                 id="suggest-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={NOTE_MAX}
-                placeholder="Например: перепутаны похожие буквы в третьем абзаце"
+                placeholder={t('suggest.noteExample')}
                 rows={2}
               />
             </div>
@@ -239,7 +243,7 @@ export const PageSuggest: React.FC = () => {
             />
 
             <div className="page-suggest-content-section">
-              <h3>Текст полосы</h3>
+              <h3>{t('suggest.text')}</h3>
               {/* Корпус держит стихи цитатой с обратной косой в конце строки
                   и сноски как [^N] — сырой markdown чужой читателю разметки
                   легко сломать не глядя. Живой предпросмотр — не для набора
@@ -249,6 +253,7 @@ export const PageSuggest: React.FC = () => {
                   остаётся в режиме «редактор + предпросмотр». */}
               <MarkdownEditor
                 initialContent={content}
+                textareaLabel={t('suggest.text')}
                 onChange={setContent}
                 showMarkupHints
                 sanitizeUntrustedContent
@@ -264,15 +269,12 @@ export const PageSuggest: React.FC = () => {
                   disabled={isRefreshing}
                   className="btn btn-secondary btn-sm"
                 >
-                  {isRefreshing ? 'Обновляем…' : 'Обновить основу'}
+                  {isRefreshing ? t('suggest.refreshing') : t('suggest.refresh')}
                 </button>
                 {freshText !== null && (
                   <div className="page-suggest-fresh-text">
-                    <h4>Актуальный текст на сервере</h4>
-                    <p>
-                      Основа обновлена. Ваш текст в поле выше не тронут — сравните его с текущим
-                      текстом полосы и решите сами, что оставить.
-                    </p>
+                    <h4>{t('suggest.currentText')}</h4>
+                    <p>{t('suggest.refreshHelp')}</p>
                     <pre>{freshText}</pre>
                   </div>
                 )}
@@ -288,27 +290,24 @@ export const PageSuggest: React.FC = () => {
                 disabled={isSubmitting}
                 className="btn btn-primary"
               >
-                {isSubmitting ? 'Отправляем…' : 'Предложить правку'}
+                {isSubmitting ? t('suggest.submitting') : t('suggest.submit')}
               </button>
             </div>
 
-            <p className="page-suggest-footnote">
-              Сохраняются: текст правки, записка и необратимая отметка вашего адреса — для защиты от
-              спама.
-            </p>
+            <p className="page-suggest-footnote">{t('suggest.privacy')}</p>
           </div>
 
           <div className="page-suggest-right">
             {page.scan_restricted && (
               <div className="page-suggest-preview-section">
-                <h3>Скан страницы</h3>
-                <p>Скан доступен только администратору</p>
+                <h3>{t('page.scan')}</h3>
+                <p>{t('page.restrictedScan')}</p>
               </div>
             )}
             {previewUrl && (
               <div className="page-suggest-preview-section">
-                <h3>Скан страницы</h3>
-                <ScanViewer src={previewUrl} alt={`Страница ${page.page_number}`} />
+                <h3>{t('page.scan')}</h3>
+                <ScanViewer src={previewUrl} alt={t('page.heading', { page: page.page_number })} />
               </div>
             )}
           </div>

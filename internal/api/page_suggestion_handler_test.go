@@ -246,12 +246,16 @@ func TestSuggestionStaleBaseRejected(t *testing.T) {
 	// Ошибка обязана быть JSON-объектом: apiError.ts читает data.message.
 	var payload struct {
 		Message string `json:"message"`
+		Code    string `json:"code"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("тело ошибки не JSON: %s", rec.Body.String())
 	}
 	if payload.Message == "" {
 		t.Fatal("в теле ошибки нет message — читатель увидит запасную фразу")
+	}
+	if payload.Code != "suggestion.stale_base" {
+		t.Fatalf("неверный код ошибки: %q", payload.Code)
 	}
 }
 

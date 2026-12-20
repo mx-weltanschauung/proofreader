@@ -9,6 +9,7 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks,WorkVolumeFields}.tsx',
     '../components/{AskAiButton,AuthorBibliography,AuthorEvents,AuthorFilters,AuthorPublications,ConceptAddressPanel,ConceptArticleBlock,ConceptEntryExpand,ConceptFragmentBlock,ConceptFragmentStream}.tsx',
     '../components/{MarkdownEditor,TranslationScopeFields}.tsx',
+    '../pages/{PageEditor,PageSuggest,SuggestionQueue}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
     '../pages/admin/{DownloadsStats,SettingsAdmin,StatsAdmin,TrafficChart,VisiblePagesStats}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
