@@ -67,6 +67,7 @@ export const routeNamespaces = {
   '/concepts/:slug': 'catalog',
   '/proofread/one': 'proofreading',
   '/proofread/chapters/:chapterId': 'proofreading',
+  '/editions/:id/cross-references': 'editor',
   '/proofread/tasks/:taskId': 'proofreading',
 } as const satisfies Record<string, string>;
 

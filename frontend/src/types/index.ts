@@ -438,6 +438,7 @@ export type CrossReferenceIssue =
   | 'stale';
 
 export interface CrossReferenceLocation {
+  language?: string;
   work_id: number;
   page_id: number;
   page_number: number;

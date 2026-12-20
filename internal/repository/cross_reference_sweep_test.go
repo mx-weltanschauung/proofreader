@@ -41,7 +41,8 @@ func TestVerifiedCrossReferences(t *testing.T) {
 	const source = "См. т. 3, с. 47; см. т. 3, с. 48; см. т. 3, с. 50. Сноска[^s1].\n\n[^s1]: См. Сочинения, 4 изд., том 3, стр. 47."
 	exec(`UPDATE editions SET title = 'Собрание, 5-е изд.' WHERE id = $1`, f.openEd)
 	exec(`UPDATE pages SET content_markdown = $2 WHERE id = $1`, f.pages[f.open], source)
-	exec(`UPDATE works SET page_offset = 45 WHERE id = $1`, f.ch.work)
+	exec(`UPDATE works SET language = 'ru' WHERE id = $1`, f.open)
+	exec(`UPDATE works SET page_offset = 45, language = 'de' WHERE id = $1`, f.ch.work)
 	nextWork := func(edition int64, part string) int64 {
 		return one(`INSERT INTO works (title, author, file_path, owner_id, edition_id, volume_number, volume_part, page_offset)
 			VALUES ('Другой том', 'Автор', 'original.pdf', 1, $1, 3, $2, 40) RETURNING id`, edition, part)
@@ -102,6 +103,7 @@ func TestVerifiedCrossReferences(t *testing.T) {
 	ambiguous, rejected, missing, mismatch := items[0], items[1], items[2], items[3]
 	if ambiguous.Issue != "ambiguous" || len(ambiguous.Targets) != 2 ||
 		ambiguous.Targets[0].PageID != f.ch.pages[2] || ambiguous.Targets[0].PrintedPage != 47 ||
+		ambiguous.Source.Language != "ru" || ambiguous.Targets[0].Language != "de" ||
 		missing.Issue != "missing" || len(missing.Targets) != 0 ||
 		mismatch.Issue != "edition_mismatch" || len(mismatch.Targets) != 0 {
 		t.Fatalf("wrong resolution: %+v", items)

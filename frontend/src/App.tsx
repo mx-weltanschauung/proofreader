@@ -675,7 +675,11 @@ function App() {
                   path="/editions/:id/cross-references"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <CrossReferences />
+                      <TranslationScope
+                        namespace={routeNamespaces['/editions/:id/cross-references']}
+                      >
+                        <CrossReferences />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

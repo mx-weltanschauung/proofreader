@@ -18,6 +18,7 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{MarkdownDiff,ProofreadScan}.tsx',
     '../pages/ProofreadChapter.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
+    '../pages/CrossReferences.tsx',
     '../components/ManualProofreadingEditor.tsx',
     '../pages/ManualProofreading.tsx',
     '../components/ReaderComments.tsx',
