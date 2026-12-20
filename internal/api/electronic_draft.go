@@ -43,14 +43,33 @@ func validateElectronicDraft(d *models.ElectronicDraft) error {
 	return validateElectronicSections(d.Sections)
 }
 
+type electronicWarningDetail struct {
+	Code    string `json:"code"`
+	Section int    `json:"section,omitempty"`
+}
+
+type electronicSectionError struct {
+	detail electronicWarningDetail
+	cause  error
+}
+
+func (e *electronicSectionError) Error() string { return e.cause.Error() }
+func (e *electronicSectionError) Unwrap() error { return e.cause }
+
 func validateElectronicSections(sections []models.ElectronicSection) error {
 	renderer := markdown.NewRenderer()
 	for i, section := range sections {
 		if !utf8.ValidString(section.Markdown) || strings.ContainsRune(section.Markdown, 0) {
-			return fmt.Errorf("Проверьте кодировку текста в разделе %d", i+1)
+			return &electronicSectionError{
+				detail: electronicWarningDetail{Code: "text_encoding", Section: i + 1},
+				cause:  fmt.Errorf("Проверьте кодировку текста в разделе %d", i+1),
+			}
 		}
 		if err := renderer.ValidateElectronicText(section.Markdown); err != nil {
-			return fmt.Errorf("Раздел %d — %w", i+1, err)
+			return &electronicSectionError{
+				detail: electronicWarningDetail{Code: "markdown_invalid", Section: i + 1},
+				cause:  fmt.Errorf("Раздел %d — %w", i+1, err),
+			}
 		}
 	}
 	return nil
@@ -161,13 +180,19 @@ type electronicPreviewSection struct {
 func (h *ElectronicHandler) writeDraft(w http.ResponseWriter, status int, draft models.ElectronicDraft) {
 	preview := make([]electronicPreviewSection, 0, len(draft.Sections))
 	warnings := []string{}
+	details := make([]electronicWarningDetail, 0, 2)
 	// A version can be deleted after preparation. Keep the saved input and
 	// validate its markup independently of the missing bibliography link.
 	if draft.VersionID == 0 && !draft.Published {
 		warnings = append(warnings, "Выберите другую версию для этого черновика")
+		details = append(details, electronicWarningDetail{Code: "version_missing"})
 	}
 	if err := validateElectronicSections(draft.Sections); err != nil {
 		warnings = append(warnings, err.Error())
+		var sectionError *electronicSectionError
+		if errors.As(err, &sectionError) {
+			details = append(details, sectionError.detail)
+		}
 	} else {
 		for i, section := range draft.Sections {
 			htmlText := h.renderer.RenderWithNotes("", i+1, section.Markdown)
@@ -179,7 +204,8 @@ func (h *ElectronicHandler) writeDraft(w http.ResponseWriter, status int, draft 
 	}
 	writeJSONStatus(w, status, struct {
 		models.ElectronicDraft
-		Preview  []electronicPreviewSection `json:"preview"`
-		Warnings []string                   `json:"warnings"`
-	}{draft, preview, warnings})
+		Preview        []electronicPreviewSection `json:"preview"`
+		Warnings       []string                   `json:"warnings"`
+		WarningDetails []electronicWarningDetail  `json:"warning_details,omitempty"`
+	}{draft, preview, warnings, details})
 }

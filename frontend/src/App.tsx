@@ -383,7 +383,11 @@ function App() {
                   path="/compositions/:id/electronic/new"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <ElectronicEdition />
+                      <TranslationScope
+                        namespace={routeNamespaces['/compositions/:id/electronic/new']}
+                      >
+                        <ElectronicEdition />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -391,7 +395,9 @@ function App() {
                   path="/electronic-drafts/:draftId"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <ElectronicEdition />
+                      <TranslationScope namespace={routeNamespaces['/electronic-drafts/:draftId']}>
+                        <ElectronicEdition />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

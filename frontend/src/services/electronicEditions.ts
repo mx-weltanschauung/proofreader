@@ -23,6 +23,10 @@ export interface ElectronicDraft extends ElectronicDraftInput {
   publication?: ElectronicPublication;
   preview: { title: string; html: string }[];
   warnings: string[];
+  warning_details?: (
+    | { code: 'version_missing'; section?: never }
+    | { code: 'text_encoding' | 'markdown_invalid'; section: number }
+  )[];
 }
 
 interface ElectronicPublication {
