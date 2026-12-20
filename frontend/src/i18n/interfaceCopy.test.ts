@@ -12,7 +12,7 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{MarkdownEditor,TranslationScopeFields}.tsx',
     '../pages/{TranslatedPage,TranslationAlignment,TranslationContents,TranslationSettings,TranslationView}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
-    '../pages/admin/SettingsAdmin.tsx',
+    '../pages/admin/{DownloadsStats,SettingsAdmin,StatsAdmin,TrafficChart,VisiblePagesStats}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
     '../components/ReaderComments.tsx',

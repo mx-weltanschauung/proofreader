@@ -837,7 +837,9 @@ function App() {
                   path="/admin/stats"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <StatsAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/stats']}>
+                        <StatsAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

@@ -1,15 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useState } from 'react';
 import type { StatsTrafficRow } from '../../types';
 import { moscowToday } from '../../utils/statsTotals';
 
-const CHANNELS = [
-  { key: 'spa', label: 'Читатели' },
-  { key: 'md', label: 'Текст для нейросетей' },
-  { key: 'download', label: 'Скачивания' },
-  { key: 'seo', label: 'Краулеры' },
-  { key: 'mcp', label: 'MCP' },
-  { key: 'opds', label: 'Каталог OPDS' },
-] as const;
+const CHANNELS = ['spa', 'md', 'download', 'seo', 'mcp', 'opds'] as const;
 
 type Days = 7 | 30 | 90;
 interface Props {
@@ -42,7 +36,15 @@ function axisScale(max: number): { top: number; ticks: number[] } {
 }
 
 export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
-  const [active, setActive] = useState<Set<string>>(() => new Set(CHANNELS.map((c) => c.key)));
+  const { t, i18n } = useTranslation('admin');
+  const number = new Intl.NumberFormat(i18n.language);
+  const shortDate = new Intl.DateTimeFormat(i18n.language, {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'UTC',
+  });
+  const longDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeZone: 'UTC' });
+  const [active, setActive] = useState<Set<string>>(() => new Set(CHANNELS));
   const today = moscowToday(new Date());
   const dates = useMemo(() => calendarDays(today, days), [today, days]);
   const byDay = useMemo(() => {
@@ -57,7 +59,7 @@ export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
       day,
       counts: m.get(day) ?? {},
       total: CHANNELS.reduce(
-        (sum, c) => sum + (active.has(c.key) ? (m.get(day)?.[c.key] ?? 0) : 0),
+        (sum, channel) => sum + (active.has(channel) ? (m.get(day)?.[channel] ?? 0) : 0),
         0,
       ),
     }));
@@ -76,40 +78,40 @@ export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
       return next;
     });
   return (
-    <section aria-label="График посещаемости">
-      <h3>Посещаемость по дням</h3>
-      <div className="stats-admin-periods" role="group" aria-label="Период графика">
+    <section aria-label={t('stats.chart.label')}>
+      <h3>{t('stats.chart.heading')}</h3>
+      <div className="stats-admin-periods" role="group" aria-label={t('stats.chart.period')}>
         {([7, 30, 90] as const).map((n) => (
           <button key={n} type="button" aria-pressed={days === n} onClick={() => onDaysChange(n)}>
-            {n} дней
+            {t('stats.duration', { count: n })}
           </button>
         ))}
       </div>
-      <div className="stats-admin-legend" role="group" aria-label="Каналы графика">
-        {CHANNELS.map((c) => (
+      <div className="stats-admin-legend" role="group" aria-label={t('stats.chart.channels')}>
+        {CHANNELS.map((channel) => (
           <button
-            key={c.key}
+            key={channel}
             type="button"
-            aria-pressed={active.has(c.key)}
-            onClick={() => toggle(c.key)}
+            aria-pressed={active.has(channel)}
+            onClick={() => toggle(channel)}
           >
-            <span className={`stats-swatch stats-bar-${c.key}`} aria-hidden="true" />
-            {c.label}
+            <span className={`stats-swatch stats-bar-${channel}`} aria-hidden="true" />
+            {t(`stats.chart.channel.${channel}`)}
           </button>
         ))}
         <button type="button" onClick={() => setActive(new Set())} disabled={active.size === 0}>
-          Убрать все каналы
+          {t('stats.chart.clear')}
         </button>
       </div>
       {active.size === 0 ? (
-        <p>Выберите канал</p>
+        <p>{t('stats.chart.choose')}</p>
       ) : (
         <>
-          <p className="stats-admin-axis-unit">Просмотры</p>
+          <p className="stats-admin-axis-unit">{t('stats.views')}</p>
           <div className="stats-admin-chart">
-            <div className="stats-admin-y-axis" role="group" aria-label="Значения по оси Y">
+            <div className="stats-admin-y-axis" role="group" aria-label={t('stats.chart.yAxis')}>
               {yTicks.map((tick) => (
-                <span key={tick}>{tick}</span>
+                <span key={tick}>{number.format(tick)}</span>
               ))}
             </div>
             <div className="stats-admin-plot">
@@ -118,7 +120,9 @@ export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
                 viewBox={`0 0 ${days * 12} 100`}
                 preserveAspectRatio="none"
                 role="img"
-                aria-label={`Просмотры за ${days} дней`}
+                aria-label={t('stats.chart.alt', {
+                  duration: t('stats.duration', { count: days }),
+                })}
               >
                 {yTicks.map((tick) => {
                   const y = 100 - (tick / chartMax) * 100;
@@ -134,24 +138,36 @@ export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
                   );
                 })}
                 {byDay.map(({ day, counts, total }, i) => {
+                  const date = longDate.format(new Date(`${day}T00:00:00Z`));
                   let y = 100;
                   return (
                     <g key={day} data-day={day} data-total={total}>
-                      <title>{`${day}: ${total} просмотров`}</title>
-                      {CHANNELS.filter((c) => active.has(c.key)).map((c) => {
-                        const value = counts[c.key] ?? 0;
+                      <title>
+                        {t('stats.chart.day', {
+                          date,
+                          views: t('stats.viewCount', { count: total }),
+                        })}
+                      </title>
+                      {CHANNELS.filter((channel) => active.has(channel)).map((channel) => {
+                        const value = counts[channel] ?? 0;
                         const height = (value / chartMax) * 100;
                         y -= height;
                         return value > 0 ? (
                           <rect
-                            key={c.key}
+                            key={channel}
                             x={i * 12 + 1}
                             y={y}
                             width={10}
                             height={height}
-                            className={`stats-bar stats-bar-${c.key}`}
+                            className={`stats-bar stats-bar-${channel}`}
                           >
-                            <title>{`${day}: ${c.label} ${value}`}</title>
+                            <title>
+                              {t('stats.chart.channelDay', {
+                                date,
+                                channel: t(`stats.chart.channel.${channel}`),
+                                value: number.format(value),
+                              })}
+                            </title>
                           </rect>
                         ) : null;
                       })}
@@ -162,12 +178,17 @@ export const TrafficChart: React.FC<Props> = ({ rows, days, onDaysChange }) => {
               <div
                 className="stats-admin-x-axis"
                 role="group"
-                aria-label="Даты по оси X"
+                aria-label={t('stats.chart.xAxis')}
                 style={{ gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` }}
               >
                 {xTicks.map(({ day, index }) => (
-                  <time key={day} dateTime={day} title={day} style={{ gridColumn: index + 1 }}>
-                    {day.slice(8, 10)}.{day.slice(5, 7)}
+                  <time
+                    key={day}
+                    dateTime={day}
+                    title={longDate.format(new Date(`${day}T00:00:00Z`))}
+                    style={{ gridColumn: index + 1 }}
+                  >
+                    {shortDate.format(new Date(`${day}T00:00:00Z`))}
                   </time>
                 ))}
               </div>

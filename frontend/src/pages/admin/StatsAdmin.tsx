@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { statsApi } from '../../services/api';
@@ -21,43 +22,36 @@ import { TrafficChart } from './TrafficChart';
 import { useSite } from '../../services/site';
 
 const PERIODS = [1, 7, 30, 90] as const;
-const KINDS: { kind: StatsTopKind; label: string }[] = [
-  { kind: 'work', label: 'Тома' },
-  { kind: 'chapter', label: 'Главы' },
-  { kind: 'document', label: 'Статьи' },
-  { kind: 'collection', label: 'Подборки' },
-  { kind: 'concept', label: 'Понятия' },
-  { kind: 'edition', label: 'Издания' },
-];
-const DEVICE_LABELS: Record<string, string> = {
-  narrow: 'Телефон',
-  medium: 'Планшет, узкое окно',
-  wide: 'Компьютер',
-  '': 'Не указано',
+const KINDS: StatsTopKind[] = ['work', 'chapter', 'document', 'collection', 'concept', 'edition'];
+const DEVICE_KEYS: Record<string, string> = {
+  narrow: 'stats.device.narrow',
+  medium: 'stats.device.medium',
+  wide: 'stats.device.wide',
+  '': 'stats.device.unknown',
 };
 
 // Одна загрузка на раздел: сбой одного запроса не гасит остальные разделы.
 function useLoad<T>(load: () => Promise<{ data: T }>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   useEffect(() => {
     let alive = true;
     load()
       .then((r) => {
         if (alive) {
           setData(r.data);
-          setError('');
+          setFailure(null);
         }
       })
       .catch((e: unknown) => {
-        if (alive) setError(apiErrorMessage(e, 'Не удалось загрузить'));
+        if (alive) setFailure({ cause: e });
       });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  return { data, error };
+  return { data, failure };
 }
 
 function topHref(kind: StatsTopKind, row: StatsTopRow): string | null {
@@ -79,12 +73,19 @@ function topHref(kind: StatsTopKind, row: StatsTopRow): string | null {
 }
 
 function topLabel(kind: StatsTopKind, row: StatsTopRow): string {
-  if (row.missing) return `снято (#${row.entity_id || row.work_id || row.slug_key})`;
   if (kind === 'chapter' && row.work_title) return `${row.title} — ${row.work_title}`;
   return row.title || row.slug_key;
 }
 
 export const StatsAdmin: React.FC = () => {
+  const { t, i18n } = useTranslation('admin');
+  const locale = i18n.language;
+  const number = new Intl.NumberFormat(locale);
+  const decimal = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const percent = new Intl.NumberFormat(locale, { style: 'percent' });
   const { monitoringUrl } = useSite();
   const monitoringHref = /^\/monitoring\/vmui\/?$/.test(monitoringUrl) ? monitoringUrl : '';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -136,90 +137,106 @@ export const StatsAdmin: React.FC = () => {
 
   return (
     <div className="stats-admin">
-      <h1>Статистика</h1>
-      <p className="stats-admin-note">
-        Уникальные считаются внутри суток: за период длиннее дня это посетителе-дни, а не люди.
-        Сотрудники не учитываются.
-      </p>
+      <h1>{t('stats.heading')}</h1>
+      <p className="stats-admin-note">{t('stats.basis')}</p>
       {monitoringHref && (
         <p>
           <a href={monitoringHref} target="_blank" rel="noopener noreferrer">
-            Графики сервера
+            {t('stats.server')}
           </a>
         </p>
       )}
 
-      <section aria-label="Обзор" className="stats-admin-section">
-        <h2>Обзор за 30 дней</h2>
-        {traffic.error && <p className="stats-admin-error">{traffic.error}</p>}
+      <section aria-label={t('stats.overviewLabel')} className="stats-admin-section">
+        <h2>{t('stats.overview')}</h2>
+        {traffic.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(traffic.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <dl className="stats-admin-totals">
           <div>
-            <dt>Читатели сегодня</dt>
+            <dt>{t('stats.today')}</dt>
             <dd>
-              {totals.day.views} просмотров, {totals.day.visitors} посетителей
+              {t('stats.total', {
+                views: t('stats.viewCount', { count: totals.day.views }),
+                visitors: t('stats.visitorCount', { count: totals.day.visitors }),
+              })}
             </dd>
           </div>
           <div>
-            <dt>Читатели за 7 дней</dt>
+            <dt>{t('stats.week')}</dt>
             <dd>
-              {totals.week.views} просмотров, {totals.week.visitors} посетителе-дней
+              {t('stats.total', {
+                views: t('stats.viewCount', { count: totals.week.views }),
+                visitors: t('stats.visitorDayCount', { count: totals.week.visitors }),
+              })}
             </dd>
           </div>
           <div>
-            <dt>Читатели за 30 дней</dt>
+            <dt>{t('stats.month')}</dt>
             <dd>
-              {totals.month.views} просмотров, {totals.month.visitors} посетителе-дней
+              {t('stats.total', {
+                views: t('stats.viewCount', { count: totals.month.views }),
+                visitors: t('stats.visitorDayCount', { count: totals.month.visitors }),
+              })}
             </dd>
           </div>
         </dl>
         <TrafficChart rows={traffic.data ?? []} days={chartDays} onDaysChange={setChartDays} />
       </section>
 
-      <div className="stats-admin-periods" role="group" aria-label="Период">
+      <div className="stats-admin-periods" role="group" aria-label={t('stats.period')}>
         {PERIODS.map((p) => (
           <button key={p} type="button" aria-pressed={days === p} onClick={() => setDays(p)}>
-            {p === 1 ? 'Сутки' : `${p} дней`}
+            {p === 1 ? t('stats.day') : t('stats.duration', { count: p })}
           </button>
         ))}
       </div>
 
-      <section aria-label="Что читают" className="stats-admin-section">
-        <h2>Что читают</h2>
-        <div className="stats-admin-kinds" role="group" aria-label="Вид">
-          {KINDS.map((k) => (
+      <section aria-label={t('stats.reading')} className="stats-admin-section">
+        <h2>{t('stats.reading')}</h2>
+        <div className="stats-admin-kinds" role="group" aria-label={t('stats.kind')}>
+          {KINDS.map((entry) => (
             <button
-              key={k.kind}
+              key={entry}
               type="button"
-              aria-pressed={kind === k.kind}
-              onClick={() => setKind(k.kind)}
+              aria-pressed={kind === entry}
+              onClick={() => setKind(entry)}
             >
-              {k.label}
+              {t(`stats.type.${entry}`)}
             </button>
           ))}
         </div>
-        {top.error && <p className="stats-admin-error">{top.error}</p>}
+        {top.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(top.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <thead>
               <tr>
-                <th>Что</th>
-                <th>Просмотры</th>
-                <th>Посетителе-дни</th>
-                {kind === 'chapter' && <th>Распределение</th>}
+                <th>{t('stats.item')}</th>
+                <th>{t('stats.views')}</th>
+                <th>{t('stats.visitorDays')}</th>
+                {kind === 'chapter' && <th>{t('stats.distribution')}</th>}
               </tr>
             </thead>
             <tbody>
               {(top.data ?? []).map((row) => {
                 const href = topHref(kind, row);
-                const label = topLabel(kind, row);
+                const label = row.missing
+                  ? t('stats.removed', { id: row.entity_id || row.work_id || row.slug_key })
+                  : topLabel(kind, row);
                 return (
                   <tr
                     key={`${row.work_id}-${row.entity_id}-${row.slug_key}`}
                     className={row.missing ? 'is-missing' : ''}
                   >
                     <td>{href ? <Link to={href}>{label}</Link> : label}</td>
-                    <td>{row.views}</td>
-                    <td>{row.visitors}</td>
+                    <td>{number.format(row.views)}</td>
+                    <td>{number.format(row.visitors)}</td>
                     {kind === 'chapter' && !row.missing && (
                       <td>
                         <button
@@ -231,7 +248,7 @@ export const StatsAdmin: React.FC = () => {
                             })
                           }
                         >
-                          Полосы
+                          {t('stats.pages')}
                         </button>
                       </td>
                     )}
@@ -249,16 +266,20 @@ export const StatsAdmin: React.FC = () => {
 
       <DownloadsStats days={days} />
 
-      <section aria-label="Откуда" className="stats-admin-section">
-        <h2>Откуда приходят</h2>
-        {refs.error && <p className="stats-admin-error">{refs.error}</p>}
+      <section aria-label={t('stats.sourcesLabel')} className="stats-admin-section">
+        <h2>{t('stats.sources')}</h2>
+        {refs.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(refs.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <tbody>
               {(refs.data ?? []).map((r) => (
                 <tr key={r.key}>
                   <td>{r.key}</td>
-                  <td>{r.views}</td>
+                  <td>{number.format(r.views)}</td>
                 </tr>
               ))}
             </tbody>
@@ -266,19 +287,23 @@ export const StatsAdmin: React.FC = () => {
         </div>
       </section>
 
-      <section aria-label="Устройства" className="stats-admin-section">
-        <h2>С каких экранов</h2>
-        {devices.error && <p className="stats-admin-error">{devices.error}</p>}
+      <section aria-label={t('stats.devicesLabel')} className="stats-admin-section">
+        <h2>{t('stats.devices')}</h2>
+        {devices.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(devices.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <tbody>
               {deviceTotals.rows.map(([device, visitors]) => (
                 <tr key={device || 'none'}>
-                  <td>{DEVICE_LABELS[device] ?? device}</td>
-                  <td>{visitors}</td>
+                  <td>{DEVICE_KEYS[device] ? t(DEVICE_KEYS[device]) : device}</td>
+                  <td>{number.format(visitors)}</td>
                   <td>
                     {device && deviceTotals.known
-                      ? `${Math.round((visitors * 100) / deviceTotals.known)}%`
+                      ? percent.format(visitors / deviceTotals.known)
                       : '—'}
                   </td>
                 </tr>
@@ -288,16 +313,20 @@ export const StatsAdmin: React.FC = () => {
         </div>
       </section>
 
-      <section aria-label="Что ищут" className="stats-admin-section">
-        <h2>Что ищут</h2>
-        {searches.error && <p className="stats-admin-error">{searches.error}</p>}
+      <section aria-label={t('stats.queries')} className="stats-admin-section">
+        <h2>{t('stats.queries')}</h2>
+        {searches.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(searches.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <tbody>
               {(searches.data?.frequent ?? []).map((s) => (
                 <tr key={s.query}>
                   <td>{s.query}</td>
-                  <td>{s.count}</td>
+                  <td>{number.format(s.count)}</td>
                 </tr>
               ))}
             </tbody>
@@ -305,15 +334,15 @@ export const StatsAdmin: React.FC = () => {
         </div>
       </section>
 
-      <section aria-label="Ищут и не находят" className="stats-admin-section">
-        <h2>Ищут и не находят</h2>
+      <section aria-label={t('stats.noResults')} className="stats-admin-section">
+        <h2>{t('stats.noResults')}</h2>
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <tbody>
               {(searches.data?.zero ?? []).map((s) => (
                 <tr key={s.query}>
                   <td>{s.query}</td>
-                  <td>{s.zero_hits}</td>
+                  <td>{number.format(s.zero_hits)}</td>
                 </tr>
               ))}
             </tbody>
@@ -321,16 +350,20 @@ export const StatsAdmin: React.FC = () => {
         </div>
       </section>
 
-      <section aria-label="Краулеры" className="stats-admin-section">
-        <h2>Краулеры</h2>
-        {crawlers.error && <p className="stats-admin-error">{crawlers.error}</p>}
+      <section aria-label={t('stats.crawlers')} className="stats-admin-section">
+        <h2>{t('stats.crawlers')}</h2>
+        {crawlers.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(crawlers.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         <div className="stats-admin-scroll">
           <table className="stats-admin-table">
             <tbody>
               {crawlerTotals.map(([agent, views]) => (
                 <tr key={agent}>
                   <td>{agent}</td>
-                  <td>{views}</td>
+                  <td>{number.format(views)}</td>
                 </tr>
               ))}
             </tbody>
@@ -338,22 +371,31 @@ export const StatsAdmin: React.FC = () => {
         </div>
       </section>
 
-      <section aria-label="Здоровье" className="stats-admin-section">
-        <h2>Здоровье</h2>
-        {health.error && <p className="stats-admin-error">{health.error}</p>}
+      <section aria-label={t('stats.health')} className="stats-admin-section">
+        <h2>{t('stats.health')}</h2>
+        {health.failure && (
+          <p className="stats-admin-error">
+            {apiErrorMessage(health.failure.cause, t('stats.fetchFailed'))}
+          </p>
+        )}
         {health.data && (
           <>
             <p>
-              С момента старта процесса, {new Date(health.data.started_at).toLocaleString('ru-RU')}
+              {t('stats.started', {
+                date: new Date(health.data.started_at).toLocaleString(locale, {
+                  dateStyle: 'short',
+                  timeStyle: 'medium',
+                }),
+              })}
             </p>
             <div className="stats-admin-scroll">
               <table className="stats-admin-table">
                 <thead>
                   <tr>
-                    <th>Маршрут</th>
-                    <th>Запросов</th>
-                    <th>p50, мс</th>
-                    <th>p95, мс</th>
+                    <th>{t('stats.route')}</th>
+                    <th>{t('stats.requests')}</th>
+                    <th>{t('stats.p50')}</th>
+                    <th>{t('stats.p95')}</th>
                     <th>5xx</th>
                     <th>503</th>
                   </tr>
@@ -362,11 +404,11 @@ export const StatsAdmin: React.FC = () => {
                   {health.data.routes.map((r) => (
                     <tr key={r.route}>
                       <td>{r.route}</td>
-                      <td>{r.requests}</td>
-                      <td>{Math.round(r.p50_ms)}</td>
-                      <td>{Math.round(r.p95_ms)}</td>
-                      <td>{r.status_5xx}</td>
-                      <td>{r.status_503}</td>
+                      <td>{number.format(r.requests)}</td>
+                      <td>{number.format(Math.round(r.p50_ms))}</td>
+                      <td>{number.format(Math.round(r.p95_ms))}</td>
+                      <td>{number.format(r.status_5xx)}</td>
+                      <td>{number.format(r.status_503)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -378,7 +420,7 @@ export const StatsAdmin: React.FC = () => {
                 .map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
-                    <dd>{Number.isInteger(v) ? v : v.toFixed(2)}</dd>
+                    <dd>{Number.isInteger(v) ? number.format(v) : decimal.format(v)}</dd>
                   </div>
                 ))}
             </dl>
