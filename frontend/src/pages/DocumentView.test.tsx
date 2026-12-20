@@ -433,23 +433,23 @@ describe('DocumentView — прогресс чтения', () => {
     });
     const progress = await screen.findByRole('progressbar', { name: 'Прочитано' });
     expect(screen.getByText('≈ 4 мин чтения')).toBeInTheDocument();
-    expect(screen.getByText('0% · Ещё ≈ 4 мин')).toBeInTheDocument();
+    expect(screen.getByText('0 % · Ещё ≈ 4 мин')).toBeInTheDocument();
     expect(progress).toHaveAttribute('aria-valuenow', '0');
 
     vi.stubGlobal('scrollY', 526);
     fireEvent.scroll(window);
-    expect(await screen.findByText('50% · Ещё ≈ 2 мин')).toBeInTheDocument();
+    expect(await screen.findByText('50 % · Ещё ≈ 2 мин')).toBeInTheDocument();
     expect(progress).toHaveStyle({ width: '50%' });
     expect(progress).toHaveAttribute('aria-valuenow', '50');
 
     vi.stubGlobal('scrollY', 950);
     fireEvent.scroll(window);
-    expect(await screen.findByText('100% · Текст прочитан')).toBeInTheDocument();
+    expect(await screen.findByText('100 % · Текст прочитан')).toBeInTheDocument();
     expect(progress).toHaveStyle({ width: '100%' });
 
     vi.stubGlobal('scrollY', 0);
     fireEvent.scroll(window);
-    expect(await screen.findByText('0% · Ещё ≈ 4 мин')).toBeInTheDocument();
+    expect(await screen.findByText('0 % · Ещё ≈ 4 мин')).toBeInTheDocument();
   });
 
   it('пересчитывает время после раскрытия цитаты', async () => {

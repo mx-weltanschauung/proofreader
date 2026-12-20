@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -37,6 +38,7 @@ export function DocumentToc({
 }: DocumentTocProps) {
   const { pathname, search, hash, key, state } = useLocation();
   const navigate = useNavigate();
+  const { t } = useTranslation('articles');
   const [openedAt, setOpenedAt] = useState<string>();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -139,7 +141,7 @@ export function DocumentToc({
         aria-controls={isOpen ? panelId : undefined}
         onClick={() => setOpenedAt(isOpen ? undefined : key)}
       >
-        Оглавление
+        {t('toc')}
       </button>
       {isOpen &&
         createPortal(
@@ -155,9 +157,14 @@ export function DocumentToc({
             >
               <div className="ctoc-head">
                 <h2 className="ctoc-title" id={titleId}>
-                  Оглавление статьи
+                  {t('tocTitle')}
                 </h2>
-                <button type="button" className="ctoc-close" aria-label="Закрыть" onClick={close}>
+                <button
+                  type="button"
+                  className="ctoc-close"
+                  aria-label={t('common:action.close')}
+                  onClick={close}
+                >
                   <span aria-hidden="true">✕</span>
                 </button>
               </div>

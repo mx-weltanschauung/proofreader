@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { pagesApi } from '../services/api';
 import { apiErrorMessage } from '../utils/apiError';
@@ -52,8 +53,10 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
   startMark,
   endMark,
 }) => {
+  const { t } = useTranslation('articles');
   const [blocks, setBlocks] = useState<PageBlock[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorFailure, setError] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = errorFailure ? apiErrorMessage(errorFailure.cause, t(errorFailure.key)) : null;
 
   // Смена полосы не должна на миг показать блоки прежней: ключ запроса
   // сравнивается прямо в теле рендера, без эффекта — тот же приём, что в
@@ -75,7 +78,7 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
         if (!cancelled) setBlocks(res.data.blocks);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось разобрать полосу на блоки'));
+        if (!cancelled) setError({ key: 'cut.blocksFailed', cause: err });
       });
     return () => {
       cancelled = true;
@@ -83,14 +86,10 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
   }, [workId, pageId]);
 
   if (error) return <p className="block-picker-error">{error}</p>;
-  if (!blocks) return <p className="block-picker-loading">Разбираем полосу…</p>;
+  if (!blocks) return <p className="block-picker-loading">{t('cut.blocksLoading')}</p>;
 
   if (blocks.length === 0) {
-    return (
-      <p className="block-picker-empty">
-        На этой полосе нечего вклеить: текст — продолжение аппарата с предыдущей страницы.
-      </p>
-    );
+    return <p className="block-picker-empty">{t('cut.blocksEmpty')}</p>;
   }
 
   return (
@@ -119,10 +118,10 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
             />
             <div className="block-picker-actions">
               <button type="button" onClick={() => onPick('start', block.start, pageNumber)}>
-                Начало вклейки
+                {t('cut.markStart')}
               </button>
               <button type="button" onClick={() => onPick('end', block.end, pageNumber)}>
-                Конец вклейки
+                {t('cut.markEnd')}
               </button>
             </div>
           </li>

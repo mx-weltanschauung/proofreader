@@ -79,8 +79,8 @@ describe('DocumentList', () => {
     renderList();
 
     expect(await screen.findByText('Статья читателя чтец')).toBeInTheDocument();
-    const publishedDate = new Date('2026-09-19T00:00:00Z').toLocaleDateString();
-    const createdDate = new Date('2026-09-01T00:00:00Z').toLocaleDateString();
+    const publishedDate = new Date('2026-09-19T00:00:00Z').toLocaleDateString('ru');
+    const createdDate = new Date('2026-09-01T00:00:00Z').toLocaleDateString('ru');
     expect(await screen.findByText(new RegExp(publishedDate))).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(createdDate))).not.toBeInTheDocument();
   });

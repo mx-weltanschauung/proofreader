@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { marginNotesApi, readerCommentsApi } from '../services/api';
 import type { MarginNote } from '../types';
 import type { DocumentSelection } from '../utils/documentSelection';
@@ -26,6 +27,7 @@ export function DocumentAnnotationEditor({
   onSaved(note: MarginNote): void;
   onCancel(): void;
 }) {
+  const { t } = useTranslation('articles');
   const api = kind === 'comment' ? readerCommentsApi : marginNotesApi;
   const editor = (
     <MarginNoteEditor
@@ -53,7 +55,7 @@ export function DocumentAnnotationEditor({
     <MarginNotePopover
       position={target.position}
       quote={target.selection.text}
-      label={kind === 'comment' ? 'Новый комментарий' : 'Новая заметка'}
+      label={kind === 'comment' ? t('newComment') : t('newNote')}
     >
       {editor}
     </MarginNotePopover>

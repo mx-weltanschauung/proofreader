@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { documentsApi } from '../services/api';
@@ -9,9 +10,11 @@ import { documentOriginLabel } from '../utils/documentLabels';
 import './DocumentList.css';
 
 export const DocumentList: React.FC = () => {
+  const { t, i18n } = useTranslation('articles');
   const [documents, setDocuments] = useState<Document[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   // Собрать и опубликовать свой разбор может любой вошедший, не только
   // персонал — mayEditDocument на сервере решает по нику-снимку (задача 11).
   const { isAuthenticated } = useAuth();
@@ -23,7 +26,7 @@ export const DocumentList: React.FC = () => {
         const response = await documentsApi.list();
         setDocuments(response.data || []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить статьи'));
+        setFailure({ cause: err, key: 'listFailed' });
       } finally {
         setIsLoading(false);
       }
@@ -35,13 +38,13 @@ export const DocumentList: React.FC = () => {
   }, []);
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка статей…</div>;
+    return <div className="loading-state">{t('listLoading')}</div>;
   }
 
   return (
     <div className="document-list-container">
       <div className="document-list-header">
-        <h1>Статьи</h1>
+        <h1>{t('common:nav.articles')}</h1>
       </div>
 
       {error && <div className="error-message">{error}</div>}
@@ -49,14 +52,14 @@ export const DocumentList: React.FC = () => {
       {editable && (
         <div className="document-list-actions">
           <Link to="/documents/new" className="create-document-button">
-            Написать статью
+            {t('create')}
           </Link>
         </div>
       )}
 
       {documents.length === 0 ? (
         <div className="empty-state">
-          <p>Здесь пока нет статей.</p>
+          <p>{t('listEmpty')}</p>
         </div>
       ) : (
         <div className="documents-grid">
@@ -66,7 +69,7 @@ export const DocumentList: React.FC = () => {
               {/* Несъёмная пометка происхождения — тот же текст и то же
                   условие, что на странице просмотра (DocumentView.tsx). */}
               <p className="document-card-origin">
-                {documentOriginLabel(document.author_nickname)}
+                {documentOriginLabel(document.author_nickname, t)}
               </p>
               {/* Витрина — список ОПУБЛИКОВАННЫХ разборов (ListPublished
                   сортирует по published_at DESC), поэтому дата тут —
@@ -76,8 +79,11 @@ export const DocumentList: React.FC = () => {
                   отфильтровал непубликованные), но тип общий с черновиком —
                   запасное значение честное, а не утверждающее обратное `!`. */}
               <p className="document-meta">
-                Опубликована:{' '}
-                {new Date(document.published_at ?? document.created_at).toLocaleDateString()}
+                {t('publishedAt', {
+                  date: new Date(document.published_at ?? document.created_at).toLocaleDateString(
+                    i18n.language,
+                  ),
+                })}
               </p>
             </Link>
           ))}

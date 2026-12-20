@@ -1,22 +1,25 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { documentsApi } from '../services/api';
 import type { Document, DocumentRejectReason } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
-import { DOCUMENT_REJECT_LABEL } from '../utils/documentLabels';
+import { DOCUMENT_REJECT_LABEL, documentRejectLabel } from '../utils/documentLabels';
 import { documentPath } from '../utils/documentPaths';
 import './DocumentReviewQueue.css';
 
 type ListState =
   | { status: 'loading' }
   | { status: 'ok'; items: Document[] }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Document) => void }) {
+  const { t, i18n } = useTranslation('articles');
   const [reason, setReason] = useState<DocumentRejectReason | ''>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   // Очередь несёт и слаг, и подпись у каждой строки — ходить за ними на
   // сервер отдельным запросом не нужно, key собирается прямо из doc.
@@ -24,13 +27,13 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
 
   const handleApprove = async () => {
     setIsSubmitting(true);
-    setError('');
+    setFailure(undefined);
     try {
       const response = await documentsApi.approve(key);
-      toast.success('Статья одобрена');
+      toast.success(t('review.approved'));
       onResolved(response.data);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось одобрить статью'));
+      setFailure({ cause: err, key: 'review.approveFailed' });
     } finally {
       setIsSubmitting(false);
     }
@@ -39,13 +42,13 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
   const handleReject = async () => {
     if (!reason) return;
     setIsSubmitting(true);
-    setError('');
+    setFailure(undefined);
     try {
       const response = await documentsApi.reject(key, reason);
-      toast.success('Статья отклонена');
+      toast.success(t('review.rejected'));
       onResolved(response.data);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось отклонить статью'));
+      setFailure({ cause: err, key: 'review.rejectFailed' });
     } finally {
       setIsSubmitting(false);
     }
@@ -55,14 +58,18 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
     <li className="document-review-row">
       <div className="document-review-row-main">
         <span className="document-review-title">{doc.title}</span>
-        <span className="document-review-author">Читатель {doc.author_nickname}</span>
+        <span className="document-review-author">
+          {t('review.readerName', { nickname: doc.author_nickname })}
+        </span>
         {doc.submitted_at && (
           <span className="document-review-date">
-            Подана: {new Date(doc.submitted_at).toLocaleDateString()}
+            {t('review.submittedAt', {
+              date: new Date(doc.submitted_at).toLocaleDateString(i18n.language),
+            })}
           </span>
         )}
         <Link to={`${documentPath(doc)}?edition=draft`} className="document-review-preview-link">
-          Предпросмотр
+          {t('review.preview')}
         </Link>
       </div>
 
@@ -75,19 +82,19 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
           disabled={isSubmitting}
           onClick={() => void handleApprove()}
         >
-          Принять
+          {t('review.approve')}
         </button>
 
         <select
-          aria-label="Причина"
+          aria-label={t('review.reason')}
           value={reason}
           onChange={(e) => setReason(e.target.value as DocumentRejectReason | '')}
           disabled={isSubmitting}
         >
-          <option value="">Причина отказа…</option>
+          <option value="">{t('review.reasonPlaceholder')}</option>
           {(Object.keys(DOCUMENT_REJECT_LABEL) as DocumentRejectReason[]).map((r) => (
             <option key={r} value={r}>
-              {DOCUMENT_REJECT_LABEL[r]}
+              {documentRejectLabel(r, t)}
             </option>
           ))}
         </select>
@@ -97,7 +104,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
           disabled={isSubmitting || !reason}
           onClick={() => void handleReject()}
         >
-          Отклонить
+          {t('review.reject')}
         </button>
       </div>
     </li>
@@ -112,6 +119,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
  * и вести туда же второй, встроенный предпросмотр не нужно — только ссылка.
  */
 export const DocumentReviewQueue: React.FC = () => {
+  const { t } = useTranslation('articles');
   const [state, setState] = useState<ListState>({ status: 'loading' });
 
   useEffect(() => {
@@ -125,7 +133,7 @@ export const DocumentReviewQueue: React.FC = () => {
         if (!cancelled) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить очередь'),
+            cause: err,
           });
         }
       });
@@ -144,18 +152,19 @@ export const DocumentReviewQueue: React.FC = () => {
   };
 
   const isLoading = state.status === 'loading';
-  const loadError = state.status === 'error' ? state.message : '';
+  const loadError =
+    state.status === 'error' ? apiErrorMessage(state.cause, t('review.loadFailed')) : '';
   const items = state.status === 'ok' ? state.items : [];
 
   return (
     <div className="document-review-container">
-      <h1>Статьи на проверку</h1>
+      <h1>{t('common:staff.articleReview')}</h1>
 
-      {isLoading && <div className="loading-state">Загрузка…</div>}
+      {isLoading && <div className="loading-state">{t('common:loading.route')}</div>}
       {loadError && <div className="error-state">{loadError}</div>}
 
       {!isLoading && !loadError && items.length === 0 && (
-        <div className="document-review-empty">Очередь пуста.</div>
+        <div className="document-review-empty">{t('review.empty')}</div>
       )}
 
       {!isLoading && !loadError && items.length > 0 && (

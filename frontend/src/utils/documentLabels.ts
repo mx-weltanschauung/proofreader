@@ -2,6 +2,7 @@
 // (MySuggestions) — оба места обязаны называть одно и то же состояние
 // одними словами (задачи 11—12, CLAUDE.md: «форма и «моё» не должны
 // разойтись в словах»).
+import type { TFunction } from 'i18next';
 import type { DocumentRejectReason } from '../types';
 
 /** Причины отказа разбору — закрытый список, тот же, что
@@ -80,8 +81,10 @@ export function documentStateKind(doc: DocumentStateFields): DocumentStateKind {
 
 /** Полная фраза состояния — над редактором в форме, строкой в списке
  *  «Мои разборы» и полосой над самим разбором на странице просмотра. */
-export function documentStateLabel(doc: DocumentStateFields): string {
-  switch (documentStateKind(doc)) {
+export function documentStateLabel(doc: DocumentStateFields, t?: TFunction): string {
+  const state = documentStateKind(doc);
+  if (t) return t(`state.${state}`);
+  switch (state) {
     case 'pending-over-live':
       return 'Правка ждёт проверки. Читатели пока видят прежнюю редакцию.';
     case 'edited-over-live':
@@ -97,6 +100,11 @@ export function documentStateLabel(doc: DocumentStateFields): string {
   }
 }
 
-export function documentOriginLabel(nickname: string): string {
+export function documentRejectLabel(reason: DocumentRejectReason, t: TFunction): string {
+  return t(`reject.${reason}`, { defaultValue: DOCUMENT_REJECT_LABEL[reason] });
+}
+
+export function documentOriginLabel(nickname: string, t?: TFunction): string {
+  if (t) return nickname ? t('originReader', { nickname }) : t('originStaff');
   return nickname ? `Статья читателя ${nickname}` : 'Статья редакции';
 }

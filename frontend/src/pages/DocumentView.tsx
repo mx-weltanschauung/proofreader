@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { documentsApi } from '../services/api';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
@@ -49,6 +50,7 @@ interface DocumentViewData {
 }
 
 export const DocumentView: React.FC = () => {
+  const { t, i18n } = useTranslation('articles');
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
   const { user, token } = useAuth();
@@ -58,13 +60,17 @@ export const DocumentView: React.FC = () => {
   const [loaded, setLoaded] = useState<{
     key: string;
     document?: DocumentViewData;
-    error?: string;
+    failure?: { cause: unknown };
   }>();
   const document = loaded?.key === requestKey ? loaded.document : undefined;
-  const error = loaded?.key === requestKey ? loaded.error : undefined;
+  const error =
+    loaded?.key === requestKey && loaded.failure
+      ? apiErrorMessage(loaded.failure.cause, t('loadFailed'))
+      : undefined;
   const isLoading = loaded?.key !== requestKey;
   const contentRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const cutErrors = useRef(new WeakMap<HTMLElement, unknown>());
   const [domVersion, setDomVersion] = useState(0);
 
   useEffect(() => {
@@ -81,7 +87,7 @@ export const DocumentView: React.FC = () => {
         if (active)
           setLoaded({
             key: requestKey,
-            error: apiErrorMessage(err, 'Не удалось загрузить статью'),
+            failure: { cause: err },
           });
       });
     return () => {
@@ -92,7 +98,12 @@ export const DocumentView: React.FC = () => {
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   useKatex(contentRef, [document, domVersion]);
   const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
-  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(time);
+  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(time, {
+    locale: i18n.language,
+    belowMinute: t('timeBelowMinute'),
+    done: t('timeDone'),
+    remaining: (duration) => t('timeRemaining', { duration }),
+  });
   const readingPercent = totalReadingTime
     ? Math.floor(((time.totalWords - time.remainingWords) * 100) / time.totalWords)
     : null;
@@ -107,7 +118,7 @@ export const DocumentView: React.FC = () => {
     const expand = async (wrapper: HTMLElement, button: HTMLButtonElement, cutId: number) => {
       pending.add(wrapper);
       button.disabled = true;
-      button.textContent = 'Загрузка…';
+      button.textContent = i18n.t('common:loading.route');
       const occurrence = wrapper.dataset.cutOccurrence;
       try {
         const response =
@@ -138,8 +149,8 @@ export const DocumentView: React.FC = () => {
       } catch (err: unknown) {
         if (!active || !container.contains(wrapper)) return;
         button.disabled = false;
-        button.textContent = 'Развернуть здесь';
-        const message = apiErrorMessage(err, 'Не удалось раскрыть вклейку');
+        button.textContent = i18n.t('articles:cut.expand');
+        const message = apiErrorMessage(err, i18n.t('articles:cut.expandFailed'));
         let notice = wrapper.querySelector<HTMLParagraphElement>('.document-cut-expand-error');
         if (!notice) {
           notice = window.document.createElement('p');
@@ -147,6 +158,7 @@ export const DocumentView: React.FC = () => {
           notice.setAttribute('role', 'status');
           button.closest('.document-cut-actions')?.after(notice);
         }
+        cutErrors.current.set(notice, err);
         notice.textContent = message;
       } finally {
         pending.delete(wrapper);
@@ -188,18 +200,38 @@ export const DocumentView: React.FC = () => {
       active = false;
       container.removeEventListener('click', onClick);
     };
-  }, [nickname, slug, document, edition]);
+  }, [nickname, slug, document, edition, i18n]);
+
+  useLayoutEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLButtonElement>('.document-cut-expand').forEach((button) => {
+      button.textContent = t(button.disabled ? 'common:loading.route' : 'cut.expand');
+    });
+    for (const [selector, key] of [
+      ['.document-cut-new-tab', 'cut.newTab'],
+      ['.document-cut--unavailable', 'cut.unavailable'],
+      ['.document-cut--broken:not([data-cut-id])', 'cut.missing'],
+    ]) {
+      root.querySelectorAll<HTMLElement>(selector).forEach((node) => {
+        node.textContent = t(key);
+      });
+    }
+    root.querySelectorAll<HTMLElement>('.document-cut-expand-error').forEach((notice) => {
+      notice.textContent = apiErrorMessage(cutErrors.current.get(notice), t('cut.expandFailed'));
+    });
+  }, [document, domVersion, t]);
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка статьи…</div>;
+    return <div className="loading-state">{t('loading')}</div>;
   }
 
   if (error || !document) {
     return (
       <div className="error-state">
-        <div>{error || 'Статья не найдена'}</div>
+        <div>{error || t('missing')}</div>
         <Link to="/documents" className="back-link">
-          ← К статьям
+          {t('back')}
         </Link>
       </div>
     );
@@ -216,11 +248,14 @@ export const DocumentView: React.FC = () => {
           className={`document-view-header${remainingReadingTime || sections.length >= 2 ? ' is-sticky' : ''}`}
         >
           <Link to="/documents" className="back-link">
-            ← К статьям
+            {t('back')}
           </Link>
           {remainingReadingTime && (
             <span className="document-view-time-remaining">
-              {readingPercent}% · {remainingReadingTime}
+              {t('readingProgress', {
+                percent: (readingPercent ?? 0) / 100,
+                duration: remainingReadingTime,
+              })}
             </span>
           )}
           <div className="document-view-actions">
@@ -234,13 +269,13 @@ export const DocumentView: React.FC = () => {
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
             {document.published_at && (
               <ShareButton
-                title={`${document.title}\u00a0— статья`}
+                title={t('shareTitle', { title: document.title })}
                 path={documentPath(document)}
               />
             )}
             {editable && (
               <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
-                Править
+                {t('edit')}
               </button>
             )}
           </div>
@@ -253,7 +288,7 @@ export const DocumentView: React.FC = () => {
           печатают форма правки и «моё»: разойтись им нельзя. */}
         {editable && document.edition !== 'published' && (
           <div className="document-state document-view-state">
-            <p className="document-state-label">{documentStateLabel(document)}</p>
+            <p className="document-state-label">{documentStateLabel(document, t)}</p>
           </div>
         )}
 
@@ -262,11 +297,9 @@ export const DocumentView: React.FC = () => {
             !document.render_token &&
             document.edition === 'published')) && (
           <p>
-            {document.edition === 'draft' && 'Черновик. '}
+            {document.edition === 'draft' && t('draft')}
             {document.published_at && (
-              <Link to={`${documentPath(document)}?edition=published`}>
-                Открыть опубликованную статью
-              </Link>
+              <Link to={`${documentPath(document)}?edition=published`}>{t('showPublished')}</Link>
             )}
           </p>
         )}
@@ -277,12 +310,20 @@ export const DocumentView: React.FC = () => {
               редакционным материалом читальни. Показывается всегда, когда
               у разбора есть автор-читатель, — не часть UI, которую можно
               спрятать правкой формы. */}
-          <p className="document-origin">{documentOriginLabel(document.author_nickname)}</p>
+          <p className="document-origin">{documentOriginLabel(document.author_nickname, t)}</p>
           <div className="document-meta">
-            {totalReadingTime && <span>{totalReadingTime} чтения</span>}
-            <span>Создана: {new Date(document.created_at).toLocaleDateString()}</span>
+            {totalReadingTime && <span>{t('readingTime', { duration: totalReadingTime })}</span>}
+            <span>
+              {t('createdAt', {
+                date: new Date(document.created_at).toLocaleDateString(i18n.language),
+              })}
+            </span>
             {document.updated_at !== document.created_at && (
-              <span>Изменена: {new Date(document.updated_at).toLocaleDateString()}</span>
+              <span>
+                {t('editedAt', {
+                  date: new Date(document.updated_at).toLocaleDateString(i18n.language),
+                })}
+              </span>
             )}
           </div>
         </header>
