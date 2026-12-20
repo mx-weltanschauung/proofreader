@@ -1,3 +1,4 @@
+import { TranslationScope } from '../i18n/TranslationScope';
 import { useTranslation } from 'react-i18next';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -20,6 +21,14 @@ import { manualTaskStatus, pageLabel } from '../utils/manualProofreadingLabels';
 const ManualProofreadingEditor = lazy(() => import('../components/ManualProofreadingEditor'));
 
 export default function ManualProofreading() {
+  return (
+    <TranslationScope namespace="proofreading">
+      <ManualProofreadingScreen />
+    </TranslationScope>
+  );
+}
+
+function ManualProofreadingScreen() {
   const { t } = useTranslation('proofreading');
   const { taskId, chapterId } = useParams();
   const { isAuthenticated, user } = useAuth();
