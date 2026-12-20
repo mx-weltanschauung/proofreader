@@ -432,7 +432,7 @@
   "reading.addTranslation": "Add a translation",
   "reading.scan": "Page scan",
   "reading.scanShort": "Scan",
-  "reading.suggest": "Suggest a correction",
+  "reading.suggest": "Suggest an edit",
   "reading.suggestShort": "Correct",
   "reading.marker.section": "Section",
   "reading.marker.page": "Page {{number}}",
