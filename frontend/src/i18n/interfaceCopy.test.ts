@@ -16,6 +16,8 @@ const localizedComponents = import.meta.glob<string>(
     '../components/ReaderComments.tsx',
     '../components/MeetingQuestions.tsx',
     '../components/help/{HelpContext,MeetingHelp}.tsx',
+    '../components/{CopyMcpUrl,StaticArchiveSection}.tsx',
+    '../pages/Help.tsx',
     '../pages/{AuthorDetail,Catalog,ChapterView,CollectionList,CollectionRead,CollectionView,CommentPages,ConceptView,Dashboard,DocumentForm,DocumentList,DocumentReviewQueue,DocumentView,Feedback,Join,Login,MyNotes,MyReadLater,MySuggestions,PageRangeView,PageView,PrintedPageLink,Releases,Search,StaffSections,TranslatedPage,TranslationAlignment,TranslationContents,TranslationSettings,TranslationView,WorkDetail,WorkEdit,WorkForm,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },

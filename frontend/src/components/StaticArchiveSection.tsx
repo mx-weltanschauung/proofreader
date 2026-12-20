@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useEffect, useState, type ReactNode } from 'react';
 import { API_BASE_URL, staticArchiveApi } from '../services/api';
 import type { StaticArchive } from '../types';
@@ -13,6 +14,9 @@ type State = { kind: 'loading' } | { kind: 'ready'; archive: StaticArchive } | {
  * ссылка из подвала.
  */
 export function StaticArchiveSection({ children }: { children?: ReactNode }) {
+  const { t, i18n } = useTranslation('help');
+  const locale = i18n.language;
+  const number = new Intl.NumberFormat(locale);
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
@@ -36,16 +40,16 @@ export function StaticArchiveSection({ children }: { children?: ReactNode }) {
     ? [
         {
           file: archive,
-          label: archive.without_search ? 'С поиском' : 'Архив',
-          button: archive.without_search ? 'Скачать с поиском' : 'Скачать архив',
+          label: archive.without_search ? t('archive.withSearch') : t('archive.file'),
+          button: archive.without_search ? t('archive.downloadWithSearch') : t('archive.download'),
           variant: '',
         },
         ...(archive.without_search
           ? [
               {
                 file: archive.without_search,
-                label: 'Без поиска',
-                button: 'Скачать без поиска',
+                label: t('archive.withoutSearch'),
+                button: t('archive.downloadWithoutSearch'),
                 variant: '?variant=without-search',
               },
             ]
@@ -55,11 +59,8 @@ export function StaticArchiveSection({ children }: { children?: ReactNode }) {
 
   return (
     <section>
-      <h2 id="offline">Читальня с диска</h2>
-      <p>
-        Собрания, тома с примечаниями, журналы и подборки можно скачать одним архивом и читать без
-        интернета. Сканы доступны на сайте.
-      </p>
+      <h2 id="offline">{t('archive.heading')}</h2>
+      <p>{t('archive.intro')}</p>
       {archive && (
         <>
           <p className="help-archive-get">
@@ -69,52 +70,60 @@ export function StaticArchiveSection({ children }: { children?: ReactNode }) {
                 className={variant ? 'btn btn-secondary' : 'btn btn-primary'}
                 href={`${API_BASE_URL}/api/static-archive/download${variant}`}
               >
-                {button} — {archiveSize(file.size)}
+                {t('archive.downloadSize', {
+                  button,
+                  size: t('archive.size', { value: number.format(archiveSize(file.size)) }),
+                })}
               </a>
             ))}
           </p>
           <p>
-            Сборка от {archiveDate(archive.date)} Работ в каталоге — {archive.works}.
+            {t('archive.build', {
+              date: archiveDate(archive.date, locale),
+              works: number.format(archive.works),
+            })}
           </p>
-          {archive.without_search && (
-            <p>
-              В компактном архиве доступны оглавления, сноски и переходы по номерам страниц. Для
-              поиска по заглавиям и тексту скачайте архив с поиском.
-            </p>
-          )}
+          {archive.without_search && <p>{t('archive.compact')}</p>}
         </>
       )}
-      {state.kind === 'absent' && <p>Архив сейчас пересобирается — загляните позже.</p>}
+      {state.kind === 'absent' && <p>{t('archive.absent')}</p>}
       <p>
-        <strong>Как открыть.</strong> Распакуйте архив и дважды щёлкните <code>index.html</code>.
-        Справка о чтении лежит в файле <code>PROCHTI.txt</code> внутри архива.
+        <Trans
+          t={t}
+          i18nKey="archive.open"
+          components={{ strong: <strong />, file: <code />, guide: <code /> }}
+        />
       </p>
       {children}
-      <p>
-        Папку читальни можно выложить зеркалом на любой хостинг как есть: все ссылки в ней
-        относительные.
-      </p>
+      <p>{t('archive.mirror')}</p>
       {files.length > 0 && (
         <details>
-          <summary>Прямые адреса и контрольные суммы</summary>
+          <summary>{t('archive.links')}</summary>
           {files.map(({ file, label }) => (
             <div key={file.file}>
               {files.length > 1 && <h3>{label}</h3>}
               <p className="help-archive-long">
-                Контрольная сумма SHA-256 — <code>{file.sha256}</code>{' '}
-                <CopyMcpUrl url={file.sha256} done="Сумма скопирована" />
+                <Trans
+                  t={t}
+                  i18nKey="archive.checksum"
+                  components={{ value: <code /> }}
+                  values={{ checksum: file.sha256 }}
+                />{' '}
+                <CopyMcpUrl url={file.sha256} done={t('archive.checksumDone')} />
               </p>
               <p className="help-archive-long">
-                Адрес для <code>wget</code> и менеджеров загрузок — <code>{file.url}</code>
+                <Trans
+                  t={t}
+                  i18nKey="archive.url"
+                  components={{ command: <code />, value: <code /> }}
+                  values={{ url: file.url }}
+                />
               </p>
             </div>
           ))}
         </details>
       )}
-      <p>
-        Архив пересобирается по мере того, как в читальне появляются новые тома; дата сборки стоит в
-        имени файла.
-      </p>
+      <p>{t('archive.updates')}</p>
     </section>
   );
 }

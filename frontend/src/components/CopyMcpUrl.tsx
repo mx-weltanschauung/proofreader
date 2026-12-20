@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 
 interface CopyMcpUrlProps {
@@ -12,19 +13,20 @@ interface CopyMcpUrlProps {
  * каталога OPDS в /help#opds (его вставляют в читалку). В /help#offline
  * копирует контрольную сумму архива — отсюда подпись done.
  */
-export function CopyMcpUrl({ url, done = 'Адрес скопирован' }: CopyMcpUrlProps) {
+export function CopyMcpUrl({ url, done }: CopyMcpUrlProps) {
+  const { t } = useTranslation('help');
   const onClick = async () => {
     try {
       // Между нажатием и записью в буфер нет ни одного await (довод CiteButton).
       await navigator.clipboard.writeText(url);
-      toast.success(done);
+      toast.success(done ?? t('copy.addressDone'));
     } catch {
-      toast.error('Не удалось скопировать');
+      toast.error(t('copy.failed'));
     }
   };
   return (
     <button type="button" className="btn btn-secondary" onClick={() => void onClick()}>
-      Скопировать
+      {t('copy.button')}
     </button>
   );
 }
