@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { HelpList } from '../components/help/HelpLists';
 import { useAuth } from '../hooks/useAuth';
@@ -7,6 +8,7 @@ import type { HelpBoardFilters } from '../services/help';
 import { joinPathFor } from '../utils/returnUrl';
 
 export function HelpBoard() {
+  const { t } = useTranslation('helpRequests');
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
@@ -29,11 +31,11 @@ export function HelpBoard() {
       { replace: true },
     );
   }
-  useDocumentTitle('Нужна помощь');
+  useDocumentTitle(t('board.heading'));
   return (
     <div className="help-page">
-      <h1>Нужна помощь</h1>
-      <p>Попросите сверить текст, найти источник или дать отзыв на статью.</p>
+      <h1>{t('board.heading')}</h1>
+      <p>{t('board.intro')}</p>
       <div className="help-line">
         {isAuthenticated ? (
           <>
@@ -45,37 +47,33 @@ export function HelpBoard() {
                   : '/help-requests/new'
               }
             >
-              Попросить о помощи
+              {t('board.create')}
             </Link>
-            <Link to="/help-requests/subscriptions">Подписки на просьбы</Link>
-            <Link to="/mine#help-activity">Мои просьбы и отклики</Link>
+            <Link to="/help-requests/subscriptions">{t('board.subscriptions')}</Link>
+            <Link to="/mine#help-activity">{t('board.activity')}</Link>
           </>
         ) : (
-          <Link to={joinPathFor(location.pathname, location.search)}>
-            Войти, чтобы попросить о помощи или откликнуться
-          </Link>
+          <Link to={joinPathFor(location.pathname, location.search)}>{t('board.signIn')}</Link>
         )}
       </div>
       {material && (
         <p className="help-line">
-          <span>
-            {filters.only_open ? 'Открытые просьбы по материалу' : 'Просьбы по материалу'}
-          </span>
-          <Link to="/help-requests">Вся доска</Link>
+          <span>{filters.only_open ? t('board.openForMaterial') : t('board.forMaterial')}</span>
+          <Link to="/help-requests">{t('board.all')}</Link>
         </p>
       )}
       <div className="help-line help-filters">
         <label>
-          <span id="help-board-kind">Вид помощи</span>
+          <span id="help-board-kind">{t('board.kind')}</span>
           <select
             aria-labelledby="help-board-kind"
             value={filters.kind ?? ''}
             onChange={(event) => filter('kind', event.target.value)}
           >
-            <option value="">Все виды</option>
-            {Object.entries(HELP_KINDS).map(([value, name]) => (
+            <option value="">{t('board.allKinds')}</option>
+            {Object.keys(HELP_KINDS).map((value) => (
               <option key={value} value={value}>
-                {name}
+                {t(`kind.${value}`)}
               </option>
             ))}
           </select>
@@ -86,7 +84,7 @@ export function HelpBoard() {
             checked={filters.no_offers ?? false}
             onChange={(event) => filter('no_offers', event.target.checked ? 'true' : '')}
           />{' '}
-          Без откликов
+          {t('board.noOffers')}
         </label>
       </div>
       <HelpList key={`${user?.id ?? 0}:${location.search}`} filters={filters} />

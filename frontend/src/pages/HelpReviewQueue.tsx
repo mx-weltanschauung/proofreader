@@ -1,29 +1,31 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { HELP_KINDS, HELP_MODERATION, helpApi, helpPath } from '../services/help';
+import { helpApi, helpPath } from '../services/help';
 import type { HelpDecision, HelpReviewFilter, HelpReviewItem } from '../services/help';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import '../components/help/Help.css';
 
 const FILTERS: Record<HelpReviewFilter, string> = {
-  pending: 'На проверке',
-  reported: 'С жалобами',
-  approved: 'Опубликованные',
-  hidden: 'Скрытые',
-  rejected: 'Отклонённые',
+  pending: 'review.tab.pending',
+  reported: 'review.tab.reported',
+  approved: 'review.tab.approved',
+  hidden: 'review.tab.hidden',
+  rejected: 'review.tab.rejected',
 };
 
 export default function HelpReviewQueue() {
+  const { t } = useTranslation('helpRequests');
   const [filter, setFilter] = useState<HelpReviewFilter>('pending');
-  useDocumentTitle('Модерация просьб');
+  useDocumentTitle(t('review.heading'));
   return (
     <div className="help-page">
-      <Link to="/help-requests">К доске просьб</Link>
-      <h1>Модерация просьб</h1>
+      <Link to="/help-requests">{t('board.back')}</Link>
+      <h1>{t('review.heading')}</h1>
       <div className="help-form">
         <label>
-          <span id="help-review-filter">Список просьб</span>
+          <span id="help-review-filter">{t('review.listLabel')}</span>
           <select
             aria-labelledby="help-review-filter"
             value={filter}
@@ -31,7 +33,7 @@ export default function HelpReviewQueue() {
           >
             {Object.entries(FILTERS).map(([value, name]) => (
               <option value={value} key={value}>
-                {name}
+                {t(name)}
               </option>
             ))}
           </select>
@@ -43,10 +45,12 @@ export default function HelpReviewQueue() {
 }
 
 function ReviewList({ filter }: { filter: HelpReviewFilter }) {
+  const { t } = useTranslation('helpRequests');
   const [items, setItems] = useState<HelpReviewItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [deciding, setDeciding] = useState<number>();
 
   useEffect(() => {
@@ -60,7 +64,7 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
         }
       })
       .catch((err) => {
-        if (active) setError(apiErrorMessage(err, 'Не удалось загрузить очередь'));
+        if (active) setFailure({ cause: err, key: 'review.loadFailed' });
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -72,13 +76,13 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
 
   async function more() {
     setBusy(true);
-    setError('');
+    setFailure(null);
     try {
       const { data } = await helpApi.reviewQueue(filter, items[items.length - 1].id);
       setItems((previous) => [...previous, ...data]);
       setHasMore(data.length === 25);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить следующие просьбы'));
+      setFailure({ cause: err, key: 'review.moreFailed' });
     } finally {
       setBusy(false);
     }
@@ -92,17 +96,17 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
 
   async function decide(item: HelpReviewItem, action: HelpDecision, reason: string) {
     setDeciding(item.id);
-    setError('');
+    setFailure(null);
     try {
       await helpApi.moderate(item.id, item.revision, action, reason);
       await reload();
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить решение'));
+      setFailure({ cause: err, key: 'review.saveFailed' });
       if (apiErrorStatus(err) === 409) {
         try {
           await reload();
         } catch {
-          setError('Не удалось обновить очередь');
+          setFailure({ key: 'review.reloadFailed' });
         }
       }
     } finally {
@@ -112,9 +116,9 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
 
   return (
     <>
-      {busy && <p className="loading-state">Загружаем просьбы…</p>}
+      {busy && <p className="loading-state">{t('list.loading')}</p>}
       {error && <p role="alert">{error}</p>}
-      {!busy && !error && !items.length && <p>В этом списке пока нет просьб</p>}
+      {!busy && !error && !items.length && <p>{t('review.empty')}</p>}
       {items.map((item) => (
         <ReviewCard
           key={`${item.id}/${item.revision}`}
@@ -125,7 +129,7 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
       ))}
       {hasMore && items.length > 0 && (
         <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void more()}>
-          Ещё просьбы
+          {t('list.more')}
         </button>
       )}
     </>
@@ -133,11 +137,11 @@ function ReviewList({ filter }: { filter: HelpReviewFilter }) {
 }
 
 const ACTIONS: Record<HelpDecision, string> = {
-  approve: 'Одобрить',
-  reject: 'Отклонить',
-  hide: 'Скрыть с доски',
-  dismiss: 'Закрыть жалобы',
-  restore: 'Вернуть на доску',
+  approve: 'review.action.approve',
+  reject: 'review.action.reject',
+  hide: 'review.action.hide',
+  dismiss: 'review.action.dismiss',
+  restore: 'review.action.restore',
 };
 
 function ReviewCard({
@@ -149,6 +153,7 @@ function ReviewCard({
   busy: boolean;
   onDecision(action: HelpDecision, reason: string): void;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [action, setAction] = useState<'reject' | 'hide' | 'dismiss'>();
   return (
     <article className="help-card" aria-label={item.title}>
@@ -156,22 +161,22 @@ function ReviewCard({
         {item.status === 'approved' ? <Link to={helpPath(item.id)}>{item.title}</Link> : item.title}
       </h2>
       <p className="help-meta">
-        {HELP_KINDS[item.kind]} · {item.author} · {HELP_MODERATION[item.status]}
+        {t(`kind.${item.kind}`)} · {item.author} · {t(`moderation.${item.status}`)}
       </p>
       <p className="help-text">{item.description}</p>
       {item.material && (
         <p>
-          <Link to={item.material}>Открыть материал</Link>
+          <Link to={item.material}>{t('view.openMaterial')}</Link>
         </p>
       )}
       {item.reason && (
         <p className="help-text">
-          <strong>Причина решения.</strong> {item.reason}
+          <strong>{t('review.reasonText')}</strong> {item.reason}
         </p>
       )}
       {!!item.reports.length && (
         <>
-          <h3>Жалобы</h3>
+          <h3>{t('review.reports')}</h3>
           <ul>
             {item.reports.map((report, index) => (
               <li className="help-text" key={index}>
@@ -189,14 +194,14 @@ function ReviewCard({
               disabled={busy}
               onClick={() => onDecision('approve', '')}
             >
-              {ACTIONS.approve}
+              {t(ACTIONS.approve)}
             </button>
             <button
               className="btn btn-secondary btn-sm"
               disabled={busy}
               onClick={() => setAction('reject')}
             >
-              {ACTIONS.reject}
+              {t(ACTIONS.reject)}
             </button>
           </>
         )}
@@ -207,7 +212,7 @@ function ReviewCard({
               disabled={busy}
               onClick={() => setAction('hide')}
             >
-              {ACTIONS.hide}
+              {t(ACTIONS.hide)}
             </button>
             {!!item.reports.length && (
               <button
@@ -215,7 +220,7 @@ function ReviewCard({
                 disabled={busy}
                 onClick={() => setAction('dismiss')}
               >
-                {ACTIONS.dismiss}
+                {t(ACTIONS.dismiss)}
               </button>
             )}
           </>
@@ -226,7 +231,7 @@ function ReviewCard({
             disabled={busy}
             onClick={() => onDecision('restore', '')}
           >
-            {ACTIONS.restore}
+            {t(ACTIONS.restore)}
           </button>
         )}
       </div>
@@ -239,12 +244,12 @@ function ReviewCard({
           }}
         >
           <label>
-            Причина решения
+            {t('review.reason')}
             <textarea name="reason" required rows={2} maxLength={1000} />
           </label>
           <div className="help-line">
             <button className="btn btn-primary btn-sm" disabled={busy}>
-              Подтвердить
+              {t('review.confirm')}
             </button>
             <button
               className="btn btn-ghost btn-sm"
@@ -252,7 +257,7 @@ function ReviewCard({
               disabled={busy}
               onClick={() => setAction(undefined)}
             >
-              Отмена
+              {t('cancel')}
             </button>
           </div>
         </form>

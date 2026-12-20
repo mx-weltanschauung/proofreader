@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { HelpPartCard } from '../components/help/HelpPartCard';
@@ -9,7 +10,7 @@ import { HelpCasePanel } from '../components/help/HelpCasePanel';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useHashAnchor } from '../hooks/useHashAnchor';
-import { createHelpKey, HELP_KINDS, helpApi, helpPath } from '../services/help';
+import { createHelpKey, helpApi, helpPath } from '../services/help';
 import type { HelpRequest, HelpSuggestion } from '../services/help';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { joinPathFor } from '../utils/returnUrl';
@@ -21,13 +22,15 @@ export function HelpRequestView() {
 }
 
 function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
+  const { t } = useTranslation('helpRequests');
   const [request, setRequest] = useState<HelpRequest>();
-  const [loadError, setLoadError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<{ key: string; cause: unknown } | null>(null);
+  const loadError = loadFailure ? apiErrorMessage(loadFailure.cause, t(loadFailure.key)) : '';
   const [busy, setBusy] = useState<number>();
   const pending = useRef(new Map<string, string>());
-  const [error, setError] = useState<{ part: number; message: string }>();
+  const [error, setError] = useState<{ part: number; cause: unknown }>();
   const location = useLocation();
-  useDocumentTitle(request?.title ?? 'Нужна помощь');
+  useDocumentTitle(request?.title ?? t('board.heading'));
   useHashAnchor(request?.id);
   const published = request?.moderation_status === 'approved';
 
@@ -39,7 +42,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
         if (active) setRequest(data);
       })
       .catch((err) => {
-        if (active) setLoadError(apiErrorMessage(err, 'Не удалось загрузить просьбу'));
+        if (active) setLoadFailure({ cause: err, key: 'view.loadFailed' });
       });
     return () => {
       active = false;
@@ -49,10 +52,10 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
   async function refresh() {
     try {
       setRequest((await helpApi.detail(id)).data);
-      setLoadError('');
+      setLoadFailure(null);
     } catch (err) {
       if (apiErrorStatus(err) === 404) setRequest(undefined);
-      setLoadError(apiErrorMessage(err, 'Не удалось обновить просьбу'));
+      setLoadFailure({ cause: err, key: 'view.reloadFailed' });
     }
   }
 
@@ -70,7 +73,7 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
     } catch (err) {
       setError({
         part: part.id,
-        message: apiErrorMessage(err, 'Не удалось сохранить действие. Попробуйте ещё раз'),
+        cause: err,
       });
       const status = apiErrorStatus(err);
       if (status === 404 || status === 409) await refresh();
@@ -82,15 +85,15 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
 
   return (
     <div className="help-page">
-      <Link to="/help-requests">К доске просьб</Link>
+      <Link to="/help-requests">{t('board.back')}</Link>
       {loadError && <p role="alert">{loadError}</p>}
-      {!request && !loadError && <p className="loading-state">Загружаем просьбу…</p>}
+      {!request && !loadError && <p className="loading-state">{t('view.loading')}</p>}
       {request && (
         <>
           <h1>{request.title}</h1>
           <div className="help-line">
             <span>
-              {HELP_KINDS[request.kind]} · {request.author}
+              {t(`kind.${request.kind}`)} · {request.author}
             </span>
             <span className="help-meta">
               <HelpProgress request={request} />
@@ -101,34 +104,30 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
           {request.material && (
             <p>
               <Link to={request.material}>
-                {request.kind === 'review' ? 'Открыть статью' : 'Открыть материал'}
+                {request.kind === 'review' ? t('view.openArticle') : t('view.openMaterial')}
               </Link>
             </p>
           )}
           {request.private_review && (
             <p className="help-meta">
-              {request.is_author
-                ? 'Черновик доступен вам. Читатели смогут открыть статью после публикации'
-                : 'Текст черновика доступен автору'}
+              {request.is_author ? t('view.privateArticle') : t('view.privateAuthor')}
             </p>
           )}
-          {request.moderation_status === 'pending' && (
-            <p>Просьба появится на доске после проверки редакцией</p>
-          )}
+          {request.moderation_status === 'pending' && <p>{t('view.reviewNotice')}</p>}
           {request.moderation_reason && (
             <p className="help-text">
-              <strong>Причина решения редакции.</strong> {request.moderation_reason}
+              <strong>{t('view.moderationReason')}</strong> {request.moderation_reason}
             </p>
           )}
           {request.withdrawn_reason && (
             <p className="help-text">
-              <strong>Причина снятия автором.</strong> {request.withdrawn_reason}
+              <strong>{t('view.withdrawnReason')}</strong> {request.withdrawn_reason}
             </p>
           )}
           {published && !request.is_closed && !request.withdrawn_reason && !signedIn && (
             <p>
               <Link to={joinPathFor(location.pathname, location.search + location.hash)}>
-                Войти, чтобы откликнуться
+                {t('view.signIn')}
               </Link>
             </p>
           )}
@@ -149,7 +148,11 @@ function RequestView({ id, signedIn }: { id: number; signedIn: boolean }) {
                 part={part}
                 signedIn={signedIn}
                 busy={busy !== undefined}
-                error={error?.part === part.id ? error.message : ''}
+                error={
+                  error?.part === part.id
+                    ? apiErrorMessage(error.cause, t('view.actionFailed'))
+                    : ''
+                }
                 onAct={act}
               />
             ))}
@@ -184,10 +187,12 @@ function SuggestionView({
   offer: number;
   signedIn: boolean;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [suggestion, setSuggestion] = useState<HelpSuggestion>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('suggestion.loadFailed')) : '';
   const location = useLocation();
-  useDocumentTitle('Предложенная правка');
+  useDocumentTitle(t('suggestion.heading'));
   useEffect(() => {
     if (!signedIn) return;
     let active = true;
@@ -197,7 +202,7 @@ function SuggestionView({
         if (active) setSuggestion(data);
       })
       .catch((err) => {
-        if (active) setError(apiErrorMessage(err, 'Не удалось открыть предложенную правку'));
+        if (active) setFailure({ cause: err });
       });
     return () => {
       active = false;
@@ -205,33 +210,35 @@ function SuggestionView({
   }, [id, part, offer, signedIn]);
   return (
     <div className="help-page help-suggestion">
-      <Link to={helpPath(id, part)}>К просьбе</Link>
-      <h1>Предложенная правка</h1>
+      <Link to={helpPath(id, part)}>{t('suggestion.back')}</Link>
+      <h1>{t('suggestion.heading')}</h1>
       {!signedIn && (
         <Link to={joinPathFor(location.pathname, location.search + location.hash)}>
-          Войти в Читальню
+          {t('form.signIn')}
         </Link>
       )}
       {error && <p role="alert">{error}</p>}
-      {signedIn && !suggestion && !error && <p className="loading-state">Загружаем правку…</p>}
+      {signedIn && !suggestion && !error && (
+        <p className="loading-state">{t('suggestion.loading')}</p>
+      )}
       {suggestion && (
         <>
           <p>
-            <Link to={suggestion.page_path}>Открыть страницу</Link>
+            <Link to={suggestion.page_path}>{t('suggestion.openPage')}</Link>
           </p>
           <p>
             {
               {
-                новое: 'Правку рассматривает редакция',
-                принято: 'Редакция приняла правку',
-                отклонено: 'Редакция отклонила правку',
+                новое: t('suggestion.pending'),
+                принято: t('suggestion.accepted'),
+                отклонено: t('suggestion.rejected'),
               }[suggestion.status]
             }
           </p>
           {suggestion.note && <p className="help-text">{suggestion.note}</p>}
-          <h2>Исходный текст</h2>
+          <h2>{t('suggestion.original')}</h2>
           <pre className="help-card">{suggestion.before}</pre>
-          <h2>Предложенный текст</h2>
+          <h2>{t('suggestion.proposed')}</h2>
           <pre className="help-card">{suggestion.after}</pre>
         </>
       )}

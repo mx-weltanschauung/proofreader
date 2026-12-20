@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -11,28 +12,31 @@ import { joinPathFor } from '../utils/returnUrl';
 import '../components/help/Help.css';
 
 export function HelpSubscriptions() {
+  const { t } = useTranslation('helpRequests');
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
-  useDocumentTitle('Подписки на просьбы');
+  useDocumentTitle(t('board.subscriptions'));
   return (
     <div className="help-page">
-      <Link to="/help-requests">К доске просьб</Link>
-      <h1>Подписки на просьбы</h1>
+      <Link to="/help-requests">{t('board.back')}</Link>
+      <h1>{t('board.subscriptions')}</h1>
       {isAuthenticated ? (
         <Subscriptions key={user?.id} />
       ) : (
-        <Link to={joinPathFor(location.pathname, location.search)}>Войти в Читальню</Link>
+        <Link to={joinPathFor(location.pathname, location.search)}>{t('form.signIn')}</Link>
       )}
     </div>
   );
 }
 
 function Subscriptions() {
+  const { t } = useTranslation('helpRequests');
   const [items, setItems] = useState<HelpSubscription[]>([]);
   const [editions, setEditions] = useState<Edition[]>([]);
   const [scope, setScope] = useState<'kind' | 'edition'>('kind');
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   useEffect(() => {
     let active = true;
@@ -44,7 +48,7 @@ function Subscriptions() {
           setEditions((catalog.data ?? []).filter((edition) => !edition.closed));
         }
       } catch (err) {
-        if (active) setError(apiErrorMessage(err, 'Не удалось загрузить подписки'));
+        if (active) setFailure({ cause: err, key: 'subscriptions.loadFailed' });
       } finally {
         if (active) setBusy(false);
       }
@@ -56,12 +60,12 @@ function Subscriptions() {
 
   async function change(action: () => Promise<unknown>) {
     setBusy(true);
-    setError('');
+    setFailure(null);
     try {
       await action();
       setItems((await helpApi.subscriptions()).data);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось изменить подписку'));
+      setFailure({ cause: err, key: 'subscriptions.saveFailed' });
     } finally {
       setBusy(false);
     }
@@ -81,22 +85,29 @@ function Subscriptions() {
   return (
     <>
       <p>
-        Уведомления о новых просьбах появятся <Link to="/mine#help-activity">в «Моём»</Link>.
+        <Trans
+          t={t}
+          i18nKey="subscriptions.notify"
+          components={{ mine: <Link to="/mine#help-activity" /> }}
+        />
+        .
       </p>
       <form className="help-form" onSubmit={subscribe}>
         <label>
-          <span id="help-subscription-scope">Подписаться по</span>
+          <span id="help-subscription-scope">{t('subscriptions.by')}</span>
           <select
             aria-labelledby="help-subscription-scope"
             value={scope}
             onChange={(event) => setScope(event.target.value as 'kind' | 'edition')}
           >
-            <option value="kind">Виду помощи</option>
-            <option value="edition">Собранию</option>
+            <option value="kind">{t('subscriptions.kindChoice')}</option>
+            <option value="edition">{t('subscriptions.editionChoice')}</option>
           </select>
         </label>
         <label>
-          <span id="help-subscription-subject">{scope === 'kind' ? 'Вид помощи' : 'Собрание'}</span>
+          <span id="help-subscription-subject">
+            {scope === 'kind' ? t('board.kind') : t('subscriptions.edition')}
+          </span>
           <select
             aria-labelledby="help-subscription-subject"
             key={scope}
@@ -105,12 +116,12 @@ function Subscriptions() {
             required
           >
             <option value="" disabled>
-              Выберите из списка
+              {t('subscriptions.choose')}
             </option>
             {scope === 'kind'
-              ? Object.entries(HELP_KINDS).map(([value, label]) => (
+              ? Object.keys(HELP_KINDS).map((value) => (
                   <option key={value} value={value}>
-                    {label}
+                    {t(`kind.${value}`)}
                   </option>
                 ))
               : editions.map((edition) => (
@@ -122,13 +133,13 @@ function Subscriptions() {
         </label>
         <div>
           <button className="btn btn-primary" disabled={busy}>
-            Подписаться
+            {t('subscriptions.subscribe')}
           </button>
         </div>
       </form>
       {error && <p role="alert">{error}</p>}
-      <h2>Мои подписки</h2>
-      {!busy && !items.length && !error && <p>Подписок пока нет</p>}
+      <h2>{t('subscriptions.mine')}</h2>
+      {!busy && !items.length && !error && <p>{t('subscriptions.empty')}</p>}
       {!!items.length && (
         <ul className="help-list">
           {items.map((item) => (
@@ -136,14 +147,14 @@ function Subscriptions() {
               {item.request_id ? (
                 <Link to={helpPath(item.request_id)}>{item.request_title}</Link>
               ) : (
-                <span>{item.kind ? HELP_KINDS[item.kind] : item.edition}</span>
+                <span>{item.kind ? t(`kind.${item.kind}`) : item.edition}</span>
               )}
               <button
                 className="btn btn-secondary btn-sm"
                 disabled={busy}
                 onClick={() => void change(() => helpApi.unsubscribe(item.id))}
               >
-                Отписаться
+                {t('subscriptions.unsubscribe')}
               </button>
             </li>
           ))}

@@ -1,3 +1,4 @@
+import { TranslationScope } from '../i18n/TranslationScope';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -237,7 +238,11 @@ export const MySuggestions: React.FC = () => {
   return (
     <div className="my-suggestions-container">
       <h1>{t('mine.heading')}</h1>
-      {user && helpRequestsEnabled && <HelpActivity key={user.id} />}
+      {user && helpRequestsEnabled && (
+        <TranslationScope namespace="helpRequests">
+          <HelpActivity key={user.id} />
+        </TranslationScope>
+      )}
       {user && (
         <section aria-labelledby="mine-read-later-title">
           <h2 className="my-suggestions-section-title" id="mine-read-later-title">
