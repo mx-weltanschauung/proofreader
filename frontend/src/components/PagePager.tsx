@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Neighbours } from '../utils/pageNeighbours';
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export const PagePager: React.FC<Props> = ({ work, neighbours, variant }) => {
+  const { t } = useTranslation();
   const { prev, next, index, total } = neighbours;
   if (total === 0) return null;
 
@@ -21,15 +23,15 @@ export const PagePager: React.FC<Props> = ({ work, neighbours, variant }) => {
   if (work.electronic) {
     if (prev === null && next === null) return null;
     return (
-      <nav className="page-pager" aria-label="Переход по разделам">
+      <nav className="page-pager" aria-label={t('page.pager.sections')}>
         {prev !== null && (
           <Link to={href(prev)} className="page-pager-link">
-            ← Предыдущий раздел
+            {t('page.pager.previousSection')}
           </Link>
         )}
         {next !== null && (
           <Link to={href(next)} className="page-pager-link">
-            Следующий раздел →
+            {t('page.pager.nextSection')}
           </Link>
         )}
       </nav>
@@ -40,17 +42,23 @@ export const PagePager: React.FC<Props> = ({ work, neighbours, variant }) => {
     // Для top-варианта своего правила нет — базовой .page-pager хватает,
     // добавлять модификатор без стиля незачем.
     return (
-      <nav className="page-pager" aria-label="Переход по страницам">
+      <nav className="page-pager" aria-label={t('page.pager.pages')}>
         {prev !== null && (
-          <Link to={href(prev)} className="btn btn-secondary btn-sm">
+          <Link
+            to={href(prev)}
+            className="btn btn-secondary btn-sm"
+            aria-label={t('page.pager.previous', { page: prev })}
+          >
             ← {prev}
           </Link>
         )}
-        <span className="page-pager-place">
-          стр. {index} из {total}
-        </span>
+        <span className="page-pager-place">{t('page.pager.place', { index, total })}</span>
         {next !== null && (
-          <Link to={href(next)} className="btn btn-secondary btn-sm">
+          <Link
+            to={href(next)}
+            className="btn btn-secondary btn-sm"
+            aria-label={t('page.pager.next', { page: next })}
+          >
             {next} →
           </Link>
         )}
@@ -59,20 +67,20 @@ export const PagePager: React.FC<Props> = ({ work, neighbours, variant }) => {
   }
 
   return (
-    <nav className="page-pager page-pager-bottom" aria-label="Переход по страницам">
+    <nav className="page-pager page-pager-bottom" aria-label={t('page.pager.pages')}>
       {prev !== null ? (
         <Link to={href(prev)} className="page-pager-link">
-          ← {prev}. Предыдущая
+          {t('page.pager.previous', { page: prev })}
         </Link>
       ) : (
         <span />
       )}
       <span className="page-pager-hint" aria-hidden="true">
-        ← → листают
+        {t('page.pager.keys')}
       </span>
       {next !== null ? (
         <Link to={href(next)} className="page-pager-link">
-          {next}. Следующая →
+          {t('page.pager.next', { page: next })}
         </Link>
       ) : (
         <span />

@@ -415,8 +415,24 @@ function App() {
                   path="/works/:workId/translations/:translationId"
                   element={<TranslationView />}
                 />
-                <Route path="/p/:edition/:volume/:folio" element={<PrintedPageLink />} />
-                <Route path="/works/:workId/pages/:pageNumber" element={<PageView />} />
+                <Route
+                  path="/p/:edition/:volume/:folio"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/p/:edition/:volume/:folio']}>
+                      <PrintedPageLink />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/works/:workId/pages/:pageNumber"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/works/:workId/pages/:pageNumber']}
+                    >
+                      <PageView />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/works/:workId/pages/:pageNumber/suggest" element={<PageSuggest />} />
                 {/* Публичный, без RequireRole: невошедший читатель видит на
                     экране приглашение записаться вместо списка правок. */}

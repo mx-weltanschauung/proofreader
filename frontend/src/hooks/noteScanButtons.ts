@@ -1,6 +1,15 @@
+import { i18n } from '../i18n';
 import { applyPlacement, closeActivePopover, getActivePopover } from './popoverPlacement';
 
 const buttonClass = 'note-scan-trigger';
+// Кнопки добавляются в HTML корпуса и всплывающие панели вне React.
+i18n.on('languageChanged', () => {
+  document.querySelectorAll<HTMLButtonElement>(`.${buttonClass}`).forEach((button) => {
+    button.textContent = i18n.t('scan.note');
+    button.lang = i18n.language;
+  });
+});
+
 const openByNote = new WeakMap<HTMLElement, (trigger: HTMLElement) => void>();
 const previews = new WeakMap<
   HTMLElement,
@@ -14,7 +23,8 @@ function appendButton(note: HTMLElement, body: HTMLElement, anchor?: HTMLElement
   const button = document.createElement('button');
   button.className = `btn btn-secondary btn-sm ${buttonClass}`;
   button.type = 'button';
-  button.textContent = 'Скан примечания';
+  button.textContent = i18n.t('scan.note');
+  button.lang = i18n.language;
   button.setAttribute('aria-haspopup', 'dialog');
   button.addEventListener('click', (event) => {
     event.stopPropagation();

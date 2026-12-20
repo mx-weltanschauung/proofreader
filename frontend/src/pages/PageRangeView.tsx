@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { TranslationLinks } from '../components/TranslationLinks';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -15,13 +17,13 @@ import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { pageRangePath, workPath } from '../utils/paths';
 import './ChapterView.css';
 
-type RangeContent = { work: Work; range: ChapterPagesResponse } | { error: string };
+type RangeContent = { work: Work; range: ChapterPagesResponse } | { cause: unknown };
 
 function pageHref(pageNumber: number): string {
   return `#${pageAnchorId(pageNumber)}`;
 }
 
-function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
+function rangeTitle(work: Work, pages: ChapterPagesResponse['pages'], t: TFunction): string {
   const first = pages[0];
   const last = pages[pages.length - 1];
   if (work.electronic || !first || !last) return work.title;
@@ -29,10 +31,11 @@ function rangeTitle(work: Work, pages: ChapterPagesResponse['pages']): string {
   const start = printedFolio(first.page_number, work);
   const end = printedFolio(last.page_number, work);
   const folios = start && end && start !== end ? `${start}–${end}` : (start ?? end);
-  return folios ? `${work.title}, с.\u00a0${folios}` : work.title;
+  return folios ? t('titleWithPage', { title: work.title, page: folios }) : work.title;
 }
 
 export function PageRangeView({ workId, address }: { workId: number; address: string }) {
+  const { t } = useTranslation('reader');
   const { hash, search } = useLocation();
   const [searchParams] = useSearchParams();
   const [content, setContent] = useState<RangeContent | null>(null);
@@ -46,11 +49,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const error =
-          apiErrorStatus(err) === 404
-            ? 'Диапазон страниц не найден'
-            : apiErrorMessage(err, 'Не удалось загрузить страницы');
-        setContent({ error });
+        setContent({ cause: err });
       });
 
     chaptersApi
@@ -68,22 +67,26 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
   }, [workId, address]);
 
   const result = content && 'work' in content ? content : null;
-  const title = result ? rangeTitle(result.work, result.range.pages) : null;
+  const title = result ? rangeTitle(result.work, result.range.pages, t) : null;
   useDocumentTitle(title);
   useCanonicalPath(result ? pageRangePath(result.work, address) : null);
 
-  if (!content) return <div className="loading-state">Загрузка страниц…</div>;
+  if (!content) return <div className="loading-state">{t('page.rangeLoading')}</div>;
 
-  if ('error' in content) {
+  if ('cause' in content) {
     const first = pageNumberFromHash(hash);
     return (
       <div className="error-state">
-        <div>{content.error}</div>
+        <div>
+          {apiErrorStatus(content.cause) === 404
+            ? t('page.rangeMissing')
+            : apiErrorMessage(content.cause, t('loadPagesFailed'))}
+        </div>
         {first !== undefined && searchParams.has('quote') && (
           <QuoteContextLink workId={workId} page={first} />
         )}
         <Link to={workPath({ id: workId })} className="back-link">
-          ← К&nbsp;работе
+          {t('page.backToWork')}
         </Link>
       </div>
     );
@@ -119,7 +122,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
       }}
       crumbs={() => (
         <Link to={workPath(work)} className="back-link">
-          ← К&nbsp;работе
+          {t('page.backToWork')}
         </Link>
       )}
       header={

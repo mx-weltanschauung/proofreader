@@ -45,6 +45,7 @@ export interface ReadingWork {
   id: number;
   page_offset: number;
   numbering_style?: string;
+  language?: string;
   /** Хвост адреса тома — на ссылках «Скан страницы» и «Предложить исправление». */
   slug?: string;
 }
@@ -158,7 +159,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   work,
   noteScanWork = work,
   header,
-  language = 'ru',
+  language = work.language || 'ru',
   sourceAnnotations = true,
   footer,
   toolbarExtra,

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Chapter } from '../types';
@@ -26,6 +27,7 @@ export const ChapterBreadcrumb: React.FC<ChapterBreadcrumbProps> = ({
   levels,
   className,
 }) => {
+  const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
   const [prevLevels, setPrevLevels] = useState(levels);
 
@@ -76,7 +78,7 @@ export const ChapterBreadcrumb: React.FC<ChapterBreadcrumbProps> = ({
               <button
                 type="button"
                 className="chapter-breadcrumb-expand"
-                aria-label={`Показать пропущенные уровни (${hiddenCount})`}
+                aria-label={t('reading.expandCrumbs', { count: hiddenCount })}
                 onClick={() => setIsExpanded(true)}
               >
                 …

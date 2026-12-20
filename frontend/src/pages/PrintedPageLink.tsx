@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { shelfApi } from '../services/api';
@@ -9,7 +10,9 @@ import {
 import { pagePath } from '../utils/paths';
 import { parsePrintedPageAddress, type PrintedPageAddress } from '../utils/printedReference';
 
-type Result = { message: string } | { matches: PrintedPageMatch[]; source: string; page: string };
+type Result =
+  | { messageKey: string }
+  | { matches: PrintedPageMatch[]; source: string; page: string };
 
 export default function PrintedPageLink() {
   const { edition = '', volume = '', folio = '' } = useParams();
@@ -30,6 +33,8 @@ function PrintedPageTarget({
   volume: string;
   folio: string;
 }) {
+  const { t } = useTranslation('reader');
+  const { t: translateCommon } = useTranslation();
   const { search, hash } = useLocation();
   const [result, setResult] = useState<Result | null>(null);
   const address = parsePrintedPageAddress(volume, folio);
@@ -43,11 +48,11 @@ function PrintedPageTarget({
       const { data } = await shelfApi.get();
       const shelf = data.editions.find(({ edition: item }) => item.url_slug === edition);
       if (!shelf || shelf.edition.volume_numbering === 'order') {
-        return { message: 'Собрание с таким адресом не найдено' };
+        return { messageKey: 'page.printedEditionMissing' };
       }
 
       const matches = await resolvePrintedPage(shelf, reference);
-      const source = `${shelf.edition.title} · т.\u00a0${reference.volume}`;
+      const source = shelf.edition.title;
       return { matches, source, page: reference.page };
     }
 
@@ -56,7 +61,7 @@ function PrintedPageTarget({
         if (!cancelled) setResult(response);
       })
       .catch(() => {
-        if (!cancelled) setResult({ message: 'Не удалось открыть ссылку. Обновите страницу' });
+        if (!cancelled) setResult({ messageKey: 'page.printedFailed' });
       });
 
     return () => {
@@ -71,27 +76,30 @@ function PrintedPageTarget({
     return <Navigate replace to={target(result.matches[0])} />;
   }
   if (!address) {
-    return <Message text="Проверьте номер тома и страницы в ссылке" />;
+    return <Message text={t('page.printedInvalid')} />;
   }
   if (!result) {
     return (
       <div className="loading-state" role="status">
-        Ищем печатную страницу…
+        {t('page.printedLoading')}
       </div>
     );
   }
-  if ('message' in result) return <Message text={result.message} />;
+  if ('messageKey' in result) return <Message text={t(result.messageKey)} />;
+  const location = t('page.printedLocation', { title: result.source, volume: address.volume });
   if (result.matches.length === 0) {
-    return <Message text={`${result.source}. Страница ${result.page} не найдена`} />;
+    return <Message text={t('common:lookup.noPage', { location, page: result.page })} />;
   }
   return (
     <div className="error-state">
-      <h1>Печатная страница</h1>
-      <p>{result.source}. Выберите нужную полосу</p>
+      <h1>{t('page.printedHeading')}</h1>
+      <p>{t('common:lookup.choosePage', { location })}</p>
       <ul className="printed-page-lookup-options">
         {result.matches.map((match) => (
           <li key={match.work.id}>
-            <Link to={target(match)}>{printedPageMatchLabel(match, result.page)}</Link>
+            <Link to={target(match)}>
+              {printedPageMatchLabel(match, result.page, translateCommon)}
+            </Link>
           </li>
         ))}
       </ul>
@@ -100,12 +108,13 @@ function PrintedPageTarget({
 }
 
 function Message({ text }: { text: string }) {
+  const { t } = useTranslation('reader');
   return (
     <div className="error-state">
-      <h1>Печатная страница</h1>
+      <h1>{t('page.printedHeading')}</h1>
       <p>{text}</p>
       <Link to="/" className="back-link">
-        На&nbsp;главную
+        {t('page.printedHome')}
       </Link>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import InnerImageZoom from 'react-inner-image-zoom';
 import 'react-inner-image-zoom/lib/styles.min.css';
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export const ScanViewer: React.FC<Props> = ({ src, alt, inDialog, onImageError, onOpenChange }) => {
+  const { t } = useTranslation();
   const [full, setFull] = useState(false);
   const openRef = useRef<HTMLButtonElement>(null);
 
@@ -94,7 +96,7 @@ export const ScanViewer: React.FC<Props> = ({ src, alt, inDialog, onImageError, 
           className="btn btn-secondary btn-sm scan-viewer-full"
           onClick={open}
         >
-          Во весь экран
+          {t('scan.fullScreen')}
         </button>
       )}
 
