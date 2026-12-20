@@ -70,6 +70,13 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
       return i18n.t('error.translation.markdown_size');
     case 'translation.language_matches_source':
       return i18n.t('error.translation.language_matches_source');
+    case 'manual.scan_unavailable':
+    case 'manual.already_claimed':
+    case 'manual.page_changed':
+    case 'manual.action_unavailable':
+    case 'manual.rate_limit':
+    case 'manual.invalid_input':
+      return i18n.t(`error.${code}`);
     case undefined:
       return currentLanguage() === 'ru' && typeof message === 'string' && message.length > 0
         ? message

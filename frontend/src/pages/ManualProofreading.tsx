@@ -1,3 +1,5 @@
+import { TranslationScope } from '../i18n/TranslationScope';
+import { useTranslation } from 'react-i18next';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ManualStarterToggle } from '../components/ManualProofreadingLinks';
@@ -19,6 +21,15 @@ import { manualTaskStatus, pageLabel } from '../utils/manualProofreadingLabels';
 const ManualProofreadingEditor = lazy(() => import('../components/ManualProofreadingEditor'));
 
 export default function ManualProofreading() {
+  return (
+    <TranslationScope namespace="proofreading">
+      <ManualProofreadingScreen />
+    </TranslationScope>
+  );
+}
+
+function ManualProofreadingScreen() {
+  const { t } = useTranslation('proofreading');
   const { taskId, chapterId } = useParams();
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
@@ -26,10 +37,10 @@ export default function ManualProofreading() {
   if (!isAuthenticated) {
     return (
       <main className="manual-proofreading">
-        <h1>Ручная вычитка</h1>
-        <p>Войдите или запишитесь в&nbsp;читальню, чтобы участвовать в&nbsp;сверке.</p>
+        <h1>{t('manual.heading')}</h1>
+        <p>{t('manual.joinRequired')}</p>
         <Link className="btn btn-primary" to={joinPathFor(location.pathname, location.search)}>
-          Записаться
+          {t('manual.join')}
         </Link>
       </main>
     );
@@ -42,9 +53,11 @@ export default function ManualProofreading() {
 }
 
 function Starter() {
+  const { t } = useTranslation('proofreading');
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
-  const [message, setMessage] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const message = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   useEffect(() => {
     let cancelled = false;
@@ -52,10 +65,10 @@ function Starter() {
       (task) => {
         if (cancelled) return;
         if (task) navigate(manualTaskPath(task.id), { replace: true });
-        else setMessage('Сейчас подходящих полос нет.');
+        else setFailure({ key: 'manual.none' });
       },
       (err: unknown) => {
-        if (!cancelled) setMessage(apiErrorMessage(err, 'Не удалось получить полосу'));
+        if (!cancelled) setFailure({ cause: err, key: 'manual.claimFailed' });
       },
     );
     return () => {
@@ -65,40 +78,42 @@ function Starter() {
 
   return (
     <main className="manual-proofreading">
-      <h1>Вычитать одну страницу</h1>
-      <p role="status">{message || 'Ищем свободную полосу со сканом…'}</p>
+      <h1>{t('manual.one')}</h1>
+      <p role="status">{message || t('manual.searching')}</p>
       <div className="manual-actions">
         {message && (
           <button
             className="btn btn-secondary"
             onClick={() => {
-              setMessage('');
+              setFailure(null);
               setAttempt((value) => value + 1);
             }}
           >
-            Попробовать снова
+            {t('manual.retry')}
           </button>
         )}
-        <Link to="/mine">Моё</Link>
+        <Link to="/mine">{t('manual.mine')}</Link>
       </div>
     </main>
   );
 }
 
 const activityLabels: Record<ManualBoard['pages'][number]['activity'], string> = {
-  free: 'Свободна',
-  taken: 'Взята',
-  editor: 'Ждёт редактора',
-  question: 'Нужно второе чтение',
-  checked: 'Сверена',
-  previously_checked: 'Ранее вычитана',
-  unavailable: 'Сверка недоступна',
+  free: 'manual.activity.free',
+  taken: 'manual.activity.taken',
+  editor: 'manual.activity.editor',
+  question: 'manual.activity.question',
+  checked: 'manual.activity.checked',
+  previously_checked: 'manual.activity.previously_checked',
+  unavailable: 'manual.activity.unavailable',
 };
 
 function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
+  const { t } = useTranslation('proofreading');
   const [board, setBoard] = useState<ManualBoard>();
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const notice = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [revision, setRevision] = useState(0);
   const navigate = useNavigate();
 
@@ -109,7 +124,7 @@ function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
         if (!cancelled) setBoard(result);
       },
       (error: unknown) => {
-        if (!cancelled) setNotice(apiErrorMessage(error, 'Не удалось открыть список полос'));
+        if (!cancelled) setFailure({ cause: error, key: 'manual.boardFailed' });
       },
     );
     return () => {
@@ -119,13 +134,13 @@ function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
 
   async function claim() {
     setBusy(true);
-    setNotice('');
+    setFailure(null);
     try {
       const task = await manualProofreading.claim(id);
       if (task) navigate(manualTaskPath(task.id));
-      else setNotice('Сейчас свободных полос с доступным сканом нет.');
+      else setFailure({ key: 'manual.noFreePages' });
     } catch (error) {
-      setNotice(apiErrorMessage(error, 'Не удалось получить полосу'));
+      setFailure({ cause: error, key: 'manual.claimFailed' });
     } finally {
       setBusy(false);
       setRevision((value) => value + 1);
@@ -135,32 +150,34 @@ function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
   const own = board?.pages.find((page) => page.own);
   return (
     <main className="manual-proofreading">
-      {board && <Link to={chapterPath({ id: board.work_id }, { id })}>К&nbsp;главе</Link>}
-      <h1>Вычитка главы{board ? ` «${board.title}»` : ''}</h1>
+      {board && (
+        <Link to={chapterPath({ id: board.work_id }, { id })}>{t('manual.chapterLink')}</Link>
+      )}
+      <h1>{board ? t('manual.chapterTitle', { title: board.title }) : t('manual.chapter')}</h1>
       {notice && <p role="status">{notice}</p>}
-      {!board && !notice && <p>Загрузка…</p>}
+      {!board && !notice && <p>{t('common:loading.route')}</p>}
       {board && (
         <>
           <div className="manual-actions">
             {own?.task_id ? (
               <Link className="btn btn-primary" to={manualTaskPath(own.task_id)}>
-                Продолжить сверку
+                {t('manual.resume')}
               </Link>
             ) : (
               <button className="btn btn-primary" disabled={busy} onClick={() => void claim()}>
-                Взять свободную полосу
+                {t('manual.claim')}
               </button>
             )}
             <button
               className="btn btn-secondary"
               onClick={() => {
-                setNotice('');
+                setFailure(null);
                 setRevision((value) => value + 1);
               }}
             >
-              Обновить список
+              {t('manual.reloadBoard')}
             </button>
-            <Link to="/mine">Моё</Link>
+            <Link to="/mine">{t('manual.mine')}</Link>
           </div>
           {editor && <ManualStarterToggle target="chapter" id={id} />}
           <ul className="manual-list">
@@ -169,22 +186,25 @@ function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
                 <Link to={pagePath({ id: board.work_id }, page.page_number)}>
                   {pageLabel(page.page_number, board.page_offset)}
                 </Link>
-                <span>{page.own ? 'Взята вами' : activityLabels[page.activity]}</span>
-                {page.pending > 0 && <span>На&nbsp;рассмотрении: {page.pending}</span>}
+                <span>{page.own ? t('manual.own') : t(activityLabels[page.activity])}</span>
+                {page.pending > 0 && <span>{t('manual.pending', { count: page.pending })}</span>}
                 {page.checked_version && (
                   <span>
-                    Сверена версия {page.checked_version}
-                    {page.stale && ` · Версия ${page.current_version} требует новой сверки`}
+                    {t('manual.checkedVersion', { version: page.checked_version })}
+                    {page.stale &&
+                      ` · ${t('manual.staleVersion', { version: page.current_version })}`}
                   </span>
                 )}
-                {page.task_id && <Link to={manualTaskPath(page.task_id)}>Продолжить</Link>}
+                {page.task_id && (
+                  <Link to={manualTaskPath(page.task_id)}>{t('manual.continue')}</Link>
+                )}
                 {page.question_id && (
                   <Link to={manualTaskPath(page.question_id)}>
-                    {page.question_stale ? 'Спорная строка прежней версии' : 'Спорная строка'}
+                    {page.question_stale ? t('manual.staleLine') : t('manual.disputed')}
                   </Link>
                 )}
                 {page.result_id && page.result_id !== page.question_id && (
-                  <Link to={manualTaskPath(page.result_id)}>Результат сверки</Link>
+                  <Link to={manualTaskPath(page.result_id)}>{t('manual.result')}</Link>
                 )}
               </li>
             ))}
@@ -196,8 +216,10 @@ function ChapterBoard({ id, editor }: { id: number; editor: boolean }) {
 }
 
 function TaskScreen({ id, editor }: { id: number; editor: boolean }) {
+  const { t } = useTranslation('proofreading');
   const [task, setTask] = useState<ManualTask>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -207,7 +229,7 @@ function TaskScreen({ id, editor }: { id: number; editor: boolean }) {
         if (!cancelled) setTask(result);
       },
       (err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось открыть сверку'));
+        if (!cancelled) setFailure({ cause: err, key: 'manual.taskFailed' });
       },
     );
     return () => {
@@ -216,12 +238,13 @@ function TaskScreen({ id, editor }: { id: number; editor: boolean }) {
   }, [id, revision]);
 
   const reload = () => {
-    setError('');
+    setFailure(null);
     setTask(undefined);
     setRevision((value) => value + 1);
   };
 
-  if (!task) return <main className="manual-proofreading">{error || 'Загрузка…'}</main>;
+  if (!task)
+    return <main className="manual-proofreading">{error || t('common:loading.route')}</main>;
   return (
     <main className="manual-proofreading">
       <Link to={pagePath({ id: task.work_id }, task.page_number)}>{task.work_title}</Link>
@@ -244,6 +267,7 @@ function ComparisonScan({
   task: ManualTask;
   onState: (state: LoadedScan) => void;
 }) {
+  const { t } = useTranslation('proofreading');
   return (
     <section
       className="manual-scan"
@@ -254,11 +278,11 @@ function ComparisonScan({
         if (event.target instanceof HTMLImageElement) onState('failed');
       }}
     >
-      <h2>Скан страницы</h2>
+      <h2>{t('manual.scan')}</h2>
       {task.scan_url ? (
         <ScanViewer src={task.scan_url} alt={pageLabel(task.page_number, task.page_offset)} />
       ) : (
-        <p>Скан недоступен.</p>
+        <p>{t('manual.noScan')}</p>
       )}
     </section>
   );
@@ -283,6 +307,7 @@ function ActiveTask({
   reload: () => void;
   onSubmit: (task: ManualTask) => void;
 }) {
+  const { t } = useTranslation('proofreading');
   const original = task.markdown ?? '';
   const key = `manual-proofreading:${task.id}:${task.current_sha256}`;
   const [draft, setDraft] = useState(() => readDraft(key, original));
@@ -292,7 +317,8 @@ function ActiveTask({
   const [question, setQuestion] = useState('');
   const [scan, setScan] = useState<LoadedScan>(task.scan_url ? 'loading' : 'failed');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const textArea = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -315,7 +341,7 @@ function ActiveTask({
     const end = hasSelection ? area.selectionEnd : nextBreak === -1 ? value.length : nextBreak;
     const line = value.slice(start, end);
     if (!line.trim() || Array.from(line).length > 1000 || line.includes('\n')) {
-      setError('Поставьте курсор в спорной строке или выделите часть одной строки.');
+      setFailure({ key: 'manual.cursor' });
       return;
     }
     // textarea показывает CRLF как один перевод строки и считает позиции в UTF-16.
@@ -328,14 +354,14 @@ function ActiveTask({
       displayedOffset += part === '\r\n' ? 1 : part.length;
       offset += part === '\r\n' ? 2 : 1;
     }
-    setError('');
+    setFailure(null);
     setSelection({ start: sourceStart, end: offset });
     setReading(line);
   }
 
   async function submit(input: ManualSubmission) {
     setBusy(true);
-    setError('');
+    setFailure(null);
     try {
       const result = await manualProofreading.submit(task, input);
       try {
@@ -346,7 +372,7 @@ function ActiveTask({
       if (result.state === 'question') reload();
       else onSubmit(result);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Связь прервалась. Попробуйте отправить ещё раз.'));
+      setFailure({ cause: err, key: 'manual.retrySubmit' });
     } finally {
       setBusy(false);
     }
@@ -356,17 +382,15 @@ function ActiveTask({
   return (
     <>
       {task.chapter_id && (
-        <Link to={manualChapterPath(task.chapter_id)}>К&nbsp;списку полос главы</Link>
+        <Link to={manualChapterPath(task.chapter_id)}>{t('manual.backBoard')}</Link>
       )}
-      <p>
-        Сверьте текст со&nbsp;сканом. Например, распознавание могло заменить «1918» на&nbsp;«1913».
-      </p>
-      <p>Версия текста {task.current_version}</p>
+      <p>{t('manual.compareHelp')}</p>
+      <p>{t('manual.textVersion', { version: task.current_version })}</p>
       <div className="manual-comparison">
         <section>
           {mode === 'compare' ? (
             <>
-              <Suspense fallback={<p role="status">Загружаем редактор…</p>}>
+              <Suspense fallback={<p role="status">{t('manual.editorLoading')}</p>}>
                 <ManualProofreadingEditor
                   value={draft.text}
                   disabled={busy}
@@ -374,7 +398,7 @@ function ActiveTask({
                 />
               </Suspense>
               <label>
-                Пояснение к&nbsp;исправлению
+                {t('manual.correctionNote')}
                 <textarea
                   rows={2}
                   maxLength={2000}
@@ -387,20 +411,17 @@ function ActiveTask({
           ) : (
             <>
               <label>
-                Текст страницы
+                {t('manual.pageText')}
                 <textarea ref={textArea} rows={16} value={original} readOnly />
               </label>
-              <p>
-                Выделите фрагмент или поставьте курсор в&nbsp;спорную строку. Нажмите «Отметить
-                строку».
-              </p>
+              <p>{t('manual.markHelp')}</p>
               <button className="btn btn-secondary" disabled={!ready} onClick={markLine}>
-                Отметить строку
+                {t('manual.markLine')}
               </button>
               {selection && (
                 <>
                   <label>
-                    Как вы читаете эту строку
+                    {t('manual.reading')}
                     <input
                       value={reading}
                       maxLength={1000}
@@ -408,7 +429,7 @@ function ActiveTask({
                     />
                   </label>
                   <label>
-                    Вопрос о&nbsp;строке
+                    {t('manual.lineQuestion')}
                     <textarea
                       rows={2}
                       value={question}
@@ -423,7 +444,7 @@ function ActiveTask({
                       void submit({ action: 'question', ...selection, question, reading })
                     }
                   >
-                    Позвать второго читателя
+                    {t('manual.askReader')}
                   </button>
                 </>
               )}
@@ -432,9 +453,7 @@ function ActiveTask({
         </section>
         <ComparisonScan task={task} onState={setScan} />
       </div>
-      {scan === 'failed' && (
-        <p role="status">Не удалось загрузить скан. Обновите страницу или освободите полосу.</p>
-      )}
+      {scan === 'failed' && <p role="status">{t('manual.scanFailed')}</p>}
       {error && <p role="alert">{error}</p>}
       <div className="manual-actions">
         {mode === 'compare' ? (
@@ -446,14 +465,14 @@ function ActiveTask({
                 void submit({ action: 'correct', proposed_markdown: draft.text, note: draft.note })
               }
             >
-              Отправить исправление
+              {t('manual.submitCorrection')}
             </button>
             <button
               className="btn btn-secondary"
               disabled={!ready || draft.text !== original}
               onClick={() => void submit({ action: 'clean' })}
             >
-              Сверил, расхождений нет
+              {t('manual.noDifferences')}
             </button>
           </>
         ) : null}
@@ -462,11 +481,11 @@ function ActiveTask({
             className="btn btn-secondary"
             disabled={busy}
             onClick={() => {
-              setError('');
+              setFailure(null);
               setMode(mode === 'compare' ? 'question' : 'compare');
             }}
           >
-            {mode === 'compare' ? 'Есть спорная строка' : 'Вернуться к тексту'}
+            {mode === 'compare' ? t('manual.hasQuestion') : t('manual.backToText')}
           </button>
         )}
         <button
@@ -474,11 +493,11 @@ function ActiveTask({
           disabled={busy}
           onClick={() => void submit({ action: task.chapter_id ? 'release' : 'skip' })}
         >
-          {task.chapter_id ? 'Освободить полосу' : 'Пропустить страницу'}
+          {task.chapter_id ? t('manual.release') : t('manual.skip')}
         </button>
         {(scan === 'failed' || error) && (
           <button className="btn btn-secondary" disabled={busy} onClick={reload}>
-            Обновить задание
+            {t('manual.reloadTask')}
           </button>
         )}
       </div>
@@ -497,20 +516,22 @@ function TaskResult({
   reload: () => void;
   onChange: (task: ManualTask) => void;
 }) {
+  const { t } = useTranslation('proofreading');
   const [reading, setReading] = useState('');
   const [scan, setScan] = useState<LoadedScan>(task.scan_url ? 'loading' : 'failed');
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const notice = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
 
   async function act(change: () => Promise<ManualTask>) {
-    setNotice('');
+    setFailure(null);
     setBusy(true);
     try {
       onChange(await change());
     } catch (error) {
-      setNotice(apiErrorMessage(error, 'Не удалось сохранить ответ'));
+      setFailure({ cause: error, key: 'manual.saveAnswerFailed' });
     } finally {
       setBusy(false);
     }
@@ -527,21 +548,21 @@ function TaskResult({
       <p role="status">{manualTaskStatus(task)}</p>
       {task.base_version && (
         <p>
-          {isQuestion ? 'Спорная строка' : 'Сверка'} в&nbsp;версии {task.base_version}.
+          {t(isQuestion ? 'manual.questionVersion' : 'manual.proofreadVersion', {
+            version: task.base_version,
+          })}
         </p>
       )}
       {task.result_version && task.result_version !== task.base_version && (
-        <p>Сверена версия {task.result_version}.</p>
+        <p>{t('manual.checkedVersion', { version: task.result_version })}.</p>
       )}
-      {task.stale && <p>Текущая версия {task.current_version} требует новой сверки.</p>}
-      {isQuestion && task.line_private && (
-        <p>Материалы прежней версии доступны участникам сверки и&nbsp;редактору.</p>
-      )}
+      {task.stale && <p>{t('manual.staleVersion', { version: task.current_version })}.</p>}
+      {isQuestion && task.line_private && <p>{t('manual.restrictedHistory')}</p>}
       {isQuestion && !task.line_private && (
         <div className="manual-comparison">
           <section aria-labelledby="manual-disputed-line">
             <h2 id="manual-disputed-line" tabIndex={-1}>
-              Спорная строка
+              {t('manual.disputed')}
             </h2>
             <pre className="manual-line">
               {task.line_before}
@@ -550,13 +571,13 @@ function TaskResult({
             </pre>
             <p>{task.question}</p>
             <dl className="manual-readings">
-              <dt>Первое чтение</dt>
+              <dt>{t('manual.firstReading')}</dt>
               <dd>
                 <pre>{task.first_reading}</pre>
               </dd>
               {task.second_reading && (
                 <>
-                  <dt>Второе чтение</dt>
+                  <dt>{t('manual.secondReading')}</dt>
                   <dd>
                     <pre>{task.second_reading}</pre>
                   </dd>
@@ -564,7 +585,7 @@ function TaskResult({
               )}
               {task.selected && (
                 <>
-                  <dt>Редактор выбрал</dt>
+                  <dt>{t('manual.editorChose')}</dt>
                   <dd>
                     <pre>{task.selected === 1 ? task.first_reading : task.second_reading}</pre>
                   </dd>
@@ -572,15 +593,12 @@ function TaskResult({
               )}
             </dl>
             {task.historical && (
-              <p>
-                Решение относится к&nbsp;версии {task.base_version}. Текущий текст ждёт новой
-                сверки.
-              </p>
+              <p>{t('manual.decisionVersion', { version: task.base_version })}</p>
             )}
             {canAnswer && (
               <>
                 <label>
-                  Как вы читаете эту строку
+                  {t('manual.reading')}
                   <input
                     value={reading}
                     maxLength={1000}
@@ -592,7 +610,7 @@ function TaskResult({
                   disabled={busy || scan !== 'ready' || !reading.trim()}
                   onClick={() => void act(() => manualProofreading.answer(task.id, reading))}
                 >
-                  Отправить второе чтение
+                  {t('manual.submitReading')}
                 </button>
               </>
             )}
@@ -607,8 +625,15 @@ function TaskResult({
                       void act(() => manualProofreading.decide(task.id, choice, task.stale))
                     }
                   >
-                    {choice === 1 ? 'Выбрать первое' : 'Выбрать второе'}
-                    {task.stale ? ' для прежней версии' : ''}
+                    {t(
+                      task.stale
+                        ? choice === 1
+                          ? 'manual.chooseFirstHistorical'
+                          : 'manual.chooseSecondHistorical'
+                        : choice === 1
+                          ? 'manual.chooseFirst'
+                          : 'manual.chooseSecond',
+                    )}
                   </button>
                 ))}
               </div>
@@ -616,7 +641,7 @@ function TaskResult({
             {notice && <p role="alert">{notice}</p>}
             {!task.selected && (
               <button className="btn btn-secondary" disabled={busy} onClick={reload}>
-                Обновить спорную строку
+                {t('manual.reloadLine')}
               </button>
             )}
           </section>
@@ -625,23 +650,23 @@ function TaskResult({
       )}
       <div className="manual-actions">
         <Link className="btn btn-secondary" to="/mine">
-          Моё
+          {t('manual.mine')}
         </Link>
         {task.chapter_id ? (
           <Link className="btn btn-secondary" to={manualChapterPath(task.chapter_id)}>
-            К&nbsp;списку полос главы
+            {t('manual.backBoard')}
           </Link>
         ) : (
           <Link className="btn btn-secondary" to="/proofread/one">
-            Вычитать ещё страницу
+            {t('manual.more')}
           </Link>
         )}
-        {editor && isQuestion && <Link to="/suggestions/queue">К&nbsp;очереди предложений</Link>}
+        {editor && isQuestion && <Link to="/suggestions/queue">{t('manual.queue')}</Link>}
       </div>
       {share && (
         <div className="manual-share">
           <label htmlFor="manual-share-link">
-            {isQuestion ? 'Ссылка на спорную строку' : 'Ссылка на результат'}
+            {isQuestion ? t('manual.questionLink') : t('manual.resultLink')}
           </label>
           <input id="manual-share-link" readOnly value={resultURL} ref={linkField} />
           <button
@@ -655,7 +680,7 @@ function TaskResult({
                 );
             }}
           >
-            {copied ? 'Ссылка скопирована' : 'Копировать ссылку'}
+            {copied ? t('manual.copied') : t('manual.copy')}
           </button>
         </div>
       )}

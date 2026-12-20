@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { useMarkdownCommands } from '../hooks/useMarkdownCommands';
 import { useRef, useState } from 'react';
 import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
 import PageMarkupHints from './PageMarkupHints';
@@ -15,6 +17,8 @@ interface Props {
 }
 
 export default function ManualProofreadingEditor({ value, onChange, disabled }: Props) {
+  const { t } = useTranslation('proofreading');
+  const { commands } = useMarkdownCommands();
   const editor = useRef<RefMDEditor>(null);
   const [preview, setPreview] = useState(false);
   const { prefs } = useReadingPrefs();
@@ -26,14 +30,14 @@ export default function ManualProofreadingEditor({ value, onChange, disabled }: 
 
   return (
     <fieldset className="manual-page-editor" disabled={disabled} data-color-mode={colorMode}>
-      <div className="manual-editor-switcher" role="group" aria-label="Режим редактора">
+      <div className="manual-editor-switcher" role="group" aria-label={t('manual.editorMode')}>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
           aria-pressed={!preview}
           onClick={() => setPreview(false)}
         >
-          Правка
+          {t('manual.modeEdit')}
         </button>
         <button
           type="button"
@@ -41,7 +45,7 @@ export default function ManualProofreadingEditor({ value, onChange, disabled }: 
           aria-pressed={preview}
           onClick={() => setPreview(true)}
         >
-          Предпросмотр
+          {t('manual.modePreview')}
         </button>
       </div>
       {/* Поле остаётся смонтированным, чтобы браузер сохранил выделение. */}
@@ -54,19 +58,20 @@ export default function ManualProofreadingEditor({ value, onChange, disabled }: 
           height="var(--manual-editor-height)"
           preview="edit"
           defaultTabEnable
+          commands={commands}
           extraCommands={[]}
           visibleDragbar={false}
-          textareaProps={{ 'aria-label': 'Текст страницы' }}
+          textareaProps={{ 'aria-label': t('manual.pageText') }}
         />
       </div>
       {preview && (
-        <div className="manual-page-preview" role="region" aria-label="Предпросмотр текста">
+        <div className="manual-page-preview" role="region" aria-label={t('manual.textPreview')}>
           <MDEditor.Markdown
             source={value}
             {...sanitizedMarkdownPreviewOptions}
             remarkRehypeOptions={{
-              footnoteLabel: 'Сноски',
-              footnoteBackLabel: 'К ссылке на сноску',
+              footnoteLabel: t('manual.footnotes'),
+              footnoteBackLabel: t('manual.footnoteBack'),
             }}
           />
         </div>

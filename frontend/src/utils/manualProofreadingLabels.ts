@@ -1,38 +1,39 @@
+import { i18n } from '../i18n';
 import type { ManualTask } from '../services/manualProofreading';
 import { printedFolio } from './folio';
 
 export function pageLabel(number: number, offset: number) {
   const folio = printedFolio(number, { page_offset: offset });
   return folio !== null && folio !== String(number)
-    ? `Страница ${number} · стр.\u00a0${folio}`
-    : `Страница ${number}`;
+    ? i18n.t('manual.pagePrinted', { number, folio })
+    : i18n.t('manual.page', { number });
 }
 
 export function manualTaskStatus(task: ManualTask) {
   switch (task.state) {
     case 'active':
-      return 'Продолжить сверку';
+      return i18n.t('manual.resume');
     case 'released':
-      return 'Полоса освобождена.';
+      return i18n.t('manual.result.released');
     case 'skipped':
-      return 'Страница пропущена.';
+      return i18n.t('manual.result.skipped');
     case 'clean':
-      return 'Сверено, расхождений нет.';
+      return i18n.t('manual.result.clean');
     case 'suggested':
       switch (task.suggestion_status) {
         case 'принято':
-          return 'Редактор принял исправление.';
+          return i18n.t('manual.result.accepted');
         case 'отклонено':
-          return 'Редактор отклонил исправление.';
+          return i18n.t('manual.result.rejected');
         case 'новое':
-          return 'Исправление отправлено редактору.';
+          return i18n.t('manual.result.submitted');
         default:
-          return 'Предложение удалено из\u00a0очереди.';
+          return i18n.t('manual.result.removed');
       }
     case 'question':
-      if (task.selected) return 'Редактор выбрал чтение.';
+      if (task.selected) return i18n.t('manual.result.selected');
       return task.has_second_reading
-        ? 'Два чтения ждут решения редактора.'
-        : 'Спорная строка ждёт второго читателя.';
+        ? i18n.t('manual.result.waitEditor')
+        : i18n.t('manual.result.waitReader');
   }
 }

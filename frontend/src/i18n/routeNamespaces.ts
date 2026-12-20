@@ -48,6 +48,9 @@ export const routeNamespaces = {
   '/authors/:slug': 'catalog',
   '/concepts': 'catalog',
   '/concepts/:slug': 'catalog',
+  '/proofread/one': 'proofreading',
+  '/proofread/chapters/:chapterId': 'proofreading',
+  '/proofread/tasks/:taskId': 'proofreading',
 } as const satisfies Record<string, string>;
 
 export function initialNamespaces(pathname: string): string[] {

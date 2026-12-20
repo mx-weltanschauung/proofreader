@@ -34,14 +34,18 @@ func manualFailure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, repository.ErrManualNotFound):
 		writeError(w, 404, err.Error())
-	case errors.Is(err, repository.ErrManualUnavailable), errors.Is(err, repository.ErrManualBusy),
-		errors.Is(err, repository.ErrManualChanged), errors.Is(err, repository.ErrManualState),
-		errors.Is(err, repository.ErrSuggestionResolved):
-		writeError(w, 409, err.Error())
+	case errors.Is(err, repository.ErrManualUnavailable):
+		writeCodedError(w, 409, err.Error(), "manual.scan_unavailable", nil)
+	case errors.Is(err, repository.ErrManualBusy):
+		writeCodedError(w, 409, err.Error(), "manual.already_claimed", nil)
+	case errors.Is(err, repository.ErrManualChanged):
+		writeCodedError(w, 409, err.Error(), "manual.page_changed", nil)
+	case errors.Is(err, repository.ErrManualState), errors.Is(err, repository.ErrSuggestionResolved):
+		writeCodedError(w, 409, err.Error(), "manual.action_unavailable", nil)
 	case errors.Is(err, repository.ErrManualLimit):
-		writeError(w, 429, err.Error())
+		writeCodedError(w, 429, err.Error(), "manual.rate_limit", nil)
 	case errors.Is(err, repository.ErrManualInput):
-		writeError(w, 422, err.Error())
+		writeCodedError(w, 422, err.Error(), "manual.invalid_input", nil)
 	default:
 		log.Printf("manual proofreading: %v", err)
 		writeError(w, 500, "Не удалось выполнить действие")
