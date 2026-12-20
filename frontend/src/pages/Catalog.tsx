@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CompositionReference } from '../components/CompositionPublications';
@@ -11,7 +12,6 @@ import { compositionsApi, type CompositionSummary } from '../services/compositio
 import { canEdit, useAuth } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { isTooShortQuery } from '../utils/searchQuery';
-import { plural } from '../utils/volumeLabel';
 import './Search.css';
 import '../components/PublicationCatalog.css';
 
@@ -33,8 +33,9 @@ function CatalogResults({
   offset: number;
   mode: Exclude<CatalogMode, 'authors'>;
 }) {
+  const { t } = useTranslation('catalog');
   const [results, setResults] = useState<Results>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
   useEffect(() => {
     const controller = new AbortController();
     const search = mode === 'compositions' ? compositionsApi.search : catalogApi.search;
@@ -43,19 +44,19 @@ function CatalogResults({
         if (!controller.signal.aborted) setResults(data);
       },
       (err: unknown) => {
-        if (!controller.signal.aborted) setError(apiErrorMessage(err, 'Поиск не удался'));
+        if (!controller.signal.aborted) setFailure({ cause: err });
       },
     );
     return () => controller.abort();
   }, [author, title, offset, mode]);
 
-  if (error)
+  if (failure)
     return (
       <p role="alert" className="error-message">
-        {error}
+        {apiErrorMessage(failure.cause, t('common:error.search.failed'))}
       </p>
     );
-  if (!results) return <p role="status">Ищем…</p>;
+  if (!results) return <p role="status">{t('loading')}</p>;
 
   const pageLink = (next: number) =>
     `/catalog?${new URLSearchParams({
@@ -66,12 +67,12 @@ function CatalogResults({
     })}`;
 
   return (
-    <section className="search-catalog" aria-label="Результаты поиска">
+    <section className="search-catalog" aria-label={t('results')}>
       {'publications' in results ? (
         results.publications.length > 0 ? (
           <PublicationList publications={results.publications} />
         ) : (
-          <p>Публикации не найдены</p>
+          <p>{t('noPublications')}</p>
         )
       ) : results.compositions.length > 0 ? (
         <ul className="search-catalog-list publication-list">
@@ -79,28 +80,29 @@ function CatalogResults({
             <li key={card.id}>
               <CompositionReference card={card} />
               <div className="search-volume-meta">
-                {card.state === 'draft' && 'Черновик · '}
+                {card.state === 'draft' && t('draft')}
                 {card.publication_count
-                  ? plural(card.publication_count, ['публикация', 'публикации', 'публикаций'])
-                  : 'Текста пока нет'}
+                  ? t('publicationCount', { count: card.publication_count })
+                  : t('noTexts')}
               </div>
             </li>
           ))}
         </ul>
       ) : (
-        <p>Произведения не найдены</p>
+        <p>{t('noCompositions')}</p>
       )}
-      <nav className="catalog-controls" aria-label="Страницы результатов">
-        {offset > 0 && <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>← Назад</Link>}
-        {results.more && <Link to={pageLink(offset + PAGE_SIZE)}>Дальше →</Link>}
+      <nav className="catalog-controls" aria-label={t('pages')}>
+        {offset > 0 && <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>{t('previous')}</Link>}
+        {results.more && <Link to={pageLink(offset + PAGE_SIZE)}>{t('next')}</Link>}
       </nav>
     </section>
   );
 }
 
 function CatalogAuthors({ query }: { query: string }) {
+  const { t } = useTranslation('catalog');
   const [people, setPeople] = useState<Person[]>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
   useEffect(() => {
     const controller = new AbortController();
     void personsApi.searchAuthors(query, controller.signal).then(
@@ -108,14 +110,14 @@ function CatalogAuthors({ query }: { query: string }) {
         if (!controller.signal.aborted) setPeople(data);
       },
       (err: unknown) => {
-        if (!controller.signal.aborted) setError(apiErrorMessage(err, 'Не удалось найти авторов'));
+        if (!controller.signal.aborted) setFailure({ cause: err });
       },
     );
     return () => controller.abort();
   }, [query]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!people) return <p role="status">Ищем авторов…</p>;
-  if (!people.length) return <p>Авторы не&nbsp;найдены</p>;
+  if (failure) return <p role="alert">{apiErrorMessage(failure.cause, t('failedAuthors'))}</p>;
+  if (!people) return <p role="status">{t('loadingAuthors')}</p>;
+  if (!people.length) return <p>{t('noAuthors')}</p>;
   return (
     <ul className="search-catalog-list publication-list">
       {people.map((person) => (
@@ -127,18 +129,10 @@ function CatalogAuthors({ query }: { query: string }) {
   );
 }
 
-const headings: Record<CatalogMode, string> = {
-  publications: 'Каталог публикаций',
-  compositions: 'Каталог произведений',
-  authors: 'Каталог авторов',
-};
-const submitLabel: Record<CatalogMode, string> = {
-  publications: 'Найти публикации',
-  compositions: 'Найти произведения',
-  authors: 'Найти авторов',
-};
+const CATALOG_MODES = ['publications', 'compositions', 'authors'] as const;
 
 export function Catalog() {
+  const { t } = useTranslation('catalog');
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const modeParam = params.get('mode');
@@ -149,7 +143,7 @@ export function Catalog() {
   const offset = Number(params.get('offset')) || 0;
   const tooShort =
     (author !== '' && isTooShortQuery(author)) || (title !== '' && isTooShortQuery(title));
-  const heading = headings[mode];
+  const heading = t(`heading.${mode}`);
   useDocumentTitle(heading);
 
   const search = (form: HTMLFormElement, nextMode: CatalogMode) => {
@@ -167,7 +161,7 @@ export function Catalog() {
       <h1>{heading}</h1>
       {canEdit(user) && (
         <Link className="btn btn-secondary" to="/compositions/new">
-          Добавить произведение
+          {t('createComposition')}
         </Link>
       )}
       <form
@@ -179,14 +173,8 @@ export function Catalog() {
         }}
       >
         <fieldset className="catalog-modes">
-          <legend>Искать в каталоге</legend>
-          {(
-            [
-              { id: 'publications', label: 'Публикации' },
-              { id: 'compositions', label: 'Произведения' },
-              { id: 'authors', label: 'Авторы' },
-            ] as const
-          ).map(({ id, label }) => (
+          <legend>{t('fieldset')}</legend>
+          {CATALOG_MODES.map((id) => (
             <label key={id}>
               <input
                 type="radio"
@@ -197,25 +185,25 @@ export function Catalog() {
                   if (event.currentTarget.form) search(event.currentTarget.form, id);
                 }}
               />
-              {label}
+              {t(`mode.${id}`)}
             </label>
           ))}
         </fieldset>
         <label>
-          Автор
+          {t('author')}
           <input name="author" defaultValue={author} minLength={2} maxLength={200} />
         </label>
         {mode !== 'authors' && (
           <label>
-            Заглавие
+            {t('title')}
             <input name="title" defaultValue={title} minLength={2} maxLength={300} />
           </label>
         )}
         <button type="submit" className="btn btn-primary">
-          {submitLabel[mode]}
+          {t(`find.${mode}`)}
         </button>
       </form>
-      {tooShort && <p role="alert">Введите хотя бы два знака в&nbsp;каждом заполненном поле</p>}
+      {tooShort && <p role="alert">{t('tooShort')}</p>}
       {!tooShort && mode === 'authors' && author && <CatalogAuthors key={author} query={author} />}
       {!tooShort && mode !== 'authors' && (author || title) && (
         <CatalogResults

@@ -1,11 +1,19 @@
+import { matchPath } from 'react-router-dom';
+
 export const routeNamespaces = {
   '/login': 'auth',
   '/join': 'auth',
   '/search': 'search',
+  '/catalog': 'catalog',
+  '/vne-sobraniy': 'catalog',
+  '/journals/:slug': 'catalog',
+  '/editions/:id': 'catalog',
+  '/organizations/:slug': 'catalog',
+  '/organizations/:slug/:eventSlug': 'catalog',
+  '/concepts': 'catalog',
 } as const satisfies Record<string, string>;
 
 export function initialNamespaces(pathname: string): string[] {
-  const normalized = pathname.toLowerCase().replace(/\/+$/, '');
-  const match = Object.entries(routeNamespaces).find(([path]) => path === normalized);
+  const match = Object.entries(routeNamespaces).find(([path]) => matchPath(path, pathname));
   return match ? [match[1]] : [];
 }

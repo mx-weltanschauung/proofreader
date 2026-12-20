@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHit } from './SearchPageHit';
@@ -26,32 +27,33 @@ function JournalResults({
   to: string;
   offset: number;
 }) {
+  const { t } = useTranslation('catalog');
   const [result, setResult] = useState<{ pages: JournalHit[]; more: boolean }>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
   useEffect(() => {
     const controller = new AbortController();
     void catalogApi.journalSearch(slug, { q, from, to, offset }, controller.signal).then(
       ({ data }) => setResult(data),
       (err: unknown) => {
-        if (!controller.signal.aborted) setError(apiErrorMessage(err, 'Поиск не удался'));
+        if (!controller.signal.aborted) setFailure({ cause: err });
       },
     );
     return () => controller.abort();
   }, [slug, q, from, to, offset]);
 
-  if (error)
+  if (failure)
     return (
       <p role="alert" className="error-message">
-        {error}
+        {apiErrorMessage(failure.cause, t('common:error.search.failed'))}
       </p>
     );
-  if (!result) return <p role="status">Ищем…</p>;
+  if (!result) return <p role="status">{t('loading')}</p>;
 
   const pageLink = (next: number) =>
     `?${new URLSearchParams({ q, from, to, offset: String(next) })}`;
   return (
-    <section aria-label="Результаты поиска по&nbsp;подшивке">
-      {result.pages.length === 0 && <p>Совпадений за&nbsp;выбранные годы нет</p>}
+    <section aria-label={t('journal.results')}>
+      {result.pages.length === 0 && <p>{t('journal.noMatches')}</p>}
       <ol className="search-page-list">
         {result.pages.map((hit) => {
           const folio = printedFolio(hit.printed_number, {
@@ -64,20 +66,25 @@ function JournalResults({
               work={{ id: hit.work_id, slug: hit.work_slug }}
               q={q}
               page={hit}
-              folio={`${hit.year}, ${issueDesignation(hit.issue)}, ${folio ? `с.\u00a0${folio}` : 'б/н'}`}
+              folio={t(folio ? 'journal.hitNumbered' : 'journal.hitUnnumbered', {
+                year: hit.year,
+                issue: issueDesignation(hit.issue),
+                folio,
+              })}
             />
           );
         })}
       </ol>
-      <nav className="catalog-controls" aria-label="Страницы результатов">
-        {offset > 0 && <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>← Назад</Link>}
-        {result.more && <Link to={pageLink(offset + PAGE_SIZE)}>Дальше →</Link>}
+      <nav className="catalog-controls" aria-label={t('pages')}>
+        {offset > 0 && <Link to={pageLink(Math.max(0, offset - PAGE_SIZE))}>{t('previous')}</Link>}
+        {result.more && <Link to={pageLink(offset + PAGE_SIZE)}>{t('next')}</Link>}
       </nav>
     </section>
   );
 }
 
 export function JournalSearch({ journal, years }: JournalDetail) {
+  const { t } = useTranslation('catalog');
   const { user } = useAuth();
   const staff = canEdit(user);
   const [params, setParams] = useSearchParams();
@@ -85,10 +92,10 @@ export function JournalSearch({ journal, years }: JournalDetail) {
   const from = params.get('from') ?? String(years[0].year);
   const to = params.get('to') ?? (q ? from : String(years[years.length - 1].year));
   const offset = Number(params.get('offset')) || 0;
-  const [periodError, setPeriodError] = useState('');
+  const [periodError, setPeriodError] = useState(false);
   return (
     <details className="journal-search" open={q ? true : undefined}>
-      <summary>Поиск по&nbsp;подшивке</summary>
+      <summary>{t('journal.search')}</summary>
       <form
         className="catalog-controls"
         key={JSON.stringify([q, from, to])}
@@ -98,25 +105,25 @@ export function JournalSearch({ journal, years }: JournalDetail) {
           const first = String(data.get('from'));
           const last = String(data.get('to')) || first;
           if (Number(last) < Number(first)) {
-            setPeriodError('Конечный год должен быть не\u00a0раньше начального');
+            setPeriodError(true);
             return;
           }
-          setPeriodError('');
+          setPeriodError(false);
           setParams({ q: String(data.get('q')).trim(), from: first, to: last });
         }}
       >
         <label>
-          Слово или фраза
+          {t('journal.term')}
           <input
             name="q"
             defaultValue={q}
             minLength={2}
-            placeholder="«цитата в&nbsp;кавычках»"
+            placeholder={t('journal.example')}
             required
           />
         </label>
         <label>
-          С&nbsp;года
+          {t('journal.from')}
           <select name="from" defaultValue={from}>
             {years.map(({ year }) => (
               <option key={year}>{year}</option>
@@ -124,19 +131,19 @@ export function JournalSearch({ journal, years }: JournalDetail) {
           </select>
         </label>
         <label>
-          По&nbsp;год
+          {t('journal.to')}
           <select name="to" defaultValue={to === from ? '' : to}>
-            <option value="">Только начальный год</option>
+            <option value="">{t('journal.onlyFirst')}</option>
             {years.map(({ year }) => (
               <option key={year}>{year}</option>
             ))}
           </select>
         </label>
         <button type="submit" className="btn btn-primary">
-          Найти в&nbsp;журнале
+          {t('journal.submit')}
         </button>
       </form>
-      {periodError && <p role="alert">{periodError}</p>}
+      {periodError && <p role="alert">{t('journal.invalidPeriod')}</p>}
       {q &&
         (isTooShortQuery(q) ? (
           <p>{searchTooShortMessage(MIN_QUERY_LENGTH)}</p>

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { TopChapter, VolumeSummary } from '../types';
 import { AUTHOR_PREFIX } from './chapterAuthor';
 
@@ -225,11 +226,14 @@ export function isMostlyCaps(text: string): boolean {
  * и мельче, часть укладывается в 27.9px — ровно столько же занимает обычное
  * двузначное «55».
  */
-export function spineNumberParts(volume: VolumeSummary): { number: string; part?: string } {
+export function spineNumberParts(
+  volume: VolumeSummary,
+  t?: TFunction,
+): { number: string; part?: string } {
   // Условная нумерация собрания: номер ставит книгу по порядку, но на корешке
   // его нет — клеймо пустое, а не «ук» (справочным такой том не является).
   if (volume.volume_order_only) return { number: '' };
-  if (volume.volume_number === undefined) return { number: 'ук' };
+  if (volume.volume_number === undefined) return { number: t ? t('edition.referenceLabel') : 'ук' };
   const number = `${volume.volume_number}`;
   return volume.volume_part ? { number, part: volume.volume_part } : { number };
 }
@@ -249,7 +253,10 @@ export function spineNumber(volume: VolumeSummary): string {
  * собрания с условной нумерацией, заглавие тома: «Том » без номера читалось
  * бы оборванной фразой, а номер печатать нельзя.
  */
-export function volumeName(volume: VolumeSummary): string {
+export function volumeName(volume: VolumeSummary, t?: TFunction): string {
   const number = spineNumber(volume);
-  return number ? `Том ${number}` : volume.title;
+  if (!number) return volume.title;
+  if (!t) return `Том ${number}`;
+  if (volume.volume_number === undefined) return t('edition.referenceName');
+  return t('edition.volumeName', { number });
 }

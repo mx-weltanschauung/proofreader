@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { VolumeSummary } from '../types';
@@ -70,8 +71,9 @@ export const VolumeSlab: React.FC<Props> = ({
   describedBy,
   className = '',
 }) => {
+  const { t } = useTranslation();
   const lines = volumeLabelParts(volume);
-  const { number, part } = spineNumberParts(volume);
+  const { number, part } = spineNumberParts(volume, t);
   // Чтению с экрана и подпись, и номер достаются одной строкой: ярусы и
   // строки — приём вёрстки, а не перечисление. Номер берётся из spineNumber, а
   // не из `number` выше: там уже отделена часть, и «Том 26 III» прочлось бы
@@ -82,9 +84,9 @@ export const VolumeSlab: React.FC<Props> = ({
   const coordinate = spineNumber(volume);
   const name = coordinate
     ? label
-      ? `${volumeName(volume)}. ${label}`
-      : volumeName(volume)
-    : label || volumeName(volume);
+      ? `${volumeName(volume, t)}. ${label}`
+      : volumeName(volume, t)
+    : label || volumeName(volume, t);
 
   return (
     <Link

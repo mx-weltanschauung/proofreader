@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ClosedBadge } from './ClosedBadge';
@@ -5,7 +6,7 @@ import type { AuthorPortrait } from '../services/site';
 import { cardCaption } from '../utils/editionCaption';
 import type { HomeAuthor, HomeShelf } from '../utils/homeLayout';
 import { authorPath, editionPath } from '../utils/paths';
-import { plural, stripAuthorPrefix } from '../utils/volumeLabel';
+import { stripAuthorPrefix } from '../utils/volumeLabel';
 import './HomeAuthors.css';
 
 function editionLabel({ shortTitle, edition }: HomeShelf, name: string) {
@@ -49,6 +50,7 @@ export function HomeAuthors({
   authors: HomeAuthor[];
   portraits: ReadonlyMap<string, AuthorPortrait>;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="home-authors">
       {authors.map(({ person, editions, standaloneCount }) => {
@@ -75,7 +77,7 @@ export function HomeAuthors({
                       {editionLabel(shelf, person.name)}
                     </Link>
                     <span className="home-author-count">
-                      {cardCaption(volumes, edition.volumes_planned)}
+                      {cardCaption(volumes, edition.volumes_planned, t)}
                       {edition.closed && <ClosedBadge />}
                     </span>
                   </li>
@@ -84,11 +86,7 @@ export function HomeAuthors({
               {standaloneCount > 0 && (
                 <li>
                   <Link to={`${authorPath(person)}?tab=works`}>
-                    {plural(standaloneCount, [
-                      'отдельное издание',
-                      'отдельных издания',
-                      'отдельных изданий',
-                    ])}
+                    {t('home.standaloneCount', { count: standaloneCount })}
                   </Link>
                 </li>
               )}

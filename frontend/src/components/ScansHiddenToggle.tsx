@@ -1,20 +1,14 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { isAdmin, useAuth } from '../hooks/useAuth';
 
 type Kind = 'work' | 'edition' | 'journal' | 'chapter';
 
-const KIND: Record<Kind, string> = {
-  work: 'томе',
-  edition: 'собрании',
-  journal: 'журнале',
-  chapter: 'главе',
-};
-
 const INHERITED: Record<string, string> = {
-  work: 'Сканы скрыты у тома',
-  parent: 'Сканы скрыты выше по иерархии',
-  edition: 'Сканы скрыты у издания',
-  journal: 'Сканы скрыты у журнала',
+  work: 'scans.inherited.work',
+  parent: 'scans.inherited.parent',
+  edition: 'scans.inherited.edition',
+  journal: 'scans.inherited.journal',
 };
 
 interface Props {
@@ -25,6 +19,7 @@ interface Props {
 }
 
 export function ScansHiddenToggle({ kind, hidden, hiddenBy = '', onToggle }: Props) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   if (!isAdmin(user)) return null;
@@ -37,14 +32,9 @@ export function ScansHiddenToggle({ kind, hidden, hiddenBy = '', onToggle }: Pro
     const next = !effective;
     setBusy(true);
     try {
-      if (
-        next &&
-        !window.confirm(
-          `Скрыть сканы в ${KIND[kind]}? Текст останется доступным. Ранее выданные ссылки и скачанные файлы могут продолжать работать.`,
-        )
-      )
+      if (next && !window.confirm(`${t(`scans.confirm.${kind}`)} ${t('scans.confirm.note')}`))
         return;
-      const reason = window.prompt('Причина изменения доступа к сканам (обязательно):')?.trim();
+      const reason = window.prompt(t('scans.reason'))?.trim();
       if (!reason) return;
       await onToggle(next, reason);
     } finally {
@@ -55,9 +45,9 @@ export function ScansHiddenToggle({ kind, hidden, hiddenBy = '', onToggle }: Pro
   return (
     <span className="closed-toggle">
       <button type="button" onClick={() => void click()} disabled={busy || !!inherited}>
-        {effective ? 'Открыть сканы' : 'Скрыть сканы'}
+        {effective ? t('scans.show') : t('scans.hide')}
       </button>
-      {inherited && <span className="closed-toggle-note">{inherited}</span>}
+      {inherited && <span className="closed-toggle-note">{t(inherited)}</span>}
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -9,6 +10,7 @@ import { PrintedPageLookup } from './PrintedPageLookup';
 import './HomeHeaderActions.css';
 
 export function HomeHeaderActions({ shelves }: { shelves: ShelfEdition[] }) {
+  const { t } = useTranslation();
   const host = useContext(HeaderActionsContext);
   const [lookupOpen, setLookupOpen] = useState(false);
   const lookup = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function HomeHeaderActions({ shelves }: { shelves: ShelfEdition[] }) {
               aria-controls="home-printed-lookup"
               onClick={() => setLookupOpen((open) => !open)}
             >
-              Поиск по печатной ссылке
+              {t('home.printedLookup')}
             </button>
             <div className="home-lookup-panel" id="home-printed-lookup" hidden={!lookupOpen}>
               <PrintedPageLookup shelves={shelves} />
@@ -66,7 +68,7 @@ export function HomeHeaderActions({ shelves }: { shelves: ShelfEdition[] }) {
           </div>
         )}
         <Link to="/proofread/one" className="btn btn-secondary btn-sm">
-          Вычитать одну страницу
+          {t('home.proofreadOne')}
         </Link>
       </div>
     </div>,

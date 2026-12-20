@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { eventsApi } from '../services/api';
@@ -12,11 +13,12 @@ import { compositionPath } from '../services/compositions';
 import './EventDetail.css';
 
 function AgendaComposition({ target }: { target: EventTarget }) {
+  const { t } = useTranslation('catalog');
   if (target.composition_id) {
     return (
       <>
         {' '}
-        · <Link to={compositionPath(target.composition_id)}>Карточка произведения</Link>
+        · <Link to={compositionPath(target.composition_id)}>{t('event.literaryWork')}</Link>
       </>
     );
   }
@@ -29,7 +31,7 @@ function AgendaComposition({ target }: { target: EventTarget }) {
   return (
     <>
       {' '}
-      · <Link to={`/compositions/new?${params}`}>Добавить произведение</Link>
+      · <Link to={`/compositions/new?${params}`}>{t('createComposition')}</Link>
     </>
   );
 }
@@ -43,9 +45,12 @@ function targetPath(t: EventTarget): string {
 
 /** Битая цель — текст без ссылки (её видит только сотрудник). */
 function BrokenTarget({ t }: { t: EventTarget }) {
+  const { t: translate } = useTranslation('catalog');
   return (
     <span className="event-target-broken">
-      {t.kind === 'chapter' ? 'глава не найдена' : 'том не найден'}: {t.title}
+      {translate(t.kind === 'chapter' ? 'event.brokenChapter' : 'event.brokenWork', {
+        title: t.title,
+      })}
     </span>
   );
 }
@@ -65,7 +70,8 @@ function sectionHiddenFromReaders(s: EventSection): boolean {
 
 /** Пометка сотруднику: этого читатель не увидит — сервер его не отдаст. */
 function HiddenMark() {
-  return <span className="event-hidden-mark">читателям не видно</span>;
+  const { t } = useTranslation('catalog');
+  return <span className="event-hidden-mark">{t('event.hidden')}</span>;
 }
 
 /** Якорь из адреса; битая %-последовательность — сырой вид, а не падение. */
@@ -79,6 +85,7 @@ function anchorFromHash(hash: string): string {
 }
 
 function SingleTarget({ label, t, staff }: { label: string; t: EventTarget; staff: boolean }) {
+  const { t: translate } = useTranslation('catalog');
   if (t.broken) {
     return (
       <>
@@ -89,7 +96,7 @@ function SingleTarget({ label, t, staff }: { label: string; t: EventTarget; staf
   if (t.kind === 'work') {
     return (
       <>
-        {label} <small className="event-target-label">Точный фрагмент не размечен</small>
+        {label} <small className="event-target-label">{translate('event.noExcerpt')}</small>
       </>
     );
   }
@@ -104,9 +111,10 @@ function SingleTarget({ label, t, staff }: { label: string; t: EventTarget; staf
 }
 
 export function EventDetail() {
+  const { t } = useTranslation('catalog');
   const { slug = '', eventSlug = '' } = useParams<{ slug: string; eventSlug: string }>();
   const [event, setEvent] = useState<Detail | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { user } = useAuth();
   const { hash } = useLocation();
@@ -116,12 +124,12 @@ export function EventDetail() {
     let alive = true;
     const load = async () => {
       setIsLoading(true);
-      setError('');
+      setFailure(null);
       try {
         const { data } = await eventsApi.event(slug, eventSlug);
         if (alive) setEvent(data);
       } catch (err: unknown) {
-        if (alive) setError(apiErrorMessage(err, 'Событие не найдено'));
+        if (alive) setFailure({ cause: err });
       } finally {
         if (alive) setIsLoading(false);
       }
@@ -138,13 +146,13 @@ export function EventDetail() {
     if (event && hash) jumpToAnchor(anchorFromHash(hash));
   }, [event, hash]);
 
-  if (isLoading) return <div className="event-state">Загрузка…</div>;
-  if (error || !event) {
+  if (isLoading) return <div className="event-state">{t('common:loading.session')}</div>;
+  if (failure || !event) {
     return (
       <div className="event-state event-state-error">
-        <div>{error || 'Событие не найдено'}</div>
+        <div>{apiErrorMessage(failure?.cause, t('event.notFound'))}</div>
         <Link to="/" className="event-back-link">
-          ← В читальню
+          {t('backHome')}
         </Link>
       </div>
     );
@@ -176,7 +184,7 @@ export function EventDetail() {
         <h1 className="event-title">{event.title}</h1>
         {staff && (
           <Link to={eventEditPath(event.organization.slug, event.slug)} className="event-edit-link">
-            Править
+            {t('edit')}
           </Link>
         )}
         {where && <p className="event-where">{where}</p>}
@@ -184,14 +192,14 @@ export function EventDetail() {
       </header>
       {(fullWorks.size > 0 || sharedChapter) && (
         <p className="event-material-note">
-          Нумерованные разделы — пункты повестки; под ними указаны связанные материалы.
-          {fullWorks.size > 0 && ' Для некоторых пунктов точный фрагмент тома не размечен.'}
-          {sharedChapter && ' Одно заседание может охватывать несколько разделов.'}
+          {t('event.agendaNote')}
+          {fullWorks.size > 0 && ` ${t('event.noExcerptNote')}`}
+          {sharedChapter && ` ${t('event.sharedChapterNote')}`}
         </p>
       )}
       {fullWorks.size > 0 && (
-        <aside className="event-full-works" aria-label="Полные издания">
-          <h2>Полные издания</h2>
+        <aside className="event-full-works" aria-label={t('event.editions')}>
+          <h2>{t('event.editions')}</h2>
           <ul>
             {[...fullWorks.values()].map((target) => (
               <li key={target.work_id}>
@@ -234,7 +242,7 @@ export function EventDetail() {
                         </span>
                       ))}
                     {entry.targets.some((t) => t.kind === 'work' && !t.broken) && (
-                      <small className="event-target-label">Точный фрагмент не размечен</small>
+                      <small className="event-target-label">{t('event.noExcerpt')}</small>
                     )}
                   </>
                 )}

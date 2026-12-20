@@ -1,13 +1,13 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import type { VolumeSummary } from '../types';
 import {
   COLLAPSED_VOLUMES_WIDE,
   collapseAt,
   mergeGapRuns,
-  runCaption,
   shelfSlots,
 } from '../utils/shelfGeometry';
-import { plural, volumeName } from '../utils/volumeLabel';
+import { volumeName } from '../utils/volumeLabel';
 import { editionStats } from '../utils/editionStats';
 import { ReadLaterButton } from './ReadLaterButton';
 import { VolumeSlab } from './VolumeSlab';
@@ -57,6 +57,7 @@ export const VolumeShelf: React.FC<Props> = ({
   collapse = false,
   readLaterIcon = false,
 }) => {
+  const { t } = useTranslation();
   // Штабель выкладывает не только книги: тому, которого в читальне нет,
   // остаётся его место — но не немой полосой задника, как прежде, а строкой,
   // которая называет пропущенные тома словами. На неполном собрании немые
@@ -111,7 +112,7 @@ export const VolumeShelf: React.FC<Props> = ({
                 />
                 <ReadLaterButton
                   target={{ kind: 'work', id: slot.volume.id }}
-                  title={volumeName(slot.volume)}
+                  title={volumeName(slot.volume, t)}
                   compact={readLaterIcon ? 'icon' : true}
                 />
               </div>
@@ -122,7 +123,10 @@ export const VolumeShelf: React.FC<Props> = ({
              даёт итог, но не говорит, каких именно томов нет. */
           return (
             <span className={`shelf-run${hidden}`} key={`run-${slot.from}`}>
-              {runCaption(slot.from, slot.to, slot.count)}
+              {t(slot.count === 1 ? 'edition.shelfGapOne' : 'edition.shelfGapRange', {
+                from: slot.from,
+                to: slot.to,
+              })}
             </span>
           );
         })}
@@ -142,14 +146,12 @@ export const VolumeShelf: React.FC<Props> = ({
           onClick={() => setExpanded((was) => !was)}
         >
           {expanded
-            ? 'Свернуть'
-            : // Тем же счётом, что подпись собрания: книги-части одного тома —
-              // один том. Без номеров вовсе — книги, как и в подписи.
-              `Показать все ${plural(editionStats(volumes).volumes || volumes.length, [
-                'том',
-                'тома',
-                'томов',
-              ])}`}
+            ? t('home.shelfCollapse')
+            : t('home.shelfShowAll', {
+                volumes: t('edition.volumeCount', {
+                  count: editionStats(volumes).volumes || volumes.length,
+                }),
+              })}
         </button>
       )}
 

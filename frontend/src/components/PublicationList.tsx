@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { Publication } from '../services/catalog';
 import { publicationCoordinates } from '../utils/publicationCoordinates';
@@ -13,6 +14,7 @@ export function PublicationList({
   linkByEdition?: boolean;
   withinEdition?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <ul className="search-catalog-list publication-list">
       {publications.map((p) => {
@@ -28,7 +30,10 @@ export function PublicationList({
             <div className="search-volume-meta">
               {linkByEdition
                 ? p.title
-                : `${p.authors.join(', ') || 'Автор не указан'} · ${coordinates}`}
+                : t('catalog.publicationMeta', {
+                    authors: p.authors.join(', ') || t('catalog.unknownAuthor'),
+                    coordinates,
+                  })}
             </div>
             {action?.(p)}
           </li>

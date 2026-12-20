@@ -305,7 +305,14 @@ function App() {
                   }
                 />
                 <Route path="/" element={<Dashboard />} />
-                <Route path="/vne-sobraniy" element={<StandaloneEditions />} />
+                <Route
+                  path="/vne-sobraniy"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/vne-sobraniy']}>
+                      <StandaloneEditions />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/help" element={<Help />} />
                 <Route path="/legal" element={<Legal />} />
                 <Route path="/releases" element={<Releases />} />
@@ -336,7 +343,14 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/catalog" element={<Catalog />} />
+                <Route
+                  path="/catalog"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/catalog']}>
+                      <Catalog />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/compositions/new"
                   element={
@@ -503,8 +517,22 @@ function App() {
                     </RequireRole>
                   }
                 />
-                <Route path="/editions/:id" element={<EditionDetail />} />
-                <Route path="/journals/:slug" element={<JournalDetail />} />
+                <Route
+                  path="/editions/:id"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/editions/:id']}>
+                      <EditionDetail />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/journals/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/journals/:slug']}>
+                      <JournalDetail />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/organizations/:slug/edit"
                   element={
@@ -521,10 +549,33 @@ function App() {
                     </RequireRole>
                   }
                 />
-                <Route path="/organizations/:slug" element={<OrganizationDetail />} />
-                <Route path="/organizations/:slug/:eventSlug" element={<EventDetail />} />
+                <Route
+                  path="/organizations/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/organizations/:slug']}>
+                      <OrganizationDetail />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/organizations/:slug/:eventSlug"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/organizations/:slug/:eventSlug']}
+                    >
+                      <EventDetail />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/authors/:slug" element={<AuthorDetail />} />
-                <Route path="/concepts" element={<ConceptList />} />
+                <Route
+                  path="/concepts"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/concepts']}>
+                      <ConceptList />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/concepts/:slug" element={<ConceptView />} />
                 <Route path="/collections" element={<CollectionList />} />
                 {/* Создание и правка своей подборки доступны любому вошедшему,

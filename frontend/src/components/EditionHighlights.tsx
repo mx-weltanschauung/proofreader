@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { EditionHighlight } from '../types';
@@ -18,9 +19,10 @@ interface Props {
  * рисует предпросмотр на экране правки — подобия там нет.
  */
 export const EditionHighlights: React.FC<Props> = ({ highlights }) => {
+  const { t } = useTranslation();
   if (highlights.length === 0) return null;
   return (
-    <ul className="edition-highlights" aria-label="Избранные работы">
+    <ul className="edition-highlights" aria-label={t('edition.highlighted')}>
       {highlights.map((h) => {
         const label = highlightLabel(h);
         const coordinate = highlightCoordinate(h);

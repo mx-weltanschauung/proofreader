@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Edition, VolumeSummary } from '../types';
@@ -25,6 +26,7 @@ export const EditionSummary: React.FC<Props> = ({
   level = 'h1',
   title,
 }) => {
+  const { t } = useTranslation();
   const Heading = level;
 
   return (
@@ -43,7 +45,9 @@ export const EditionSummary: React.FC<Props> = ({
           какой пришёл последним. Прежде счётчик стоял здесь, а «последний
           загруженный — т. 11» — в подвале полки, у правого края страницы, в
           девяти сотнях пикселей от всего, к чему относится. */}
-      <p className="edition-summary-counts">{editionCaption(volumes, edition.volumes_planned)}</p>
+      <p className="edition-summary-counts">
+        {editionCaption(volumes, edition.volumes_planned, t)}
+      </p>
     </header>
   );
 };

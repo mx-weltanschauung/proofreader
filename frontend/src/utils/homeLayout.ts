@@ -29,6 +29,7 @@ export interface HomeAuthor {
 export interface HomeSection {
   authors: HomeAuthor[];
   name: string;
+  defaultLabel: boolean;
   anchor: string;
   shelves: HomeShelf[];
   organizations: EventOrganizationSummary[];
@@ -111,18 +112,20 @@ export function buildHomeLayout(
   standaloneAuthors: StandaloneAuthor[] = [],
 ): HomeLayout {
   const byName = new Map<string, HomeSection>();
-  const sectionFor = (name: string): HomeSection => {
+  const sectionFor = (name: string, defaultLabel = false): HomeSection => {
     let section = byName.get(name);
     if (!section) {
-      section = { name, anchor: '', authors: [], shelves: [], organizations: [] };
+      section = { name, defaultLabel, anchor: '', authors: [], shelves: [], organizations: [] };
       byName.set(name, section);
+    } else if (!defaultLabel) {
+      section.defaultLabel = false;
     }
     return section;
   };
 
   for (const { edition, volumes } of shelves) {
     const name = groupOf(edition.shelf_group);
-    sectionFor(name).shelves.push({
+    sectionFor(name, !edition.shelf_group?.trim()).shelves.push({
       edition,
       volumes,
       anchor: editionAnchor(edition),
@@ -135,7 +138,7 @@ export function buildHomeLayout(
       sectionFor(groupOf(org.shelf_group)).organizations.push(org);
     else looseOrganizations.push(org);
   }
-  if (standaloneAuthors.length) sectionFor(DEFAULT_SECTION);
+  if (standaloneAuthors.length) sectionFor(DEFAULT_SECTION, true);
 
   const sections = [...byName.values()];
   for (const section of sections) section.shelves.sort(byHoldings);

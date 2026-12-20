@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -11,7 +12,8 @@ import './StandaloneEditions.css';
 const pageLink = (page: number) => ({ search: page === 1 ? '' : `?page=${page}` });
 
 export default function StandaloneEditions() {
-  const title = 'Вне собраний';
+  const { t } = useTranslation('catalog');
+  const title = t('common:home.standalone');
   useDocumentTitle(title);
   const [params] = useSearchParams();
   const page = params.get('page') || '1';
@@ -29,10 +31,10 @@ export default function StandaloneEditions() {
   return (
     <div className="standalone-editions">
       <h1>{title}</h1>
-      {isPending && <p role="status">Загружаем издания…</p>}
+      {isPending && <p role="status">{t('standalone.loading')}</p>}
       {error && (
         <p role="alert" className="error-message">
-          {apiErrorMessage(error, 'Не удалось загрузить список изданий')}
+          {apiErrorMessage(error, t('standalone.failed'))}
         </p>
       )}
       {data && (
@@ -40,12 +42,12 @@ export default function StandaloneEditions() {
           {data.works.length > 0 ? (
             <StandaloneWorksList works={data.works} />
           ) : (
-            <p>На этой странице нет изданий</p>
+            <p>{t('standalone.empty')}</p>
           )}
           {(data.previous_page || data.next_page) && (
-            <nav className="standalone-pagination" aria-label="Страницы списка изданий">
-              {data.previous_page && <Link to={pageLink(data.previous_page)}>← Назад</Link>}
-              {data.next_page && <Link to={pageLink(data.next_page)}>Дальше →</Link>}
+            <nav className="standalone-pagination" aria-label={t('standalone.pages')}>
+              {data.previous_page && <Link to={pageLink(data.previous_page)}>{t('previous')}</Link>}
+              {data.next_page && <Link to={pageLink(data.next_page)}>{t('next')}</Link>}
             </nav>
           )}
         </>
