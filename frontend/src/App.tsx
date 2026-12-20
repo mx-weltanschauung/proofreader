@@ -718,7 +718,14 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/collections" element={<CollectionList />} />
+                <Route
+                  path="/collections"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/collections']}>
+                      <CollectionList />
+                    </TranslationScope>
+                  }
+                />
                 {/* Создание и правка своей подборки доступны любому вошедшему,
                     не только персоналу (POST /collections принимает читателя
                     наравне с редактором/администратором) — RequireRole тут не
@@ -738,11 +745,40 @@ function App() {
                     paths.ts. Короткий адрес ниже остаётся витринным. */}
                 <Route
                   path="/collections/:nickname/:slug/read/:itemId"
-                  element={<CollectionRead />}
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/collections/:nickname/:slug/read/:itemId']}
+                    >
+                      <CollectionRead />
+                    </TranslationScope>
+                  }
                 />
-                <Route path="/collections/:nickname/:slug" element={<CollectionView />} />
-                <Route path="/collections/:slug/read/:itemId" element={<CollectionRead />} />
-                <Route path="/collections/:slug" element={<CollectionView />} />
+                <Route
+                  path="/collections/:nickname/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/collections/:nickname/:slug']}>
+                      <CollectionView />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/collections/:slug/read/:itemId"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/collections/:slug/read/:itemId']}
+                    >
+                      <CollectionRead />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/collections/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/collections/:slug']}>
+                      <CollectionView />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/admin/users"
                   element={

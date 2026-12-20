@@ -204,6 +204,7 @@ func buildSource(
 
 	src := &models.CollectionSource{
 		Electronic:   row.Electronic,
+		Language:     row.Language,
 		WorkID:       *row.Item.WorkID,
 		WorkSlug:     row.WorkSlug,
 		VolumeNumber: row.VolumeNumber,

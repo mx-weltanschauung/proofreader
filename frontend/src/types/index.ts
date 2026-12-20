@@ -291,6 +291,7 @@ export interface CollectionTocNode {
 
 /** Откуда взят элемент. Номера страниц печатные. */
 export interface CollectionSource {
+  language?: string;
   electronic?: boolean;
   work_id: number;
   /** Хвост адреса тома-источника; пусто, если источник (работа) пропал. */
