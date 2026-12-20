@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -175,6 +176,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		RefreshToken: refreshToken,
 	}
 
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }
@@ -315,6 +317,7 @@ func (h *AuthHandler) respondWithToken(w http.ResponseWriter, user *models.User)
 		writeError(w, http.StatusInternalServerError, "Не удалось выдать токен")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSONStatus(w, http.StatusOK, AuthResponse{
 		User: UserResponse{
 			ID:       user.ID,
@@ -366,13 +369,17 @@ func (h *AuthHandler) Impersonate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Читатель не найден")
 		return
 	}
-	token, expires, err := h.authService.GenerateImpersonationToken(reader, claims)
+	middleware.AuditImpersonation(r, actor.ID, reader.ID)
+	token, expires, err := h.authService.StartImpersonation(r.Context(), reader, claims)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "Сеанс администратора истёк")
+		if errors.Is(err, auth.ErrInvalidToken) || errors.Is(err, auth.ErrExpiredToken) {
+			writeError(w, http.StatusUnauthorized, "Сеанс администратора завершён")
+			return
+		}
+		log.Printf("start reader session: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось открыть сеанс читателя")
 		return
 	}
-	log.Printf("reader impersonation started: administrator_id=%d reader_id=%d expires_at=%s",
-		actor.ID, reader.ID, expires.Format(time.RFC3339))
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSONStatus(w, http.StatusOK, struct {
 		User      UserResponse `json:"user"`
@@ -383,6 +390,21 @@ func (h *AuthHandler) Impersonate(w http.ResponseWriter, r *http.Request) {
 		Token:     token,
 		ExpiresAt: expires,
 	})
+}
+
+// Logout ends the authenticated staff or temporary reader session.
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.GetUserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "Сеанс завершён")
+		return
+	}
+	if err := h.authService.EndSession(r.Context(), claims); err != nil {
+		log.Printf("end session: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Не удалось завершить сеанс")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Me returns the current authenticated user
@@ -435,6 +457,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }

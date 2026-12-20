@@ -2,6 +2,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { marginNotesApi, readerCommentsApi } from '../services/api';
+import { readerImpersonation } from '../services/session';
 import type { MarginNote } from '../types';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useAuth } from '../hooks/useAuth';
@@ -193,29 +194,31 @@ const NotesList: React.FC = () => {
         )}
       </div>
 
-      <div className="my-notes-selection">
-        <span role="status">{t('notes.selected', { count: selected.size })}</span>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!selected.size || downloading}
-          onClick={() => void download()}
-        >
-          {downloading ? t('notes.exportPreparing') : t('notes.export')}
-        </button>
-        {selected.size > 0 && (
+      {!readerImpersonation && (
+        <div className="my-notes-selection">
+          <span role="status">{t('notes.selected', { count: selected.size })}</span>
           <button
             type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              setSelected(new Set());
-              setExportFailure(null);
-            }}
+            className="btn btn-primary"
+            disabled={!selected.size || downloading}
+            onClick={() => void download()}
           >
-            {t('notes.clearSelection')}
+            {downloading ? t('notes.exportPreparing') : t('notes.export')}
           </button>
-        )}
-      </div>
+          {selected.size > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setSelected(new Set());
+                setExportFailure(null);
+              }}
+            >
+              {t('notes.clearSelection')}
+            </button>
+          )}
+        </div>
+      )}
       {exportFailure && (
         <div role="alert" className="error-state">
           {apiErrorMessage(exportFailure.cause, t('notes.exportFailed'))}
@@ -253,12 +256,14 @@ const NotesList: React.FC = () => {
             return (
               <li key={n.id} className="my-notes-row">
                 <div className="my-notes-place">
-                  <input
-                    type="checkbox"
-                    aria-label={t('notes.select', { excerpt: n.body.slice(0, 80) })}
-                    checked={selected.has(n.id)}
-                    onChange={() => toggle(n.id)}
-                  />
+                  {!readerImpersonation && (
+                    <input
+                      type="checkbox"
+                      aria-label={t('notes.select', { excerpt: n.body.slice(0, 80) })}
+                      checked={selected.has(n.id)}
+                      onChange={() => toggle(n.id)}
+                    />
+                  )}
                   {n.document_anchor ? (
                     to ? (
                       <Link to={to} className="my-notes-link">
@@ -323,7 +328,7 @@ const NotesList: React.FC = () => {
                 ) : (
                   <div className="my-notes-body">{n.body}</div>
                 )}
-                {n.document_anchor && editing !== n.id && (
+                {!readerImpersonation && n.document_anchor && editing !== n.id && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -332,38 +337,40 @@ const NotesList: React.FC = () => {
                     {t('notes.edit')}
                   </button>
                 )}
-                {n.work_id !== undefined && Array.from(n.body).length <= 2000 && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      const request = seq.current;
-                      void readerCommentsApi
-                        .create(n.work_id!, { note_id: n.id, body: n.body })
-                        .then(() => {
-                          if (request === seq.current) {
-                            setItems((s) => s.filter((x) => x.id !== n.id));
-                            setTotal((v) => v - 1);
-                          }
-                          setSelected((prev) => {
-                            const next = new Set(prev);
-                            next.delete(n.id);
-                            return next;
-                          });
-                          window.dispatchEvent(new Event('reader-comments-changed'));
-                        })
-                        .catch((e) =>
-                          setLoad({
-                            status: 'error',
-                            cause: e,
-                            key: 'common:notes.editor.publishFailed',
-                          }),
-                        );
-                    }}
-                  >
-                    {t('common:notes.editor.convert')}
-                  </button>
-                )}
+                {!readerImpersonation &&
+                  n.work_id !== undefined &&
+                  Array.from(n.body).length <= 2000 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        const request = seq.current;
+                        void readerCommentsApi
+                          .create(n.work_id!, { note_id: n.id, body: n.body })
+                          .then(() => {
+                            if (request === seq.current) {
+                              setItems((s) => s.filter((x) => x.id !== n.id));
+                              setTotal((v) => v - 1);
+                            }
+                            setSelected((prev) => {
+                              const next = new Set(prev);
+                              next.delete(n.id);
+                              return next;
+                            });
+                            window.dispatchEvent(new Event('reader-comments-changed'));
+                          })
+                          .catch((e) =>
+                            setLoad({
+                              status: 'error',
+                              cause: e,
+                              key: 'common:notes.editor.publishFailed',
+                            }),
+                          );
+                      }}
+                    >
+                      {t('common:notes.editor.convert')}
+                    </button>
+                  )}
               </li>
             );
           })}

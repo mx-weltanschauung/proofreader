@@ -24,6 +24,7 @@ import type {
 } from '../types';
 
 vi.mock('../services/api', () => ({
+  authApi: { logout: vi.fn().mockResolvedValue(undefined) },
   readLaterApi: { list: vi.fn() },
   shelfApi: { get: vi.fn(), standalone: vi.fn() },
 }));
@@ -33,6 +34,7 @@ vi.mock('../services/api', () => ({
 // вызовов сбрасывается там же — тест «берёт всё одним запросом» считает
 // обращения к API и без этого видел бы ещё и чужие.
 beforeEach(() => {
+  localStorage.removeItem('token');
   useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
   vi.clearAllMocks();
 });
@@ -603,7 +605,12 @@ describe('Dashboard: работы вне собраний', () => {
   });
 
   it('убирает закрытое издание при выходе прямо с главной', async () => {
-    useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+    localStorage.setItem('token', 'editor-token');
+    useAuth.setState({
+      user: { id: 1, email: '', role: 'editor' },
+      token: 'editor-token',
+      isAuthenticated: true,
+    });
     vi.mocked(shelfApi.get)
       .mockResolvedValueOnce({
         data: { editions: [], loose_works: [{ id: 99, title: 'Закрытое издание' }] },
@@ -614,7 +621,7 @@ describe('Dashboard: работы вне собраний', () => {
       await screen.findByText('Закрытое издание', { selector: '.loose-works a' }),
     ).toBeVisible();
 
-    act(() => useAuth.getState().logout());
+    await act(() => useAuth.getState().logout());
     expect(screen.queryByText('Закрытое издание')).not.toBeInTheDocument();
     await screen.findByText('Пока ни одного собрания.');
     expect(shelfApi.get).toHaveBeenCalledTimes(2);

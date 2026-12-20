@@ -170,7 +170,7 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
       if (readerImpersonation) {
-        endReaderImpersonation();
+        if (!error.config?.keepPageOn401) endReaderImpersonation();
         return Promise.reject(error);
       }
       // Роли без сохранённого пользователя (первый заход) достаётся прежнее
@@ -201,6 +201,9 @@ api.interceptors.response.use(
 export const authApi = {
   impersonate: (id: number, sessionToken: string) =>
     api.post<ReaderImpersonation>(`/readers/${id}/impersonate`, undefined, { sessionToken }),
+
+  logout: (sessionToken: string) =>
+    api.post('/auth/logout', undefined, { sessionToken, keepPageOn401: true }),
 
   login: (email: string, password: string) =>
     api.post<AuthResponse>('/auth/login', { email, password }, { keepPageOn401: true }),

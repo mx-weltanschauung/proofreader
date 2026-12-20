@@ -55,7 +55,7 @@ func tokenlessRouter(t *testing.T, pool *pgxpool.Pool) (http.Handler, http.Handl
 	src := api.NewOPDSSource(openEditions, openWorks, chapters, repository.NewOPDSRepository(pool), search)
 
 	authService := auth.NewService(&config.JWTConfig{Secret: "sweep", Expiration: time.Hour,
-		RefreshExpiration: time.Hour, ReaderExpiration: time.Hour})
+		RefreshExpiration: time.Hour, ReaderExpiration: time.Hour}).WithSessions(repository.NewAuthSessionRepository(pool))
 	rt := api.NewRouter(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		api.NewDownloadHandler(full).WithOpen(open).WithClosed(closed), nil, nil, nil, nil, search, seoHandler, nil, nil, authService).
 		WithOPDS(opds.NewHandler(src, sweepBase)).

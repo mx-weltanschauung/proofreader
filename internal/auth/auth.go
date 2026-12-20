@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/rand"
 	"errors"
 	"log"
 	"time"
@@ -17,6 +18,11 @@ var (
 	ErrExpiredToken = errors.New("token has expired")
 )
 
+const (
+	tokenAccess  = "access"
+	tokenRefresh = "refresh"
+)
+
 // Claims represents JWT claims
 type Claims struct {
 	UserID int64           `json:"user_id"`
@@ -25,12 +31,15 @@ type Claims struct {
 	// Nickname нужен фронту в шапке и обработчикам — для подписи подборки.
 	Nickname       string `json:"nickname,omitempty"`
 	ImpersonatorID int64  `json:"impersonator_id,omitempty"`
+	AuthVersion    int64  `json:"auth_version,omitempty"`
+	TokenUse       string `json:"token_use"`
 	jwt.RegisteredClaims
 }
 
 // Service handles authentication operations
 type Service struct {
-	cfg *config.JWTConfig
+	cfg      *config.JWTConfig
+	sessions SessionStore
 	// readerExpiration — вычисленный в конструкторе срок читательского
 	// токена. Отдельное поле, а не cfg.ReaderExpiration, потому что
 	// конструктор не вправе молча переписывать объект вызывающего: main.go
@@ -83,36 +92,24 @@ func (s *Service) VerifyPassword(password, hash string) bool {
 // GenerateToken generates a new JWT token for a user
 func (s *Service) GenerateToken(user *models.User) (string, error) {
 	now := time.Now()
-	return s.signAccessToken(user, now, now.Add(s.tokenTTL(user.Role)), 0)
+	var id string
+	if user.Role != models.RoleReader {
+		id = rand.Text()
+	}
+	return s.signToken(user, now, now.Add(s.tokenTTL(user.Role)), tokenAccess, id, 0)
 }
 
-// GenerateImpersonationToken issues a reader token bounded by the originating
-// administrator's session. Its actor ID is for auditing.
-func (s *Service) GenerateImpersonationToken(reader *models.User, actor *Claims) (string, time.Time, error) {
-	now := time.Now()
-	if reader.Role != models.RoleReader || actor.Role != models.RoleAdministrator ||
-		actor.ImpersonatorID != 0 || actor.UserID <= 0 || actor.ExpiresAt == nil {
-		return "", time.Time{}, ErrInvalidToken
-	}
-	expires := jwt.NewNumericDate(now.Add(min(30*time.Minute, s.readerExpiration))).Time
-	if actor.ExpiresAt.Before(expires) {
-		expires = actor.ExpiresAt.Time
-	}
-	if !expires.After(now) {
-		return "", time.Time{}, ErrExpiredToken
-	}
-	token, err := s.signAccessToken(reader, now, expires, actor.UserID)
-	return token, expires, err
-}
-
-func (s *Service) signAccessToken(user *models.User, now, expires time.Time, impersonatorID int64) (string, error) {
+func (s *Service) signToken(user *models.User, now, expires time.Time, use, id string, impersonatorID int64) (string, error) {
 	claims := &Claims{
 		UserID:         user.ID,
 		Email:          user.Email,
 		Role:           user.Role,
 		Nickname:       nicknameOf(user),
 		ImpersonatorID: impersonatorID,
+		AuthVersion:    user.AuthVersion,
+		TokenUse:       use,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        id,
 			ExpiresAt: jwt.NewNumericDate(expires),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
@@ -125,44 +122,25 @@ func (s *Service) signAccessToken(user *models.User, now, expires time.Time, imp
 
 // GenerateRefreshToken generates a refresh token
 func (s *Service) GenerateRefreshToken(user *models.User) (string, error) {
-	claims := &Claims{
-		UserID:   user.ID,
-		Email:    user.Email,
-		Role:     user.Role,
-		Nickname: nicknameOf(user),
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(s.cfg.RefreshExpiration)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			NotBefore: jwt.NewNumericDate(time.Now()),
-		},
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(s.cfg.Secret))
+	now := time.Now()
+	return s.signToken(user, now, now.Add(s.cfg.RefreshExpiration), tokenRefresh, "", 0)
 }
 
 // ValidateToken validates a JWT token and returns the claims
 func (s *Service) ValidateToken(tokenString string) (*Claims, error) {
-	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, ErrInvalidToken
-		}
+	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(_ *jwt.Token) (interface{}, error) {
 		return []byte(s.cfg.Secret), nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 
 	if err != nil {
 		return nil, err
 	}
 
 	claims, ok := token.Claims.(*Claims)
-	if !ok || !token.Valid || claims.ExpiresAt == nil ||
-		(claims.ImpersonatorID != 0 && claims.Role != models.RoleReader) {
+	if !ok || !token.Valid || claims.TokenUse != tokenAccess ||
+		(claims.ImpersonatorID != 0 && (claims.Role != models.RoleReader || claims.ID == "")) ||
+		(isStaff(claims.Role) && claims.ID == "") {
 		return nil, ErrInvalidToken
-	}
-
-	// Check if token is expired
-	if claims.ExpiresAt.Before(time.Now()) {
-		return nil, ErrExpiredToken
 	}
 
 	return claims, nil

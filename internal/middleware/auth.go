@@ -2,9 +2,12 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
+
+	"github.com/gorilla/mux"
 
 	"proofreader/internal/auth"
 	"proofreader/internal/models"
@@ -33,14 +36,17 @@ func AuthMiddleware(authService *auth.Service) func(http.Handler) http.Handler {
 				return
 			}
 
-			token := parts[1]
-			claims, err := authService.ValidateToken(token)
+			claims, err := authService.Authenticate(r.Context(), parts[1])
 			if err != nil {
-				http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
+				if errors.Is(err, auth.ErrInvalidToken) {
+					http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
+				} else {
+					writeSessionUnavailable(w, err)
+				}
 				return
 			}
 
-			next.ServeHTTP(w, withUser(w, r, claims))
+			serveAsUser(w, r, next, claims)
 		})
 	}
 }
@@ -82,9 +88,14 @@ func OptionalAuth(authService *auth.Service) func(http.Handler) http.Handler {
 			if authHeader != "" {
 				parts := strings.SplitN(authHeader, " ", 2)
 				if len(parts) == 2 && parts[0] == "Bearer" {
-					token := parts[1]
-					if claims, err := authService.ValidateToken(token); err == nil {
-						r = withUser(w, r, claims)
+					claims, err := authService.Authenticate(r.Context(), parts[1])
+					if err == nil {
+						serveAsUser(w, r, next, claims)
+						return
+					}
+					if !errors.Is(err, auth.ErrInvalidToken) {
+						writeSessionUnavailable(w, err)
+						return
 					}
 				}
 			}
@@ -93,13 +104,37 @@ func OptionalAuth(authService *auth.Service) func(http.Handler) http.Handler {
 	}
 }
 
-func withUser(w http.ResponseWriter, r *http.Request, claims *auth.Claims) *http.Request {
+func serveAsUser(w http.ResponseWriter, r *http.Request, next http.Handler, claims *auth.Claims) {
 	if claims.ImpersonatorID != 0 {
+		AuditImpersonation(r, claims.ImpersonatorID, claims.UserID)
 		w.Header().Set("Cache-Control", "private, no-store")
-		log.Printf("reader impersonation: administrator_id=%d reader_id=%d %s %s",
-			claims.ImpersonatorID, claims.UserID, r.Method, r.URL.EscapedPath())
+		if !allowsReaderPreview(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"code":"impersonation.read_only","message":"В сеансе читателя доступен только просмотр"}`))
+			return
+		}
 	}
-	return r.WithContext(context.WithValue(r.Context(), UserContextKey, claims))
+	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), UserContextKey, claims)))
+}
+
+func allowsReaderPreview(r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	// Поиск по личным заметкам принимает текст в теле, чтобы он не попал в URL.
+	if route := mux.CurrentRoute(r); r.Method == http.MethodPost && route != nil {
+		switch route.GetName() {
+		case "margin-note-search", "auth-logout":
+			return true
+		}
+	}
+	return false
+}
+
+func writeSessionUnavailable(w http.ResponseWriter, err error) {
+	log.Printf("check authentication session: %v", err)
+	http.Error(w, "Could not verify session", http.StatusServiceUnavailable)
 }
 
 // GetUserFromContext extracts user claims from context

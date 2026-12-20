@@ -378,16 +378,9 @@ func (rt *Router) Setup() *mux.Router {
 	staff.Use(middleware.AuthMiddleware(rt.authService))
 	staff.Use(middleware.RequireRole(models.RoleEditor, models.RoleAdministrator))
 
-	// /auth/me — продлить и посмотреть собственную сессию вправе всякий
-	// вошедший, а не только сотрудник: это действие над своей же личностью, а
-	// не доступ к чужим данным. Единственный маршрут, которому годится
-	// authRequired без RequireRole вообще — до читательской двери "любой
-	// вошедший" совпадало с "сотрудник" случайно, потому что учётку заводил
-	// только администратор; здесь это совпадение не имело значения, и с его
-	// исчезновением здесь ничего не меняется. Другим непубличным маршрутам
-	// это обоснование не переносится: см. историю правок полосы ниже — там то
-	// же самое рассуждение ошибочно, потому что доступ идёт к чужим данным.
+	// Посмотреть, продлить или завершить собственную сессию вправе любой вошедший.
 	authRequired.HandleFunc("/auth/me", rt.authHandler.Me).Methods("GET")
+	authRequired.HandleFunc("/auth/logout", rt.authHandler.Logout).Methods("POST").Name("auth-logout")
 
 	// Уход читателя. На reader, а не authRequired: это действие над своей
 	// личностью, но доступное ТОЛЬКО читателю (см. AuthHandler.DeleteMe) —
@@ -600,7 +593,7 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.Create).Methods("POST")
 	reader.HandleFunc("/works/{workId}/margin-notes", rt.marginNoteHandler.ListByWork).Methods("GET")
 	reader.HandleFunc("/margin-notes", rt.marginNoteHandler.List).Methods("GET")
-	reader.HandleFunc("/margin-notes/search", rt.marginNoteHandler.Search).Methods("POST")
+	reader.HandleFunc("/margin-notes/search", rt.marginNoteHandler.Search).Methods("POST").Name("margin-note-search")
 	reader.HandleFunc("/margin-notes/export", rt.marginNoteHandler.Export).Methods("POST")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Update).Methods("PUT")
 	reader.HandleFunc("/margin-notes/{id}", rt.marginNoteHandler.Delete).Methods("DELETE")

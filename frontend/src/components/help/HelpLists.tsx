@@ -11,6 +11,7 @@ import {
   helpPath,
 } from '../../services/help';
 import type { HelpBoardFilters, HelpNotification, HelpRequest } from '../../services/help';
+import { readerImpersonation } from '../../services/session';
 import { apiErrorMessage } from '../../utils/apiError';
 import './Help.css';
 
@@ -282,7 +283,7 @@ export function HelpActivity() {
                   <Link
                     to={helpPath(item.request_id, item.part_id)}
                     onClick={() => {
-                      if (item.unread) void markRead([item.id]);
+                      if (item.unread && !readerImpersonation) void markRead([item.id]);
                     }}
                   >
                     {item.title}
@@ -300,7 +301,7 @@ export function HelpActivity() {
         </ul>
       )}
       <div className="help-line">
-        {!!unread.length && (
+        {!!unread.length && !readerImpersonation && (
           <button className="btn btn-secondary btn-sm" onClick={() => void markRead(unread)}>
             Отметить прочитанными
           </button>

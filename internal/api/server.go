@@ -66,7 +66,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	statsRepo := repository.NewStatsRepository(pool)
 
 	// Initialize services
-	authService := auth.NewService(&cfg.JWT)
+	authService := auth.NewService(&cfg.JWT).WithSessions(repository.NewAuthSessionRepository(pool))
 	markdownRenderer := markdown.NewRenderer()
 	build := d.Build
 	pageCache := d.PageCache

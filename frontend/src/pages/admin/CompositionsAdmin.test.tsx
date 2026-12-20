@@ -4,6 +4,7 @@ import type { AxiosResponse } from 'axios';
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAuth } from '../../hooks/useAuth';
+import { authApi } from '../../services/api';
 import { compositionsApi, type AdminCompositionResults } from '../../services/compositions';
 import { card } from '../../test/compositionFixture';
 import { CompositionsAdmin } from './CompositionsAdmin';
@@ -22,6 +23,7 @@ function response(data: AdminCompositionResults) {
 }
 
 function signIn(id: number) {
+  localStorage.setItem('token', 'test');
   useAuth.setState({
     user: { id, email: 'admin@example.org', role: 'administrator' },
     token: 'test',
@@ -75,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  localStorage.removeItem('token');
   useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
 });
 
@@ -168,7 +171,8 @@ it('отбрасывает ответ прежней выборки и сесс�
   ).toBeNull();
   const sessionSignal = vi.mocked(compositionsApi.adminList).mock.lastCall?.[1];
 
-  act(() => useAuth.getState().logout());
+  vi.spyOn(authApi, 'logout').mockResolvedValue({} as AxiosResponse);
+  await act(() => useAuth.getState().logout());
   expect(sessionSignal?.aborted).toBe(true);
   await act(async () => {
     afterSwitch.complete(page);

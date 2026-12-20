@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"time"
@@ -13,8 +14,17 @@ type responseWriter struct {
 }
 
 func (rw *responseWriter) WriteHeader(code int) {
-	rw.statusCode = code
+	if rw.statusCode == 0 && (code >= 200 || code == http.StatusSwitchingProtocols) {
+		rw.statusCode = code
+	}
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *responseWriter) Write(data []byte) (int, error) {
+	if rw.statusCode == 0 {
+		rw.statusCode = http.StatusOK
+	}
+	return rw.ResponseWriter.Write(data)
 }
 
 // Unwrap gives http.ResponseController access to the underlying writer.
@@ -22,6 +32,19 @@ func (rw *responseWriter) WriteHeader(code int) {
 // stop working for every handler behind this middleware.
 func (rw *responseWriter) Unwrap() http.ResponseWriter {
 	return rw.ResponseWriter
+}
+
+type impersonationAudit struct {
+	administratorID int64
+	readerID        int64
+}
+
+const impersonationAuditKey contextKey = "impersonation-audit"
+
+func AuditImpersonation(r *http.Request, administratorID, readerID int64) {
+	if audit, ok := r.Context().Value(impersonationAuditKey).(*impersonationAudit); ok {
+		*audit = impersonationAudit{administratorID: administratorID, readerID: readerID}
+	}
 }
 
 // Logging middleware logs HTTP requests
@@ -32,17 +55,25 @@ func Logging(next http.Handler) http.Handler {
 		// Wrap response writer to capture status code
 		wrapped := &responseWriter{
 			ResponseWriter: w,
-			statusCode:     http.StatusOK,
 		}
-
-		next.ServeHTTP(wrapped, r)
+		audit := &impersonationAudit{}
+		next.ServeHTTP(wrapped, r.WithContext(context.WithValue(r.Context(), impersonationAuditKey, audit)))
 
 		duration := time.Since(start)
+		status := wrapped.statusCode
+		if status == 0 {
+			status = http.StatusOK
+		}
+		if audit.administratorID != 0 {
+			log.Printf("reader impersonation: administrator_id=%d reader_id=%d %s %s %d %s",
+				audit.administratorID, audit.readerID, r.Method, r.URL.EscapedPath(), status, duration)
+			return
+		}
 		log.Printf(
 			"%s %s %d %s",
 			r.Method,
 			r.RequestURI,
-			wrapped.statusCode,
+			status,
 			duration,
 		)
 	})

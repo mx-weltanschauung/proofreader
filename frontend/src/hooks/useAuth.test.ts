@@ -5,12 +5,40 @@ vi.mock('../services/api', () => ({
   authApi: {
     login: vi.fn(),
     join: vi.fn(),
+    logout: vi.fn(),
     me: vi.fn(),
   },
 }));
 
 import { authApi } from '../services/api';
 import { useAuth } from './useAuth';
+
+describe('выход сотрудника', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.setItem('token', 'staff-token');
+    useAuth.setState({
+      token: 'staff-token',
+      user: { id: 1, role: 'administrator', email: 'admin@example.test' },
+      isAuthenticated: true,
+    });
+  });
+
+  it('очищает сеанс после отзыва на сервере', async () => {
+    vi.mocked(authApi.logout).mockResolvedValueOnce({} as never);
+    await useAuth.getState().logout();
+    expect(authApi.logout).toHaveBeenCalledWith('staff-token');
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(useAuth.getState().user).toBeNull();
+  });
+
+  it('сохраняет сеанс для повтора при сбое сети', async () => {
+    vi.mocked(authApi.logout).mockRejectedValueOnce(new Error('offline'));
+    await expect(useAuth.getState().logout()).rejects.toThrow('offline');
+    expect(localStorage.getItem('token')).toBe('staff-token');
+    expect(useAuth.getState().isAuthenticated).toBe(true);
+  });
+});
 
 describe('role helpers', () => {
   it('canEdit true for editor and admin, false for guest and reader', () => {

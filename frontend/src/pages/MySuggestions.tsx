@@ -192,7 +192,7 @@ export const MySuggestions: React.FC = () => {
     setIsLeaving(true);
     try {
       await authApi.deleteMe();
-      logout();
+      await logout();
       toast.success(t('mine.accountDeleted'));
       navigate('/');
     } catch (err: unknown) {
@@ -329,9 +329,11 @@ export const MySuggestions: React.FC = () => {
       {!isCollectionsLoading && !collectionsError && collections.length === 0 && (
         <div className="my-suggestions-empty">
           <p>{t('mine.noCollections')}</p>
-          <Link to="/collections/new" className="btn btn-primary">
-            {t('mine.createCollection')}
-          </Link>
+          {!readerImpersonation && (
+            <Link to="/collections/new" className="btn btn-primary">
+              {t('mine.createCollection')}
+            </Link>
+          )}
         </div>
       )}
 
@@ -369,9 +371,11 @@ export const MySuggestions: React.FC = () => {
       {!isDocumentsLoading && !documentsError && documents.length === 0 && (
         <div className="my-suggestions-empty">
           <p>{t('mine.noArticles')}</p>
-          <Link to="/documents/new" className="btn btn-primary">
-            {t('mine.writeArticle')}
-          </Link>
+          {!readerImpersonation && (
+            <Link to="/documents/new" className="btn btn-primary">
+              {t('mine.writeArticle')}
+            </Link>
+          )}
         </div>
       )}
 

@@ -52,6 +52,15 @@ func TestSettingsNewServerChangesLiveSuggestionLimit(t *testing.T) {
 			t.Errorf("delete test user: %v", err)
 		}
 	}()
+	admin := &models.User{Email: "admin-" + email, PasswordHash: "x", Role: models.RoleAdministrator}
+	if err := repository.NewUserRepository(pool).Create(ctx, admin); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, admin.ID); err != nil {
+			t.Errorf("delete test administrator: %v", err)
+		}
+	}()
 	work := &models.Work{Title: "Проверка предела", Author: "Проба", Language: "ru", Country: "ru", Status: models.WorkStatusDraft, Role: models.WorkRoleVolume, NumberingStyle: models.NumberingArabic, OwnerID: userID}
 	if err := repository.NewWorkRepository(pool).Create(ctx, work, models.ClosureActor{}, ""); err != nil {
 		t.Fatal(err)
@@ -70,7 +79,7 @@ func TestSettingsNewServerChangesLiveSuggestionLimit(t *testing.T) {
 	cfg := &config.Config{JWT: jwt, Server: config.ServerConfig{PublicBaseURL: "http://localhost"}, S3: config.S3Config{PresignTTL: time.Minute}}
 	router := NewServer(ServerDeps{Config: cfg, Pool: pool, PageCache: pagecache.New(""), Stats: stats.NewRecorder(repository.NewStatsRepository(pool)), Metrics: metrics.New()})
 	authService := auth.NewService(&jwt)
-	adminToken, err := authService.GenerateToken(&models.User{ID: userID, Role: models.RoleAdministrator})
+	adminToken, err := authService.GenerateToken(admin)
 	if err != nil {
 		t.Fatal(err)
 	}
