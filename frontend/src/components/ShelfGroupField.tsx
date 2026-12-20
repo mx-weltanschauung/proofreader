@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 /**
  * Поле «Раздел на главной» — общее у формы собрания и у правки организации.
  * Свободный ввод с подсказкой уже заведённых имён: новый раздел заводится
@@ -14,9 +16,10 @@ export function ShelfGroupField({
   onChange: (value: string) => void;
   options: string[];
 }) {
+  const { t } = useTranslation();
   return (
     <div className="form-group">
-      <label htmlFor={id}>Раздел на главной</label>
+      <label htmlFor={id}>{t('shelfGroup.label')}</label>
       <input
         id={id}
         list="shelf-group-options"
@@ -29,9 +32,7 @@ export function ShelfGroupField({
           <option key={name} value={name} />
         ))}
       </datalist>
-      <p className="form-help-text">
-        Пусто — «Собрания сочинений». Новое имя заводит новый раздел.
-      </p>
+      <p className="form-help-text">{t('shelfGroup.help')}</p>
     </div>
   );
 }

@@ -25,7 +25,7 @@ export const EditionHighlights: React.FC<Props> = ({ highlights }) => {
     <ul className="edition-highlights" aria-label={t('edition.highlighted')}>
       {highlights.map((h) => {
         const label = highlightLabel(h);
-        const coordinate = highlightCoordinate(h);
+        const coordinate = highlightCoordinate(h, t);
         const full = coordinate ? `${label}, ${coordinate}` : label;
         return (
           <li key={h.chapter_id}>

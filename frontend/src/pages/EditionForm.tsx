@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -12,6 +13,7 @@ import { authorPath, numericId, editionPath } from '../utils/paths';
 import './EditionForm.css';
 
 export const EditionForm: React.FC = () => {
+  const { t } = useTranslation('editor');
   // idParam — сырой сегмент адреса; id — разобранный номер для вызовов API.
   // Ссылки/навигация ниже (backHref, navigate после сохранения) строятся
   // построителем editionPath из id и url_slug ответа сервера, а не из
@@ -50,7 +52,8 @@ export const EditionForm: React.FC = () => {
   const [slugTouched, setSlugTouched] = useState(false);
   const [isLoading, setIsLoading] = useState(isEditMode);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   useEffect(() => {
     if (id === null) return;
@@ -70,7 +73,7 @@ export const EditionForm: React.FC = () => {
         // Существующий слаг менять подсказкой нельзя ни при каких правках.
         setSlugTouched(true);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить собрание'));
+        setFailure({ key: 'edition.loadFailed', cause: err });
       } finally {
         setIsLoading(false);
       }
@@ -101,7 +104,7 @@ export const EditionForm: React.FC = () => {
     e.preventDefault();
 
     if (!title.trim() || !slug.trim()) {
-      setError('Название и слаг обязательны');
+      setFailure({ key: 'edition.required' });
       return;
     }
 
@@ -109,7 +112,7 @@ export const EditionForm: React.FC = () => {
     // числового поля по умолчанию — 1).
     const planned = volumesPlanned.trim() === '' ? null : Number(volumesPlanned);
 
-    setError('');
+    setFailure(null);
     setIsSaving(true);
 
     const payload = {
@@ -126,22 +129,22 @@ export const EditionForm: React.FC = () => {
     try {
       if (id !== null) {
         const updated = await editionsApi.update(id, payload);
-        toast.success('Собрание сохранено');
+        toast.success(t('edition.saved'));
         navigate(editionPath(updated.data));
       } else {
         const created = await editionsApi.create(payload);
-        toast.success('Собрание создано');
+        toast.success(t('edition.created'));
         navigate(editionPath(created.data));
       }
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить собрание'));
+      setFailure({ key: 'edition.saveFailed', cause: err });
     } finally {
       setIsSaving(false);
     }
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.route')}</div>;
   }
 
   // Сегмент id в адресе есть, но numericId его не разобрал (битый номер).
@@ -150,9 +153,9 @@ export const EditionForm: React.FC = () => {
   if (idParam && id === null) {
     return (
       <div className="error-state">
-        <div>Собрание не найдено</div>
+        <div>{t('edition.notFound')}</div>
         <Link to="/" className="back-link">
-          ← В читальню
+          {t('edition.backHome')}
         </Link>
       </div>
     );
@@ -162,7 +165,7 @@ export const EditionForm: React.FC = () => {
   // ещё нет собственного адреса, поэтому обе — на главную; у правки — на
   // страницу собрания, которое правят.
   const backHref = id !== null ? editionPath({ id, url_slug: urlSlug }) : '/';
-  const backLabel = isEditMode ? '← К собранию' : '← В читальню';
+  const backLabel = isEditMode ? t('edition.back') : t('edition.backHome');
 
   return (
     <div className="edition-form-container">
@@ -171,28 +174,28 @@ export const EditionForm: React.FC = () => {
       </Link>
 
       <div className="edition-form-card">
-        <h1>{isEditMode ? 'Правка собрания' : 'Новое собрание'}</h1>
+        <h1>{isEditMode ? t('edition.edit') : t('edition.new')}</h1>
 
         {error && <div className="error-message">{error}</div>}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="edition-form">
           <div className="form-group">
             <label htmlFor="edition-title">
-              Название <span className="required">*</span>
+              {t('edition.title')} <span className="required">*</span>
             </label>
             <input
               id="edition-title"
               type="text"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
-              placeholder="Сочинения, 2-е изд."
+              placeholder={t('edition.example')}
               required
             />
           </div>
 
           <div className="form-group">
             <label htmlFor="edition-slug">
-              Слаг <span className="required">*</span>
+              {t('edition.slug')} <span className="required">*</span>
             </label>
             <input
               id="edition-slug"
@@ -205,11 +208,11 @@ export const EditionForm: React.FC = () => {
               placeholder="mae-2"
               required
             />
-            <p className="form-help-text">Сервер слаг не генерирует и пустой не принимает.</p>
+            <p className="form-help-text">{t('edition.slugHelp')}</p>
           </div>
 
           <div className="form-group">
-            <label htmlFor="url_slug">Слаг для адресов</label>
+            <label htmlFor="url_slug">{t('edition.urlSlug')}</label>
             <input
               id="url_slug"
               type="text"
@@ -217,14 +220,11 @@ export const EditionForm: React.FC = () => {
               onChange={(e) => setUrlSlug(e.target.value)}
               placeholder="lenin"
             />
-            <p className="form-help-text">
-              Отдельно от слага выше: тот остаётся ключом журнала публикации и не меняется этим
-              полем.
-            </p>
+            <p className="form-help-text">{t('edition.urlHelp')}</p>
           </div>
 
           <fieldset className="form-group edition-authors">
-            <legend>Авторы собрания</legend>
+            <legend>{t('edition.authors')}</legend>
             {authors.length > 0 && (
               <ol>
                 {authors.map((author, index) => (
@@ -235,7 +235,7 @@ export const EditionForm: React.FC = () => {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         disabled={index === 0}
-                        aria-label={`Выше: ${author.name}`}
+                        aria-label={t('form.moveUp', { name: author.name })}
                         onClick={() => moveAuthor(index, -1)}
                       >
                         ↑
@@ -244,7 +244,7 @@ export const EditionForm: React.FC = () => {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         disabled={index === authors.length - 1}
-                        aria-label={`Ниже: ${author.name}`}
+                        aria-label={t('form.moveDown', { name: author.name })}
                         onClick={() => moveAuthor(index, 1)}
                       >
                         ↓
@@ -252,10 +252,10 @@ export const EditionForm: React.FC = () => {
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        aria-label={`Убрать: ${author.name}`}
+                        aria-label={t('form.removeNamed', { name: author.name })}
                         onClick={() => editAuthors(authors.filter(({ id }) => id !== author.id))}
                       >
-                        Убрать
+                        {t('form.remove')}
                       </button>
                     </div>
                   </li>
@@ -276,7 +276,7 @@ export const EditionForm: React.FC = () => {
           </fieldset>
 
           <div className="form-group">
-            <label htmlFor="edition-description">Описание</label>
+            <label htmlFor="edition-description">{t('form.description')}</label>
             <textarea
               id="edition-description"
               value={description}
@@ -286,7 +286,7 @@ export const EditionForm: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="edition-volumes-planned">Томов по плану</label>
+            <label htmlFor="edition-volumes-planned">{t('edition.planned')}</label>
             <input
               id="edition-volumes-planned"
               type="number"
@@ -294,10 +294,7 @@ export const EditionForm: React.FC = () => {
               value={volumesPlanned}
               onChange={(e) => setVolumesPlanned(e.target.value)}
             />
-            <p className="form-help-text">
-              Сколько томов в собрании всего, включая ещё не залитые: полка пишет «45 из 55». Пусто
-              — плана нет.
-            </p>
+            <p className="form-help-text">{t('edition.plannedHelp')}</p>
           </div>
 
           <ShelfGroupField
@@ -315,13 +312,9 @@ export const EditionForm: React.FC = () => {
                 checked={orderOnly}
                 onChange={(e) => setOrderOnly(e.target.checked)}
               />
-              Нумерация томов условная
+              {t('edition.orderOnly')}
             </label>
-            <p className="form-help-text">
-              Номер тома только ставит книги по порядку на полке: у книг собрания нет общей печатной
-              нумерации. Читателю номер не показывается — ни в цитате, ни в подписях тома, ни в
-              выгрузках.
-            </p>
+            <p className="form-help-text">{t('edition.orderOnlyHelp')}</p>
           </div>
 
           <div className="form-actions">
@@ -331,10 +324,10 @@ export const EditionForm: React.FC = () => {
               className="cancel-button"
               disabled={isSaving}
             >
-              Отмена
+              {t('work.cancel')}
             </button>
             <button type="submit" className="submit-button" disabled={isSaving}>
-              {isSaving ? 'Сохранение…' : isEditMode ? 'Сохранить' : 'Создать'}
+              {isSaving ? t('work.saving') : isEditMode ? t('work.save') : t('form.create')}
             </button>
           </div>
         </form>

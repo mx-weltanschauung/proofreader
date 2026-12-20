@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { EditionHighlight } from '../types';
 import { chapterLabel } from './volumeLabel';
 import { shownVolumeNumber } from './shownVolume';
@@ -15,8 +16,14 @@ export function highlightLabel(h: Pick<EditionHighlight, 'label' | 'chapter_titl
  */
 export function highlightCoordinate(
   h: Pick<EditionHighlight, 'volume_number' | 'volume_part' | 'volume_order_only'>,
+  t?: TFunction,
 ): string {
   const number = shownVolumeNumber(h);
   if (number === undefined) return '';
+  if (t)
+    return t(h.volume_part ? 'edition.highlightPart' : 'edition.highlightVolume', {
+      number,
+      part: h.volume_part,
+    });
   return h.volume_part ? `т. ${number}, ${h.volume_part}` : `т. ${number}`;
 }

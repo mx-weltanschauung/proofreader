@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { personsApi } from '../services/api';
@@ -32,6 +33,7 @@ export function PersonPicker({
   personSlug,
   onChange,
 }: PersonPickerProps) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   // Выдача помнит, на какой запрос она пришла: «никого не нашлось» до
   // ответа сервера было бы неправдой.
@@ -57,7 +59,7 @@ export function PersonPicker({
     return (
       <div className="person-picker">
         <span className="person-picker-current">
-          Человек:{' '}
+          {t('personPicker.selected')}{' '}
           {personSlug ? (
             <Link to={`/authors/${encodeURIComponent(personSlug)}`}>{label}</Link>
           ) : (
@@ -67,13 +69,13 @@ export function PersonPicker({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          aria-label={`Без человека ${index}`}
+          aria-label={t('personPicker.removeAt', { index })}
           onClick={() => {
             setQuery('');
             onChange(null);
           }}
         >
-          Без человека
+          {t('personPicker.remove')}
         </button>
       </div>
     );
@@ -82,8 +84,8 @@ export function PersonPicker({
   return (
     <div className="person-picker">
       <input
-        aria-label={`Найти человека ${index}`}
-        placeholder="без человека — найти по фамилии"
+        aria-label={t('personPicker.findAt', { index })}
+        placeholder={t('personPicker.find')}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -103,7 +105,7 @@ export function PersonPicker({
         </ul>
       )}
       {found && found.length === 0 && (
-        <span className="person-picker-empty">никого не нашлось</span>
+        <span className="person-picker-empty">{t('personPicker.empty')}</span>
       )}
     </div>
   );
