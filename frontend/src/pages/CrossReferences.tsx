@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useId, useMemo, useState } from 'react';
 import {
   skipToken,
@@ -13,7 +15,6 @@ import { crossReferencesApi, editionsApi, readingApi } from '../services/api';
 import type {
   CrossReferenceCandidate,
   CrossReferenceDecision,
-  CrossReferenceIssue,
   CrossReferenceLocation,
   CrossReferenceStatus,
   Edition,
@@ -23,33 +24,18 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { editionPath, numericId, pagePath } from '../utils/paths';
 import './CrossReferences.css';
 
-const statuses: Record<CrossReferenceStatus, string> = {
-  pending: 'На проверке',
-  confirmed: 'Подтверждённые',
-  rejected: 'Отклонённые',
-};
+const statuses: CrossReferenceStatus[] = ['pending', 'confirmed', 'rejected'];
 
-const issues: Record<CrossReferenceIssue, { label: string; message: string }> = {
-  edition_mismatch: { label: 'Другое издание', message: 'В отсылке указано другое издание.' },
-  edition_uncertain: {
-    label: 'Издание неясно',
-    message: 'Издание, указанное в отсылке, не удалось установить.',
-  },
-  missing: { label: 'Нет полосы', message: 'Печатная страница отсутствует в этом собрании.' },
-  ambiguous: { label: 'Несколько целей', message: 'Найдено несколько возможных полос.' },
-  stale: { label: 'Устарела', message: 'Исходное место или его цель изменились.' },
-};
-
-function printedLocation(location: CrossReferenceLocation) {
+function printedLocation(location: CrossReferenceLocation, t: TFunction) {
   return location.printed_page > 0
-    ? `Печатная страница ${location.printed_page} · полоса ${location.page_number}`
-    : `Полоса ${location.page_number}`;
+    ? t('refs.printedLocation', { folio: location.printed_page, page: location.page_number })
+    : t('refs.location', { page: location.page_number });
 }
 
-function workLabel(location: CrossReferenceLocation) {
-  return [location.work_title, location.volume_part && `ч. ${location.volume_part}`]
-    .filter(Boolean)
-    .join(' · ');
+function workLabel(location: CrossReferenceLocation, t: TFunction) {
+  return location.volume_part
+    ? t('refs.workPart', { title: location.work_title, part: location.volume_part })
+    : location.work_title;
 }
 
 function usePageText(location: CrossReferenceLocation | undefined) {
@@ -59,7 +45,7 @@ function usePageText(location: CrossReferenceLocation | undefined) {
       ? async () => {
           const { data } = await readingApi.window(location.work_id, location.page_number, 1);
           const page = data.pages.find((item) => item.page_number === location.page_number);
-          if (!page) throw new Error('В окне чтения отсутствует запрошенная полоса');
+          if (!page) throw new Error('The requested page is missing from the reading window');
           return page.html + page.notes_html;
         }
       : skipToken,
@@ -92,6 +78,7 @@ function PageComparison({
   location: CrossReferenceLocation;
   text: ReturnType<typeof usePageText>;
 }) {
+  const { t } = useTranslation('editor');
   const headingId = useId();
   const html = useMemo(
     () => (text.data ? scopeFootnoteAnchors(text.data, headingId) : ''),
@@ -103,27 +90,27 @@ function PageComparison({
       <h3 id={headingId}>{heading}</h3>
       <p className="cross-references-edition">{edition.title}</p>
       <div>
-        <strong>{workLabel(location)}</strong>
+        <strong>{workLabel(location, t)}</strong>
         {location.closed && <ClosedBadge />}
       </div>
-      <p>{printedLocation(location)}</p>
+      <p>{printedLocation(location, t)}</p>
       <Link
         to={pagePath({ id: location.work_id }, location.page_number)}
         target="_blank"
         rel="noopener noreferrer"
       >
-        Открыть полосу
+        {t('refs.openPage')}
       </Link>
-      {text.isPending && <p role="status">Загрузка текста…</p>}
+      {text.isPending && <p role="status">{t('refs.loadingText')}</p>}
       {text.isError && (
         <div>
-          <p role="alert">{apiErrorMessage(text.error, 'Не удалось загрузить текст полосы.')}</p>
+          <p role="alert">{apiErrorMessage(text.error, t('refs.textFailed'))}</p>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => void text.refetch()}
           >
-            Повторить
+            {t('refs.retry')}
           </button>
         </div>
       )}
@@ -132,12 +119,13 @@ function PageComparison({
           <div
             className="cross-references-page-text page-html-content"
             tabIndex={0}
-            aria-label={`Текст полосы ${location.page_number}`}
+            lang={location.language ?? ''}
+            aria-label={t('refs.textLabel', { page: location.page_number })}
             role="region"
             dangerouslySetInnerHTML={{ __html: html }}
           />
         ) : (
-          <p className="cross-references-edition">У полосы пока нет текста.</p>
+          <p className="cross-references-edition">{t('refs.noText')}</p>
         ))}
     </section>
   );
@@ -154,6 +142,7 @@ function ReviewCandidate({
   disabled: boolean;
   onDecide: (decision: CrossReferenceDecision) => void;
 }) {
+  const { t } = useTranslation('editor');
   const [chosenId, setChosenId] = useState<number | undefined>(candidate.target_page_id);
   const targets = candidate.targets ?? [];
   const target = targets.find((location) => location.page_id === chosenId);
@@ -167,39 +156,38 @@ function ReviewCandidate({
     !targetText.isFetching;
 
   return (
-    <section className="cross-references-review" aria-label="Сверка выбранной отсылки">
+    <section className="cross-references-review" aria-label={t('refs.review')}>
       <div className="cross-references-citation">
         <h2>{candidate.quote}</h2>
         <p>{candidate.context}</p>
         <p className="cross-references-edition">
-          Том {candidate.volume} · с. {candidate.printed_page}
-          {candidate.edition_number != null && ` · изд. ${candidate.edition_number}`}
+          {t('refs.citation', { volume: candidate.volume, page: candidate.printed_page })}
+          {candidate.edition_number != null &&
+            t('refs.editionNumber', { edition: candidate.edition_number })}
         </p>
         {candidate.issue && (
-          <p className="cross-references-issue">{issues[candidate.issue].message}</p>
+          <p className="cross-references-issue">{t(`refs.issue.${candidate.issue}.message`)}</p>
         )}
         {candidate.status === 'pending' &&
           candidate.edition_number == null &&
           targets.length > 0 && (
-            <p className="cross-references-edition">
-              Номер издания в отсылке не указан. Сверьте источник по контексту.
-            </p>
+            <p className="cross-references-edition">{t('refs.noEditionNumber')}</p>
           )}
       </div>
 
       {targets.length > 0 && candidate.status !== 'confirmed' && (
         <label className="cross-references-target-picker">
-          Возможная цель
+          {t('refs.possibleTarget')}
           <select
             value={target?.page_id ?? ''}
             disabled={disabled}
             onChange={(event) => setChosenId(Number(event.target.value) || undefined)}
           >
-            <option value="">Выбрать полосу…</option>
+            <option value="">{t('refs.selectPage')}</option>
             {targets.map((location) => (
               <option key={location.page_id} value={location.page_id}>
-                {workLabel(location)} · {printedLocation(location)}
-                {location.closed && ' · закрыта'}
+                {workLabel(location, t)} · {printedLocation(location, t)}
+                {location.closed && t('refs.closedPage')}
               </option>
             ))}
           </select>
@@ -208,22 +196,27 @@ function ReviewCandidate({
 
       <div className="cross-references-comparison">
         <PageComparison
-          heading="Источник"
+          heading={t('refs.source')}
           edition={edition}
           location={candidate.source}
           text={sourceText}
         />
         {target ? (
-          <PageComparison heading="Цель" edition={edition} location={target} text={targetText} />
+          <PageComparison
+            heading={t('refs.target')}
+            edition={edition}
+            location={target}
+            text={targetText}
+          />
         ) : (
           <section className="cross-references-page">
-            <h3>Цель</h3>
+            <h3>{t('refs.target')}</h3>
             <p>
               {candidate.status === 'confirmed'
-                ? 'Подтверждённая полоса недоступна.'
+                ? t('refs.confirmedUnavailable')
                 : targets.length > 0
-                  ? 'Выберите полосу для сравнения.'
-                  : 'Нет доступной полосы для сравнения.'}
+                  ? t('refs.chooseComparison')
+                  : t('refs.noComparison')}
             </p>
           </section>
         )}
@@ -239,7 +232,7 @@ function ReviewCandidate({
               target && onDecide({ decision: 'confirmed', target_page_id: target.page_id })
             }
           >
-            Подтвердить
+            {t('refs.confirm')}
           </button>
           <button
             type="button"
@@ -247,7 +240,7 @@ function ReviewCandidate({
             disabled={disabled || candidate.issue === 'stale'}
             onClick={() => onDecide({ decision: 'rejected' })}
           >
-            Отклонить
+            {t('refs.reject')}
           </button>
         </div>
       )}
@@ -256,11 +249,19 @@ function ReviewCandidate({
 }
 
 function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) {
+  const { t } = useTranslation('editor');
   const [status, setStatus] = useState<CrossReferenceStatus>('pending');
   const [candidateId, setCandidateId] = useState<number>();
   const [reviewVersion, setReviewVersion] = useState(0);
-  const [notice, setNotice] = useState('');
-  const [failure, setFailure] = useState('');
+  const [scanCounts, setScanCounts] = useState<{ detected: number; added: number } | null>(null);
+  const [lastDecision, setLastDecision] = useState<CrossReferenceDecision['decision']>();
+  const notice = scanCounts
+    ? t('refs.scanSummary', scanCounts)
+    : lastDecision
+      ? t(`refs.${lastDecision}`)
+      : '';
+  const [actionFailure, setActionFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const failure = actionFailure ? apiErrorMessage(actionFailure.cause, t(actionFailure.key)) : '';
   const client = useQueryClient();
   const queueKey = ['cross-references', edition.id, workId];
   const queue = useInfiniteQuery({
@@ -277,25 +278,27 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
   const scan = useMutation({
     mutationFn: () => crossReferencesApi.scan(edition.id, workId),
     onMutate: () => {
-      setNotice('');
-      setFailure('');
+      setScanCounts(null);
+      setLastDecision(undefined);
+      setActionFailure(null);
     },
     onSuccess: async ({ data }) => {
       await client.invalidateQueries({ queryKey: queueKey });
-      setNotice(`Найдено ${data.detected}, добавлено ${data.added}.`);
+      setScanCounts(data);
     },
-    onError: (err) => setFailure(apiErrorMessage(err, 'Не удалось найти отсылки.')),
+    onError: (err) => setActionFailure({ cause: err, key: 'refs.scanFailed' }),
   });
   const decision = useMutation({
     mutationFn: ({ id, data }: { id: number; data: CrossReferenceDecision }) =>
       crossReferencesApi.decide(edition.id, workId, id, data),
     onMutate: () => {
-      setNotice('');
-      setFailure('');
+      setScanCounts(null);
+      setLastDecision(undefined);
+      setActionFailure(null);
     },
     onSuccess: async (_response, { data }) => {
       await client.invalidateQueries({ queryKey: queueKey });
-      setNotice(data.decision === 'confirmed' ? 'Отсылка подтверждена.' : 'Отсылка отклонена.');
+      setLastDecision(data.decision);
     },
     onError: async (err) => {
       if (apiErrorStatus(err) === 409) {
@@ -304,9 +307,9 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
           client.invalidateQueries({ queryKey: queueKey }),
           client.invalidateQueries({ queryKey: ['cross-reference-page'] }),
         ]);
-        setFailure('Решение не сохранено. Отсылка изменилась или уже рассмотрена.');
+        setActionFailure({ key: 'refs.conflict' });
       } else {
-        setFailure(apiErrorMessage(err, 'Не удалось сохранить решение.'));
+        setActionFailure({ cause: err, key: 'refs.decisionFailed' });
       }
     },
   });
@@ -317,19 +320,19 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
     <>
       <div className="cross-references-toolbar">
         <label>
-          Статус
+          {t('refs.status')}
           <select
             value={status}
             disabled={busy}
             onChange={(event) => {
               setStatus(event.target.value as CrossReferenceStatus);
               setCandidateId(undefined);
-              setFailure('');
+              setActionFailure(null);
             }}
           >
-            {Object.entries(statuses).map(([key, label]) => (
+            {statuses.map((key) => (
               <option key={key} value={key}>
-                {label}
+                {t(`refs.status.${key}`)}
               </option>
             ))}
           </select>
@@ -340,7 +343,7 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
           disabled={busy}
           onClick={() => scan.mutate()}
         >
-          {scan.isPending ? 'Идёт поиск…' : 'Найти отсылки'}
+          {scan.isPending ? t('refs.scanning') : t('refs.scan')}
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
@@ -349,11 +352,11 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
           {failure}
         </p>
       )}
-      {queue.isPending && <p role="status">Загрузка отсылок…</p>}
+      {queue.isPending && <p role="status">{t('refs.loadingQueue')}</p>}
       {queue.isError && (
         <div>
           <p className="cross-references-error" role="alert">
-            {apiErrorMessage(queue.error, 'Не удалось загрузить отсылки.')}
+            {apiErrorMessage(queue.error, t('refs.queueFailed'))}
           </p>
           <button
             type="button"
@@ -361,7 +364,7 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
             disabled={queue.isFetching}
             onClick={() => void queue.refetch()}
           >
-            Повторить
+            {t('refs.retry')}
           </button>
         </div>
       )}
@@ -369,7 +372,7 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
         <div className="cross-references-workspace">
           <div>
             {items.length > 0 ? (
-              <ul className="cross-references-queue" aria-label="Отсылки">
+              <ul className="cross-references-queue" aria-label={t('refs.queue')}>
                 {items.map((item) => (
                   <li key={item.id}>
                     <button
@@ -379,14 +382,14 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
                       disabled={busy}
                       onClick={() => {
                         setCandidateId(item.id);
-                        setFailure('');
+                        setActionFailure(null);
                       }}
                     >
                       <strong>{item.quote}</strong>
-                      <span>{printedLocation(item.source)}</span>
+                      <span>{printedLocation(item.source, t)}</span>
                       {item.issue && (
                         <span className="cross-references-row-issue">
-                          {issues[item.issue].label}
+                          {t(`refs.issue.${item.issue}.label`)}
                         </span>
                       )}
                     </button>
@@ -394,7 +397,7 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
                 ))}
               </ul>
             ) : !queue.hasNextPage ? (
-              <p>Нет отсылок с этим статусом.</p>
+              <p>{t('refs.empty')}</p>
             ) : null}
             {queue.hasNextPage && (
               <button
@@ -403,7 +406,7 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
                 disabled={busy || queue.isFetching}
                 onClick={() => void queue.fetchNextPage()}
               >
-                {queue.isFetchingNextPage ? 'Загрузка…' : 'Показать ещё'}
+                {queue.isFetchingNextPage ? t('common:loading.route') : t('refs.more')}
               </button>
             )}
           </div>
@@ -423,26 +426,27 @@ function VolumeQueue({ edition, workId }: { edition: Edition; workId: number }) 
 }
 
 function EditionQueue({ edition, volumes }: { edition: Edition; volumes: VolumeSummary[] }) {
+  const { t } = useTranslation('editor');
   const [chosenWork, setChosenWork] = useState<number>();
   const work = volumes.find((volume) => volume.id === chosenWork) ?? volumes[0];
 
   if (!edition.cross_references_enabled) {
-    return <p>Сверка отсылок для этого собрания недоступна.</p>;
+    return <p>{t('refs.disabled')}</p>;
   }
 
   if (!work) {
-    return <p>В собрании пока нет томов для сверки.</p>;
+    return <p>{t('refs.noVolumes')}</p>;
   }
 
   return (
     <>
       <label className="cross-references-volume-picker">
-        Исходный том
+        {t('refs.sourceVolume')}
         <select value={work.id} onChange={(event) => setChosenWork(Number(event.target.value))}>
           {volumes.map((volume) => (
             <option key={volume.id} value={volume.id}>
               {volume.title}
-              {(volume.closed || volume.closed_by) && ' · закрыт'}
+              {(volume.closed || volume.closed_by) && t('refs.closedVolume')}
             </option>
           ))}
         </select>
@@ -453,6 +457,7 @@ function EditionQueue({ edition, volumes }: { edition: Edition; volumes: VolumeS
 }
 
 export function CrossReferences() {
+  const { t } = useTranslation('editor');
   const { id: idParam } = useParams<{ id: string }>();
   const id = numericId(idParam);
   const query = useQuery({
@@ -475,7 +480,7 @@ export function CrossReferences() {
   });
   const edition = query.data?.edition;
 
-  useDocumentTitle(edition ? `Сверка отсылок · ${edition.title}` : 'Сверка отсылок');
+  useDocumentTitle(edition ? t('refs.title', { title: edition.title }) : t('refs.heading'));
 
   return (
     <div className="cross-references">
@@ -483,24 +488,24 @@ export function CrossReferences() {
         className="back-link"
         to={edition ? editionPath(edition) : id === null ? '/' : editionPath({ id })}
       >
-        ← {id === null ? 'В читальню' : 'К собранию'}
+        ← {id === null ? t('refs.backHome') : t('refs.backEdition')}
       </Link>
-      <h1>Сверка отсылок</h1>
+      <h1>{t('refs.heading')}</h1>
       {id === null ? (
-        <p role="alert">Собрание не найдено.</p>
+        <p role="alert">{t('refs.editionMissing')}</p>
       ) : query.isPending ? (
-        <p role="status">Загрузка собрания…</p>
+        <p role="status">{t('refs.loadingEdition')}</p>
       ) : query.isError ? (
         <div>
           <p role="alert" className="cross-references-error">
-            {apiErrorMessage(query.error, 'Не удалось загрузить собрание.')}
+            {apiErrorMessage(query.error, t('refs.editionFailed'))}
           </p>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => void query.refetch()}
           >
-            Повторить
+            {t('refs.retry')}
           </button>
         </div>
       ) : (

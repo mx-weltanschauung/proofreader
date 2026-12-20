@@ -99,7 +99,7 @@ const listCrossReferences = `
 	SELECT r.id, r.quote, r.context, r.volume, r.printed_page, r.edition_number,
 	       r.status, r.edition_designation, r.target_page_id,
 	       sp.work_id, sp.id, sp.page_number, sp.page_number::bigint + sw.page_offset,
-	       sw.title, coalesce(sw.volume_part, ''), ` + closedReferenceSource + `,
+	       sw.title, coalesce(sw.volume_part, ''), coalesce(sw.language, ''), ` + closedReferenceSource + `,
 	       coalesce((` + currentReferenceSource + `), false) AS current_source,
 	       coalesce(options.targets, '[]'::jsonb)
 	FROM cross_references r
@@ -110,7 +110,7 @@ const listCrossReferences = `
 		SELECT jsonb_agg(jsonb_build_object(
 			'work_id', tw.id, 'page_id', tp.id, 'page_number', tp.page_number,
 			'printed_page', r.printed_page, 'work_title', tw.title,
-			'volume_part', tw.volume_part, 'closed', ` + closedReferenceTarget + `
+			'volume_part', tw.volume_part, 'language', tw.language, 'closed', ` + closedReferenceTarget + `
 		) ORDER BY tw.volume_part NULLS FIRST, tw.id) AS targets
 		FROM works tw JOIN pages tp ON tp.work_id = tw.id
 		WHERE ` + referenceAddress + `
@@ -135,7 +135,7 @@ func (r *CrossReferenceRepository) List(ctx context.Context, editionID, workID, 
 		err = rows.Scan(&c.ID, &c.Quote, &c.Context, &c.Volume, &c.PrintedPage, &c.EditionNumber,
 			&c.Status, &designation, &c.TargetPageID,
 			&c.Source.WorkID, &c.Source.PageID, &c.Source.PageNumber, &c.Source.PrintedPage,
-			&c.Source.WorkTitle, &c.Source.VolumePart, &c.Source.Closed, &current, &c.Targets)
+			&c.Source.WorkTitle, &c.Source.VolumePart, &c.Source.Language, &c.Source.Closed, &current, &c.Targets)
 		if err != nil {
 			return nil, err
 		}

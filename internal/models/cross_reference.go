@@ -19,6 +19,7 @@ type CrossReferenceOccurrence struct {
 }
 
 type CrossReferenceLocation struct {
+	Language    string `json:"language,omitempty"`
 	WorkID      int64  `json:"work_id"`
 	PageID      int64  `json:"page_id"`
 	PageNumber  int    `json:"page_number"`
