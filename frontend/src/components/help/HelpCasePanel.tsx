@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HELP_KINDS, helpPath } from '../../services/help';
@@ -34,6 +35,7 @@ function CaseTasksForm({
   busy: boolean;
   onCancel(): void;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [sample, setSample] = useState(active.sample ?? '');
   const [tasks, setTasks] = useState<TaskDraft[]>(() =>
     (active.tasks ?? []).map((task, i) => {
@@ -44,14 +46,17 @@ function CaseTasksForm({
         ...task,
         title:
           task.title ||
-          (start && end ? `С. ${start === end ? start : `${start}–${end}`}` : request.title),
+          (start && end
+            ? t('part.folio', { folio: start === end ? start : `${start}–${end}` })
+            : request.title),
         key: i,
         manualLink: task.manual_task_id ? manualTaskPath(task.manual_task_id) : '',
       };
     }),
   );
   const [nextKey, setNextKey] = useState(tasks.length);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   function edit(key: number, change: Partial<TaskDraft>) {
     setTasks((items) => items.map((item) => (item.key === key ? { ...item, ...change } : item)));
@@ -59,7 +64,7 @@ function CaseTasksForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setFailure(undefined);
     const outgoing: HelpCaseTask[] = [];
     for (const task of tasks) {
       let manual: number | undefined;
@@ -70,7 +75,7 @@ function CaseTasksForm({
           manual = undefined;
         }
         if (!manual) {
-          setError('Скопируйте ссылку с экрана спорной строки в ручной вычитке');
+          setFailure({ key: 'case.manualUrlInvalid' });
           return;
         }
       }
@@ -92,22 +97,22 @@ function CaseTasksForm({
   return (
     <form className="help-form" onSubmit={(event) => void submit(event)}>
       <label>
-        Образец записи (необязательно)
+        {t('case.sampleOptional')}
         <textarea
           value={sample}
           onChange={(event) => setSample(event.target.value)}
           rows={2}
           maxLength={2000}
-          placeholder="Название статьи · Автор · Год, номер · Страницы"
+          placeholder={t('case.samplePlaceholder')}
         />
       </label>
       {tasks.map((task, i) => (
         <fieldset className="help-form" key={task.key}>
-          <legend>Задача {i + 1}</legend>
+          <legend>{t('case.taskNumber', { number: i + 1 })}</legend>
           <label>
-            Название задачи
+            {t('case.taskTitle')}
             <input
-              aria-label={`Название задачи ${i + 1}`}
+              aria-label={t('case.taskTitleNumber', { number: i + 1 })}
               required
               maxLength={160}
               value={task.title}
@@ -115,9 +120,9 @@ function CaseTasksForm({
             />
           </label>
           <label>
-            Условие приёмки
+            {t('case.acceptance')}
             <textarea
-              aria-label={`Условие приёмки задачи ${i + 1}`}
+              aria-label={t('case.taskAcceptanceNumber', { number: i + 1 })}
               required
               maxLength={1000}
               rows={2}
@@ -126,7 +131,7 @@ function CaseTasksForm({
             />
           </label>
           <label>
-            <span id={`case-kind-${task.key}`}>Вид помощи</span>
+            <span id={`case-kind-${task.key}`}>{t('form.kind')}</span>
             <select
               aria-labelledby={`case-kind-${task.key}`}
               value={task.kind}
@@ -135,16 +140,16 @@ function CaseTasksForm({
                 edit(task.key, { kind, ...(kind !== 'proofread' ? { manualLink: '' } : {}) });
               }}
             >
-              {Object.entries(HELP_KINDS).map(([key, title]) => (
+              {Object.keys(HELP_KINDS).map((key) => (
                 <option key={key} value={key}>
-                  {title}
+                  {t(`kind.${key}`)}
                 </option>
               ))}
             </select>
           </label>
           {task.kind === 'proofread' && (
             <label>
-              Ссылка на спорную строку (необязательно)
+              {t('case.manualUrl')}
               <input
                 value={task.manualLink}
                 onChange={(event) => edit(task.key, { manualLink: event.target.value })}
@@ -158,7 +163,7 @@ function CaseTasksForm({
                 type="button"
                 onClick={() => setTasks((items) => items.filter((item) => item.key !== task.key))}
               >
-                Убрать задачу
+                {t('case.removeTask')}
               </button>
             </div>
           )}
@@ -178,50 +183,41 @@ function CaseTasksForm({
               setNextKey(nextKey + 1);
             }}
           >
-            Добавить задачу
+            {t('case.addTask')}
           </button>
         )}
         <button className="btn btn-primary btn-sm" disabled={busy}>
-          Сохранить задачи
+          {t('case.saveTasks')}
         </button>
         <button className="btn btn-ghost btn-sm" type="button" onClick={onCancel}>
-          Отмена
+          {t('cancel')}
         </button>
       </div>
     </form>
   );
 }
 
-const HISTORY: Record<string, string> = {
-  case_configured: 'Настроил задачи',
-  case_invited: 'Предложил передать ведение',
-  case_declined: 'Отказался от ведения',
-  case_lead_changed: 'Принял ведение',
-  case_assign: 'Назначил исполнителя',
-  case_accept: 'Принял результат',
-  case_withdraw: 'Отказался от работы',
-  case_reopen: 'Открыл задачу снова',
-  case_outcome: 'Опубликовал итог',
-};
-
 function CaseOutcome({ active }: { active: HelpCase }) {
+  const { t } = useTranslation('helpRequests');
   return (
     <section aria-labelledby="help-case-outcome">
-      <h3 id="help-case-outcome">Итог дела</h3>
+      <h3 id="help-case-outcome">{t('case.outcome')}</h3>
       <p className="help-text">{active.outcome}</p>
       {(active.results ?? []).map((result) => (
         <div className="help-offer" key={result.part_id}>
-          <strong>{result.title || 'Принятый результат'}</strong>
+          <strong>{result.title || t('case.acceptedResult')}</strong>
           <p className="help-text">{result.text}</p>
           <p className="help-line">
-            <span>Приёмка: {result.accepted_by}</span>
-            {result.printed_page && <span>Печатная страница {result.printed_page}</span>}
+            <span>{t('case.acceptedBy', { name: result.accepted_by })}</span>
+            {result.printed_page && (
+              <span>{t('part.printedPageNumber', { page: result.printed_page })}</span>
+            )}
             {result.source &&
               (result.source.startsWith('/') ? (
-                <Link to={result.source}>Открыть материал результата</Link>
+                <Link to={result.source}>{t('case.openResult')}</Link>
               ) : (
                 <a href={result.source} rel="noreferrer">
-                  Открыть источник
+                  {t('part.openSource')}
                 </a>
               ))}
           </p>
@@ -229,12 +225,10 @@ function CaseOutcome({ active }: { active: HelpCase }) {
       ))}
       {active.remaining && (
         <p className="help-text">
-          <strong>Что осталось.</strong> {active.remaining}
+          <strong>{t('case.remainingLabel')}</strong> {active.remaining}
         </p>
       )}
-      {active.followup_id && (
-        <Link to={helpPath(active.followup_id)}>Просьба по оставшейся работе</Link>
-      )}
+      {active.followup_id && <Link to={helpPath(active.followup_id)}>{t('case.followup')}</Link>}
     </section>
   );
 }
@@ -248,8 +242,10 @@ export function HelpCasePanel({
   signedIn: boolean;
   onChanged(): void;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [active, setActive] = useState<HelpCase>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<'tasks' | 'invite' | 'finish'>();
   useEffect(() => {
@@ -278,14 +274,14 @@ export function HelpCasePanel({
 
   const act: CaseAction = async (action) => {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       await helpCasesApi.act(request.id, c.revision, action);
       setActive((await helpCasesApi.get(request.id)).data);
       onChanged();
       return true;
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить изменение дела'));
+      setFailure({ cause: err, key: 'case.saveFailed' });
       if (apiErrorStatus(err) === 409) onChanged();
       return false;
     } finally {
@@ -295,12 +291,12 @@ export function HelpCasePanel({
 
   async function follow() {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       await helpCasesApi.follow(request.id, !c.following);
       setActive((await helpCasesApi.get(request.id)).data);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось изменить подписку'));
+      setFailure({ cause: err, key: 'subscriptions.saveFailed' });
     } finally {
       setBusy(false);
     }
@@ -324,12 +320,12 @@ export function HelpCasePanel({
 
   if (!c.is_case && !signedIn) return null;
   return (
-    <section className="help-card" aria-label="Общее дело">
-      {c.is_case && <h2>Общее дело</h2>}
-      {c.is_case && <p>Ведущий: {c.leader}</p>}
+    <section className="help-card" aria-label={t('case.heading')}>
+      {c.is_case && <h2>{t('case.heading')}</h2>}
+      {c.is_case && <p>{t('case.leader', { name: c.leader })}</p>}
       {c.sample && (
         <p className="help-text">
-          <strong>Образец записи.</strong> {c.sample}
+          <strong>{t('case.sampleLabel')}</strong> {c.sample}
         </p>
       )}
       {c.finished && <CaseOutcome active={c} />}
@@ -340,7 +336,7 @@ export function HelpCasePanel({
             disabled={busy}
             onClick={() => void follow()}
           >
-            {c.following ? 'Отписаться от дела' : 'Следить за делом'}
+            {c.following ? t('case.unfollow') : t('case.follow')}
           </button>
         )}
         {c.is_leader && open && (
@@ -350,7 +346,7 @@ export function HelpCasePanel({
               disabled={busy}
               onClick={() => setEditor('tasks')}
             >
-              {c.is_case ? 'Изменить задачи' : 'Разбить на задачи'}
+              {c.is_case ? t('case.editTasks') : t('case.splitTasks')}
             </button>
             {c.is_case && (
               <button
@@ -358,7 +354,7 @@ export function HelpCasePanel({
                 disabled={busy}
                 onClick={() => setEditor('invite')}
               >
-                Передать ведение
+                {t('case.transfer')}
               </button>
             )}
             {c.is_case && accepted && (
@@ -367,7 +363,7 @@ export function HelpCasePanel({
                 disabled={busy}
                 onClick={() => setEditor('finish')}
               >
-                Подвести итог
+                {t('case.finish')}
               </button>
             )}
           </>
@@ -377,8 +373,8 @@ export function HelpCasePanel({
         <p className="help-line">
           <span>
             {c.invitation.mine
-              ? `${c.invitation.sender} предлагает вам вести дело`
-              : `Приглашение ждёт ответа от\u00a0${c.invitation.recipient}`}
+              ? t('case.invitedBy', { name: c.invitation.sender })
+              : t('case.invited', { name: c.invitation.recipient })}
           </span>
           {c.invitation.mine && (
             <>
@@ -387,7 +383,7 @@ export function HelpCasePanel({
                 disabled={busy}
                 onClick={() => void act({ action: 'take_lead', invitation_id: c.invitation!.id })}
               >
-                Принять ведение
+                {t('case.takeLead')}
               </button>
               <button
                 className="btn btn-ghost btn-sm"
@@ -396,7 +392,7 @@ export function HelpCasePanel({
                   void act({ action: 'decline_lead', invitation_id: c.invitation!.id })
                 }
               >
-                {'Отказаться от ведения'}
+                {t('case.declineLead')}
               </button>
             </>
           )}
@@ -414,19 +410,19 @@ export function HelpCasePanel({
       {open && c.is_leader && editor === 'invite' && (
         <form className="help-form" onSubmit={(event) => submit(event, 'invite')}>
           <label>
-            Имя участника
+            {t('case.participant')}
             <input name="nickname" required maxLength={64} />
           </label>
           <div className="help-line">
             <button className="btn btn-primary btn-sm" disabled={busy}>
-              Пригласить вести дело
+              {t('case.invite')}
             </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setEditor(undefined)}
             >
-              Отмена
+              {t('cancel')}
             </button>
           </div>
         </form>
@@ -434,30 +430,26 @@ export function HelpCasePanel({
       {open && c.is_leader && editor === 'finish' && (
         <form className="help-form" onSubmit={(event) => submit(event, 'finish')}>
           <label>
-            Итог дела
+            {t('case.outcome')}
             <textarea name="outcome" required maxLength={4000} rows={3} />
           </label>
           {partial && (
             <label>
-              Что осталось выяснить
+              {t('case.remainingPrompt')}
               <textarea name="remaining" required maxLength={4000} rows={3} />
-              <span className="help-meta">
-                {
-                  'Из оставшихся задач получится новая просьба. Она появится на доске после проверки'
-                }
-              </span>
+              <span className="help-meta">{t('case.remainingHelp')}</span>
             </label>
           )}
           <div className="help-line">
             <button className="btn btn-primary btn-sm" disabled={busy}>
-              Опубликовать итог
+              {t('case.publish')}
             </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setEditor(undefined)}
             >
-              Отмена
+              {t('cancel')}
             </button>
           </div>
         </form>
@@ -465,17 +457,18 @@ export function HelpCasePanel({
       {error && <p role="alert">{error}</p>}
       {!!c.history?.length && (
         <details>
-          <summary>История дела</summary>
+          <summary>{t('case.history')}</summary>
           <ul>
             {c.history.map((entry, i) => (
               <li key={i}>
-                {entry.actor} · {HISTORY[entry.event]}
+                {entry.actor} · {t(`case.history.${entry.event}`, { defaultValue: '' })}
                 {entry.part_id && (
                   <>
                     {' '}
                     ·{' '}
                     <Link to={helpPath(request.id, entry.part_id)}>
-                      {request.parts.find((part) => part.id === entry.part_id)?.title || 'Задача'}
+                      {request.parts.find((part) => part.id === entry.part_id)?.title ||
+                        t('case.task')}
                     </Link>
                   </>
                 )}

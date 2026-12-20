@@ -1,6 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HELP_STATES, helpApi, helpPath } from '../../services/help';
+import { helpApi, helpPath } from '../../services/help';
 import type {
   HelpAction,
   HelpHandoffHistory,
@@ -11,14 +12,15 @@ import type {
 } from '../../services/help';
 import { apiErrorMessage } from '../../utils/apiError';
 import { printedFolio } from '../../utils/folio';
-import { pageRange } from '../../utils/pageRange';
 import { numericId, pageRangePath } from '../../utils/paths';
 
 export type ActOnHelp = (part: HelpPart, action: HelpAction) => Promise<boolean>;
 
 function SuggestionSelect({ request, part }: { request: HelpRequest; part: HelpPart }) {
+  const { t, i18n } = useTranslation('helpRequests');
   const [rows, setRows] = useState<HelpSuggestionOption[]>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t('part.suggestionsFailed')) : '';
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -26,7 +28,7 @@ function SuggestionSelect({ request, part }: { request: HelpRequest; part: HelpP
         const { data } = await helpApi.suggestionOptions(request.id, part.id);
         if (active) setRows(data);
       } catch (err) {
-        if (active) setError(apiErrorMessage(err, 'Не удалось загрузить ваши правки'));
+        if (active) setFailure({ cause: err });
       }
     })();
     return () => {
@@ -35,7 +37,7 @@ function SuggestionSelect({ request, part }: { request: HelpRequest; part: HelpP
   }, [request.id, part.id]);
   return (
     <label>
-      <span id={`help-suggestion-label-${part.id}`}>Предложенная правка</span>
+      <span id={`help-suggestion-label-${part.id}`}>{t('part.suggestion')}</span>
       <select
         aria-labelledby={`help-suggestion-label-${part.id}`}
         name="suggestion"
@@ -43,20 +45,21 @@ function SuggestionSelect({ request, part }: { request: HelpRequest; part: HelpP
         defaultValue=""
       >
         <option value="" disabled>
-          Выберите свою правку
+          {t('part.chooseSuggestion')}
         </option>
         {rows?.map((row) => (
           <option value={row.id} key={row.id}>
-            С. {printedFolio(row.page_number, request) ?? row.page_number}
+            {t('part.folio', {
+              folio:
+                printedFolio(row.page_number, request) ??
+                row.page_number.toLocaleString(i18n.language),
+            })}
             {row.note ? ` · ${row.note.slice(0, 100)}` : ''}
           </option>
         ))}
       </select>
       <span className="help-meta">
-        {error ||
-          (rows?.length === 0
-            ? 'Откройте нужную страницу материала и выберите «Предложить правку»'
-            : 'Используйте правку, которую уже отправили редакции')}
+        {error || (rows?.length === 0 ? t('part.noSuggestions') : t('part.useSuggestion'))}
       </span>
     </label>
   );
@@ -75,6 +78,7 @@ function ResultForm({
   busy: boolean;
   onAct: ActOnHelp;
 }) {
+  const { t } = useTranslation('helpRequests');
   const [withSuggestion, setWithSuggestion] = useState(Boolean(offer.suggestion));
   const kind = part.kind ?? request.kind;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -97,14 +101,14 @@ function ResultForm({
     <form className="help-form" onSubmit={(event) => void submit(event)}>
       {kind === 'proofread' && (
         <label>
-          <span id={`help-outcome-label-${part.id}`}>Итог вычитки</span>
+          <span id={`help-outcome-label-${part.id}`}>{t('part.proofreadingOutcome')}</span>
           <select
             aria-labelledby={`help-outcome-label-${part.id}`}
             value={withSuggestion ? 'suggestion' : 'clean'}
             onChange={(event) => setWithSuggestion(event.target.value === 'suggestion')}
           >
-            <option value="clean">Расхождений нет</option>
-            <option value="suggestion">Предложена правка</option>
+            <option value="clean">{t('part.noDifferences')}</option>
+            <option value="suggestion">{t('part.correctionSuggested')}</option>
           </select>
         </label>
       )}
@@ -112,30 +116,30 @@ function ResultForm({
       {kind === 'source' && (
         <>
           <label>
-            Ссылка на источник
+            {t('part.sourceUrl')}
             <input name="source" maxLength={2048} defaultValue={offer.source} required />
           </label>
           <label>
-            Печатная страница
+            {t('part.printedPage')}
             <input name="printed_page" maxLength={80} defaultValue={offer.printed_page} required />
           </label>
         </>
       )}
       <label>
-        <span id={`help-result-label-${part.id}`}>Что сделано</span>
+        <span id={`help-result-label-${part.id}`}>{t('part.workDone')}</span>
         <textarea
           aria-labelledby={`help-result-label-${part.id}`}
           name="result"
           rows={3}
           maxLength={4000}
           defaultValue={offer.result}
-          placeholder={kind === 'source' ? 'Название журнала, год и номер' : undefined}
+          placeholder={kind === 'source' ? t('part.sourceExample') : undefined}
           required
         />
       </label>
       <div>
         <button className="btn btn-primary btn-sm" disabled={busy}>
-          Передать результат
+          {t('part.submitResult')}
         </button>
       </div>
     </form>
@@ -151,22 +155,23 @@ function OfferDetails({
   part: HelpPart;
   offer: HelpOffer;
 }) {
+  const { t } = useTranslation('helpRequests');
   return (
     <>
       {offer.clarification && (
         <p className="help-text">
-          <strong>Уточнение ведущего.</strong> {offer.clarification}
+          <strong>{t('part.leaderClarification')}</strong> {offer.clarification}
         </p>
       )}
       {offer.result && (
         <p className="help-text">
-          <strong>Результат.</strong> {offer.result}
+          <strong>{t('part.resultLabel')}</strong> {offer.result}
         </p>
       )}
       {offer.suggestion && (
         <p>
           <Link to={`${helpPath(request.id)}/parts/${part.id}/offers/${offer.id}/suggestion`}>
-            Открыть предложенную правку
+            {t('part.openSuggestion')}
           </Link>
         </p>
       )}
@@ -176,47 +181,49 @@ function OfferDetails({
 }
 
 function SourceLink({ source, printedPage }: { source?: string; printedPage?: string }) {
+  const { t } = useTranslation('helpRequests');
   return (
     <p className="help-line">
       {source?.startsWith('/') ? (
-        <Link to={source}>Открыть источник</Link>
+        <Link to={source}>{t('part.openSource')}</Link>
       ) : source ? (
         <a href={source} rel="noreferrer">
-          Открыть источник
+          {t('part.openSource')}
         </a>
       ) : (
-        <span>Источник больше недоступен</span>
+        <span>{t('part.sourceUnavailable')}</span>
       )}
-      {printedPage && <span>Печатная страница {printedPage}</span>}
+      {printedPage && <span>{t('part.printedPageNumber', { page: printedPage })}</span>}
     </p>
   );
 }
 
 function HandoffHistory({ records }: { records: HelpHandoffHistory[] }) {
+  const { t } = useTranslation('helpRequests');
   return (
     <>
-      <h3>Передача работы</h3>
+      <h3>{t('part.handoff')}</h3>
       {records.map((record, index) => (
         <div className="help-handoff" key={index}>
           <p>
             <strong>{record.author}</strong>
           </p>
           <dl className="help-text">
-            <dt>Что проверено</dt>
+            <dt>{t('part.checked')}</dt>
             <dd>{record.checked}</dd>
-            <dt>К какому выводу пришли</dt>
+            <dt>{t('part.finding')}</dt>
             <dd>{record.finding}</dd>
-            <dt>Что осталось сделать</dt>
+            <dt>{t('part.remaining')}</dt>
             <dd>{record.remaining}</dd>
           </dl>
           {record.result && (
             <p className="help-text">
-              <strong>Ранее переданный результат.</strong> {record.result}
+              <strong>{t('part.previousResult')}</strong> {record.result}
             </p>
           )}
           {record.page && (
             <p>
-              <Link to={record.page}>Свериться с{'\u00a0'}открытой полосой</Link>
+              <Link to={record.page}>{t('part.openPage')}</Link>
             </p>
           )}
           {(record.source || record.printed_page) && (
@@ -239,6 +246,7 @@ function WithdrawForm({
   onAct: ActOnHelp;
   onCancel(): void;
 }) {
+  const { t } = useTranslation('helpRequests');
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -260,33 +268,33 @@ function WithdrawForm({
   return (
     <form className="help-form" onSubmit={(event) => void submit(event)}>
       <label>
-        Что успели проверить
+        {t('part.workChecked')}
         <textarea
           name="checked"
           rows={2}
           maxLength={4000}
           required
-          placeholder="Сверил сноски на с. 24–25"
+          placeholder={t('part.handoffExample')}
         />
       </label>
       <label>
-        К какому выводу пришли
+        {t('part.finding')}
         <textarea name="finding" rows={2} maxLength={4000} required />
       </label>
       <label>
-        Что осталось сделать
+        {t('part.remaining')}
         <textarea name="remaining" rows={2} maxLength={4000} required />
       </label>
       <label>
-        Ссылка на открытую полосу (необязательно)
+        {t('part.handoffUrl')}
         <input name="page" maxLength={2048} />
       </label>
       <div className="help-line">
         <button className="btn btn-primary btn-sm" disabled={busy}>
-          Передать работу и{'\u00a0'}отказаться
+          {t('part.handoffWithdraw')}
         </button>
         <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={onCancel}>
-          Отмена
+          {t('cancel')}
         </button>
       </div>
     </form>
@@ -345,6 +353,7 @@ export function HelpPartCard({
   error: string;
   onAct: ActOnHelp;
 }) {
+  const { t, i18n } = useTranslation('helpRequests');
   const [showOffer, setShowOffer] = useState(false);
   const [showClarification, setShowClarification] = useState(false);
   const [showWithdrawal, setShowWithdrawal] = useState(false);
@@ -365,8 +374,14 @@ export function HelpPartCard({
   const range =
     part.start !== undefined && part.end !== undefined
       ? firstFolio && lastFolio
-        ? `С. ${firstFolio === lastFolio ? firstFolio : `${firstFolio}–${lastFolio}`}`
-        : `Полосы ${pageRange(part.start, part.end)}`
+        ? t('part.folio', {
+            folio: firstFolio === lastFolio ? firstFolio : `${firstFolio}–${lastFolio}`,
+          })
+        : t('part.pages', {
+            range: [part.start, ...(part.end === part.start ? [] : [part.end])]
+              .map((value) => value.toLocaleString(i18n.language))
+              .join('—'),
+          })
       : undefined;
   const rangeLink =
     range && work ? (
@@ -387,39 +402,39 @@ export function HelpPartCard({
       id={`help-part-${part.id}`}
       aria-labelledby={`help-part-title-${part.id}`}
     >
-      <h2 id={`help-part-title-${part.id}`}>{part.title || rangeLink || 'Ход работы'}</h2>
+      <h2 id={`help-part-title-${part.id}`}>{part.title || rangeLink || t('part.progress')}</h2>
       {part.title && rangeLink && <p>{rangeLink}</p>}
       {part.acceptance && (
         <p className="help-text">
-          <strong>Что принять.</strong> {part.acceptance}
+          <strong>{t('part.acceptanceLabel')}</strong> {part.acceptance}
         </p>
       )}
       {part.manual_path && (
         <p>
-          <Link to={part.manual_path}>Открыть спорную строку</Link>
+          <Link to={part.manual_path}>{t('part.openDispute')}</Link>
         </p>
       )}
       <p className="help-line">
-        <strong>{HELP_STATES[state]}</strong>
-        {part.assignee && <span>Исполнитель: {part.assignee}</span>}
+        <strong>{t(`state.${state}`)}</strong>
+        {part.assignee && <span>{t('part.assignee', { name: part.assignee })}</span>}
       </p>
       {!!part.handoffs?.length && <HandoffHistory records={part.handoffs} />}
-      {isLeader && offers.length > 0 && <h3>Отклики</h3>}
+      {isLeader && offers.length > 0 && <h3>{t('part.offers')}</h3>}
       {offers.map((offer) => (
         <div className="help-offer" key={offer.id}>
           <div className="help-line">
-            <strong>{offer.mine ? 'Ваш отклик' : offer.author}</strong>
+            <strong>{offer.mine ? t('part.yourOffer') : offer.author}</strong>
             <span>
               {offer.retracted
-                ? 'Отклик отозван'
+                ? t('part.retracted')
                 : offer.withdrawn
-                  ? 'Исполнитель отказался'
+                  ? t('state.withdrawn')
                   : offer.id === part.selected_id
-                    ? 'Выбран'
+                    ? t('part.selected')
                     : part.selected_id
-                      ? 'Выбран другой исполнитель'
+                      ? t('part.anotherSelected')
                       : part.state === 'open'
-                        ? 'Ждёт выбора'
+                        ? t('part.pendingSelection')
                         : null}
             </span>
           </div>
@@ -430,9 +445,9 @@ export function HelpPartCard({
               className="btn btn-primary btn-sm"
               disabled={busy}
               onClick={() => void onAct(part, { action: 'assign', offer_id: offer.id })}
-              aria-label={`Выбрать исполнителя: ${offer.author}`}
+              aria-label={t('part.assignNamed', { name: offer.author })}
             >
-              Выбрать исполнителя
+              {t('part.assign')}
             </button>
           )}
           {active &&
@@ -446,7 +461,7 @@ export function HelpPartCard({
                 disabled={busy}
                 onClick={() => void onAct(part, { action: 'retract', offer_id: offer.id })}
               >
-                Отозвать отклик
+                {t('part.retract')}
               </button>
             )}
         </div>
@@ -460,8 +475,8 @@ export function HelpPartCard({
           <TextAction
             part={part}
             action="offer"
-            label="За что вы готовы взяться"
-            button="Отправить отклик"
+            label={t('part.offerPrompt')}
+            button={t('part.submitOffer')}
             busy={busy}
             onAct={async (target, action) => {
               const sent = await onAct(target, action);
@@ -471,7 +486,7 @@ export function HelpPartCard({
           />
         ) : (
           <button className="btn btn-primary btn-sm" onClick={() => setShowOffer(true)}>
-            {mine?.retracted ? 'Откликнуться снова' : 'Откликнуться'}
+            {mine?.retracted ? t('part.offerAgain') : t('part.offer')}
           </button>
         ))}
       {active && isLeader && state === 'withdrawn' && (
@@ -480,7 +495,7 @@ export function HelpPartCard({
           disabled={busy}
           onClick={() => void onAct(part, { action: 'reopen' })}
         >
-          Открыть снова
+          {t('part.reopen')}
         </button>
       )}
       {canSend && mine && (
@@ -508,7 +523,7 @@ export function HelpPartCard({
               disabled={busy}
               onClick={() => setShowWithdrawal(true)}
             >
-              Отказаться от работы
+              {t('part.withdraw')}
             </button>
           </p>
         ))}
@@ -519,7 +534,7 @@ export function HelpPartCard({
             disabled={busy}
             onClick={() => void onAct(part, { action: 'accept' })}
           >
-            Принять результат
+            {t('part.accept')}
           </button>
           {!showClarification && (
             <button
@@ -527,7 +542,7 @@ export function HelpPartCard({
               disabled={busy}
               onClick={() => setShowClarification(true)}
             >
-              Попросить уточнение
+              {t('part.requestClarification')}
             </button>
           )}
         </div>
@@ -536,8 +551,8 @@ export function HelpPartCard({
         <TextAction
           part={part}
           action="clarify"
-          label="Что нужно уточнить"
-          button="Отправить уточнение"
+          label={t('part.clarificationPrompt')}
+          button={t('part.sendClarification')}
           busy={busy}
           onAct={async (target, action) => {
             const sent = await onAct(target, action);
