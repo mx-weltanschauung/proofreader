@@ -878,7 +878,9 @@ function App() {
                   path="/admin/instructions"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <AdminInstructions />
+                      <TranslationScope namespace={routeNamespaces['/admin/instructions']}>
+                        <AdminInstructions />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -886,7 +888,11 @@ function App() {
                   path="/admin/instructions/corpus-relations"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <CorpusRelations />
+                      <TranslationScope
+                        namespace={routeNamespaces['/admin/instructions/corpus-relations']}
+                      >
+                        <CorpusRelations />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
