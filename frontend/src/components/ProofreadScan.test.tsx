@@ -6,5 +6,5 @@ it('places the selected finding at normalized scan coordinates and zooms the ful
   expect(screen.getByRole('img', { name: 'Скан полосы 126' })).toBeVisible();
   expect(screen.getByLabelText('Место находки на скане')).toHaveStyle({ left: '20%', top: '30%' });
   fireEvent.click(screen.getByRole('button', { name: 'Увеличить' }));
-  expect(screen.getByText('150%')).toBeVisible();
+  expect(screen.getByText(/^150\s*%$/)).toBeVisible();
 });

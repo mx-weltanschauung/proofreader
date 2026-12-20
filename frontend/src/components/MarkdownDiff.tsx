@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { diffLines, diffWords, diffWordsWithSpace } from 'diff';
 import type { Change } from 'diff';
@@ -71,6 +72,7 @@ type DiffMode = 'words' | 'whitespace' | 'lines' | 'lines-error';
  * видит грубую картину.
  */
 export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({ before, after }) => {
+  const { t } = useTranslation();
   const { parts, mode } = useMemo((): { parts: Change[]; mode: DiffMode } => {
     let wordParts: BoundedDiff;
     try {
@@ -111,20 +113,11 @@ export const MarkdownDiff: React.FC<MarkdownDiffProps> = ({ before, after }) => 
   return (
     <div className="markdown-diff">
       {mode === 'whitespace' && (
-        <div className="markdown-diff-note">
-          Правка только в пробелах и переносах строк — слова не менялись
-        </div>
+        <div className="markdown-diff-note">{t('markdown.diff.whitespace')}</div>
       )}
-      {mode === 'lines' && (
-        <div className="markdown-diff-note">
-          Правка слишком велика для пословного сравнения — показан построчный дифф: изменённые
-          строки видны целиком, отдельные слова в них не выделены.
-        </div>
-      )}
+      {mode === 'lines' && <div className="markdown-diff-note">{t('markdown.diff.lines')}</div>}
       {mode === 'lines-error' && (
-        <div className="markdown-diff-note">
-          Пословный дифф не удалось построить — показан построчный дифф.
-        </div>
+        <div className="markdown-diff-note">{t('markdown.diff.linesFallback')}</div>
       )}
       {parts.map((part, i) => {
         if (part.added) {

@@ -1177,6 +1177,7 @@ export interface ProofreadPage {
   analysis_error?: string;
   stale?: boolean;
   skip_reason?: string;
+  skip_reason_code?: string;
   scan_url?: string;
   submitted_at?: string;
   findings: ProofreadFinding[] | null;

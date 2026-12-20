@@ -83,14 +83,15 @@ func (h *ProofreadHandler) chapter(ctx context.Context, run models.ProofreadRun)
 
 type proofreadPage struct {
 	models.ProofreadRunPage
-	liveMarkdown string
-	SkipReason   string `json:"skip_reason,omitempty"`
-	ScanURL      string `json:"scan_url,omitempty"`
-	Stale        bool   `json:"stale,omitempty"`
+	liveMarkdown   string
+	SkipReason     string `json:"skip_reason,omitempty"`
+	SkipReasonCode string `json:"skip_reason_code,omitempty"`
+	ScanURL        string `json:"scan_url,omitempty"`
+	Stale          bool   `json:"stale,omitempty"`
 }
 
 func (h *ProofreadHandler) page(ctx context.Context, c *models.Chapter, s models.ProofreadRunPage) (proofreadPage, error) {
-	skipped := proofreadPage{ProofreadRunPage: models.ProofreadRunPage{PageID: s.PageID, PageNumber: s.PageNumber}, SkipReason: "Полоса недоступна"}
+	skipped := proofreadPage{ProofreadRunPage: models.ProofreadRunPage{PageID: s.PageID, PageNumber: s.PageNumber}, SkipReason: "Полоса недоступна", SkipReasonCode: "page_unavailable"}
 	p, err := h.pages.GetByID(ctx, s.PageID)
 	if errors.Is(err, errHiddenPage) {
 		return skipped, nil
@@ -103,6 +104,7 @@ func (h *ProofreadHandler) page(ctx context.Context, c *models.Chapter, s models
 	}
 	if p.Status == models.PageStatusEmpty || models.IsBlankArticleText(p.ContentMarkdown) || models.IsBlankArticleText(s.BaseMarkdown) {
 		skipped.SkipReason = "Пустая полоса"
+		skipped.SkipReasonCode = "blank_page"
 		return skipped, nil
 	}
 	whole, spans, err := scanAccess(ctx, h.scans, c.WorkID)
@@ -110,6 +112,7 @@ func (h *ProofreadHandler) page(ctx context.Context, c *models.Chapter, s models
 		return skipped, err
 	}
 	skipped.SkipReason = "Скан недоступен"
+	skipped.SkipReasonCode = "scan_unavailable"
 	if whole || inSpans(spans, p.PageNumber) || p.PreviewPath == "" {
 		return skipped, nil
 	}

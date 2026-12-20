@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import type { ScanBox } from '../services/api';
 
@@ -16,6 +17,8 @@ export function ProofreadScan({
   refresh: () => void;
   refreshDisabled?: boolean;
 }) {
+  const { t, i18n } = useTranslation('chapterProofreading');
+  const percent = new Intl.NumberFormat(i18n.language, { style: 'percent' });
   const [zoom, setZoom] = useState(100);
   const [ratio, setRatio] = useState<number>();
   const [failed, setFailed] = useState(false);
@@ -26,28 +29,28 @@ export function ProofreadScan({
   }, [box, zoom]);
   return (
     <section className="proof-scan">
-      <h2>Скан · полоса {number}</h2>
+      <h2>{t('review.scan.heading', { number })}</h2>
       <div className="proof-tools">
         <button disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
-          Уменьшить
+          {t('review.scan.zoomOut')}
         </button>
-        <span>{zoom}%</span>
+        <span>{percent.format(zoom / 100)}</span>
         <button disabled={zoom === 400} onClick={() => setZoom(zoom + 50)}>
-          Увеличить
+          {t('review.scan.zoomIn')}
         </button>
       </div>
       {failed && (
         <p role="alert">
-          Не удалось загрузить скан.{' '}
+          {t('review.scan.failed')}{' '}
           <button disabled={refreshDisabled} onClick={refresh}>
-            Обновить ссылку на скан
+            {t('review.scan.reload')}
           </button>
         </p>
       )}
       <div
         className="proof-scan-scroll"
         tabIndex={0}
-        aria-label="Область просмотра скана"
+        aria-label={t('review.scan.area')}
         onPointerDown={(e) => {
           if (e.button !== 0 || e.pointerType === 'touch') return;
           const el = e.currentTarget;
@@ -66,12 +69,16 @@ export function ProofreadScan({
       >
         <div
           className="proof-image"
-          style={{ width: ratio ? `min(${zoom}%, ${(75 * ratio * zoom) / 100}vh)` : zoom + '%' }}
+          style={{
+            width: ratio
+              ? `min(${percent.format(zoom / 100)}, ${(75 * ratio * zoom) / 100}vh)`
+              : zoom + '%',
+          }}
         >
           <img
             key={attempt}
             src={url}
-            alt={'Скан полосы ' + number}
+            alt={t('review.scan.alt', { number })}
             draggable={false}
             onError={() => setFailed(true)}
             onLoad={(e) => {
@@ -84,7 +91,7 @@ export function ProofreadScan({
           {box && (
             <span
               ref={marker}
-              aria-label="Место находки на скане"
+              aria-label={t('review.scan.finding')}
               className="proof-marker"
               style={{
                 left: box[0] * 100 + '%',

@@ -145,12 +145,12 @@ func TestWorkerRejectsHiddenChapter(t *testing.T) {
 		}
 	}
 }
-func (f *runHTTPFixture) assertSkip(t *testing.T, reason string) {
+func (f *runHTTPFixture) assertSkip(t *testing.T, reason, code string) {
 	t.Helper()
 	for _, test := range []struct{ path, token string }{{"proofread-runs/7", f.reader}, {"proofread-worker/runs/7/pages", "worker-token"}} {
 		w := f.call("GET", test.path, test.token, "")
 		b := w.Body.String()
-		if w.Code != 200 || !strings.Contains(b, reason) || strings.Contains(b, "секрет") || strings.Contains(b, "scan.png") {
+		if w.Code != 200 || !strings.Contains(b, reason) || !strings.Contains(b, `"skip_reason_code":"`+code+`"`) || strings.Contains(b, "секрет") || strings.Contains(b, "scan.png") {
 			t.Fatalf("%s -> %d %s", test.path, w.Code, b)
 		}
 	}
@@ -166,20 +166,20 @@ func (f *runHTTPFixture) assertSkip(t *testing.T, reason string) {
 func TestWorkerSkipsUnavailableScan(t *testing.T) {
 	f := newRunHTTPFixture(t)
 	f.visibility.spans = []models.PageSpan{{Start: 1, End: 1}}
-	f.assertSkip(t, "Скан недоступен")
+	f.assertSkip(t, "Скан недоступен", "scan_unavailable")
 	f.visibility.spans = nil
 	f.page.PreviewPath = "deleted.png"
-	f.assertSkip(t, "Скан недоступен")
+	f.assertSkip(t, "Скан недоступен", "scan_unavailable")
 }
 func TestWorkerSkipsBlankPage(t *testing.T) {
 	f := newRunHTTPFixture(t)
 	f.page.Status = models.PageStatusEmpty
-	f.assertSkip(t, "Пустая полоса")
+	f.assertSkip(t, "Пустая полоса", "blank_page")
 }
 func TestProofreadSkipsHiddenPage(t *testing.T) {
 	f := newRunHTTPFixture(t)
 	f.spans[1] = []models.PageSpan{{Start: 1, End: 1}}
-	f.assertSkip(t, "Полоса недоступна")
+	f.assertSkip(t, "Полоса недоступна", "page_unavailable")
 }
 func TestWorkerCanRetryFailedPage(t *testing.T) {
 	f := newRunHTTPFixture(t)
@@ -241,7 +241,7 @@ func TestWorkerReceivesFetchableSignedScan(t *testing.T) {
 		t.Fatal(response.StatusCode, string(b), err)
 	}
 	f.visibility.whole = "work"
-	f.assertSkip(t, "Скан недоступен")
+	f.assertSkip(t, "Скан недоступен", "scan_unavailable")
 }
 
 func (s *proofreadFixtureStore) Create(_ context.Context, userID, workID, chapterID int64) (models.ProofreadRun, error) {

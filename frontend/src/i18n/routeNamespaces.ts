@@ -33,6 +33,7 @@ export const routeNamespaces = {
   '/works/:workId/translations/:translationId': 'translations',
   '/works/:workId/read/:pageNumber': 'reader',
   '/works/:workId/chapters/:chapterId': 'reader',
+  '/proofread/runs/:runId': 'chapterProofreading',
   '/vne-sobraniy': 'catalog',
   '/journals/:slug': 'catalog',
   '/editions/:id': 'catalog',
