@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useLayoutEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -6,9 +7,10 @@ import { useInstancePage } from '../services/site';
 import './Releases.css';
 
 export const Releases: React.FC = () => {
+  const { t } = useTranslation();
   const { hash } = useLocation();
   const { status, html } = useInstancePage('releases');
-  useDocumentTitle('Что нового');
+  useDocumentTitle(t('footer.releases'));
   useHashAnchor(html);
 
   useLayoutEffect(() => {
@@ -19,9 +21,9 @@ export const Releases: React.FC = () => {
 
   return (
     <div className="releases">
-      <h1>Что нового</h1>
+      <h1>{t('footer.releases')}</h1>
       {status === 'loading' ? (
-        <p role="status">Загружаем обновления…</p>
+        <p role="status">{t('updates.loading')}</p>
       ) : (
         <div dangerouslySetInnerHTML={{ __html: html ?? '' }} />
       )}

@@ -1,6 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { scrollBehavior } from '../utils/motion';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLegal } from '../services/site';
 import './Legal.css';
 
@@ -30,7 +32,9 @@ export const LegalView: React.FC<{ html: string }> = ({ html }) => {
 };
 
 export const Legal: React.FC = () => {
+  const { t } = useTranslation();
   const legal = useLegal();
+  useDocumentTitle(legal.status === 'ready' ? t('footer.legal') : null);
   if (legal.status === 'loading') return null;
   if (legal.status === 'missing') return <Navigate to="/" replace />;
   return <LegalView html={legal.html ?? ''} />;
