@@ -1,5 +1,6 @@
+import { changeInterfaceLanguage, loadNamespace } from '../../i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AxiosResponse } from 'axios';
 import { settingsApi } from '../../services/api';
@@ -76,6 +77,22 @@ describe('SettingsAdmin', () => {
     fireEvent.change(input, { target: { value } });
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
     expect(settingsApi.update).not.toHaveBeenCalled();
+  });
+
+  it('сохраняет несохранённый предел при смене языка', async () => {
+    vi.mocked(settingsApi.update).mockReturnValueOnce(ok({ suggestions_per_hour: 17 }));
+    render(<SettingsAdmin />);
+    const input = await screen.findByRole('spinbutton', { name: 'Предложений правок за час' });
+    fireEvent.change(input, { target: { value: '17' } });
+    await loadNamespace('en', 'admin');
+    await act(() => changeInterfaceLanguage('en'));
+    expect(screen.getByRole('spinbutton', { name: 'Edit suggestions per hour' })).toBe(input);
+    expect(input).toHaveValue(17);
+    expect(settingsApi.get).toHaveBeenCalledTimes(1);
+    expect(settingsApi.update).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    expect(settingsApi.update).toHaveBeenCalledWith(17);
   });
 
   it('показывает ошибку загрузки', async () => {

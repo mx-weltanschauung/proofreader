@@ -387,7 +387,9 @@ function App() {
                   path="/works/new"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <WorkForm />
+                      <TranslationScope namespace={routeNamespaces['/works/new']}>
+                        <WorkForm />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -395,7 +397,9 @@ function App() {
                   path="/works/:id/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <WorkEdit />
+                      <TranslationScope namespace={routeNamespaces['/works/:id/edit']}>
+                        <WorkEdit />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -670,7 +674,9 @@ function App() {
                   path="/admin/settings"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <SettingsAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/settings']}>
+                        <SettingsAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
