@@ -6,9 +6,10 @@ import { MarkdownEditor } from './MarkdownEditor';
 
 // Фабрика vi.mock поднимается выше импортов, поэтому JSX внутри неё
 // использовать нельзя — собираем заглушку через createElement.
-vi.mock('@uiw/react-md-editor', async () => {
+vi.mock('@uiw/react-md-editor', async (importOriginal) => {
   const { createElement } = await import('react');
   return {
+    ...(await importOriginal<typeof import('@uiw/react-md-editor')>()),
     default: ({ value }: { value?: string }) =>
       createElement('div', { 'data-testid': 'md-editor' }, value),
   };

@@ -100,7 +100,7 @@ describe('PageSuggest', () => {
     await screen.findByDisplayValue(/Сноска/);
     await user.click(screen.getByText('Разметка страницы'));
     await user.click(screen.getByRole('button', { name: 'Проверить разметку' }));
-    await user.click(screen.getByRole('button', { name: /^Preview code/ }));
+    await user.click(screen.getByRole('button', { name: /^Предпросмотр/ }));
     expect(screen.queryByDisplayValue(/Сноска/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Строка 2' }));
     const field = (await screen.findByDisplayValue(/Сноска/)) as HTMLTextAreaElement;

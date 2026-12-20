@@ -53,6 +53,16 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
       return i18n.t('error.search.timeout');
     case 'search.failed':
       return i18n.t('error.search.failed');
+    case 'translation.revision_conflict':
+      return i18n.t('error.translation.revision_conflict');
+    case 'translation.review_required':
+      return i18n.t('error.translation.review_required');
+    case 'translation.markdown_structure':
+      return i18n.t('error.translation.markdown_structure');
+    case 'translation.markdown_size':
+      return i18n.t('error.translation.markdown_size');
+    case 'translation.language_matches_source':
+      return i18n.t('error.translation.language_matches_source');
     case undefined:
       return currentLanguage() === 'ru' && typeof message === 'string' && message.length > 0
         ? message

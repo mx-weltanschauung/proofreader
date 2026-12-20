@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { canEdit, useAuth } from '../hooks/useAuth';
@@ -15,12 +16,13 @@ import { NewTranslation, TranslationSettings } from './TranslationSettings';
 import './TranslationView.css';
 
 export function TranslationView() {
+  const { t } = useTranslation('translations');
   const { workId, translationId } = useParams();
   const user = useAuth((state) => state.user);
   const editable = canEdit(user);
   const work = numericId(workId);
   const id = translationId === 'new' ? 'new' : numericId(translationId);
-  if (!work || !id || (id === 'new' && !editable)) return <p>Перевод не найден</p>;
+  if (!work || !id || (id === 'new' && !editable)) return <p>{t('missing')}</p>;
   return (
     <TranslationScreen
       key={`${work}/${id}/${user?.id ?? ''}/${user?.role ?? ''}`}
@@ -40,15 +42,19 @@ function TranslationScreen({
   id: number | 'new';
   editable: boolean;
 }) {
+  const { t, i18n } = useTranslation('translations');
   const [params] = useSearchParams();
   const [work, setWork] = useState<Work>();
   const [translation, setTranslation] = useState<TranslationDetail>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [revision, setRevision] = useState(0);
   const reload = () => setRevision((value) => value + 1);
   const page = params.get('page');
   const chapter = params.get('chapter');
-  useDocumentTitle(translation?.title ?? (id === 'new' ? 'Добавить перевод' : null));
+  useDocumentTitle(
+    translation?.title ?? (id === 'new' ? t('common:reading.addTranslation') : null),
+  );
 
   useEffect(() => {
     let active = true;
@@ -58,7 +64,7 @@ function TranslationScreen({
         if (active) setWork(data);
       })
       .catch((e: unknown) => {
-        if (active) setError(apiErrorMessage(e, 'Том не найден'));
+        if (active) setFailure({ cause: e, key: 'workMissing' });
       });
     return () => {
       active = false;
@@ -73,13 +79,13 @@ function TranslationScreen({
       .then(({ data }) => {
         if (!controller.signal.aborted) {
           setTranslation(data);
-          setError('');
+          setFailure(undefined);
         }
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
           setTranslation(undefined);
-          setError(apiErrorMessage(e, 'Перевод не найден'));
+          setFailure({ cause: e, key: 'missing' });
         }
       });
     return () => controller.abort();
@@ -91,7 +97,7 @@ function TranslationScreen({
         {error}
       </p>
     );
-  if (!work || (id !== 'new' && !translation)) return <p role="status">Загрузка перевода…</p>;
+  if (!work || (id !== 'new' && !translation)) return <p role="status">{t('loading')}</p>;
   if (id === 'new')
     return (
       <div className="translation-view">
@@ -100,10 +106,10 @@ function TranslationScreen({
     );
   if (!translation) return null;
   const credits = [
-    translationLanguage(translation.language),
+    translationLanguage(translation.language, i18n.language),
     translation.translator,
     translation.credit,
-    !translation.published && 'Черновик',
+    !translation.published && t('common:reading.translationDraft'),
   ]
     .filter(Boolean)
     .join(' · ');

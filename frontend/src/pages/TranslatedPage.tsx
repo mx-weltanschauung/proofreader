@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { MarkdownDiff } from '../components/MarkdownDiff';
@@ -14,7 +15,7 @@ import { apiErrorMessage } from '../utils/apiError';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId } from '../utils/pageAnchor';
 import { chapterPath, pagePath } from '../utils/paths';
-import { russianDate } from '../utils/russianDate';
+import { formatLongDate } from '../utils/russianDate';
 import { translatedPagePath, translationPath } from '../utils/translationPaths';
 import './ChapterView.css';
 
@@ -45,9 +46,11 @@ export function TranslatedPage({
   editable,
   onSaved,
 }: Props) {
+  const { t } = useTranslation('translations');
   const [record, setRecord] = useState<TranslationPage>();
   const [scan, setScan] = useState<Page>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [revision, setRevision] = useState(0);
   const html = record?.html ?? '';
   const readingPages = useMemo(
@@ -62,12 +65,11 @@ export function TranslatedPage({
       .then(({ data }) => {
         if (!controller.signal.aborted) {
           setRecord(data);
-          setError('');
+          setFailure(undefined);
         }
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted)
-          setError(apiErrorMessage(e, 'Не удалось прочитать перевод'));
+        if (!controller.signal.aborted) setFailure({ cause: e, key: 'pageFailed' });
       });
     return () => controller.abort();
   }, [work.id, translation.id, number, revision]);
@@ -105,20 +107,20 @@ export function TranslatedPage({
       <div role="alert" className="error-state">
         {error}
         {' · '}
-        <Link to={translationPath(work, translation.id)}>Оглавление перевода</Link>
+        <Link to={translationPath(work, translation.id)}>{t('translationContents')}</Link>
       </div>
     );
   }
-  if (!record) return <div className="loading-state">Загрузка перевода…</div>;
+  if (!record) return <div className="loading-state">{t('loading')}</div>;
 
   const nav = (previous || next) && (
-    <nav className="chapter-nav" aria-label="Страницы перевода">
+    <nav className="chapter-nav" aria-label={t('translationPages')}>
       {previous && (
         <Link
           className="chapter-nav-prev"
           to={translatedPagePath(work, translation.id, previous.number, chapter)}
         >
-          ← С. {printedFolio(previous.number, work) ?? previous.number}
+          {t('previousFolio', { page: printedFolio(previous.number, work) ?? previous.number })}
         </Link>
       )}
       {next && (
@@ -126,7 +128,7 @@ export function TranslatedPage({
           className="chapter-nav-next"
           to={translatedPagePath(work, translation.id, next.number, chapter)}
         >
-          С. {printedFolio(next.number, work) ?? next.number} →
+          {t('nextFolio', { page: printedFolio(next.number, work) ?? next.number })}
         </Link>
       )}
     </nav>
@@ -142,11 +144,11 @@ export function TranslatedPage({
       pageHref={pageHref}
       printedPageNumbers
       initialVisiblePage={html ? number : undefined}
-      emptyState={<p>Для этой страницы ещё нет перевода.</p>}
+      emptyState={<p>{t('pageEmpty')}</p>}
       nav={nav}
       crumbs={() => (
         <Link to={translationPath(work, translation.id)} className="back-link">
-          ← Оглавление перевода
+          {t('backToContents')}
         </Link>
       )}
       header={
@@ -162,16 +164,16 @@ export function TranslatedPage({
           </h1>
           {selectedChapter && <p className="chapter-credits">{translation.title}</p>}
           <div className="chapter-meta">
-            <span>С. {folio}</span>
+            <span>{t('capitalFolio', { page: folio })}</span>
             <span>{credits}</span>
           </div>
           <div className="chapter-header-actions">
-            <Link to={pagePath(work, number)}>Оригинал · с. {folio}</Link>
+            <Link to={pagePath(work, number)}>{t('originalFolio', { page: folio })}</Link>
             {selectedChapter && (
-              <Link to={chapterPath(work, { id: selectedChapter.id })}>Глава в оригинале</Link>
+              <Link to={chapterPath(work, { id: selectedChapter.id })}>{t('originalChapter')}</Link>
             )}
           </div>
-          {record.stale && <p role="status">Оригинал изменился. Сверьте перевод.</p>}
+          {record.stale && <p role="status">{t('sourceChanged')}</p>}
         </header>
       }
       footer={
@@ -207,20 +209,22 @@ function PageTranslationEditor({
   scan?: Page;
   onSaved: () => void;
 }) {
+  const { t, i18n } = useTranslation('translations');
   const [initial, setInitial] = useState(record.page?.content_markdown ?? '');
   const [text, setText] = useState(initial);
   const [reviewed, setReviewed] = useState(record.page?.reviewed ?? false);
   const [rechecked, setRechecked] = useState(false);
   const [open, setOpen] = useState(false);
   const [versions, setVersions] = useState<TranslationVersion[]>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
-  const sourceHeading = record.stale ? 'Изменения в оригинале' : 'Исходный Markdown';
+  const sourceHeading = record.stale ? t('sourceDiff') : t('sourceMarkdown');
 
   async function save(event?: FormEvent) {
     event?.preventDefault();
     if (busy) return;
-    setError('');
+    setFailure(undefined);
     setBusy(true);
     try {
       await translationsApi.save(work.id, translation.id, number, {
@@ -232,7 +236,7 @@ function PageTranslationEditor({
       });
       onSaved();
     } catch (e) {
-      setError(apiErrorMessage(e, 'Не удалось сохранить перевод'));
+      setFailure({ cause: e, key: 'saveTranslationFailed' });
     } finally {
       setBusy(false);
     }
@@ -243,7 +247,7 @@ function PageTranslationEditor({
       const { data } = await translationsApi.versions(work.id, translation.id, number);
       setVersions(data);
     } catch (e) {
-      setError(apiErrorMessage(e, 'Не удалось загрузить историю'));
+      setFailure({ cause: e, key: 'historyFailed' });
     }
   }
 
@@ -253,9 +257,13 @@ function PageTranslationEditor({
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>Редактировать перевод</summary>
+      <summary>{t('editTranslation')}</summary>
       <form className="translation-form" onSubmit={(event) => void save(event)}>
-        <p>Статус страницы · {record.page?.reviewed ? 'Проверена' : 'Черновик'}</p>
+        <p>
+          {t('pageStatus', {
+            status: t(record.page?.reviewed ? 'reviewed' : 'common:reading.translationDraft'),
+          })}
+        </p>
         <details
           className="translation-source-panel"
           open={record.stale || !record.page || undefined}
@@ -282,6 +290,7 @@ function PageTranslationEditor({
         </details>
         {open && (
           <MarkdownEditor
+            textareaLabel={t('translationMarkdown')}
             initialContent={initial}
             onChange={setText}
             onSubmit={() => void save()}
@@ -296,7 +305,7 @@ function PageTranslationEditor({
               checked={rechecked}
               onChange={(e) => setRechecked(e.target.checked)}
             />{' '}
-            Сверено с новой редакцией оригинала
+            {t('rechecked')}
           </label>
         )}
         <label>
@@ -305,10 +314,10 @@ function PageTranslationEditor({
             checked={reviewed}
             onChange={(e) => setReviewed(e.target.checked)}
           />{' '}
-          Страница проверена
+          {t('pageReviewed')}
         </label>
         <button className="btn btn-primary" disabled={busy || !text.trim()}>
-          Сохранить перевод
+          {t('saveTranslation')}
         </button>
         {error && <p role="alert">{error}</p>}
       </form>
@@ -318,14 +327,19 @@ function PageTranslationEditor({
             if (event.currentTarget.open && !versions) void loadVersions();
           }}
         >
-          <summary>История правок</summary>
+          <summary>{t('history')}</summary>
           <ol className="translation-history">
             {versions?.map((version) => (
               <li key={version.revision}>
                 <details>
                   <summary>
-                    Версия {version.revision} · {russianDate(version.edited_at)} ·{' '}
-                    {version.manual ? `Редактор ${version.editor}` : 'Машинный перевод'}
+                    {t('version', {
+                      number: version.revision,
+                      date: formatLongDate(version.edited_at, i18n.language),
+                      author: version.manual
+                        ? t('versionEditor', { name: version.editor })
+                        : t('machine'),
+                    })}
                   </summary>
                   <pre className="translation-source">{version.content_markdown}</pre>
                   <button
@@ -336,7 +350,7 @@ function PageTranslationEditor({
                       setText(version.content_markdown);
                     }}
                   >
-                    Загрузить в редактор
+                    {t('restoreVersion')}
                   </button>
                 </details>
               </li>

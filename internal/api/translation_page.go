@@ -130,7 +130,7 @@ func (h *TranslationHandler) SavePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Reviewed && !previous.Reviewed && base != source.ContentMarkdown {
-		writeError(w, http.StatusConflict, "Сверьте изменения в оригинале перед утверждением перевода")
+		writeCodedError(w, http.StatusConflict, "Сверьте изменения в оригинале перед утверждением перевода", "translation.review_required", nil)
 		return
 	}
 	updated := models.TranslationPage{
@@ -147,12 +147,12 @@ func (h *TranslationHandler) SavePage(w http.ResponseWriter, r *http.Request) {
 
 func (h *TranslationHandler) translationMarkup(w http.ResponseWriter, source, result string) (string, bool) {
 	if strings.TrimSpace(result) == "" || len(result) > 256<<10 {
-		writeError(w, http.StatusBadRequest, "Текст перевода пуст или слишком длинный")
+		writeCodedError(w, http.StatusBadRequest, "Текст перевода пуст или слишком длинный", "translation.markdown_size", nil)
 		return "", false
 	}
 	text, valid := h.renderer.PrepareTranslation(source, result)
 	if !valid {
-		writeError(w, http.StatusBadRequest, "Сохраните структуру Markdown, адреса ссылок и знаки примечаний оригинала")
+		writeCodedError(w, http.StatusBadRequest, "Сохраните структуру Markdown, адреса ссылок и знаки примечаний оригинала", "translation.markdown_structure", nil)
 		return "", false
 	}
 	return text, true

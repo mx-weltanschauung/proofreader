@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { TranslationScopeFields } from '../components/TranslationScopeFields';
@@ -19,9 +20,11 @@ export function TranslationPagePicker({
   translation,
   initial,
 }: Omit<Props, 'reload'> & { initial: Place }) {
+  const { t } = useTranslation('translations');
   const [selected, setSelected] = useState(initial);
   const [numbers, setNumbers] = useState<number[]>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController>();
   useEffect(
@@ -34,7 +37,7 @@ export function TranslationPagePicker({
 
   const chapters = (translation.chapters ?? []).map((chapter) => ({
     id: chapter.id,
-    label: `${'— '.repeat(chapter.depth)}${chapter.title || chapter.original_title} · с. ${chapter.from}–${chapter.to}`,
+    label: `${'— '.repeat(chapter.depth)}${t('chapterSpan', { title: chapter.title || chapter.original_title, from: chapter.from, to: chapter.to })}`,
   }));
 
   async function selectPages(event: FormEvent) {
@@ -44,7 +47,7 @@ export function TranslationPagePicker({
     active.current = controller;
     setBusy(true);
     setNumbers(undefined);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await translationsApi.scope(
         work.id,
@@ -54,7 +57,7 @@ export function TranslationPagePicker({
       );
       if (!controller.signal.aborted) setNumbers(data);
     } catch (e) {
-      if (!controller.signal.aborted) setError(apiErrorMessage(e, 'Не удалось получить страницы'));
+      if (!controller.signal.aborted) setFailure({ cause: e, key: 'scopeFailed' });
     } finally {
       if (active.current === controller) setBusy(false);
     }
@@ -62,7 +65,7 @@ export function TranslationPagePicker({
 
   return (
     <section className="translation-panel">
-      <h2>Страницы для перевода</h2>
+      <h2>{t('pagesForTranslation')}</h2>
       <form className="translation-form" onSubmit={(event) => void selectPages(event)}>
         <fieldset disabled={busy}>
           <TranslationScopeFields
@@ -71,16 +74,16 @@ export function TranslationPagePicker({
             onChange={(value) => {
               setSelected(value);
               setNumbers(undefined);
-              setError('');
+              setFailure(undefined);
             }}
           />
         </fieldset>
         <button className="btn btn-primary" disabled={busy}>
-          Выбрать страницы
+          {t('choosePages')}
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {numbers?.length === 0 && <p role="status">В выбранном диапазоне нет страниц с текстом</p>}
+      {numbers?.length === 0 && <p role="status">{t('emptyRange')}</p>}
       {!!numbers?.length && (
         <p className="translation-page-links">
           {numbers.map((page) => (
@@ -88,7 +91,7 @@ export function TranslationPagePicker({
               key={page}
               to={translatedPagePath(work, translation.id, page, selected.chapter_id)}
             >
-              с. {printedFolio(page, work) ?? page}
+              {t('folio', { page: printedFolio(page, work) ?? page })}
             </Link>
           ))}
         </p>
@@ -103,31 +106,33 @@ function TitleEditor({
   chapter,
   reload,
 }: Props & { chapter: TranslatedChapter }) {
+  const { t } = useTranslation('translations');
   const [title, setTitle] = useState(chapter.title);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [status, setStatus] = useState<'ready' | 'saving' | 'saved'>('ready');
 
   async function save(event: FormEvent) {
     event.preventDefault();
     setStatus('saving');
-    setError('');
+    setFailure(undefined);
     try {
       await translationsApi.saveTitle(work.id, translation.id, chapter, title);
       setStatus('saved');
       reload();
     } catch (e) {
       setStatus('ready');
-      setError(apiErrorMessage(e, 'Не удалось сохранить заголовок'));
+      setFailure({ cause: e, key: 'saveTitleFailed' });
     }
   }
 
   return (
     <details className="translation-title-edit">
-      <summary>Править заголовок</summary>
+      <summary>{t('editTitle')}</summary>
       <form className="translation-form" onSubmit={(event) => void save(event)}>
         <p>{chapter.original_title}</p>
         <label>
-          Заголовок в переводе
+          {t('translatedTitle')}
           <input
             required
             value={title}
@@ -138,10 +143,10 @@ function TitleEditor({
           />
         </label>
         <button className="btn btn-secondary btn-sm" disabled={status === 'saving'}>
-          Сохранить
+          {t('save')}
         </button>
         {error && <p role="alert">{error}</p>}
-        {status === 'saved' && <p role="status">Заголовок сохранён</p>}
+        {status === 'saved' && <p role="status">{t('titleSaved')}</p>}
       </form>
     </details>
   );
@@ -153,11 +158,12 @@ export function TranslationContents({
   reload,
   editable,
 }: Props & { editable: boolean }) {
+  const { t } = useTranslation('translations');
   const pages = translation.pages ?? [];
   const chapters = translation.chapters ?? [];
   return (
     <section className="translation-panel">
-      <h2>Оглавление</h2>
+      <h2>{t('contents')}</h2>
       {chapters.some((c) => c.first_page !== undefined) || editable ? (
         <ul className="translation-toc">
           {chapters
@@ -167,7 +173,9 @@ export function TranslationContents({
                 ({ number }) => number >= chapter.from && number <= chapter.to,
               );
               const title =
-                chapter.title || chapter.original_title || `С. ${chapter.from}–${chapter.to}`;
+                chapter.title ||
+                chapter.original_title ||
+                t('capitalFolioRange', { from: chapter.from, to: chapter.to });
               return (
                 <li key={chapter.id} style={{ marginInlineStart: `${chapter.depth * 1.25}rem` }}>
                   <Link
@@ -179,10 +187,13 @@ export function TranslationContents({
                   {editable && (
                     <span>
                       {' '}
-                      · {covered.length} из {chapter.to - chapter.from + 1} стр.
+                      {t('coveredPages', {
+                        covered: covered.length,
+                        total: chapter.to - chapter.from + 1,
+                      })}
                     </span>
                   )}
-                  {chapter.stale && <span> · Заголовок оригинала изменился</span>}
+                  {chapter.stale && <span> {t('originalTitleChanged')}</span>}
                   {editable && (
                     <TitleEditor
                       work={work}
@@ -197,16 +208,16 @@ export function TranslationContents({
         </ul>
       ) : null}
       {pages.length > 0 ? (
-        <div className="translation-page-links" aria-label="Страницы перевода">
+        <div className="translation-page-links" aria-label={t('translationPages')}>
           {pages.map(({ number, stale, reviewed }) => (
             <Link key={number} to={translatedPagePath(work, translation.id, number)}>
-              с. {printedFolio(number, work) ?? number}
-              {stale ? ' · Сверить' : !reviewed ? ' · Черновик' : ''}
+              {t('folio', { page: printedFolio(number, work) ?? number })}
+              {stale ? t('staleTag') : !reviewed ? t('draftTag') : ''}
             </Link>
           ))}
         </div>
       ) : (
-        <p>Страницы перевода появятся здесь после сохранения.</p>
+        <p>{t('noPages')}</p>
       )}
     </section>
   );

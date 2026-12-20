@@ -87,6 +87,31 @@ describe('перевод ошибок API', () => {
     );
   });
 
+  it('различает конфликт редакций и требование сверки перевода', async () => {
+    const message = 'Сверьте изменения в оригинале перед утверждением перевода';
+    const legacy = { response: { data: { message }, status: 409 } };
+    const coded = {
+      response: { data: { message, code: 'translation.review_required' }, status: 409 },
+    };
+    expect(apiErrorMessage(legacy, 'Не удалось сохранить перевод')).toBe(message);
+    expect(apiErrorMessage(coded, 'Не удалось сохранить перевод')).toBe(message);
+    await loadNamespace('en', 'common');
+    await i18n.changeLanguage('en');
+    expect(apiErrorStatus(coded)).toBe(409);
+    expect(apiErrorMessage(coded, 'Could not save translation')).toBe(
+      'Check the changes in the original before approving the translation',
+    );
+    expect(apiErrorMessage(legacy, 'Could not save translation')).toBe(
+      'Could not save translation',
+    );
+    expect(
+      apiErrorMessage(
+        { response: { data: { code: 'translation.revision_conflict' }, status: 409 } },
+        'Could not save translation',
+      ),
+    ).toBe('The original or the translation has changed. Reload the page and try again');
+  });
+
   it('использует подпись текущего действия для остальных ответов в английской версии', async () => {
     await loadNamespace('en', 'common');
     await i18n.changeLanguage('en');
