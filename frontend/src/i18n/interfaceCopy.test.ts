@@ -12,6 +12,8 @@ const localizedComponents = import.meta.glob<string>(
     '../components/help/HelpNotificationBadge.tsx',
     '../pages/admin/{DownloadsStats,SettingsAdmin,StatsAdmin,TrafficChart,VisiblePagesStats}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
+    '../components/{MarkdownDiff,ProofreadScan}.tsx',
+    '../pages/ProofreadChapter.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
     '../components/ReaderComments.tsx',
     '../components/MeetingQuestions.tsx',

@@ -531,7 +531,14 @@ function App() {
                 <Route path="/proofread/one" element={<ManualProofreading />} />
                 <Route path="/proofread/chapters/:chapterId" element={<ManualProofreading />} />
                 <Route path="/proofread/tasks/:taskId" element={<ManualProofreading />} />
-                <Route path="/proofread/runs/:runId" element={<ProofreadChapter />} />
+                <Route
+                  path="/proofread/runs/:runId"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/proofread/runs/:runId']}>
+                      <ProofreadChapter />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/works/:workId/chapters/:chapterId"
                   element={

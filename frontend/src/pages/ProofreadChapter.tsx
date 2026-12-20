@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { isAxiosError } from 'axios';
@@ -41,26 +43,43 @@ function hasChangedProposal(page: ProofreadPage) {
   return text !== null && text !== page.base_markdown;
 }
 const outcomes: Record<string, string> = {
-  submitted: 'Предложение отправлено',
-  already_submitted: 'Предложение уже отправлено',
-  rate_limited: 'Достигнут часовой лимит. Повторите отправку позже.',
-  refresh_required: 'Решения изменились. Проверьте обновлённые правки перед повторной отправкой.',
-  stale: 'Исходный текст изменился. Нужна новая сверка.',
-  failed: 'Не удалось отправить. Проверьте правки и повторите.',
+  submitted: 'review.outcome.submitted',
+  already_submitted: 'review.outcome.already_submitted',
+  rate_limited: 'review.outcome.rate_limited',
+  refresh_required: 'review.outcome.refresh_required',
+  stale: 'review.outcome.stale',
+  failed: 'review.outcome.failed',
 };
-function pageStatus(p: ProofreadPage, result?: string) {
-  if (p.skip_reason) return p.skip_reason;
-  if (p.submitted_at) return 'Предложение отправлено';
-  if (p.stale) return outcomes.stale;
-  if (result && outcomes[result]) return outcomes[result];
-  if (p.analysis_status === 'failed') return 'Ошибка анализа';
-  if (p.analysis_status === 'pending') return 'Ожидает анализа';
-  if (!p.findings?.length) return 'Находок нет';
+
+const skipLabels: Record<string, string> = {
+  page_unavailable: 'review.skip.page',
+  blank_page: 'review.skip.blank',
+  scan_unavailable: 'review.skip.scan',
+};
+
+function skipLabel(page: ProofreadPage, t: TFunction, locale: string) {
+  const key = page.skip_reason_code && skipLabels[page.skip_reason_code];
+  return key
+    ? t(key)
+    : locale === 'ru' && page.skip_reason
+      ? page.skip_reason
+      : t('review.skip.page');
+}
+
+function pageStatus(p: ProofreadPage, t: TFunction, locale: string, result?: string) {
+  if (p.skip_reason) return skipLabel(p, t, locale);
+  if (p.submitted_at) return t(outcomes.submitted);
+  if (p.stale) return t(outcomes.stale);
+  if (result && outcomes[result]) return t(outcomes[result]);
+  if (p.analysis_status === 'failed') return t('review.analysisFailed');
+  if (p.analysis_status === 'pending') return t('review.pendingAnalysis');
+  if (!p.findings?.length) return t('review.noFindings');
   const pending = p.findings.filter((f) => f.decision === 'pending').length;
-  return pending ? `Ждут решения: ${pending}` : 'Находки разобраны';
+  return pending ? t('review.pendingFindings', { count: pending }) : t('review.findingsResolved');
 }
 
 function Review({ id }: { id: number }) {
+  const { t, i18n } = useTranslation('chapterProofreading');
   const navigate = useNavigate();
   const [run, setRun] = useState<ProofreadRun | null>(null);
   const [pageID, select] = useState<number>();
@@ -69,7 +88,8 @@ function Review({ id }: { id: number }) {
   const [draft, setDraft] = useState('');
   const acting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState('');
+  const error = errorKey ? t(errorKey) : '';
   const [code, setCode] = useState('');
   const [results, setResults] = useState<Record<number, string>>({});
   const mark = useRef<HTMLElement>(null);
@@ -91,7 +111,7 @@ function Review({ id }: { id: number }) {
         if (live) setRun(fresh);
       })
       .catch(() => {
-        if (live) setError('Не удалось открыть работу. Проверьте доступ к главе.');
+        if (live) setErrorKey('review.runFailed');
       });
     return () => {
       live = false;
@@ -107,14 +127,14 @@ function Review({ id }: { id: number }) {
     if (acting.current) return;
     acting.current = true;
     setBusy(true);
-    setError('');
+    setErrorKey('');
     try {
       await fn();
     } catch (e) {
-      setError(
+      setErrorKey(
         isAxiosError(e) && e.response?.status === 429
-          ? 'Достигнут часовой лимит. Повторите отправку позже.'
-          : 'Не удалось выполнить действие. Обновите работу и проверьте сохранённые решения.',
+          ? 'review.outcome.rate_limited'
+          : 'review.actionFailed',
       );
     } finally {
       acting.current = false;
@@ -136,7 +156,7 @@ function Review({ id }: { id: number }) {
     } catch (e) {
       if (!isAxiosError(e) || e.response) throw e;
       await reload();
-      setError('Ответ на отправку не получен. Состояния полос обновлены по данным сервера.');
+      setErrorKey('review.unknownSubmit');
       return;
     }
     await reload();
@@ -183,11 +203,11 @@ function Review({ id }: { id: number }) {
     ['stale', 'submitted', 'already_submitted'].includes(results[page?.page_id ?? 0]);
   return (
     <main className="proof-review">
-      <h1>Проверка находок по главе</h1>
+      <h1>{t('review.heading')}</h1>
       {run && (
         <>
           <Link to={chapterPath({ id: run.work_id }, { id: run.chapter_id })}>
-            Вернуться к главе
+            {t('review.back')}
           </Link>
           <button
             disabled={busy || editing !== undefined}
@@ -198,7 +218,7 @@ function Review({ id }: { id: number }) {
               })
             }
           >
-            Новая проверка главы
+            {t('review.new')}
           </button>
         </>
       )}
@@ -207,39 +227,37 @@ function Review({ id }: { id: number }) {
         disabled={busy || (!run && !error) || editing !== undefined}
         onClick={() => act(reload)}
       >
-        Обновить работу
+        {t('review.reload')}
       </button>
       {run && (
         <>
           <details className="proof-helper">
             <summary>
-              <span className="proof-helper-summary-title">Подключить помощник для анализа</span>
-              <span className="proof-helper-summary-note">Вычитка главы с моделью</span>
+              <span className="proof-helper-summary-title">{t('review.helper.connect')}</span>
+              <span className="proof-helper-summary-note">{t('review.helper.caption')}</span>
             </summary>
             <div className="proof-helper-content">
-              <p className="proof-helper-intro">
-                Помощник предложит правки, а вы проверите каждую из них по скану перед отправкой
-                редактору.
-              </p>
+              <p className="proof-helper-intro">{t('review.helper.intro')}</p>
               <ol className="proof-helper-steps">
                 <li className="proof-helper-step">
                   <span className="proof-helper-step-number" aria-hidden="true">
                     1
                   </span>
                   <div className="proof-helper-step-content">
-                    <h3>Свяжите помощник с этой работой</h3>
+                    <h3>{t('review.helper.pairHeading')}</h3>
                     <p>
-                      <Link to="/help#proofread-assist">Установите proofread-assist</Link> на своём
-                      компьютере, получите одноразовый код и выполните команду в терминале.
+                      <Trans
+                        t={t}
+                        i18nKey="review.helper.install"
+                        components={{ help: <Link to="/help#proofread-assist" /> }}
+                      />
                     </p>
                     <button
                       className="proof-helper-pair-button"
                       disabled={busy || readerImpersonation !== null}
                       onClick={() => act(async () => setCode((await proofreadAPI.pair(id)).code))}
                     >
-                      {readerImpersonation
-                        ? 'Код может получить владелец учётной записи'
-                        : 'Получить одноразовый код'}
+                      {readerImpersonation ? t('review.helper.ownerOnly') : t('review.helper.pair')}
                     </button>
                     {code && (
                       <pre className="proof-helper-command">
@@ -256,17 +274,17 @@ function Review({ id }: { id: number }) {
                     2
                   </span>
                   <div className="proof-helper-step-content">
-                    <h3>Выберите способ анализа</h3>
-                    <p>
-                      Запустите один из вариантов ниже. Для каждого используется тот же номер
-                      работы.
-                    </p>
+                    <h3>{t('review.helper.methods')}</h3>
+                    <p>{t('review.helper.methodsBody')}</p>
                     <div className="proof-helper-methods">
                       <article className="proof-helper-method proof-helper-method--claude">
                         <h4>Claude Code</h4>
                         <p>
-                          Войдите в Claude Code через свой аккаунт. Отдельный ключ API не нужен;
-                          сканы передаются с флагом <code>--vision</code>.
+                          <Trans
+                            t={t}
+                            i18nKey="review.helper.claude"
+                            components={{ flag: <code /> }}
+                          />
                         </p>
                         <pre className="proof-helper-command">
                           <code>proofread-assist run {id} --claude --vision</code>
@@ -275,30 +293,34 @@ function Review({ id }: { id: number }) {
                       <article className="proof-helper-method">
                         <h4>Anthropic API</h4>
                         <p>
-                          Укажите <code>ANTHROPIC_API_KEY</code> в терминале и имя модели. API
-                          оплачивается отдельно; ключ сайту не передаётся.
+                          <Trans
+                            t={t}
+                            i18nKey="review.helper.anthropic"
+                            components={{ key: <code /> }}
+                          />
                         </p>
                         <pre className="proof-helper-command">
                           <code>
-                            proofread-assist run {id} --claude-api --model ИМЯ_МОДЕЛИ --vision
+                            proofread-assist run {id} --claude-api --model{' '}
+                            {t('review.helper.modelPlaceholder')} --vision
                           </code>
                         </pre>
                       </article>
                       <article className="proof-helper-method">
                         <h4>Codex CLI</h4>
-                        <p>
-                          Войдите через ChatGPT. Используется лимит вашего плана Codex; отдельный
-                          ключ API не нужен.
-                        </p>
+                        <p>{t('review.helper.codex')}</p>
                         <pre className="proof-helper-command">
                           <code>proofread-assist run {id} --codex --vision</code>
                         </pre>
                       </article>
                       <article className="proof-helper-method">
-                        <h4>OpenAI-совместимый API</h4>
+                        <h4>{t('review.helper.openai')}</h4>
                         <p>
-                          Сохраните адрес и имя модели. Если задан <code>OPENAI_API_KEY</code>,
-                          помощник отправит ключ на указанный сервер.
+                          <Trans
+                            t={t}
+                            i18nKey="review.helper.openaiBody"
+                            components={{ key: <code /> }}
+                          />
                         </p>
                         <pre className="proof-helper-command">
                           <code>proofread-assist configure {id} --model-url URL --model MODEL</code>
@@ -308,25 +330,22 @@ function Review({ id }: { id: number }) {
                         </pre>
                       </article>
                       <article className="proof-helper-method proof-helper-method--local">
-                        <h4>Локальная модель со сканами</h4>
-                        <p>
-                          В версии 0.3.0 и новее сразу после привязки укажите адрес
-                          OpenAI-совместимого сервера и имя модели с поддержкой изображений.
-                          Помощник отправит текст и скан одной полосы без ключа API.
-                        </p>
+                        <h4>{t('review.helper.local')}</h4>
+                        <p>{t('review.helper.localBody')}</p>
                         <pre className="proof-helper-command">
                           <code>
-                            proofread-assist run {id} --profile local-vision --model-url URL --model
-                            ИМЯ_МОДЕЛИ
+                            proofread-assist run {id} --profile local-vision --model-url URL --model{' '}
+                            {t('review.helper.modelPlaceholder')}
                           </code>
                         </pre>
                       </article>
                     </div>
                     <p className="proof-helper-batch-note">
-                      В режиме <code>local-vision</code> помощник проверяет по одной полосе. В
-                      остальных режимах по умолчанию отправляет до 10 полос за вызов. Чтобы изменить
-                      размер пакета, укажите число от 1 до 20, например <code>--batch-size 15</code>
-                      .
+                      <Trans
+                        t={t}
+                        i18nKey="review.helper.batch"
+                        components={{ profile: <code />, flag: <code /> }}
+                      />
                     </p>
                   </div>
                 </li>
@@ -335,12 +354,16 @@ function Review({ id }: { id: number }) {
                     3
                   </span>
                   <div className="proof-helper-step-content">
-                    <h3>Проверьте находки</h3>
+                    <h3>{t('review.helper.review')}</h3>
                     <p>
-                      После анализа нажмите «Обновить работу», сверьте предложения со сканами и
-                      решите, какие правки отправить редактору. Если анализ прервётся, повторите
-                      команду <code>run</code>. Подробнее — в{' '}
-                      <Link to="/help#proofread-assist">справке</Link>.
+                      <Trans
+                        t={t}
+                        i18nKey="review.helper.reviewBody"
+                        components={{
+                          command: <code />,
+                          help: <Link to="/help#proofread-assist" />,
+                        }}
+                      />
                     </p>
                   </div>
                 </li>
@@ -348,13 +371,16 @@ function Review({ id }: { id: number }) {
             </div>
           </details>
           <p>
-            Анализ завершён для{' '}
-            {run.pages.filter((p) => p.analysis_status === 'analyzed' && !p.skip_reason).length} из{' '}
-            {run.pages.length} полос.
+            {t('review.progress', {
+              checked: run.pages.filter(
+                (entry) => entry.analysis_status === 'analyzed' && !entry.skip_reason,
+              ).length,
+              total: run.pages.length,
+            })}
           </p>
           <div className="proof-layout">
-            <nav aria-label="Полосы главы">
-              <h2>Полосы</h2>
+            <nav aria-label={t('review.pagesLabel')}>
+              <h2>{t('review.pages')}</h2>
               {run.pages.map((p) => (
                 <button
                   key={p.page_id}
@@ -365,15 +391,17 @@ function Review({ id }: { id: number }) {
                     setActive(undefined);
                   }}
                 >
-                  <strong>Полоса {p.page_number}</strong>
-                  <span>{pageStatus(p, results[p.page_id])}</span>
-                  <small>Находок: {p.findings?.length ?? 0}</small>
+                  <strong>{t('review.page', { number: p.page_number })}</strong>
+                  <span>{pageStatus(p, t, i18n.language, results[p.page_id])}</span>
+                  <small>{t('review.findingsCount', { count: p.findings?.length ?? 0 })}</small>
                 </button>
               ))}
             </nav>
             {page &&
               (page.skip_reason ? (
-                <p role="status">Пропущена · {page.skip_reason}</p>
+                <p role="status">
+                  {t('review.skipped', { reason: skipLabel(page, t, i18n.language) })}
+                </p>
               ) : (
                 <>
                   {page.scan_url && (
@@ -393,18 +421,15 @@ function Review({ id }: { id: number }) {
                     />
                   )}
                   <section className="proof-text">
-                    <h2>Текст полосы {page.page_number}</h2>
-                    <p>{pageStatus(page, results[page.page_id])}</p>
+                    <h2>{t('review.pageText', { number: page.page_number })}</h2>
+                    <p>{pageStatus(page, t, i18n.language, results[page.page_id])}</p>
                     {page.analysis_error && <p>{page.analysis_error}</p>}
                     {!page.submitted_at && (page.stale || results[page.page_id] === 'stale') && (
                       <>
                         <Link to={pagePath({ id: run.work_id }, page.page_number)}>
-                          Посмотреть текущий текст полосы
+                          {t('review.openCurrent')}
                         </Link>
-                        <p>
-                          Обновление удалит находки и решения этой полосы. Затем запустите помощник
-                          повторно.
-                        </p>
+                        <p>{t('review.refreshWarning')}</p>
                         <button
                           disabled={busy}
                           onClick={() =>
@@ -417,11 +442,11 @@ function Review({ id }: { id: number }) {
                             })
                           }
                         >
-                          Обновить основу этой полосы
+                          {t('review.refreshPage')}
                         </button>
                       </>
                     )}
-                    <h3>Исходный Markdown</h3>
+                    <h3>{t('review.original')}</h3>
                     <pre>
                       {selected ? (
                         <>
@@ -433,39 +458,31 @@ function Review({ id }: { id: number }) {
                         page.base_markdown
                       )}
                     </pre>
-                    <h3>Предлагаемый Markdown</h3>
+                    <h3>{t('review.proposed')}</h3>
                     {proposed === null ? (
-                      <p role="alert">Принятые правки пересекаются. Отклоните одну из них.</p>
+                      <p role="alert">{t('review.overlap')}</p>
                     ) : (
                       <>
-                        <pre aria-label="Предлагаемый Markdown">{proposed}</pre>
+                        <pre aria-label={t('review.proposed')}>{proposed}</pre>
                         {proposed === page.base_markdown &&
                           findings.some((f) => f.decision === 'accepted') && (
-                            <p>
-                              Предлагаемый текст совпадает с исходным. Полоса не войдёт в отправку.
-                            </p>
+                            <p>{t('review.unchanged')}</p>
                           )}
                         {proposed !== page.base_markdown && (
                           <MarkdownDiff before={page.base_markdown} after={proposed ?? ''} />
                         )}
                       </>
                     )}
-                    <h3>Предложенные правки</h3>
+                    <h3>{t('review.findings')}</h3>
                     {findings.map((f) => (
                       <article key={f.id}>
                         <button aria-pressed={active === f.id} onClick={() => setActive(f.id)}>
-                          {f.old || 'Вставка'} → {f.new || 'Удаление'}
+                          {f.old || t('review.insert')} → {f.new || t('review.remove')}
                         </button>
                         <p>{f.reason}</p>
                         <small>
-                          {f.source} ·{' '}
-                          {f.scan_bbox ? 'Есть координаты на скане' : 'Без точной привязки к скану'}{' '}
-                          ·{' '}
-                          {
-                            { pending: 'Ждёт решения', accepted: 'Принята', rejected: 'Отклонена' }[
-                              f.decision
-                            ]
-                          }
+                          {f.source} · {f.scan_bbox ? t('review.located') : t('review.notLocated')}{' '}
+                          · {t(`review.decision.${f.decision}`)}
                         </small>
                         {editing === f.id ? (
                           <form
@@ -475,16 +492,16 @@ function Review({ id }: { id: number }) {
                             }}
                           >
                             <label>
-                              Текст замены
+                              {t('review.replacement')}
                               <textarea value={draft} onChange={(e) => setDraft(e.target.value)} />
                             </label>
-                            <button disabled={busy}>Сохранить и принять</button>
+                            <button disabled={busy}>{t('review.saveAccept')}</button>
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => setEditing(undefined)}
                             >
-                              Отмена
+                              {t('review.cancel')}
                             </button>
                           </form>
                         ) : (
@@ -498,9 +515,11 @@ function Review({ id }: { id: number }) {
                                 )
                               }
                             >
-                              Принять
+                              {t('review.accept')}
                             </button>
-                            <button onClick={() => decide(f, 'rejected', f.new)}>Отклонить</button>
+                            <button onClick={() => decide(f, 'rejected', f.new)}>
+                              {t('review.reject')}
+                            </button>
                             <button
                               onClick={() => {
                                 setActive(f.id);
@@ -508,7 +527,7 @@ function Review({ id }: { id: number }) {
                                 setDraft(f.decision === 'accepted' ? f.replacement : f.new);
                               }}
                             >
-                              Изменить
+                              {t('review.edit')}
                             </button>
                           </fieldset>
                         )}
@@ -519,13 +538,11 @@ function Review({ id }: { id: number }) {
               ))}
           </div>
           <section className="proof-batch">
-            <h2>Отправка редактору</h2>
-            <p>
-              Готовы к отправке: {ready.length}. В предложение войдут принятые правки каждой полосы.
-            </p>
+            <h2>{t('review.submitHeading')}</h2>
+            <p>{t('review.ready', { count: ready.length })}</p>
             {ready.map((p) => (
               <details open key={p.page_id}>
-                <summary>Итоговые изменения · полоса {p.page_number}</summary>
+                <summary>{t('review.final', { number: p.page_number })}</summary>
                 <pre>{proposal(p)}</pre>
                 <MarkdownDiff before={p.base_markdown} after={proposal(p) ?? ''} />
               </details>
@@ -535,7 +552,7 @@ function Review({ id }: { id: number }) {
               disabled={!ready.length || busy || editing !== undefined}
               onClick={() => act(submitReady)}
             >
-              Отправить проверенные полосы
+              {t('review.submit')}
             </button>
           </section>
         </>
@@ -544,10 +561,11 @@ function Review({ id }: { id: number }) {
   );
 }
 export default function ProofreadChapter() {
+  const { t } = useTranslation('chapterProofreading');
   const { runId } = useParams();
   const user = useAuth((s) => s.user);
   const location = useLocation();
   if (!user) return <Navigate replace to={joinPathFor(location.pathname, location.search)} />;
-  if (user.role !== 'reader') return <p>Для проверки нужен аккаунт читателя.</p>;
+  if (user.role !== 'reader') return <p>{t('review.readerOnly')}</p>;
   return <Review key={user.id + '-' + runId} id={Number(runId)} />;
 }
