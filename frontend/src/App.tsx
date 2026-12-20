@@ -446,7 +446,16 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/works/:workId/pages/:pageNumber/suggest" element={<PageSuggest />} />
+                <Route
+                  path="/works/:workId/pages/:pageNumber/suggest"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/works/:workId/pages/:pageNumber/suggest']}
+                    >
+                      <PageSuggest />
+                    </TranslationScope>
+                  }
+                />
                 {/* Публичный, без RequireRole: невошедший читатель видит на
                     экране приглашение записаться вместо списка правок. */}
                 <Route
@@ -490,7 +499,9 @@ function App() {
                   path="/suggestions/queue"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <SuggestionQueue />
+                      <TranslationScope namespace={routeNamespaces['/suggestions/queue']}>
+                        <SuggestionQueue />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -498,7 +509,11 @@ function App() {
                   path="/works/:workId/pages/:pageNumber/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <PageEditor />
+                      <TranslationScope
+                        namespace={routeNamespaces['/works/:workId/pages/:pageNumber/edit']}
+                      >
+                        <PageEditor />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

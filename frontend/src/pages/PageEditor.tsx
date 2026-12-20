@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -9,6 +10,7 @@ import { usePageByNumber } from '../hooks/usePageByNumber';
 import { useChaptersForPage } from '../hooks/useChaptersForPage';
 import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { apiErrorMessage } from '../utils/apiError';
+import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { numericId, workPath } from '../utils/paths';
 import './PageEditor.css';
 
@@ -23,6 +25,8 @@ const PAGE_STATUSES: PageStatus[] = [
 ];
 
 export const PageEditor: React.FC = () => {
+  const { t } = useTranslation('editor');
+  const { t: translateCommon } = useTranslation();
   // workId остаётся сырым сегментом адреса — usePageByNumber/useChaptersForPage
   // сами делают Number(workId) внутри себя, поэтому им передаётся уже
   // очищенная строка с разобранным номером, а не сырой сегмент со слагом.
@@ -39,7 +43,8 @@ export const PageEditor: React.FC = () => {
   const [savedStart, setSavedStart] = useState<ParagraphStart>('auto');
   const [paragraphStart, setParagraphStart] = useState<ParagraphStart>('auto');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('page.saveFailed')) : '';
 
   // Форма — черновик поверх загруженной страницы: пересевается при каждом
   // новом резолве, в том числе при переходе на соседнюю страницу.
@@ -75,7 +80,7 @@ export const PageEditor: React.FC = () => {
     if (!page) return;
 
     setIsSaving(true);
-    setError('');
+    setFailure(null);
 
     try {
       const { data: saved } = await pagesApi.update(page.work_id, page.id, {
@@ -87,34 +92,34 @@ export const PageEditor: React.FC = () => {
       setSavedStart(savedParagraphStart);
       setParagraphStart((current) => (current === paragraphStart ? savedParagraphStart : current));
       setComment('');
-      toast.success('Страница сохранена!');
+      toast.success(t('page.saved'));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить страницу'));
+      setFailure({ cause: err });
     } finally {
       setIsSaving(false);
     }
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка страницы…</div>;
+    return <div className="loading-state">{t('page.loading')}</div>;
   }
 
   if (notFound) {
     return (
       <div className="error-state">
-        <div>Страница {pageNumber} не найдена в этой работе</div>
+        <div>{t('page.missingInWork', { page: pageNumber })}</div>
         <Link
           to={parsedWorkId !== null ? workPath({ id: parsedWorkId, slug: work?.slug }) : '/'}
           className="back-link"
         >
-          ← К работе
+          {t('page.backWork')}
         </Link>
       </div>
     );
   }
 
   if (!page) {
-    return <div className="error-state">{loadError || 'Страница не найдена'}</div>;
+    return <div className="error-state">{loadError || t('page.missing')}</div>;
   }
 
   return (
@@ -133,35 +138,35 @@ export const PageEditor: React.FC = () => {
           <h1>
             {work?.electronic
               ? (chapterLevels[chapterLevels.length - 1]?.[0]?.title ?? work.title)
-              : `Страница ${page.page_number}`}
+              : t('page.heading', { page: page.page_number })}
           </h1>
         </div>
         <div className="page-controls">
           <label>
-            Статус:
+            {t('page.statusLabel')}
             <select value={status} onChange={(e) => setStatus(e.target.value as PageStatus)}>
               {PAGE_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {pageStatusLabel(s, 'page', translateCommon)}
                 </option>
               ))}
             </select>
           </label>
 
           <label>
-            Начало полосы
+            {t('page.paragraphStart')}
             <select
               value={paragraphStart}
               onChange={(e) => setParagraphStart(e.target.value as ParagraphStart)}
             >
-              <option value="auto">Автоматически</option>
-              <option value="continue">Продолжение предыдущего абзаца</option>
-              <option value="new_paragraph">Новый абзац</option>
+              <option value="auto">{t('page.paragraphAuto')}</option>
+              <option value="continue">{t('page.paragraphContinue')}</option>
+              <option value="new_paragraph">{t('page.paragraphNew')}</option>
             </select>
           </label>
 
           <button onClick={handleSave} disabled={isSaving} className="save-button">
-            {isSaving ? 'Сохранение…' : 'Сохранить'}
+            {isSaving ? t('work.saving') : t('work.save')}
           </button>
         </div>
 
@@ -169,21 +174,22 @@ export const PageEditor: React.FC = () => {
       </div>
 
       <div className="version-comment-section">
-        <label htmlFor="comment">Комментарий к версии (необязательно):</label>
+        <label htmlFor="comment">{t('page.versionComment')}</label>
         <input
           type="text"
           id="comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Опишите правку…"
+          placeholder={t('page.commentHint')}
         />
       </div>
 
       <div className="content-section">
-        <h3>Содержимое</h3>
-        {page.scan_restricted && <p>Скан доступен только администратору</p>}
+        <h3>{t('page.content')}</h3>
+        {page.scan_restricted && <p>{t('page.restrictedScan')}</p>}
         <MarkdownEditor
           initialContent={content}
+          textareaLabel={t('suggest.text')}
           onChange={setContent}
           onSubmit={handleSave}
           imageUrl={

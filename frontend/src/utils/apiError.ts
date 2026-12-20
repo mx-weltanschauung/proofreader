@@ -55,6 +55,11 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
       return i18n.t('error.search.timeout');
     case 'search.failed':
       return i18n.t('error.search.failed');
+    case 'suggestion.stale_base':
+    case 'suggestion.rate_limit':
+    case 'suggestion.resolved':
+    case 'suggestion.not_deletable':
+      return i18n.t(`error.${code}`);
     case 'translation.revision_conflict':
       return i18n.t('error.translation.revision_conflict');
     case 'translation.review_required':
