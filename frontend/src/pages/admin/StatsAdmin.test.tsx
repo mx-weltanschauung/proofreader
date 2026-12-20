@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { StatsAdmin } from './StatsAdmin';
-import { calendarTotals } from '../../utils/statsTotals';
+import { calendarTotals, moscowToday } from '../../utils/statsTotals';
 import { statsApi } from '../../services/api';
 import { useSite } from '../../services/site';
 
@@ -82,6 +82,11 @@ vi.mock('../../services/api', () => ({
 }));
 
 describe('StatsAdmin', () => {
+  it('сохраняет московскую границу суток в формате ISO', () => {
+    expect(moscowToday(new Date('2026-12-20T20:59:59Z'))).toBe('2026-12-20');
+    expect(moscowToday(new Date('2026-12-20T21:00:00Z'))).toBe('2026-12-21');
+  });
+
   it('ссылку на VMUI показывает только для безопасного пути', () => {
     vi.mocked(useSite).mockReturnValue({ monitoringUrl: '/monitoring/vmui/' } as never);
     const view = render(
@@ -169,7 +174,7 @@ describe('StatsAdmin', () => {
     // 3 + 3 = 6 посетителе-дней из 8 известных → 75 %; по просмотрам вышло бы
     // 72 %, а со «Не указано» в знаменателе — 38 %.
     expect(within(row).getByText('6')).toBeInTheDocument();
-    expect(within(row).getByText('75%')).toBeInTheDocument();
+    expect(within(row).getByText(/^75\s*%$/)).toBeInTheDocument();
     expect(within(section).getByText('Компьютер')).toBeInTheDocument();
   });
 

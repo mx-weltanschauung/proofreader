@@ -10,7 +10,7 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{AskAiButton,AuthorBibliography,AuthorEvents,AuthorFilters,AuthorPublications,ConceptAddressPanel,ConceptArticleBlock,ConceptEntryExpand,ConceptFragmentBlock,ConceptFragmentStream}.tsx',
     '../components/{MarkdownEditor,TranslationScopeFields}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
-    '../pages/admin/SettingsAdmin.tsx',
+    '../pages/admin/{DownloadsStats,SettingsAdmin,StatsAdmin,TrafficChart,VisiblePagesStats}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',
     '../components/ReaderComments.tsx',

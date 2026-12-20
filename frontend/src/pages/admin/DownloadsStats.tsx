@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { statsApi } from '../../services/api';
@@ -5,12 +6,7 @@ import type { StatsDownloads } from '../../types';
 import { chapterPath, workPath } from '../../utils/paths';
 import { apiErrorMessage } from '../../utils/apiError';
 
-const KIND: Record<string, string> = {
-  work: 'Том',
-  chapter: 'Глава',
-  collection: 'Подборка',
-  archive: 'Архив',
-};
+const KINDS = new Set(['work', 'chapter', 'collection', 'archive']);
 const FORMATS: Record<string, string> = {
   epub: 'EPUB',
   fb2: 'FB2',
@@ -22,10 +18,12 @@ const FORMATS: Record<string, string> = {
 const formatLabel = (format: string) => (format ? (FORMATS[format] ?? format) : '—');
 
 export const DownloadsStats: React.FC<{ days: number }> = ({ days }) => {
+  const { t, i18n } = useTranslation('admin');
+  const number = new Intl.NumberFormat(i18n.language);
   const [response, setResponse] = useState<{
     days: number;
     data?: StatsDownloads;
-    error?: string;
+    failure?: { cause: unknown };
   } | null>(null);
   const current = response?.days === days ? response : null;
   useEffect(() => {
@@ -36,52 +34,52 @@ export const DownloadsStats: React.FC<{ days: number }> = ({ days }) => {
         if (alive) setResponse({ days, data: res.data });
       })
       .catch((err: unknown) => {
-        if (alive)
-          setResponse({ days, error: apiErrorMessage(err, 'Не удалось загрузить выдачи') });
+        if (alive) setResponse({ days, failure: { cause: err } });
       });
     return () => {
       alive = false;
     };
   }, [days]);
   return (
-    <section aria-label="Выдачи файлов" className="stats-admin-section">
-      <h2>Выдачи файлов</h2>
-      <p>
-        Считаются успешные ответы на запрос файла, а не завершённые сохранения. В выдачи могут
-        входить сотрудники.
-      </p>
-      {current?.error && <p className="stats-admin-error">{current.error}</p>}
+    <section aria-label={t('stats.downloads.heading')} className="stats-admin-section">
+      <h2>{t('stats.downloads.heading')}</h2>
+      <p>{t('stats.downloads.basis')}</p>
+      {current?.failure && (
+        <p className="stats-admin-error">
+          {apiErrorMessage(current.failure.cause, t('stats.downloads.fetchFailed'))}
+        </p>
+      )}
       {current?.data && (
         <>
-          <h3>По виду и формату</h3>
+          <h3>{t('stats.downloads.byType')}</h3>
           <div className="stats-admin-scroll">
             <table className="stats-admin-table">
               <thead>
                 <tr>
-                  <th>Вид</th>
-                  <th>Формат</th>
-                  <th>Выдано</th>
+                  <th>{t('stats.kind')}</th>
+                  <th>{t('stats.downloads.format')}</th>
+                  <th>{t('stats.downloads.served')}</th>
                 </tr>
               </thead>
               <tbody>
                 {current.data.summary.map((s) => (
                   <tr key={`${s.kind}/${s.format}`}>
-                    <td>{KIND[s.kind] ?? s.kind}</td>
+                    <td>{KINDS.has(s.kind) ? t(`stats.downloads.type.${s.kind}`) : s.kind}</td>
                     <td>{formatLabel(s.format)}</td>
-                    <td>{s.views}</td>
+                    <td>{number.format(s.views)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <h3>Тома и главы</h3>
+          <h3>{t('stats.downloads.top')}</h3>
           <div className="stats-admin-scroll">
             <table className="stats-admin-table">
               <thead>
                 <tr>
-                  <th>Что</th>
-                  <th>Формат</th>
-                  <th>Выдано</th>
+                  <th>{t('stats.item')}</th>
+                  <th>{t('stats.downloads.format')}</th>
+                  <th>{t('stats.downloads.served')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -89,7 +87,7 @@ export const DownloadsStats: React.FC<{ days: number }> = ({ days }) => {
                   <tr key={`${r.kind}/${r.work_id}/${r.entity_id}/${r.format}`}>
                     <td>
                       {r.missing ? (
-                        `снято (#${r.entity_id || r.work_id})`
+                        t('stats.removed', { id: r.entity_id || r.work_id })
                       ) : (
                         <Link
                           to={
@@ -103,7 +101,7 @@ export const DownloadsStats: React.FC<{ days: number }> = ({ days }) => {
                       )}
                     </td>
                     <td>{formatLabel(r.format)}</td>
-                    <td>{r.views}</td>
+                    <td>{number.format(r.views)}</td>
                   </tr>
                 ))}
               </tbody>
