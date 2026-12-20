@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { ArticleCredit, ArticleKind } from '../types';
 
 const byPosition = (a: ArticleCredit, b: ArticleCredit) => a.position - b.position;
@@ -21,7 +22,7 @@ export function translatorsOf(credits: ArticleCredit[] | undefined): string {
 }
 
 /** Метка вида статьи; у обычной статьи метки нет. */
-export function articleKindLabel(kind: ArticleKind | '' | null | undefined): string {
+export function articleKindLabel(kind: ArticleKind | '' | null | undefined, t?: TFunction): string {
   if (!kind || kind === 'статья') return '';
-  return kind.replace('_', ' ');
+  return t ? t(`common:reading.articleKind.${kind}`) : kind.replace('_', ' ');
 }

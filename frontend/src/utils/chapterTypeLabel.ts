@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 /**
  * Подпись типа главы. Значения (`chapter`, `preface`, …) — данные: они уходят
  * в API и лежат в базе, переводится только показанное человеку.
@@ -13,6 +15,8 @@ const LABELS: Record<string, string> = {
   story: 'произведение',
 };
 
-export function chapterTypeLabel(type: string): string {
-  return LABELS[type] ?? type;
+export function chapterTypeLabel(type: string, t?: TFunction): string {
+  const label = LABELS[type];
+  if (!label) return type;
+  return t ? t(`common:reading.chapterType.${type}`) : label;
 }

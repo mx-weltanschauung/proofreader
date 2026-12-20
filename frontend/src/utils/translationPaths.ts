@@ -29,9 +29,9 @@ export function alignedPath(work: Parameters<typeof workPath>[0], place?: Place)
     : pageRangePath(work, `${place.from}-${place.to}`);
 }
 
-export function translationLanguage(tag: string) {
+export function translationLanguage(tag: string, locale = 'ru') {
   try {
-    return new Intl.DisplayNames(['ru'], { type: 'language' }).of(tag) ?? tag;
+    return new Intl.DisplayNames(locale, { type: 'language' }).of(tag) ?? tag;
   } catch {
     return tag;
   }

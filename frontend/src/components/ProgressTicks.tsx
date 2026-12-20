@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import './ReadingProgressBar.css';
 
 /** Отметки через каждые десять процентов — без краёв: у 0 и 100 их видно и так. */
@@ -15,15 +16,18 @@ export const ProgressTicks: React.FC<{ className?: string }> = ({ className = ''
 /**
  * Полоса прогресса главы, статьи и элемента подборки: сама полоса и засечки над ней.
  */
-export const ReadingProgressBar: React.FC<{ percent: number }> = ({ percent }) => (
-  <>
-    <div
-      className="reading-progress-bar"
-      role="progressbar"
-      aria-label="Прочитано"
-      aria-valuenow={percent}
-      style={{ width: `${percent}%` }}
-    />
-    <ProgressTicks className="is-fixed" />
-  </>
-);
+export const ReadingProgressBar: React.FC<{ percent: number }> = ({ percent }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div
+        className="reading-progress-bar"
+        role="progressbar"
+        aria-label={t('reading.progressLabel')}
+        aria-valuenow={percent}
+        style={{ width: `${percent}%` }}
+      />
+      <ProgressTicks className="is-fixed" />
+    </>
+  );
+};

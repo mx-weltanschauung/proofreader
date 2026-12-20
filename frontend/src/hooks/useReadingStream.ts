@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { readingApi } from '../services/api';
 import type { LoadedWindow } from '../utils/readingLayout';
@@ -37,7 +38,7 @@ interface StreamState {
   nextFrom: number | null;
   loaded: boolean;
   pending: boolean;
-  error: string;
+  failure: { cause: unknown } | null;
   attempt: number;
 }
 
@@ -54,7 +55,7 @@ function initial(key: string, startPage: number | undefined, pending: boolean): 
     nextFrom: null,
     loaded: false,
     pending,
-    error: '',
+    failure: null,
     attempt: 0,
   };
 }
@@ -69,6 +70,7 @@ export function useReadingStream(
   workId: number | undefined,
   startPage: number | undefined,
 ): ReadingStreamResult {
+  const { t } = useTranslation('reader');
   const key = streamKey(workId, startPage);
   const ready = workId != null && startPage != null;
   const [state, setState] = useState<StreamState>(() => initial(key, startPage, ready));
@@ -106,7 +108,7 @@ export function useReadingStream(
             requested: null,
             loaded: true,
             pending: false,
-            error: '',
+            failure: null,
           };
         });
       })
@@ -119,7 +121,7 @@ export function useReadingStream(
             pending: false,
             // requested не сбрасываем: retry поднимет attempt, и эффект
             // перезапросит ровно то окно, которое не доехало.
-            error: apiErrorMessage(err, 'Не удалось загрузить страницы'),
+            failure: { cause: err },
           };
         });
       });
@@ -131,14 +133,17 @@ export function useReadingStream(
 
   const loadMore = useCallback(() => {
     setState((prev) => {
-      if (prev.pending || prev.error !== '' || prev.nextFrom === null || !prev.loaded) return prev;
+      if (prev.pending || prev.failure !== null || prev.nextFrom === null || !prev.loaded)
+        return prev;
       return { ...prev, requested: prev.nextFrom, pending: true };
     });
   }, []);
 
   const retry = useCallback(() => {
     setState((prev) =>
-      prev.error === '' ? prev : { ...prev, pending: true, error: '', attempt: prev.attempt + 1 },
+      prev.failure === null
+        ? prev
+        : { ...prev, pending: true, failure: null, attempt: prev.attempt + 1 },
     );
   }, []);
 
@@ -147,7 +152,7 @@ export function useReadingStream(
     totalPages: state.totalPages,
     isLoading: state.pending && !state.loaded,
     isLoadingMore: state.pending && state.loaded,
-    error: state.error,
+    error: state.failure ? apiErrorMessage(state.failure.cause, t('loadPagesFailed')) : '',
     hasMore: state.loaded && state.nextFrom !== null,
     loadMore,
     retry,

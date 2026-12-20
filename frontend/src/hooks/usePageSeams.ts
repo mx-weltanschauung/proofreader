@@ -90,3 +90,20 @@ export function usePageSeams(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
+
+/** Смена языка меняет только атрибуты ссылок. HTML абзацев и выделение остаются на месте. */
+export function useSeamLanguage(
+  containerRef: React.RefObject<HTMLElement>,
+  content: unknown,
+  pageLabel: (pageNumber: number) => string,
+  language: string,
+): void {
+  useLayoutEffect(() => {
+    containerRef.current?.querySelectorAll<HTMLElement>('.page-seam[data-page]').forEach((seam) => {
+      const link = seam.querySelector<HTMLAnchorElement>('a.page-marker');
+      if (!link || !seam.dataset.page) return;
+      link.setAttribute('aria-label', pageLabel(Number(seam.dataset.page)));
+      link.lang = language;
+    });
+  }, [containerRef, content, pageLabel, language]);
+}

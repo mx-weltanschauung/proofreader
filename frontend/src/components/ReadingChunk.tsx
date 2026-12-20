@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { memo, useCallback, useLayoutEffect, useRef, useMemo } from 'react';
 import 'katex/dist/katex.min.css';
 // Маршруты грузятся лениво, и Vite режет CSS по тем же чанкам: стили,
@@ -15,7 +16,7 @@ import { NoteScans } from './NoteScans';
 import { useKatex } from '../hooks/useKatex';
 import { useNoteXrefs } from '../hooks/useNoteXrefs';
 import { useFootnotePreview } from '../hooks/useFootnotePreview';
-import { usePageSeams } from '../hooks/usePageSeams';
+import { usePageSeams, useSeamLanguage } from '../hooks/usePageSeams';
 import { isPlainClick } from '../utils/plainClick';
 import { jumpToAnchor } from '../utils/anchorNav';
 import { highlightTerms as markSearchHits } from '../utils/searchHighlight';
@@ -90,6 +91,7 @@ export const ReadingChunk = memo(function ReadingChunk({
   showPageInfo,
   highlightTerms,
 }: ReadingChunkProps) {
+  const language = useTranslation().i18n.language;
   const rootRef = useRef<HTMLDivElement>(null);
 
   useKatex(rootRef, [stitched]);
@@ -104,6 +106,7 @@ export const ReadingChunk = memo(function ReadingChunk({
   }, []);
 
   usePageSeams(rootRef, [stitched], markPlace);
+  useSeamLanguage(rootRef, stitched, marker.label, language);
   useLayoutEffect(() => {
     if (!highlightTerms?.length) return;
     // Подсветка меняет текстовые узлы. Наносим её до восстановления
@@ -158,6 +161,7 @@ export const ReadingChunk = memo(function ReadingChunk({
                 href={marker.href(page.page_number)}
                 className="page-marker"
                 aria-label={marker.label(page.page_number)}
+                lang={language}
                 onClick={(event) => {
                   if (!isPlainClick(event)) return;
                   event.preventDefault();

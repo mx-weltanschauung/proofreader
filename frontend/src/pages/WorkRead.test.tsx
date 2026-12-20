@@ -1,3 +1,4 @@
+import { changeInterfaceLanguage, loadNamespace } from '../i18n';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -149,6 +150,20 @@ function renderAt(path: string) {
 }
 
 describe('WorkRead', () => {
+  it('переводит органы управления, сохраняя загруженный текст и его язык', async () => {
+    vi.mocked(readingApi.window).mockResolvedValue({ data: windowOf(43, 2, null) } as never);
+    renderAt('/works/47/read/43');
+    const page = await screen.findByText('Текст страницы 43');
+    expect(page.closest('.reading-chunk')).toHaveAttribute('lang', 'ru');
+    await loadNamespace('en', 'reader');
+    await act(() => changeInterfaceLanguage('en'));
+    expect(screen.getByRole('link', { name: /Exit reading/ })).toBeVisible();
+    expect(screen.getByText('Текст страницы 43')).toBe(page);
+    expect(page.closest('.reading-chunk')).toHaveAttribute('lang', 'ru');
+    expect(screen.getByTestId('location')).toHaveTextContent('/works/47/read/43');
+    expect(readingApi.window).toHaveBeenCalledTimes(1);
+  });
+
   it('начинает поток со страницы из адреса', async () => {
     vi.mocked(readingApi.window).mockResolvedValue({ data: windowOf(43, 5, 48) } as never);
 

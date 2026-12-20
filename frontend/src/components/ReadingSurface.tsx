@@ -1,3 +1,7 @@
+import { useTranslation } from 'react-i18next';
+import { i18n as interfaceI18n } from '../i18n';
+import { languagePreferenceEnabled } from '../i18n/languages';
+import { InterfaceLanguageSelector } from './InterfaceLanguageSelector';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { ChapterPage } from '../types';
@@ -13,7 +17,7 @@ import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { useKatex } from '../hooks/useKatex';
 import { ClosedPageNote } from './ClosedPageNote';
 import { NoteScans, type NoteScanWork } from './NoteScans';
-import { usePageSeams } from '../hooks/usePageSeams';
+import { usePageSeams, useSeamLanguage } from '../hooks/usePageSeams';
 import { useSearchHighlight } from '../hooks/useSearchHighlight';
 import { useQuoteHighlight } from '../hooks/useQuoteHighlight';
 import type { QuoteSpan } from '../utils/quoteMatch';
@@ -170,7 +174,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   initialVisiblePage,
   onVisiblePageChange,
   toolbarRef,
-  emptyState = <p>В диапазоне этой главы нет страниц.</p>,
+  emptyState,
   highlightTerms = [],
   quote = EMPTY_QUOTE,
   quoteReady = true,
@@ -180,6 +184,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   marginNotes,
   readerComments,
 }) => {
+  const { t, i18n } = useTranslation();
   // Номера полос — настройка чтения, а не состояние экрана: своё состояние
   // забывалось при каждом переходе на соседнюю главу, и выключивший номера
   // читатель получал их обратно.
@@ -316,11 +321,11 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // где счёт расходится с адресным.
   const pageLabel = useCallback(
     (pageNumber: number): string => {
-      if (work.electronic) return 'Раздел';
+      if (work.electronic) return interfaceI18n.t('reading.marker.section');
       const folio = printedFolio(pageNumber, work);
       return folio && folio !== String(pageNumber)
-        ? `Страница ${pageNumber}, печатная ${folio}`
-        : `Страница ${pageNumber}`;
+        ? interfaceI18n.t('reading.marker.printedPage', { number: pageNumber, folio })
+        : interfaceI18n.t('reading.marker.page', { number: pageNumber });
     },
     [work],
   );
@@ -350,6 +355,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     [pages, pageHref, pageLabel, pageNumberText, work.electronic],
   );
 
+  useSeamLanguage(contentRef, stitched, pageLabel, i18n.language);
+  const percent = new Intl.NumberFormat(i18n.language, { style: 'percent' });
   return (
     <div className="chapter-view-container">
       <div ref={sentinelRef} className="chapter-view-sentinel" aria-hidden="true" />
@@ -359,7 +366,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           <span className="chapter-view-time-remaining">
             {progressPercent === undefined
               ? remainingReadingTime
-              : `${progressPercent} % · ${remainingReadingTime}`}
+              : `${percent.format(progressPercent / 100)} · ${remainingReadingTime}`}
           </span>
         )}
         <div className="chapter-view-actions">
@@ -370,7 +377,11 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             <PageJump {...pageJump} />
           ) : (
             progressPercent !== undefined &&
-            !remainingReadingTime && <span className="reading-percent">{progressPercent} %</span>
+            !remainingReadingTime && (
+              <span className="reading-percent">
+                {percent.format((progressPercent ?? 0) / 100)}
+              </span>
+            )
           )}
           {toolbarExtra}
           {/* Опечатку замечают в потоке чтения, а не на отдельной полосе:
@@ -393,10 +404,10 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-secondary reading-scan-link"
-              aria-label="Скан страницы"
+              aria-label={t('reading.scan')}
             >
-              <span className="toolbar-label-full">Скан страницы</span>
-              <span className="toolbar-label-short">Скан</span>
+              <span className="toolbar-label-full">{t('reading.scan')}</span>
+              <span className="toolbar-label-short">{t('reading.scanShort')}</span>
               <span className="toolbar-label-external" aria-hidden="true">
                 ↗
               </span>
@@ -406,10 +417,10 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             <Link
               to={`${pagePath(work, visiblePage)}/suggest`}
               className="btn btn-secondary reading-suggest-link"
-              aria-label="Предложить исправление"
+              aria-label={t('reading.suggest')}
             >
-              <span className="toolbar-label-full">Предложить исправление</span>
-              <span className="toolbar-label-short">Исправить</span>
+              <span className="toolbar-label-full">{t('reading.suggest')}</span>
+              <span className="toolbar-label-short">{t('reading.suggestShort')}</span>
             </Link>
           )}
           {citation && (
@@ -447,10 +458,10 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
                 onClick={() => setPref('pageNumbers', !showPageInfo)}
                 className="btn btn-secondary"
                 aria-pressed={showPageInfo}
-                aria-label="Номера страниц"
+                aria-label={t('settings.pageNumbers')}
               >
-                <span className="toolbar-label-full">Номера страниц</span>
-                <span className="toolbar-label-short">Номера</span>
+                <span className="toolbar-label-full">{t('settings.pageNumbers')}</span>
+                <span className="toolbar-label-short">{t('reading.numbersShort')}</span>
               </button>
               <FeatureHint id="page-numbers" anchorRef={pageInfoRef} />
             </>
@@ -459,13 +470,16 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
             onClick={() => setImmersive((v) => !v)}
             className="btn btn-secondary"
             aria-pressed={immersive}
-            aria-label={immersive ? 'Выйти из чтения' : 'Режим чтения'}
+            aria-label={immersive ? t('reading.exit') : t('reading.enter')}
           >
             <span className="toolbar-label-full">
-              {immersive ? 'Выйти из чтения' : 'Режим чтения'}
+              {immersive ? t('reading.exit') : t('reading.enter')}
             </span>
-            <span className="toolbar-label-short">{immersive ? 'Выйти' : 'Чтение'}</span>
+            <span className="toolbar-label-short">
+              {immersive ? t('reading.exitShort') : t('reading.enterShort')}
+            </span>
           </button>
+          {immersive && languagePreferenceEnabled() && <InterfaceLanguageSelector />}
         </div>
       </div>
 
@@ -498,7 +512,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           dir={language === 'ru' ? undefined : 'auto'}
         >
           {pages.length === 0 ? (
-            <div className="empty-state">{emptyState}</div>
+            <div className="empty-state">{emptyState ?? <p>{t('reading.empty')}</p>}</div>
           ) : (
             pages.map((page, i) => {
               const { html, seamed } = stitched[i];
@@ -538,6 +552,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
                       href={pageHref(page.page_number)}
                       className="page-marker"
                       aria-label={pageLabel(page.page_number)}
+                      lang={i18n.language}
                       onClick={(event) => {
                         if (!isPlainClick(event)) return;
                         event.preventDefault();

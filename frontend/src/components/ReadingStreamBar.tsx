@@ -1,5 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { languagePreferenceEnabled } from '../i18n/languages';
+import { InterfaceLanguageSelector } from './InterfaceLanguageSelector';
 import { ReadingSettings } from './ReadingSettings';
 import { FeatureHint } from './FeatureHint';
 import type { MarginNote } from '../types';
@@ -95,6 +98,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
   pageJump,
   note,
 }) => {
+  const { t, i18n } = useTranslation('reader');
   const [hidden, setHidden] = useState(false);
   // Прошлая позиция живёт в ref, а не в состоянии: она нужна только для
   // сравнения на следующем событии и перерисовки не стоит.
@@ -130,12 +134,12 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
         aria-valuenow={progressPercent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Прочитано"
+        aria-label={t('common:reading.progressLabel')}
       />
       <ProgressTicks className="is-stream" />
       <div className="reading-stream-bar-row">
         <Link to={backHref} className="back-link">
-          ← Выйти из чтения
+          {t('exit')}
         </Link>
         {chapterTitle && <span className="reading-stream-chapter">{chapterTitle}</span>}
         {/* То же, что в панели чтения главы (ReadingSurface): номер видимой
@@ -145,7 +149,11 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
         {pageJump ? (
           <PageJump {...pageJump} className="reading-settings-toggle" />
         ) : (
-          <span className="reading-percent">{progressPercent} %</span>
+          <span className="reading-percent">
+            {new Intl.NumberFormat(i18n.language, { style: 'percent' }).format(
+              progressPercent / 100,
+            )}
+          </span>
         )}
         {/* Опечатку замечают в потоке, а не на отдельной полосе: ссылка
             ведёт на правку видимой сейчас страницы. Пока видимая страница
@@ -166,10 +174,10 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="reading-settings-toggle reading-stream-suggest-link"
-            aria-label="Скан страницы"
+            aria-label={t('common:reading.scan')}
           >
-            <span className="toolbar-label-full">Скан страницы</span>
-            <span className="toolbar-label-short">Скан</span>
+            <span className="toolbar-label-full">{t('common:reading.scan')}</span>
+            <span className="toolbar-label-short">{t('common:reading.scanShort')}</span>
             <span className="toolbar-label-external" aria-hidden="true">
               ↗
             </span>
@@ -179,10 +187,10 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
           <Link
             to={suggestHref}
             className="reading-settings-toggle reading-stream-suggest-link"
-            aria-label="Предложить исправление"
+            aria-label={t('common:reading.suggest')}
           >
-            <span className="toolbar-label-full">Предложить исправление</span>
-            <span className="toolbar-label-short">Исправить</span>
+            <span className="toolbar-label-full">{t('common:reading.suggest')}</span>
+            <span className="toolbar-label-short">{t('common:reading.suggestShort')}</span>
           </Link>
         )}
         {citation && (
@@ -212,7 +220,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
               ref={numbersRef}
               type="button"
               className="reading-settings-toggle"
-              aria-label="Номера страниц"
+              aria-label={t('common:settings.pageNumbers')}
               aria-pressed={showPageNumbers}
               onClick={onTogglePageNumbers}
             >
@@ -225,6 +233,7 @@ export const ReadingStreamBar: React.FC<ReadingStreamBarProps> = ({
             якорем на экране чтения (шапка сайта здесь скрыта CSS, но не
             размонтирована). См. комментарий у ReadingSettingsProps. */}
         <ReadingSettings />
+        {languagePreferenceEnabled() && <InterfaceLanguageSelector />}
       </div>
     </div>
   );

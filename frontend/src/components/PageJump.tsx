@@ -1,5 +1,8 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import './PageJump.css';
+
+export type PageJumpFailure = string | { missingPage: string };
 
 export interface PageJumpProps {
   /**
@@ -12,7 +15,7 @@ export interface PageJumpProps {
    * текст отказа, если такой страницы нет: тогда поле остаётся открытым, а
    * отказ звучит под ним.
    */
-  onJump: (input: string) => Promise<string | null>;
+  onJump: (input: string) => Promise<PageJumpFailure | null>;
   /**
    * Класс кнопки. По умолчанию — тихий, по ширине прежней доли цифрой: в
    * сжатой панели главы запаса по ширине нет, и полноценная кнопка
@@ -53,9 +56,14 @@ export const PageJump: React.FC<PageJumpProps> = ({
   className = 'page-jump-quiet',
   roman = false,
 }) => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<PageJumpFailure | null>(null);
+  const error =
+    typeof failure === 'object' && failure
+      ? t('jump.missing', { page: failure.missingPage })
+      : failure;
   const [pending, setPending] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -66,13 +74,13 @@ export const PageJump: React.FC<PageJumpProps> = ({
 
   const openField = () => {
     setValue('');
-    setError('');
+    setFailure(null);
     setOpen(true);
   };
 
   const close = () => {
     setOpen(false);
-    setError('');
+    setFailure(null);
   };
 
   useEffect(() => {
@@ -93,7 +101,7 @@ export const PageJump: React.FC<PageJumpProps> = ({
       // открытого поля и встала в него первым знаком.
       event.preventDefault();
       setValue('');
-      setError('');
+      setFailure(null);
       setOpen(true);
     };
     window.addEventListener('keydown', onKey);
@@ -107,7 +115,7 @@ export const PageJump: React.FC<PageJumpProps> = ({
     try {
       const failure = await onJump(value);
       if (failure) {
-        setError(failure);
+        setFailure(failure);
       } else {
         close();
       }
@@ -123,12 +131,12 @@ export const PageJump: React.FC<PageJumpProps> = ({
         type="button"
         className={`${className} page-jump-trigger`}
         aria-label={
-          currentLabel ? `Перейти к странице (сейчас ${currentLabel})` : 'Перейти к странице'
+          currentLabel ? t('jump.toPageCurrent', { page: currentLabel }) : t('jump.toPage')
         }
         aria-keyshortcuts="G"
         onClick={openField}
       >
-        с. {currentLabel ?? '…'}
+        {t('jump.label', { page: currentLabel ?? '…' })}
       </button>
     );
   }
@@ -138,8 +146,8 @@ export const PageJump: React.FC<PageJumpProps> = ({
       <input
         ref={inputRef}
         className="page-jump-input"
-        aria-label="Номер страницы"
-        aria-invalid={error !== '' || undefined}
+        aria-label={t('jump.pageNumber')}
+        aria-invalid={!!error || undefined}
         aria-describedby={error ? 'page-jump-error' : undefined}
         inputMode={roman ? 'text' : 'numeric'}
         enterKeyHint="go"
@@ -152,7 +160,7 @@ export const PageJump: React.FC<PageJumpProps> = ({
         readOnly={pending}
         onChange={(event) => {
           setValue(event.target.value);
-          setError('');
+          setFailure(null);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
