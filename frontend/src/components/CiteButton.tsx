@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { Work } from '../types';
@@ -104,6 +105,7 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
   visiblePage,
   className,
 }) => {
+  const { t } = useTranslation();
   const [hasSelection, setHasSelection] = useState(false);
 
   useEffect(() => {
@@ -200,11 +202,11 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
           'text/html': new Blob([html], { type: 'text/html' }),
         }),
       ]);
-      toast.success(selected ? 'Цитата скопирована' : 'Ссылка скопирована');
+      toast.success(selected ? t('cite.quoteCopied') : t('share.copied'));
     } catch {
       // Запасного пути при отказе буфера нет (решение 13 спеки) — сообщить
       // об этом читателю единственное, что остаётся.
-      toast.error('Не удалось скопировать');
+      toast.error(t('share.copyFailed'));
     }
   };
 
@@ -216,7 +218,7 @@ export const CiteButton: React.FC<CiteButtonProps> = ({
   // не рендерятся вовсе (`visiblePage !== null && (...)`), а не гасят себя.
   if (!hasSelection && visiblePage === null) return null;
 
-  const label = hasSelection ? 'Цитировать' : 'Ссылка';
+  const label = hasSelection ? t('cite.copyQuote') : t('cite.copyLink');
 
   return (
     <button

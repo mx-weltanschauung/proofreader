@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -31,7 +32,9 @@ import {
   readPath,
   workPath,
 } from '../utils/paths';
-import { missingPageMessage, parsePrintedPage } from '../utils/pageJump';
+import type { PageJumpFailure } from '../components/PageJump';
+import { i18n } from '../i18n';
+import { parsePrintedPage } from '../utils/pageJump';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId } from '../utils/pageAnchor';
 import { jumpToAnchor } from '../utils/anchorNav';
@@ -52,6 +55,7 @@ const PREFETCH_MARGIN_PX = 1500;
  * лишь точка входа. Выше неё может быть начало того же абзаца.
  */
 export const WorkRead: React.FC = () => {
+  const { t } = useTranslation('reader');
   const { workId, pageNumber } = useParams<{ workId: string; pageNumber: string }>();
   const { key: locationKey } = useLocation();
   const numericWorkId = numericId(workId);
@@ -59,9 +63,9 @@ export const WorkRead: React.FC = () => {
   if (numericWorkId === null || !Number.isInteger(startPage) || startPage <= 0) {
     return (
       <div className="error-state">
-        <div>Неверный адрес чтения</div>
+        <div>{t('addressInvalid')}</div>
         <Link to="/" className="back-link">
-          ← На главную
+          {t('backHome')}
         </Link>
       </div>
     );
@@ -76,8 +80,9 @@ export const WorkRead: React.FC = () => {
 };
 
 function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; startPage: number }) {
+  const { t } = useTranslation('reader');
   const [work, setWork] = useState<Work | null>(null);
-  const [contextError, setContextError] = useState('');
+  const [contextFailure, setContextFailure] = useState<{ cause: unknown }>();
   const [chapters, setChapters] = useState<Chapter[]>([]);
   // Номера идут на весь поток сразу: окна монтируются по мере чтения, и
   // состояние в каждом из них расходилось бы — выключив номера на сотой
@@ -94,7 +99,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
     work
       ? work.electronic
         ? work.title
-        : `${work.title}, с. ${startPage + work.page_offset}`
+        : t('titleWithPage', { title: work.title, page: startPage + work.page_offset })
       : null,
   );
 
@@ -117,7 +122,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setContextError(apiErrorMessage(err, 'Не удалось загрузить том'));
+        setContextFailure({ cause: err });
       });
 
     return () => {
@@ -150,11 +155,11 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       work && {
         href: (n) => readPath(work, n) + search,
         label: (n) => {
-          if (work.electronic) return 'Раздел';
+          if (work.electronic) return i18n.t('reading.marker.section');
           const folio = printedFolio(n, work);
           return folio && folio !== String(n)
-            ? `Страница ${n}, печатная ${folio}`
-            : `Страница ${n}`;
+            ? i18n.t('reading.marker.printedPage', { number: n, folio })
+            : i18n.t('reading.marker.page', { number: n });
         },
         text: (n) => (work.electronic ? '' : (printedFolio(n, work) ?? String(n))),
       },
@@ -344,10 +349,10 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // глав здесь законны (поток идёт по тому целиком), поэтому граница одна —
   // число полос тома.
   const jumpToPage = useCallback(
-    async (input: string): Promise<string | null> => {
+    async (input: string): Promise<PageJumpFailure | null> => {
       const pageNumber = work ? parsePrintedPage(input, work) : null;
       if (pageNumber === null || pageNumber > stream.totalPages) {
-        return missingPageMessage(input);
+        return { missingPage: input.trim() };
       }
       const loaded = loadedPages.includes(pageNumber);
       if (loaded && jumpToAnchor(pageAnchorId(pageNumber))) return null;
@@ -358,12 +363,12 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
     [work, stream.totalPages, loadedPages, navigate, numericWorkId],
   );
 
-  if (contextError) {
+  if (contextFailure) {
     return (
       <div className="error-state">
-        <div>{contextError}</div>
+        <div>{apiErrorMessage(contextFailure.cause, t('loadVolumeFailed'))}</div>
         <Link to={workPath({ id: numericWorkId, slug: work?.slug })} className="back-link">
-          ← К тому
+          {t('backToVolume')}
         </Link>
       </div>
     );
@@ -372,7 +377,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
   // Первое окно ещё летит: показывать нечего. Ошибка на первом окне — это
   // отказ экрана, а не полоска внизу: текста, который она бы дополняла, нет.
   if (stream.isLoading || !work || !marker) {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.session')}</div>;
   }
 
   if (stream.error && stream.windows.length === 0) {
@@ -380,7 +385,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
       <div className="error-state">
         <div>{stream.error}</div>
         <Link to={workPath(work)} className="back-link">
-          ← К тому
+          {t('backToVolume')}
         </Link>
       </div>
     );
@@ -432,14 +437,14 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         notice={
           paragraph.showAction && (
             <div className="work-read-error">
-              {paragraph.error && <span role="alert">Не удалось загрузить начало абзаца</span>}
+              {paragraph.error && <span role="alert">{t('paragraphStartFailed')}</span>}
               <button
                 type="button"
                 className="btn btn-secondary"
                 disabled={paragraph.loading}
                 onClick={paragraph.loadMore}
               >
-                Показать начало абзаца
+                {t('paragraphStart')}
               </button>
             </div>
           )
@@ -464,7 +469,7 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
 
       {stream.isLoadingMore && (
         <div className="work-read-more" role="status">
-          Загрузка…
+          {t('common:loading.session')}
         </div>
       )}
 
@@ -472,16 +477,16 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
         <div className="work-read-error" role="alert">
           <span>{stream.error}</span>
           <button type="button" className="btn btn-secondary" onClick={stream.retry}>
-            Повторить
+            {t('common:language.retry')}
           </button>
         </div>
       )}
 
       {!stream.hasMore && !stream.error && (
         <div className="work-read-end">
-          <span>Конец работы</span>
+          <span>{t('end')}</span>
           <Link to={workPath(work)} className="back-link">
-            К оглавлению тома
+            {t('contents')}
           </Link>
         </div>
       )}

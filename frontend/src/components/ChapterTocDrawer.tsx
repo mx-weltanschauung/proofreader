@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -50,6 +51,7 @@ const ChapterTocDrawerInner: React.FC<ChapterTocDrawerProps> = ({
   hrefFor,
   activeChapterId,
 }) => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -109,13 +111,13 @@ const ChapterTocDrawerInner: React.FC<ChapterTocDrawerProps> = ({
         className="btn btn-secondary"
         aria-expanded={isOpen}
         onClick={() => setOpen((o) => !o)}
-        aria-label="Оглавление главы"
+        aria-label={t('reading.toc')}
       >
         {/* Короткая подпись на телефоне; полное имя держит aria-label — см.
             .toolbar-label-* в ReadingSurface.css. Заголовок самой шторки
             ниже остаётся полным: там места хватает. */}
-        <span className="toolbar-label-full">Оглавление главы</span>
-        <span className="toolbar-label-short">Оглавление</span>
+        <span className="toolbar-label-full">{t('reading.toc')}</span>
+        <span className="toolbar-label-short">{t('reading.tocShort')}</span>
       </button>
       <FeatureHint id="toc-drawer" anchorRef={toggleRef} />
 
@@ -135,9 +137,14 @@ const ChapterTocDrawerInner: React.FC<ChapterTocDrawerProps> = ({
             >
               <div className="ctoc-head">
                 <h2 className="ctoc-title" id={titleId}>
-                  Оглавление главы
+                  {t('reading.toc')}
                 </h2>
-                <button type="button" className="ctoc-close" aria-label="Закрыть" onClick={close}>
+                <button
+                  type="button"
+                  className="ctoc-close"
+                  aria-label={t('action.close')}
+                  onClick={close}
+                >
                   <span aria-hidden="true">✕</span>
                 </button>
               </div>
@@ -169,7 +176,7 @@ const ChapterTocDrawerInner: React.FC<ChapterTocDrawerProps> = ({
                       <Link
                         to={chapterPath(work, chapter)}
                         className="ctoc-open"
-                        aria-label={`Открыть отдельно: ${chapter.title}`}
+                        aria-label={t('reading.openSection', { title: chapter.title })}
                         onClick={() => setOpen(false)}
                       >
                         <span aria-hidden="true">↗</span>

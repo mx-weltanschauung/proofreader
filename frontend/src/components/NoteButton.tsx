@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { selectionPosition, type SelectionPosition } from '../utils/selectionPosition';
 import { MarginNotePopover } from './MarginNotePopover';
@@ -92,6 +93,7 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
   onCreated,
   className,
 }) => {
+  const { t } = useTranslation();
   const signedIn = useAuth((s) => s.user !== null);
   const [hasSelection, setHasSelection] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -128,28 +130,28 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
         type="button"
         className={className ? `margin-note-button ${className}` : 'margin-note-button'}
         disabled={!hasSelection}
-        aria-label="Заметка"
+        aria-label={t('notes.open')}
         // Гасится по той же причине, что у «Цитировать»: иначе нажатие снимает
         // выделение раньше, чем onClick успевает его прочитать.
         onPointerDown={(e) => e.preventDefault()}
         onClick={onClick}
       >
-        <span className="toolbar-label-full">Заметка</span>
-        <span className="toolbar-label-short">Заметка</span>
+        <span className="toolbar-label-full">{t('notes.open')}</span>
+        <span className="toolbar-label-short">{t('notes.open')}</span>
       </button>
       {opened && (
         <MarginNotePopover
           position={opened.position}
           quote={opened.quote.quote_text}
-          label="Новая заметка"
+          label={t('notes.new')}
         >
           {staff ? (
             <label className="margin-note-kind">
-              Вид записи
+              {t('notes.kind')}
               <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                <option value="personal">Личная</option>
-                <option value="proofreading">Для вычитки</option>
-                <option value="comment">Публичный комментарий</option>
+                <option value="personal">{t('notes.personal')}</option>
+                <option value="proofreading">{t('notes.proofreading')}</option>
+                <option value="comment">{t('notes.public')}</option>
               </select>
             </label>
           ) : (
@@ -159,7 +161,7 @@ export const NoteButton: React.FC<NoteButtonProps> = ({
                 checked={asComment}
                 onChange={(e) => setKind(e.target.checked ? 'comment' : 'personal')}
               />
-              Публичный комментарий (после проверки)
+              {t('notes.publicAfterReview')}
             </label>
           )}
           <MarginNoteEditor

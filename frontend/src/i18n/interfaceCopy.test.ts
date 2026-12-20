@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
-    '../components/{ChapterFacet,ClosedBadge,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,OrganizationShelf,PlayerBar,PrintedPageLookup,RateMenu,ReadingSettings,ScopePicker,ScrollDock,SearchPanel,SearchTrigger}.tsx',
+    '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks}.tsx',
     '../components/help/HelpNotificationBadge.tsx',
-    '../pages/{Catalog,Dashboard,Join,Login,Search,StaffSections}.tsx',
+    '../pages/{Catalog,ChapterView,Dashboard,Join,Login,Search,StaffSections,WorkRead}.tsx',
   ],
   { query: '?raw', import: 'default', eager: true },
 );

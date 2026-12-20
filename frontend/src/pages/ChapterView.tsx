@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { TranslationLinks } from '../components/TranslationLinks';
 import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -55,8 +56,8 @@ import { articleKindLabel, authorsOf } from '../utils/credits';
 import { chapterTypeLabel } from '../utils/chapterTypeLabel';
 import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { jumpToAnchor, markAddress } from '../utils/anchorNav';
-import { plural } from '../utils/volumeLabel';
-import { missingPageMessage, parsePrintedPage, resolvePageJump } from '../utils/pageJump';
+import type { PageJumpFailure } from '../components/PageJump';
+import { parsePrintedPage, resolvePageJump } from '../utils/pageJump';
 import { printedFolio } from '../utils/folio';
 import { ChapterEvents } from '../components/ChapterEvents';
 import { ReadLaterButton } from '../components/ReadLaterButton';
@@ -68,6 +69,7 @@ import { commentThreadId } from '../utils/marginNoteHref';
 import { useVisiblePageHit } from '../hooks/useVisiblePageHit';
 
 export const ChapterView: React.FC = () => {
+  const { t, i18n } = useTranslation('reader');
   // workParam/chapterParam — сырые сегменты адреса (несут слаг); workId и
   // chapterId ниже — разобранные номера для сравнений и вызовов API.
   const { workId: workParam, chapterId: chapterParam } = useParams<{
@@ -94,7 +96,7 @@ export const ChapterView: React.FC = () => {
   const [pagesWithHtml, setPagesWithHtml] = useState<ChapterPage[]>([]);
   const [footnotesHtml, setFootnotesHtml] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
   const [isDroppingCache, setIsDroppingCache] = useState(false);
   const [closure, setClosure] = useState<BadgeClosure | null>(null);
   // Панель «Слушать» раскрыта у конкретной главы: ChapterView не размонтируется
@@ -127,7 +129,7 @@ export const ChapterView: React.FC = () => {
       disabled={reloadingAudio}
       onClick={() => void retryAudio()}
     >
-      {reloadingAudio ? 'Загружаю…' : 'Загрузить снова'}
+      {reloadingAudio ? t('chapter.audioLoading') : t('chapter.audioRetry')}
     </button>
   );
   // Наблюдение за видимой страницей ведёт ReadingSurface — секции порождает
@@ -193,7 +195,7 @@ export const ChapterView: React.FC = () => {
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
       } catch (err: unknown) {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить главу'));
+        if (!cancelled) setFailure({ cause: err });
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -247,12 +249,12 @@ export const ChapterView: React.FC = () => {
         setPagesWithHtml(pagesResponse.data?.pages || []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
-        toast.success(next ? 'Глава закрыта' : 'Глава открыта');
+        toast.success(next ? t('chapter.closed') : t('chapter.opened'));
       } catch (err: unknown) {
-        toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к главе'));
+        toast.error(apiErrorMessage(err, t('chapter.accessFailed')));
       }
     },
-    [workId, chapterId],
+    [workId, chapterId, t],
   );
 
   const toggleChapterScansHidden = useCallback(
@@ -262,12 +264,12 @@ export const ChapterView: React.FC = () => {
         await chaptersApi.setScansHidden(workId, chapterId, next, reason);
         const { data } = await chaptersApi.get(workId, chapterId);
         setChapter(data);
-        toast.success(next ? 'Сканы главы скрыты' : 'Сканы главы открыты');
+        toast.success(next ? t('chapter.scansHidden') : t('chapter.scansVisible'));
       } catch (err: unknown) {
-        toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к сканам главы'));
+        toast.error(apiErrorMessage(err, t('chapter.scansFailed')));
       }
     },
-    [workId, chapterId],
+    [workId, chapterId, t],
   );
 
   // Кэш главы держит текст до часа — ручной сброс доступен в панели.
@@ -285,13 +287,13 @@ export const ChapterView: React.FC = () => {
       const pagesResponse = await chaptersApi.listPages(workId, chapterId);
       setPagesWithHtml(pagesResponse.data.pages || []);
       setFootnotesHtml(pagesResponse.data.footnotes_html || '');
-      toast.success('Кэш главы сброшен');
+      toast.success(t('chapter.cacheCleared'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось сбросить кэш главы'));
+      toast.error(apiErrorMessage(err, t('chapter.cacheFailed')));
     } finally {
       setIsDroppingCache(false);
     }
-  }, [workId, chapterId]);
+  }, [workId, chapterId, t]);
 
   // Соседи — только сёстры. Плоский обход всего тома выдавал за «следующую»
   // главу первого ребёнка открытой.
@@ -329,7 +331,7 @@ export const ChapterView: React.FC = () => {
         (await proofreadAPI.create(workId, chapterId));
       navigate(`/proofread/runs/${run.id}`);
     } catch {
-      toast.error('Не удалось открыть проверку главы');
+      toast.error(t('chapter.proofreadingFailed'));
     } finally {
       setOpeningRun(false);
     }
@@ -423,10 +425,10 @@ export const ChapterView: React.FC = () => {
   // главой (содержание, колофон) открывается отдельной полосой, и только
   // тогда нужна карта полос тома — отличить такую от несуществующей.
   const jumpToPage = useCallback(
-    async (input: string): Promise<string | null> => {
-      if (!work || workId === null) return missingPageMessage(input);
+    async (input: string): Promise<PageJumpFailure | null> => {
+      if (!work || workId === null) return { missingPage: input.trim() };
       const pageNumber = parsePrintedPage(input, work);
-      if (pageNumber === null) return missingPageMessage(input);
+      if (pageNumber === null) return { missingPage: input.trim() };
       const target = resolvePageJump(pageNumber, allChapters, (n) =>
         pagesWithHtml.some((page) => page.page_number === n),
       );
@@ -443,7 +445,7 @@ export const ChapterView: React.FC = () => {
       try {
         const map = await worksApi.pageMap(workId);
         if (!map.data.some((entry) => entry.page_number === pageNumber)) {
-          return missingPageMessage(input);
+          return { missingPage: input.trim() };
         }
       } catch {
         // Карта не пришла — проверять нечем, но и отказывать не в чем: экран
@@ -524,7 +526,12 @@ export const ChapterView: React.FC = () => {
     chapterId,
     !isLoading && pagesWithHtml.length > 0 && chapter?.id === chapterId,
   );
-  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(readingTime);
+  const { totalReadingTime, remainingReadingTime } = readingTimeLabels(readingTime, {
+    locale: i18n.language,
+    belowMinute: t('chapter.timeBelowMinute'),
+    done: t('chapter.timeDone'),
+    remaining: (duration) => t('chapter.timeRemaining', { duration }),
+  });
   useVisiblePageHit(
     workId,
     visiblePage,
@@ -570,18 +577,20 @@ export const ChapterView: React.FC = () => {
   );
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка главы…</div>;
+    return <div className="loading-state">{t('chapter.loading')}</div>;
   }
 
   // workId === null / chapterId === null сюда практически никогда не доходят
   // отдельно от !chapter (главу без разобранных номеров загрузчик и не
   // запускал), но добавлены в условие ради сужения типов: дальше по функции
   // workId и chapterId используются как обычные number, без запасных `?? `.
-  if (error || !chapter || !work || workId === null || chapterId === null) {
+  if (failure || !chapter || !work || workId === null || chapterId === null) {
     const first = pageNumberFromHash(location.hash);
     return (
       <div className="error-state">
-        <div>{error || 'Глава не найдена'}</div>
+        <div>
+          {failure ? apiErrorMessage(failure.cause, t('chapter.failed')) : t('chapter.notFound')}
+        </div>
         {workId !== null && first !== undefined && quote && (
           <QuoteContextLink workId={workId} page={first} />
         )}
@@ -589,7 +598,7 @@ export const ChapterView: React.FC = () => {
           to={workId !== null ? workPath({ id: workId, slug: work?.slug }) : '/'}
           className="back-link"
         >
-          ← Назад
+          {t('chapter.back')}
         </Link>
       </div>
     );
@@ -598,7 +607,7 @@ export const ChapterView: React.FC = () => {
   // Один узел на оба места: ReadingSurface рисует навигацию и над текстом, и
   // под ним.
   const chapterNav = (prevChapter || nextChapter) && (
-    <nav className="chapter-nav" aria-label="Переход по главам">
+    <nav className="chapter-nav" aria-label={t('chapter.nav')}>
       {prevChapter ? (
         <Link to={chapterAddress(work, prevChapter)} className="chapter-nav-prev">
           ← {prevChapter.title}
@@ -685,10 +694,10 @@ export const ChapterView: React.FC = () => {
               // У номера журнала глава без вида статьи — рубрика
               // («Критика и библиография»), а не «глава» тома.
               const badge = chapter.article_kind
-                ? articleKindLabel(chapter.article_kind)
+                ? articleKindLabel(chapter.article_kind, t)
                 : work.journal_issue
-                  ? 'рубрика'
-                  : chapterTypeLabel(chapter.type);
+                  ? t('chapter.rubric')
+                  : chapterTypeLabel(chapter.type, t);
               return badge ? <div className="chapter-type-badge">{badge}</div> : null;
             })()}
             <h1>
@@ -696,7 +705,9 @@ export const ChapterView: React.FC = () => {
               {chapterClosedInEffect && <ClosedBadge closure={closure} />}
             </h1>
             {user?.role === 'administrator' && workId !== null && chapterId !== null && (
-              <Link to={`/admin/stats?work=${workId}&chapter=${chapterId}`}>Статистика полос</Link>
+              <Link to={`/admin/stats?work=${workId}&chapter=${chapterId}`}>
+                {t('chapter.statistics')}
+              </Link>
             )}
             {workId != null && chapterId != null && (
               <ChapterEvents workId={workId} chapterId={chapterId} />
@@ -725,18 +736,17 @@ export const ChapterView: React.FC = () => {
             <div className="chapter-meta">
               {!work.electronic && (
                 <span>
-                  Страницы {chapter.start_page}—{chapter.end_page}
+                  {t('chapter.pageRange', { from: chapter.start_page, to: chapter.end_page })}
                 </span>
               )}
               <span>
-                {plural(
-                  pagesWithHtml.length,
-                  work.electronic
-                    ? ['раздел', 'раздела', 'разделов']
-                    : ['страница', 'страницы', 'страниц'],
-                )}
+                {t(work.electronic ? 'chapter.sections' : 'common:edition.pageCount', {
+                  count: pagesWithHtml.length,
+                })}
               </span>
-              {totalReadingTime && <span>{totalReadingTime} чтения</span>}
+              {totalReadingTime && (
+                <span>{t('chapter.timeTotal', { duration: totalReadingTime })}</span>
+              )}
             </div>
             {!chapterClosedInEffect && (
               <HelpContext
@@ -747,13 +757,13 @@ export const ChapterView: React.FC = () => {
               <ReadLaterButton target={{ kind: 'chapter', id: chapter.id }} title={chapter.title} />
               {!chapterClosedInEffect && (
                 <Link className="btn btn-secondary" to={manualChapterPath(chapter.id)}>
-                  Вычитать главу вручную
+                  {t('chapter.proofread')}
                 </Link>
               )}
               {!chapterClosedInEffect &&
                 (user?.role === 'reader' ? (
                   <button className="btn btn-secondary" disabled={openingRun} onClick={openRun}>
-                    Помочь с вычиткой
+                    {t('chapter.helpProofread')}
                   </button>
                 ) : (
                   !user && (
@@ -761,12 +771,12 @@ export const ChapterView: React.FC = () => {
                       className="btn btn-secondary"
                       to={joinPathFor(location.pathname, location.search)}
                     >
-                      Помочь с вычиткой
+                      {t('chapter.helpProofread')}
                     </Link>
                   )
                 ))}
               <Link to={readPath(work, chapter.start_page)} className="btn btn-secondary">
-                Читать потоком
+                {t('chapter.stream')}
               </Link>
               {(hasAudio || canEdit(user)) && (
                 <button
@@ -775,7 +785,7 @@ export const ChapterView: React.FC = () => {
                   aria-expanded={listenOpen}
                   onClick={() => setListenFor(listenOpen ? null : chapterId)}
                 >
-                  Слушать
+                  {t('common:player.play')}
                 </button>
               )}
               {/* Бэкенд строго числовой (см. спеку) — адрес API строится из
@@ -825,12 +835,12 @@ export const ChapterView: React.FC = () => {
                     onClick={dropChapterCache}
                     disabled={isDroppingCache}
                   >
-                    {isDroppingCache ? 'Сбрасываю…' : 'Сбросить кэш главы'}
+                    {isDroppingCache ? t('chapter.cacheClearing') : t('chapter.clearCache')}
                   </button>
                   {/* Без звука тома дорожки главы неизвестны, и кнопка
                       звала бы озвучить заново уже озвученное. */}
                   {audioUnknown ? (
-                    <span className="audio-queue-state">Звук тома не загрузился</span>
+                    <span className="audio-queue-state">{t('chapter.audioLoadFailed')}</span>
                   ) : (
                     <AudioQueueControl
                       workId={workId}
@@ -848,8 +858,7 @@ export const ChapterView: React.FC = () => {
               // прикрепил бы повторно то, что уже лежит.
               <div className="audio-panel">
                 <p role="alert" className="audio-panel-unsupported">
-                  Звук не загрузился — какие записи у главы уже есть, сейчас не видно.{' '}
-                  {retryAudioButton}
+                  {t('chapter.audioUnavailable')} {retryAudioButton}
                 </p>
               </div>
             )}
@@ -868,7 +877,7 @@ export const ChapterView: React.FC = () => {
                     <>
                       {audioFailed && (
                         <p role="alert" className="audio-panel-unsupported">
-                          Звук не перечитался — списки выше могут быть неполными. {retryAudioButton}
+                          {t('chapter.audioRefreshFailed')} {retryAudioButton}
                         </p>
                       )}
                       <RecordingManager

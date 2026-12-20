@@ -133,7 +133,7 @@ function CompositionResults({
               <div className="search-volume-meta">
                 {[
                   card.state && compositionStates[card.state],
-                  card.languages.map(translationLanguage).join(', '),
+                  card.languages.map((tag) => translationLanguage(tag)).join(', '),
                   plural(card.publication_count, ['публикация', 'публикации', 'публикаций']),
                 ]
                   .filter(Boolean)

@@ -448,12 +448,30 @@ function App() {
                     </RequireRole>
                   }
                 />
-                <Route path="/works/:workId/read/:pageNumber" element={<WorkRead />} />
+                <Route
+                  path="/works/:workId/read/:pageNumber"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/works/:workId/read/:pageNumber']}
+                    >
+                      <WorkRead />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/proofread/one" element={<ManualProofreading />} />
                 <Route path="/proofread/chapters/:chapterId" element={<ManualProofreading />} />
                 <Route path="/proofread/tasks/:taskId" element={<ManualProofreading />} />
                 <Route path="/proofread/runs/:runId" element={<ProofreadChapter />} />
-                <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
+                <Route
+                  path="/works/:workId/chapters/:chapterId"
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/works/:workId/chapters/:chapterId']}
+                    >
+                      <ChapterView />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/documents" element={<DocumentList />} />
                 {/* Создание и правка своего разбора доступны любому вошедшему,
                     не только персоналу — mayEditDocument на сервере решает по

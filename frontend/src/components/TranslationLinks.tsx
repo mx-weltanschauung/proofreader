@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, canEdit } from '../hooks/useAuth';
@@ -16,6 +17,7 @@ export function TranslationLinks({
   from,
   to = from,
 }: Scope & { work: { id: number; slug?: string } }) {
+  const { t, i18n } = useTranslation();
   const user = useAuth((state) => state.user);
   const scopeKey = `${work.id}/${chapter ?? ''}/${from ?? ''}/${to ?? ''}/${user?.id ?? ''}/${user?.role ?? ''}`;
   const [result, setResult] = useState<{ key: string; items: TranslationLink[] }>();
@@ -40,7 +42,7 @@ export function TranslationLinks({
     start.set('to', String(to));
   }
   return (
-    <nav aria-label="Переводы" className="translation-links">
+    <nav aria-label={t('reading.translations')} className="translation-links">
       {items.length > 0 && (
         <ul>
           {items.map((item, index) => {
@@ -52,20 +54,30 @@ export function TranslationLinks({
             return (
               <li key={`${item.id}/${index}`}>
                 <Link to={url}>
-                  {item.original ? 'Оригинал' : translationLanguage(item.language)} · {item.title}
+                  {t('reading.translationLink', {
+                    language: item.original
+                      ? t('reading.original')
+                      : translationLanguage(item.language, i18n.language),
+                    title: item.title,
+                  })}
                   {item.target_work_id &&
                     item.place?.from !== undefined &&
-                    ` · с. ${item.place.from}${item.place.from !== item.place.to ? `–${item.place.to}` : ''}`}
+                    (item.place.from === item.place.to
+                      ? t('reading.translationPage', { page: item.place.from })
+                      : t('reading.translationPages', {
+                          from: item.place.from,
+                          to: item.place.to,
+                        }))}
                 </Link>
                 {item.translator && <span> · {item.translator}</span>}
                 {item.credit && <span> · {item.credit}</span>}
-                {!item.published && <span> · Черновик</span>}
+                {!item.published && <span> · {t('reading.translationDraft')}</span>}
                 {editor && item.target_work_id && (
                   <>
                     {' '}
                     ·{' '}
                     <Link to={translationPath({ id: item.source_work_id }, item.id)}>
-                      Соответствия
+                      {t('reading.alignments')}
                     </Link>
                   </>
                 )}
@@ -74,7 +86,9 @@ export function TranslationLinks({
           })}
         </ul>
       )}
-      {editor && <Link to={translationPath(work, 'new', start)}>Добавить перевод</Link>}
+      {editor && (
+        <Link to={translationPath(work, 'new', start)}>{t('reading.addTranslation')}</Link>
+      )}
     </nav>
   );
 }
