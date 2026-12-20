@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -27,6 +28,8 @@ function payload(list: EditionHighlight[]) {
  * список целиком — так же устроен и PUT на сервере.
  */
 export const EditionHighlightsEdit: React.FC = () => {
+  const { t } = useTranslation('editor');
+  const { t: translateCommon } = useTranslation();
   const { id: idParam } = useParams<{ id: string }>();
   const id = numericId(idParam);
 
@@ -37,14 +40,17 @@ export const EditionHighlightsEdit: React.FC = () => {
   const [pickVolume, setPickVolume] = useState('');
   const [chapters, setChapters] = useState<{ chapter: Chapter; depth: number }[]>([]);
   const [pickChapter, setPickChapter] = useState('');
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [isLoading, setIsLoading] = useState(true);
   // Первичная загрузка не удалась: пустой черновик сохранять нельзя — PUT
   // заменяет список целиком и стёр бы настоящий.
   const [loadFailed, setLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  useDocumentTitle(edition ? `Избранное — ${edition.title}` : 'Избранное собрания');
+  useDocumentTitle(
+    edition ? t('highlights.title', { title: edition.title }) : t('highlights.heading'),
+  );
 
   useEffect(() => {
     if (id === null) return;
@@ -61,7 +67,7 @@ export const EditionHighlightsEdit: React.FC = () => {
         setDraft(h.data);
       } catch (err: unknown) {
         setLoadFailed(true);
-        setError(apiErrorMessage(err, 'Не удалось загрузить избранное'));
+        setFailure({ key: 'highlights.loadFailed', cause: err });
       } finally {
         setIsLoading(false);
       }
@@ -80,7 +86,7 @@ export const EditionHighlightsEdit: React.FC = () => {
         const { data } = await chaptersApi.list(Number(pickVolume));
         if (!ignore) setChapters(pickableChapters(data ?? []));
       } catch (err: unknown) {
-        if (!ignore) setError(apiErrorMessage(err, 'Не удалось загрузить главы тома'));
+        if (!ignore) setFailure({ key: 'highlights.chaptersFailed', cause: err });
       }
     };
     void load();
@@ -89,8 +95,8 @@ export const EditionHighlightsEdit: React.FC = () => {
     };
   }, [pickVolume]);
 
-  if (id === null) return <div className="error-message">Неверный адрес собрания</div>;
-  if (isLoading) return <div className="loading-state">Загружаем избранное…</div>;
+  if (id === null) return <div className="error-message">{t('highlights.invalidEdition')}</div>;
+  if (isLoading) return <div className="loading-state">{t('highlights.loading')}</div>;
 
   if (loadFailed) {
     return (
@@ -116,10 +122,10 @@ export const EditionHighlightsEdit: React.FC = () => {
     const picked = chapters.find((x) => x.chapter.id === Number(pickChapter))?.chapter;
     if (!volume || !picked) return;
     if (draft.some((h) => h.chapter_id === picked.id)) {
-      setError('Эта глава уже в избранном');
+      setFailure({ key: 'highlights.duplicate' });
       return;
     }
-    setError('');
+    setFailure(null);
     setDraft([
       ...draft,
       {
@@ -145,14 +151,14 @@ export const EditionHighlightsEdit: React.FC = () => {
 
   const save = async () => {
     setIsSaving(true);
-    setError('');
+    setFailure(null);
     try {
       const { data } = await editionsApi.saveHighlights(id, payload(draft));
       setSaved(data);
       setDraft(data);
-      toast.success('Избранное сохранено');
+      toast.success(t('highlights.saved'));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить избранное'));
+      setFailure({ key: 'highlights.saveFailed', cause: err });
     } finally {
       setIsSaving(false);
     }
@@ -165,11 +171,11 @@ export const EditionHighlightsEdit: React.FC = () => {
           ← {edition.title}
         </Link>
       )}
-      <h1>Избранное собрания</h1>
+      <h1>{t('highlights.heading')}</h1>
 
-      <section aria-label="Предпросмотр" className="highlights-edit-preview">
+      <section aria-label={t('highlights.preview')} className="highlights-edit-preview">
         <EditionHighlights highlights={draft} />
-        {draft.length === 0 && <p>Избранного нет — на главной будет только ряд томов.</p>}
+        {draft.length === 0 && <p>{t('highlights.empty')}</p>}
       </section>
 
       {error && <div className="error-message">{error}</div>}
@@ -180,7 +186,7 @@ export const EditionHighlightsEdit: React.FC = () => {
           return (
             <li key={h.chapter_id} className="highlights-edit-item">
               <label>
-                <span className="visually-hidden">Подпись: {name}</span>
+                <span className="visually-hidden">{t('highlights.caption', { name })}</span>
                 <input
                   type="text"
                   value={h.label}
@@ -192,14 +198,14 @@ export const EditionHighlightsEdit: React.FC = () => {
                 />
               </label>
               <span className="highlights-edit-source">
-                {highlightCoordinate(h)} · {h.chapter_title}
+                {highlightCoordinate(h, translateCommon)} · {h.chapter_title}
               </span>
               <span className="highlights-edit-buttons">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={at === 0}
-                  aria-label={`Выше: ${name}`}
+                  aria-label={t('form.moveUp', { name })}
                   onClick={() => move(at, -1)}
                 >
                   ↑
@@ -208,7 +214,7 @@ export const EditionHighlightsEdit: React.FC = () => {
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={at === draft.length - 1}
-                  aria-label={`Ниже: ${name}`}
+                  aria-label={t('form.moveDown', { name })}
                   onClick={() => move(at, 1)}
                 >
                   ↓
@@ -216,7 +222,7 @@ export const EditionHighlightsEdit: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  aria-label={`Убрать: ${name}`}
+                  aria-label={t('form.removeNamed', { name })}
                   onClick={() => setDraft(draft.filter((_, i) => i !== at))}
                 >
                   ×
@@ -228,33 +234,33 @@ export const EditionHighlightsEdit: React.FC = () => {
       </ol>
 
       <fieldset className="highlights-edit-add">
-        <legend>Добавить работу</legend>
+        <legend>{t('highlights.addWork')}</legend>
         {/* Подпись отдельно от select, а не обёрткой: обёрнутая метка вбирает
             в своё имя и текст всех опций. */}
-        <label htmlFor="highlights-volume">Том</label>
+        <label htmlFor="highlights-volume">{t('highlights.volume')}</label>
         <select
           id="highlights-volume"
           value={pickVolume}
           onChange={(e) => changeVolume(e.target.value)}
         >
-          <option value="">— выберите том —</option>
+          <option value="">{t('highlights.selectVolume')}</option>
           {volumes.map((v) => {
-            const label = volumeLabel(v);
+            const label = volumeLabel(v, translateCommon);
             return (
               <option key={v.id} value={v.id}>
-                {`${volumeName(v)}${label ? `. ${label}` : ''}`}
+                {`${volumeName(v, translateCommon)}${label ? `. ${label}` : ''}`}
               </option>
             );
           })}
         </select>
-        <label htmlFor="highlights-chapter">Глава</label>
+        <label htmlFor="highlights-chapter">{t('highlights.chapter')}</label>
         <select
           id="highlights-chapter"
           value={pickChapter}
           disabled={chapters.length === 0}
           onChange={(e) => setPickChapter(e.target.value)}
         >
-          <option value="">— выберите главу —</option>
+          <option value="">{t('highlights.selectChapter')}</option>
           {chapters.map(({ chapter, depth }) => (
             <option key={chapter.id} value={chapter.id}>
               {`${'  '.repeat(depth)}${chapterLabel(chapter.title)}`}
@@ -267,10 +273,10 @@ export const EditionHighlightsEdit: React.FC = () => {
           disabled={full || pickChapter === ''}
           onClick={add}
         >
-          Добавить
+          {t('highlights.add')}
         </button>
         {full && (
-          <p className="highlights-edit-note">В избранном не больше {MAX_HIGHLIGHTS} работ.</p>
+          <p className="highlights-edit-note">{t('highlights.limit', { count: MAX_HIGHLIGHTS })}</p>
         )}
       </fieldset>
 
@@ -280,7 +286,7 @@ export const EditionHighlightsEdit: React.FC = () => {
         disabled={!dirty || isSaving}
         onClick={() => void save()}
       >
-        Сохранить
+        {t('work.save')}
       </button>
     </div>
   );

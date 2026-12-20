@@ -527,7 +527,9 @@ function App() {
                   path="/works/:workId/chapters/new"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <ChapterForm />
+                      <TranslationScope namespace={routeNamespaces['/works/:workId/chapters/new']}>
+                        <ChapterForm />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -535,7 +537,11 @@ function App() {
                   path="/works/:workId/chapters/:chapterId/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <ChapterForm />
+                      <TranslationScope
+                        namespace={routeNamespaces['/works/:workId/chapters/:chapterId/edit']}
+                      >
+                        <ChapterForm />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -651,7 +657,9 @@ function App() {
                   path="/editions/new"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <EditionForm />
+                      <TranslationScope namespace={routeNamespaces['/editions/new']}>
+                        <EditionForm />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -659,7 +667,9 @@ function App() {
                   path="/editions/:id/edit"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <EditionForm />
+                      <TranslationScope namespace={routeNamespaces['/editions/:id/edit']}>
+                        <EditionForm />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -667,7 +677,9 @@ function App() {
                   path="/editions/:id/highlights"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <EditionHighlightsEdit />
+                      <TranslationScope namespace={routeNamespaces['/editions/:id/highlights']}>
+                        <EditionHighlightsEdit />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

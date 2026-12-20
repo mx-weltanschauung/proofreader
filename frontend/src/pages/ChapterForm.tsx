@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -48,6 +49,7 @@ function flattenChapters(
 }
 
 export const ChapterForm: React.FC = () => {
+  const { t } = useTranslation('editor');
   // workParam/chapterParam — сырые сегменты адреса; workId/chapterId ниже —
   // разобранные номера для вызовов API. Ссылки экрана строятся построителем
   // (workPath) из разобранного workId и слага загруженной работы — сырой
@@ -75,7 +77,15 @@ export const ChapterForm: React.FC = () => {
   const [isJournal, setIsJournal] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error =
+    failure?.key === 'chapter.creditFailed'
+      ? t('chapter.creditFailed', {
+          error: apiErrorMessage(failure.cause, t('chapter.serverError')),
+        })
+      : failure
+        ? apiErrorMessage(failure.cause, t(failure.key))
+        : '';
 
   // isEditMode выводится из РАЗОБРАННОГО chapterId, а не из сырого
   // chapterParam: submit-ветка (ниже) тоже смотрит на chapterId, и оба
@@ -123,7 +133,7 @@ export const ChapterForm: React.FC = () => {
           );
         }
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить данные'));
+        setFailure({ key: 'chapter.loadFailed', cause: err });
       } finally {
         setIsLoading(false);
       }
@@ -140,17 +150,17 @@ export const ChapterForm: React.FC = () => {
     if (workId === null) return;
 
     if (!chapter.title || !chapter.type) {
-      setError('Нужны заглавие и тип');
+      setFailure({ key: 'chapter.required' });
       return;
     }
 
     if (chapter.start_page! > chapter.end_page!) {
-      setError('Начальная страница должна быть не больше конечной');
+      setFailure({ key: 'chapter.pageOrder' });
       return;
     }
 
     setIsSaving(true);
-    setError('');
+    setFailure(null);
 
     try {
       // credits приезжают в ответе GET и в тело PUT главы не нужны (подпись
@@ -192,19 +202,17 @@ export const ChapterForm: React.FC = () => {
               .map(({ role, printed, person_id }) => ({ role, printed, person_id })),
           );
         } catch (err: unknown) {
-          setError(
-            `Глава сохранена, подпись не сохранилась: ${apiErrorMessage(err, 'ошибка сервера')}`,
-          );
+          setFailure({ key: 'chapter.creditFailed', cause: err });
           return;
         }
       }
-      toast.success(chapterId !== null ? 'Глава изменена' : 'Глава создана');
+      toast.success(chapterId !== null ? t('chapter.saved') : t('chapter.created'));
       // work уже загружен (иначе форма не отрисовалась бы), но handleSubmit —
       // отдельное замыкание, и TS не пронесёт туда сужение до non-null из
       // JSX-веток ниже; поэтому слаг берётся через work?.slug, а не work.slug.
       navigate(workPath({ id: workId, slug: work?.slug }));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить главу'));
+      setFailure({ key: 'chapter.saveFailed', cause: err });
     } finally {
       setIsSaving(false);
     }
@@ -215,15 +223,15 @@ export const ChapterForm: React.FC = () => {
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.route')}</div>;
   }
 
   if (!work) {
     return (
       <div className="error-state">
-        <div>Работа не найдена</div>
+        <div>{t('work.notFound')}</div>
         <Link to="/" className="back-link">
-          ← Назад
+          {t('chapter.back')}
         </Link>
       </div>
     );
@@ -235,9 +243,9 @@ export const ChapterForm: React.FC = () => {
   if (chapterParam && chapterId === null) {
     return (
       <div className="error-state">
-        <div>Глава не найдена</div>
+        <div>{t('chapter.notFound')}</div>
         <Link to={workPath(work)} className="back-link">
-          ← К работе
+          {t('chapter.backWork')}
         </Link>
       </div>
     );
@@ -248,9 +256,9 @@ export const ChapterForm: React.FC = () => {
   if (!canEdit) {
     return (
       <div className="error-state">
-        <div>Нет прав на правку глав</div>
+        <div>{t('chapter.noAccess')}</div>
         <Link to={workPath(work)} className="back-link">
-          ← К работе
+          {t('chapter.backWork')}
         </Link>
       </div>
     );
@@ -261,32 +269,32 @@ export const ChapterForm: React.FC = () => {
   return (
     <div className="chapter-form-container">
       <Link to={workPath(work)} className="back-link">
-        ← К работе
+        {t('chapter.backWork')}
       </Link>
 
       <div className="chapter-form-card">
-        <h1>{isEditMode ? 'Изменить главу' : 'Новая глава'}</h1>
-        <p className="work-title">для «{work.title}»</p>
+        <h1>{isEditMode ? t('chapter.edit') : t('chapter.new')}</h1>
+        <p className="work-title">{t('chapter.inWork', { title: work.title })}</p>
 
         {error && <div className="error-message">{error}</div>}
 
         <form onSubmit={handleSubmit} className="chapter-form">
           <div className="form-group">
             <label htmlFor="title">
-              Заглавие <span className="required">*</span>
+              {t('chapter.title')} <span className="required">*</span>
             </label>
             <input
               id="title"
               type="text"
               value={chapter.title || ''}
               onChange={(e) => handleInputChange('title', e.target.value)}
-              placeholder="Заглавие главы"
+              placeholder={t('chapter.titleExample')}
               required
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="parent_id">Родительская глава</label>
+            <label htmlFor="parent_id">{t('chapter.parent')}</label>
             <select
               id="parent_id"
               value={chapter.parent_id ?? ''}
@@ -294,19 +302,19 @@ export const ChapterForm: React.FC = () => {
                 handleInputChange('parent_id', e.target.value ? parseInt(e.target.value) : null)
               }
             >
-              <option value="">Без родителя (верхний уровень)</option>
+              <option value="">{t('chapter.noParent')}</option>
               {availableParents.map((parent) => (
                 <option key={parent.id} value={parent.id}>
                   {'—'.repeat(parent.depth)} {parent.title}
                 </option>
               ))}
             </select>
-            <p className="form-help-text">Выберите родителя, чтобы сделать эту главу вложенной</p>
+            <p className="form-help-text">{t('chapter.parentHelp')}</p>
           </div>
 
           <div className="form-group">
             <label htmlFor="type">
-              Тип <span className="required">*</span>
+              {t('chapter.type')} <span className="required">*</span>
             </label>
             <select
               id="type"
@@ -314,9 +322,9 @@ export const ChapterForm: React.FC = () => {
               onChange={(e) => handleInputChange('type', e.target.value)}
               required
             >
-              {TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {chapterTypeLabel(t)}
+              {TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {chapterTypeLabel(type, t)}
                 </option>
               ))}
             </select>
@@ -324,7 +332,7 @@ export const ChapterForm: React.FC = () => {
 
           {isJournal && (
             <div className="form-group">
-              <label htmlFor="article_kind">Вид статьи</label>
+              <label htmlFor="article_kind">{t('chapter.articleKind')}</label>
               <select
                 id="article_kind"
                 value={chapter.article_kind ?? ''}
@@ -335,10 +343,10 @@ export const ChapterForm: React.FC = () => {
                   }))
                 }
               >
-                <option value="">не статья (рубрика)</option>
+                <option value="">{t('chapter.noArticle')}</option>
                 {ARTICLE_KINDS.map((k) => (
                   <option key={k} value={k}>
-                    {k.replace('_', ' ')}
+                    {t(`common:reading.articleKind.${k}`)}
                   </option>
                 ))}
               </select>
@@ -346,11 +354,11 @@ export const ChapterForm: React.FC = () => {
           )}
           {(isJournal || chapter.type === 'story') && (
             <fieldset className="form-group chapter-credits-editor">
-              <legend>Подпись</legend>
+              <legend>{t('chapter.byline')}</legend>
               {credits.map((c, i) => (
                 <div key={i} className="chapter-credit-row">
                   <select
-                    aria-label={`Роль ${i + 1}`}
+                    aria-label={t('chapter.roleAt', { number: i + 1 })}
                     value={c.role}
                     onChange={(e) =>
                       setCredits((cs) =>
@@ -360,11 +368,11 @@ export const ChapterForm: React.FC = () => {
                       )
                     }
                   >
-                    <option value="author">автор</option>
-                    <option value="translator">переводчик</option>
+                    <option value="author">{t('chapter.author')}</option>
+                    <option value="translator">{t('chapter.translator')}</option>
                   </select>
                   <input
-                    aria-label={`Подпись ${i + 1}`}
+                    aria-label={t('chapter.bylineAt', { number: i + 1 })}
                     value={c.printed}
                     onChange={(e) =>
                       setCredits((cs) =>
@@ -397,7 +405,7 @@ export const ChapterForm: React.FC = () => {
                     className="btn btn-secondary btn-sm"
                     onClick={() => setCredits((cs) => cs.filter((_, j) => j !== i))}
                   >
-                    Убрать
+                    {t('form.remove')}
                   </button>
                 </div>
               ))}
@@ -417,19 +425,16 @@ export const ChapterForm: React.FC = () => {
                   ])
                 }
               >
-                Добавить подпись
+                {t('chapter.addCredit')}
               </button>
-              <p className="form-help-text">
-                Человек — из поиска по фамилии; без человека подпись остаётся печатным текстом и на
-                страницу автора не ведёт.
-              </p>
+              <p className="form-help-text">{t('chapter.creditHelp')}</p>
             </fieldset>
           )}
 
           <div className="form-row">
             <div className="form-group">
               <label htmlFor="order_number">
-                Порядковый номер <span className="required">*</span>
+                {t('chapter.order')} <span className="required">*</span>
               </label>
               <input
                 id="order_number"
@@ -443,7 +448,7 @@ export const ChapterForm: React.FC = () => {
 
             <div className="form-group">
               <label htmlFor="start_page">
-                Начальная страница <span className="required">*</span>
+                {t('chapter.first')} <span className="required">*</span>
               </label>
               <input
                 id="start_page"
@@ -457,7 +462,7 @@ export const ChapterForm: React.FC = () => {
 
             <div className="form-group">
               <label htmlFor="end_page">
-                Конечная страница <span className="required">*</span>
+                {t('chapter.last')} <span className="required">*</span>
               </label>
               <input
                 id="end_page"
@@ -477,10 +482,10 @@ export const ChapterForm: React.FC = () => {
               className="cancel-button"
               disabled={isSaving}
             >
-              Отмена
+              {t('work.cancel')}
             </button>
             <button type="submit" className="submit-button" disabled={isSaving}>
-              {isSaving ? 'Сохранение…' : isEditMode ? 'Сохранить' : 'Создать главу'}
+              {isSaving ? t('work.saving') : isEditMode ? t('work.save') : t('chapter.create')}
             </button>
           </div>
         </form>
