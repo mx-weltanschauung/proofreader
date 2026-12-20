@@ -413,7 +413,13 @@ function App() {
                 />
                 <Route
                   path="/works/:workId/translations/:translationId"
-                  element={<TranslationView />}
+                  element={
+                    <TranslationScope
+                      namespace={routeNamespaces['/works/:workId/translations/:translationId']}
+                    >
+                      <TranslationView />
+                    </TranslationScope>
+                  }
                 />
                 <Route
                   path="/p/:edition/:volume/:folio"

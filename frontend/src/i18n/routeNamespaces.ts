@@ -13,6 +13,7 @@ export const routeNamespaces = {
   '/admin/settings': 'admin',
   '/p/:edition/:volume/:folio': 'reader',
   '/works/:workId/pages/:pageNumber': 'reader',
+  '/works/:workId/translations/:translationId': 'translations',
   '/works/:workId/read/:pageNumber': 'reader',
   '/works/:workId/chapters/:chapterId': 'reader',
   '/vne-sobraniy': 'catalog',

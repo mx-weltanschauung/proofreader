@@ -1,5 +1,12 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import React from 'react';
-import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
+import MDEditor, {
+  getCommands,
+  getExtraCommands,
+  type ICommand,
+  type RefMDEditor,
+} from '@uiw/react-md-editor';
 import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
@@ -38,6 +45,27 @@ interface MarkdownEditorProps {
   previewDocumentCuts?: boolean;
 }
 
+function translateCommand(command: ICommand, t: TFunction): ICommand {
+  if (!command.buttonProps || !command.name) return command;
+  const heading = /^heading([1-6])$/.exec(command.name);
+  const title = heading
+    ? t('markdown.command.heading', { level: heading[1] })
+    : t(`markdown.command.${command.name}`, { defaultValue: command.buttonProps.title });
+  const localized = {
+    ...command,
+    buttonProps: { ...command.buttonProps, title, 'aria-label': title },
+    icon:
+      heading && command.icon ? React.cloneElement(command.icon, undefined, title) : command.icon,
+  };
+  if ('children' in localized && Array.isArray(localized.children)) {
+    return {
+      ...localized,
+      children: localized.children.map((child) => translateCommand(child, t)),
+    };
+  }
+  return localized;
+}
+
 type EditorViewMode = 'editor-preview' | 'editor-scan';
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
@@ -50,6 +78,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   sanitizeUntrustedContent = false,
   previewDocumentCuts = false,
 }) => {
+  const { t } = useTranslation();
+  const commands = React.useMemo(
+    () => getCommands().map((command) => translateCommand(command, t)),
+    [t],
+  );
+  const extraCommands = React.useMemo(
+    () => getExtraCommands().map((command) => translateCommand(command, t)),
+    [t],
+  );
   const [value, setValue] = React.useState(initialContent);
   const previewOptions = previewDocumentCuts
     ? documentMarkdownPreviewOptions
@@ -153,12 +190,10 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <strong style={{ color: 'var(--color-text-primary)' }}>Редактор разметки</strong>
-            <span style={{ marginLeft: '16px' }}>
-              Ctrl+Enter — сохранить • Ctrl+B — жирный • Ctrl+I — курсив • Ctrl+K — ссылка
-            </span>
+            <strong style={{ color: 'var(--color-text-primary)' }}>{t('markdown.heading')}</strong>
+            <span style={{ marginLeft: '16px' }}>{t('markdown.keys')}</span>
             <div style={{ marginTop: '4px', fontSize: '11px', opacity: 0.8 }}>
-              Формулы (KaTeX): инлайн $x^2$ или блоком $$\int_0^1 x^2 dx$$
+              {t('markdown.math')}
             </div>
           </div>
           {imageUrl && (
@@ -180,7 +215,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                Редактор + предпросмотр
+                {t('markdown.editorPreview')}
               </button>
               <button
                 onClick={() => setViewMode('editor-scan')}
@@ -199,7 +234,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                Редактор + скан
+                {t('markdown.editorScan')}
               </button>
             </div>
           )}
@@ -214,6 +249,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           onChange={handleChange}
           height={600}
           preview="live"
+          commands={commands}
+          extraCommands={extraCommands}
           hideToolbar={false}
           enableScroll={true}
           visibleDragbar={true}
@@ -235,6 +272,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               onChange={handleChange}
               height={600}
               preview="edit"
+              commands={commands}
+              extraCommands={extraCommands}
               hideToolbar={false}
               enableScroll={true}
               visibleDragbar={false}

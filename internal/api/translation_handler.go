@@ -62,7 +62,7 @@ func translationError(w http.ResponseWriter, err error) {
 	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, errHiddenPage), errors.Is(err, errHiddenChapter):
 		writeError(w, http.StatusNotFound, "Перевод или место в тексте не найдено")
 	case errors.Is(err, repository.ErrTranslationConflict):
-		writeError(w, http.StatusConflict, "Оригинал или перевод изменился. Обновите страницу и повторите действие")
+		writeCodedError(w, http.StatusConflict, "Оригинал или перевод изменился. Обновите страницу и повторите действие", "translation.revision_conflict", nil)
 	default:
 		log.Printf("translations: %v", err)
 		writeError(w, http.StatusInternalServerError, "Не удалось выполнить действие с переводом")
@@ -331,7 +331,7 @@ func (h *TranslationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := language.Parse(strings.TrimSpace(t.Language))
 	if err != nil || tag == language.Und || tag.String() == source.Language {
-		writeError(w, http.StatusBadRequest, "Укажите язык перевода, отличный от языка оригинала")
+		writeCodedError(w, http.StatusBadRequest, "Укажите язык перевода, отличный от языка оригинала", "translation.language_matches_source", nil)
 		return
 	}
 	t.Language = tag.String()

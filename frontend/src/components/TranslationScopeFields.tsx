@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { Place } from '../services/translations';
 
 export type ChapterChoice = { id: number; label: string };
@@ -11,26 +12,27 @@ export function TranslationScopeFields({
   value: Place;
   onChange: (value: Place) => void;
 }) {
+  const { t } = useTranslation('translations');
   const byChapter = value.chapter_id !== undefined;
   return (
     <div className="translation-fields">
       <label>
-        Выбрать по
+        {t('scope')}
         <select
           value={byChapter ? 'chapter' : 'range'}
           onChange={(event) =>
             onChange(event.target.value === 'chapter' ? { chapter_id: chapters[0]?.id ?? 0 } : {})
           }
         >
-          <option value="range">Страницам</option>
+          <option value="range">{t('scopeByPage')}</option>
           <option value="chapter" disabled={!chapters.length && !byChapter}>
-            Главе
+            {t('scopeByChapter')}
           </option>
         </select>
       </label>
       {byChapter ? (
         <label>
-          Глава
+          {t('chapter')}
           <select
             required
             value={value.chapter_id}
@@ -46,7 +48,7 @@ export function TranslationScopeFields({
       ) : (
         <>
           <label>
-            Первая страница
+            {t('firstPage')}
             <input
               required
               type="number"
@@ -60,7 +62,7 @@ export function TranslationScopeFields({
             />
           </label>
           <label>
-            Последняя страница
+            {t('lastPage')}
             <input
               required
               type="number"

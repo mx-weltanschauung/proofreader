@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { worksApi } from '../services/api';
@@ -9,7 +10,7 @@ import {
 import type { Work } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { numericId, workPath } from '../utils/paths';
-import { translationPath } from '../utils/translationPaths';
+import { translationLanguage, translationPath } from '../utils/translationPaths';
 
 function CreditsFields({
   meta,
@@ -18,10 +19,11 @@ function CreditsFields({
   meta: TranslationMeta;
   setMeta: (value: TranslationMeta) => void;
 }) {
+  const { t } = useTranslation('translations');
   return (
     <div className="translation-fields">
       <label>
-        Название перевода
+        {t('title')}
         <input
           required
           value={meta.title}
@@ -29,14 +31,14 @@ function CreditsFields({
         />
       </label>
       <label>
-        Переводчик
+        {t('translator')}
         <input
           value={meta.translator}
           onChange={(e) => setMeta({ ...meta, translator: e.target.value })}
         />
       </label>
       <label>
-        Источник перевода
+        {t('credit')}
         <input value={meta.credit} onChange={(e) => setMeta({ ...meta, credit: e.target.value })} />
       </label>
     </div>
@@ -44,6 +46,7 @@ function CreditsFields({
 }
 
 export function NewTranslation({ work, params }: { work: Work; params: URLSearchParams }) {
+  const { t, i18n } = useTranslation('translations');
   const navigate = useNavigate();
   const [language, setLanguage] = useState('');
   const [imported, setImported] = useState(false);
@@ -55,25 +58,26 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
     credit: '',
     published: false,
   });
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
 
   async function findWork() {
     const candidate = targetAddress.trim();
     const id = numericId(/\/works\/([^/?#]+)/.exec(candidate)?.[1] ?? candidate);
     if (!id || id === work.id) {
-      setError('Укажите адрес или номер другого тома');
+      setFailure({ key: 'targetInvalid' });
       return;
     }
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await worksApi.get(id);
       setTarget(data);
       setMeta((current) => ({ ...current, title: current.title || data.title }));
       if (data.language) setLanguage(data.language);
     } catch (e) {
-      setError(apiErrorMessage(e, 'Том не найден'));
+      setFailure({ cause: e, key: 'workMissing' });
     } finally {
       setBusy(false);
     }
@@ -82,7 +86,7 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await translationsApi.create(work.id, {
         title: meta.title,
@@ -93,7 +97,7 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
       });
       navigate(translationPath(work, data.id, params), { replace: true });
     } catch (e) {
-      setError(apiErrorMessage(e, 'Не удалось создать перевод'));
+      setFailure({ cause: e, key: 'createFailed' });
     } finally {
       setBusy(false);
     }
@@ -102,22 +106,22 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
   return (
     <>
       <Link to={workPath(work)}>← {work.title}</Link>
-      <h1>Добавить перевод</h1>
+      <h1>{t('common:reading.addTranslation')}</h1>
       <form className="translation-form" onSubmit={(event) => void submit(event)}>
         <label>
-          Вид перевода
+          {t('kind')}
           <select
             value={imported ? 'imported' : 'new'}
             onChange={(e) => setImported(e.target.value === 'imported')}
           >
-            <option value="new">Новый перевод</option>
-            <option value="imported">Загруженное издание</option>
+            <option value="new">{t('new')}</option>
+            <option value="imported">{t('uploaded')}</option>
           </select>
         </label>
         {imported && (
           <div className="translation-fields">
             <label>
-              Адрес или номер тома перевода
+              {t('targetAddress')}
               <input
                 value={targetAddress}
                 onChange={(e) => {
@@ -132,13 +136,13 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
               disabled={busy}
               onClick={() => void findWork()}
             >
-              Найти том
+              {t('findVolume')}
             </button>
             {target && <Link to={workPath(target)}>{target.title}</Link>}
           </div>
         )}
         <label>
-          Язык перевода
+          {t('language')}
           <input
             required
             list="translation-languages"
@@ -147,20 +151,16 @@ export function NewTranslation({ work, params }: { work: Work; params: URLSearch
           />
         </label>
         <datalist id="translation-languages">
-          <option value="ru">Русский</option>
-          <option value="en">Английский</option>
-          <option value="de">Немецкий</option>
-          <option value="fr">Французский</option>
-          <option value="es">Испанский</option>
-          <option value="it">Итальянский</option>
-          <option value="pt">Португальский</option>
-          <option value="uk">Украинский</option>
-          <option value="pl">Польский</option>
+          {['ru', 'en', 'de', 'fr', 'es', 'it', 'pt', 'uk', 'pl'].map((code) => (
+            <option key={code} value={code}>
+              {translationLanguage(code, i18n.language)}
+            </option>
+          ))}
         </datalist>
         <CreditsFields meta={meta} setMeta={setMeta} />
         {error && <p role="alert">{error}</p>}
         <button className="btn btn-primary" disabled={busy || (imported && !target)}>
-          Создать черновик
+          {t('createDraft')}
         </button>
       </form>
     </>
@@ -176,6 +176,7 @@ export function TranslationSettings({
   translation: TranslationDetail;
   reload: () => void;
 }) {
+  const { t } = useTranslation('translations');
   const [meta, setMeta] = useState<TranslationMeta>({
     title: translation.title,
     translator: translation.translator,
@@ -183,20 +184,21 @@ export function TranslationSettings({
     published: translation.published,
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [saved, setSaved] = useState(false);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     setSaved(false);
     try {
       await translationsApi.update(work.id, translation.id, meta);
       setSaved(true);
       reload();
     } catch (e) {
-      setError(apiErrorMessage(e, 'Не удалось сохранить настройки перевода'));
+      setFailure({ cause: e, key: 'settingsFailed' });
     } finally {
       setBusy(false);
     }
@@ -204,7 +206,7 @@ export function TranslationSettings({
 
   return (
     <details className="translation-panel">
-      <summary>Настройки перевода</summary>
+      <summary>{t('settings')}</summary>
       <form className="translation-form" onSubmit={(event) => void save(event)}>
         <CreditsFields
           meta={meta}
@@ -222,17 +224,13 @@ export function TranslationSettings({
               setSaved(false);
             }}
           />{' '}
-          Показывать читателям
+          {t('showToReaders')}
         </label>
-        <p>
-          {translation.target_work_id
-            ? 'Читатели увидят ссылки между открытыми местами обоих изданий.'
-            : 'Читатели увидят только страницы, отмеченные как проверенные.'}
-        </p>
+        <p>{translation.target_work_id ? t('publishedAligned') : t('publishedHosted')}</p>
         <button className="btn btn-secondary" disabled={busy}>
-          Сохранить настройки
+          {t('saveSettings')}
         </button>
-        {saved && <p role="status">Настройки сохранены</p>}
+        {saved && <p role="status">{t('settingsSaved')}</p>}
         {error && <p role="alert">{error}</p>}
       </form>
     </details>
