@@ -436,7 +436,14 @@ function App() {
                 <Route path="/works/:workId/pages/:pageNumber/suggest" element={<PageSuggest />} />
                 {/* Публичный, без RequireRole: невошедший читатель видит на
                     экране приглашение записаться вместо списка правок. */}
-                <Route path="/mine" element={<MySuggestions />} />
+                <Route
+                  path="/mine"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/mine']}>
+                      <MySuggestions />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/mine/read-later" element={<MyReadLater />} />
                 <Route
                   path="/mine/notes"
@@ -446,12 +453,21 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/mine/comments" element={<MyComments />} />
+                <Route
+                  path="/mine/comments"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/mine/comments']}>
+                      <MyComments />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/reader-comments/review"
                   element={
                     <RequireRole roles={['editor', 'administrator']}>
-                      <CommentReviewQueue />
+                      <TranslationScope namespace={routeNamespaces['/reader-comments/review']}>
+                        <CommentReviewQueue />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

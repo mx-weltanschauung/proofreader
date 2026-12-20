@@ -49,6 +49,28 @@ const legacy = { message: 'Слишком короткий запрос: не м
 const coded = { ...legacy, code: 'search.too_short', params: { min: 2 } };
 
 describe('перевод ошибок API', () => {
+  it('переводит временное ограничение комментариев и постоянный запрет отдельно', async () => {
+    const err = {
+      response: {
+        status: 429,
+        data: {
+          code: 'comment.rate_limit',
+          message: 'Слишком много комментариев. Попробуйте позже',
+        },
+      },
+    };
+    expect(apiErrorMessage(err, 'Не удалось отправить')).toBe(err.response.data.message);
+    await loadNamespace('en', 'common');
+    await i18n.changeLanguage('en');
+    expect(apiErrorMessage(err, 'Could not submit')).toBe('Too many comments. Try again later');
+    expect(
+      apiErrorMessage(
+        { response: { status: 403, data: { code: 'comment.banned' } } },
+        'Could not submit',
+      ),
+    ).toBe('The editorial team has blocked you from commenting');
+  });
+
   it('понимает старый и новый ответ в русской версии', () => {
     expect(apiErrorMessage(response(legacy), 'Поиск не удался')).toBe(legacy.message);
     expect(apiErrorMessage(response(coded), 'Поиск не удался')).toBe(legacy.message);

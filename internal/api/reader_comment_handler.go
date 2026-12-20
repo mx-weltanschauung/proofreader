@@ -73,13 +73,13 @@ func commentError(w http.ResponseWriter, err error) {
 		errors.Is(err, repository.ErrDocumentSelection):
 		documentAnnotationError(w, err, "Не удалось выполнить действие с комментарием")
 	case errors.Is(err, repository.ErrCommentConflict):
-		writeError(w, 409, "Комментарий изменился или уже рассмотрен. Обновите список")
+		writeCodedError(w, 409, "Комментарий изменился или уже рассмотрен. Обновите список", "comment.conflict", nil)
 	case errors.Is(err, repository.ErrCommentRate):
-		writeError(w, 429, "Слишком много комментариев. Попробуйте позже")
+		writeCodedError(w, 429, "Слишком много комментариев. Попробуйте позже", "comment.rate_limit", nil)
 	case errors.Is(err, repository.ErrCommentBanned):
-		writeError(w, 403, "Редакция запретила вам комментировать")
+		writeCodedError(w, 403, "Редакция запретила вам комментировать", "comment.banned", nil)
 	case errors.Is(err, repository.ErrMarginNoteLimit):
-		writeError(w, 409, "Слишком много заметок: удалите старые")
+		writeCodedError(w, 409, "Слишком много заметок: удалите старые", "comment.note_limit", nil)
 	default:
 		writeError(w, 500, "Не удалось выполнить действие с комментарием")
 	}

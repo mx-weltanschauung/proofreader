@@ -33,6 +33,14 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
     message?: unknown;
   };
   switch (code) {
+    case 'comment.conflict':
+      return i18n.t('error.comment.conflict');
+    case 'comment.rate_limit':
+      return i18n.t('error.comment.rate_limit');
+    case 'comment.banned':
+      return i18n.t('error.comment.banned');
+    case 'comment.note_limit':
+      return i18n.t('error.comment.note_limit');
     case 'search.too_short': {
       const min = params?.min;
       return typeof min === 'number' && Number.isSafeInteger(min) && min > 0

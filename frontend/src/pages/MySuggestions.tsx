@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -19,20 +20,20 @@ import { collectionPath } from '../utils/paths';
 import { documentPath } from '../utils/documentPaths';
 import { printedFolio } from '../utils/folio';
 import { apiErrorMessage } from '../utils/apiError';
-import { documentStateLabel, DOCUMENT_REJECT_LABEL } from '../utils/documentLabels';
+import { documentStateKind, DOCUMENT_REJECT_LABEL } from '../utils/documentLabels';
 import { ManualHistory } from '../components/ManualProofreadingLinks';
 import './MySuggestions.css';
 
 const REJECT_LABEL: Record<RejectReason, string> = {
-  так_в_оригинале: 'Так в оригинале',
-  уже_исправлено: 'Уже исправлено',
-  не_по_теме: 'Не по теме',
+  так_в_оригинале: 'mine.reject.original',
+  уже_исправлено: 'mine.reject.fixed',
+  не_по_теме: 'mine.reject.offTopic',
 };
 
 const STATUS_LABEL: Record<SuggestionRow['status'], string> = {
-  новое: 'Рассматривается',
-  принято: 'Принято',
-  отклонено: 'Отклонено',
+  новое: 'mine.status.pending',
+  принято: 'mine.status.accepted',
+  отклонено: 'mine.status.rejected',
 };
 
 // Одно поле состояния вместо isLoading/rows/error порознь: у резолва нет
@@ -45,7 +46,7 @@ type FetchState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ok'; rows: SuggestionRow[] }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 // Тот же резолв, что у списка правок, только с подборками — собственный
 // «идентификатор» вместо rows, чтобы два раздела не путались типами.
@@ -53,7 +54,7 @@ type CollectionsFetchState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ok'; collections: Collection[] }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 // Третий раздел, тот же приём: свой резолв вместо смешивания с подборками —
 // у разборов своя форма состояния (review_status/published_at), которая
@@ -62,9 +63,10 @@ type DocumentsFetchState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ok'; documents: Document[] }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 export const MySuggestions: React.FC = () => {
+  const { t, i18n } = useTranslation('personal');
   const { isAuthenticated, user, logout } = useAuth();
   const helpRequestsEnabled = useHelpRequestsEnabled();
   const location = useLocation();
@@ -105,7 +107,7 @@ export const MySuggestions: React.FC = () => {
         if (!cancelled) {
           setState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить список правок'),
+            cause: err,
           });
         }
       });
@@ -126,7 +128,7 @@ export const MySuggestions: React.FC = () => {
         if (!cancelled) {
           setCollectionsState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить список подборок'),
+            cause: err,
           });
         }
       });
@@ -147,7 +149,7 @@ export const MySuggestions: React.FC = () => {
         if (!cancelled) {
           setDocumentsState({
             status: 'error',
-            message: apiErrorMessage(err, 'Не удалось загрузить список статей'),
+            cause: err,
           });
         }
       });
@@ -191,34 +193,41 @@ export const MySuggestions: React.FC = () => {
     try {
       await authApi.deleteMe();
       logout();
-      toast.success('Учётная запись удалена');
+      toast.success(t('mine.accountDeleted'));
       navigate('/');
     } catch (err: unknown) {
       setIsLeaving(false);
-      toast.error(apiErrorMessage(err, 'Не удалось удалить учётную запись'));
+      toast.error(apiErrorMessage(err, t('mine.deleteAccountFailed')));
     }
   };
 
   const isLoading = state.status === 'loading';
-  const loadError = state.status === 'error' ? state.message : '';
+  const loadError =
+    state.status === 'error' ? apiErrorMessage(state.cause, t('mine.suggestionsFailed')) : '';
   const rows = state.status === 'ok' ? state.rows : [];
 
   const isCollectionsLoading = collectionsState.status === 'loading';
-  const collectionsError = collectionsState.status === 'error' ? collectionsState.message : '';
+  const collectionsError =
+    collectionsState.status === 'error'
+      ? apiErrorMessage(collectionsState.cause, t('mine.collectionsFailed'))
+      : '';
   const collections = collectionsState.status === 'ok' ? collectionsState.collections : [];
 
   const isDocumentsLoading = documentsState.status === 'loading';
-  const documentsError = documentsState.status === 'error' ? documentsState.message : '';
+  const documentsError =
+    documentsState.status === 'error'
+      ? apiErrorMessage(documentsState.cause, t('mine.articlesFailed'))
+      : '';
   const documents = documentsState.status === 'ok' ? documentsState.documents : [];
 
   if (!isAuthenticated) {
     return (
       <div className="my-suggestions-container">
-        <h1>Моё</h1>
+        <h1>{t('mine.heading')}</h1>
         <div className="my-suggestions-join-invite">
-          <p>Чтобы увидеть судьбу своих правок, нужно записаться в читальню.</p>
+          <p>{t('mine.joinInvitation')}</p>
           <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
-            Записаться
+            {t('mine.join')}
           </Link>
         </div>
       </div>
@@ -227,20 +236,20 @@ export const MySuggestions: React.FC = () => {
 
   return (
     <div className="my-suggestions-container">
-      <h1>Моё</h1>
+      <h1>{t('mine.heading')}</h1>
       {user && helpRequestsEnabled && <HelpActivity key={user.id} />}
       {user && (
         <section aria-labelledby="mine-read-later-title">
           <h2 className="my-suggestions-section-title" id="mine-read-later-title">
-            Отложено
+            {t('mine.readLater')}
           </h2>
           <ReadLaterShelf key={user.id} userId={user.id} preview />
         </section>
       )}
 
       {user && <ManualHistory key={user.id} />}
-      <h2 className="my-suggestions-section-title">Предложенные правки</h2>
-      {isLoading && <div className="loading-state">Загрузка…</div>}
+      <h2 className="my-suggestions-section-title">{t('mine.suggestions')}</h2>
+      {isLoading && <div className="loading-state">{t('common:loading.route')}</div>}
       {loadError && <div className="error-state">{loadError}</div>}
 
       {!isLoading && !loadError && rows.length > 0 && (
@@ -248,25 +257,27 @@ export const MySuggestions: React.FC = () => {
           {rows.map((row) => {
             const folio = printedFolio(row.page_number, { page_offset: row.page_offset });
             const folioLabel =
-              folio !== null && folio !== String(row.page_number) ? ` (стр. ${folio})` : '';
+              folio !== null && folio !== String(row.page_number)
+                ? t('mine.printedPage', { page: folio })
+                : '';
             return (
               <li key={row.id} className="my-suggestions-row">
                 <div className="my-suggestions-row-main">
                   <span className="my-suggestions-work">{row.work_title}</span>
                   <span className="my-suggestions-page">
-                    стр. {row.page_number}
+                    {t('mine.page', { page: row.page_number })}
                     {folioLabel}
                   </span>
                   <span className="my-suggestions-date">
-                    {new Date(row.created_at).toLocaleDateString()}
+                    {new Date(row.created_at).toLocaleDateString(i18n.language)}
                   </span>
                   <span className={`my-suggestions-status my-suggestions-status-${row.status}`}>
-                    {STATUS_LABEL[row.status]}
+                    {t(STATUS_LABEL[row.status])}
                   </span>
                 </div>
                 {row.status === 'отклонено' && row.reject_reason && (
                   <div className="my-suggestions-reject-reason">
-                    Причина: {REJECT_LABEL[row.reject_reason]}
+                    {t('mine.reason', { reason: t(REJECT_LABEL[row.reject_reason]) })}
                   </div>
                 )}
               </li>
@@ -277,13 +288,13 @@ export const MySuggestions: React.FC = () => {
 
       {!isLoading && !loadError && rows.length === 0 && (
         <div className="my-suggestions-empty">
-          <p>У вас пока нет предложенных правок.</p>
+          <p>{t('mine.noSuggestions')}</p>
         </div>
       )}
 
-      <h2 className="my-suggestions-section-title">Мои подборки</h2>
+      <h2 className="my-suggestions-section-title">{t('mine.collections')}</h2>
 
-      {isCollectionsLoading && <div className="loading-state">Загрузка…</div>}
+      {isCollectionsLoading && <div className="loading-state">{t('common:loading.route')}</div>}
       {collectionsError && <div className="error-state">{collectionsError}</div>}
 
       {!isCollectionsLoading && !collectionsError && collections.length > 0 && (
@@ -302,12 +313,12 @@ export const MySuggestions: React.FC = () => {
                   }
                 >
                   {collection.published_at
-                    ? 'опубликовано'
+                    ? t('mine.collectionPublished')
                     : collection.program_review_status === 'pending'
-                      ? 'на проверке'
+                      ? t('mine.collectionPending')
                       : collection.program_review_status === 'rejected'
-                        ? 'возвращено на доработку'
-                        : 'черновик'}
+                        ? t('mine.collectionReturned')
+                        : t('mine.collectionDraft')}
                 </span>
               </div>
             </li>
@@ -317,16 +328,16 @@ export const MySuggestions: React.FC = () => {
 
       {!isCollectionsLoading && !collectionsError && collections.length === 0 && (
         <div className="my-suggestions-empty">
-          <p>Подборок пока нет.</p>
+          <p>{t('mine.noCollections')}</p>
           <Link to="/collections/new" className="btn btn-primary">
-            Создать подборку
+            {t('mine.createCollection')}
           </Link>
         </div>
       )}
 
-      <h2 className="my-suggestions-section-title">Мои статьи</h2>
+      <h2 className="my-suggestions-section-title">{t('mine.articles')}</h2>
 
-      {isDocumentsLoading && <div className="loading-state">Загрузка…</div>}
+      {isDocumentsLoading && <div className="loading-state">{t('common:loading.route')}</div>}
       {documentsError && <div className="error-state">{documentsError}</div>}
 
       {!isDocumentsLoading && !documentsError && documents.length > 0 && (
@@ -337,11 +348,17 @@ export const MySuggestions: React.FC = () => {
                 <Link to={documentPath(document)} className="my-suggestions-work">
                   {document.title}
                 </Link>
-                <span className="my-suggestions-status">{documentStateLabel(document)}</span>
+                <span className="my-suggestions-status">
+                  {t(`mine.article.${documentStateKind(document)}`)}
+                </span>
               </div>
               {document.review_status === 'отклонено' && document.reject_reason && (
                 <div className="my-suggestions-reject-reason">
-                  Причина: {DOCUMENT_REJECT_LABEL[document.reject_reason]}
+                  {t('mine.reason', {
+                    reason: t(`mine.articleReject.${document.reject_reason}`, {
+                      defaultValue: DOCUMENT_REJECT_LABEL[document.reject_reason],
+                    }),
+                  })}
                 </div>
               )}
             </li>
@@ -351,58 +368,45 @@ export const MySuggestions: React.FC = () => {
 
       {!isDocumentsLoading && !documentsError && documents.length === 0 && (
         <div className="my-suggestions-empty">
-          <p>Здесь пока нет статей.</p>
+          <p>{t('mine.noArticles')}</p>
           <Link to="/documents/new" className="btn btn-primary">
-            Написать статью
+            {t('mine.writeArticle')}
           </Link>
         </div>
       )}
 
       <p>
         <Link to="/mine/comments" className="btn btn-secondary">
-          Мои комментарии
+          {t('comment.mine')}
         </Link>
       </p>
-      <h2 className="my-suggestions-section-title">Мои заметки</h2>
+      <h2 className="my-suggestions-section-title">{t('comment.myNotes')}</h2>
       <div className="my-suggestions-empty">
         <p>
           {notesTotal === null
-            ? 'Заметки на полях видите только вы.'
+            ? t('mine.notesPrivate')
             : notesTotal === 0
-              ? 'Заметок пока нет.'
-              : `Заметок: ${notesTotal}.`}
+              ? t('mine.noNotes')
+              : t('mine.notesCount', { count: notesTotal })}
         </p>
         <Link to="/mine/notes" className="btn btn-secondary">
-          Открыть заметки
+          {t('mine.openNotes')}
         </Link>
       </div>
 
       {user?.role === 'reader' && !readerImpersonation && (
         <section className="mine-section mine-leave">
-          <h2 className="my-suggestions-section-title">Уйти из читальни</h2>
-          <p>
-            Учётная запись будет удалена без возможности восстановления: почты мы не собираем, и
-            вернуть её нечем. Опубликованное — подборки, статьи и предложенные правки — останется в
-            читальне под вашей подписью, но править это не сможет уже никто: ни вы, ни редакция.
-          </p>
-          <p>
-            Черновики статей станут недоступны после удаления учётной записи. Ненужный черновик
-            удалите до ухода.
-          </p>
+          <h2 className="my-suggestions-section-title">{t('mine.leave')}</h2>
+          <p>{t('mine.leavePublished')}</p>
+          <p>{t('mine.leaveDrafts')}</p>
           {/* Ник НЕ освобождается (I4): под ним в читальне остались тексты, и
               занять его заново значило бы подписать чужое чужим именем. */}
           {/* margin_notes.owner_id — ON DELETE CASCADE: заметки уходят вместе
               с учётной записью, их никто, кроме автора, и не видел. */}
-          <p>
-            Заметки на полях удаляются вместе с учётной записью: их видели только вы, и сохранить их
-            негде.
-          </p>
-          <p>
-            Ваш ник останется занятым навсегда: ни вы, ни кто-либо другой не сможет записаться под
-            ним снова — под этим именем в читальне остались тексты.
-          </p>
+          <p>{t('mine.leaveNotes')}</p>
+          <p>{t('mine.leaveNickname')}</p>
           <label className="mine-leave-confirm-label" htmlFor="mine-leave-confirm-nickname">
-            Чтобы подтвердить, наберите свой ник:
+            {t('mine.confirmNickname')}
           </label>
           <input
             id="mine-leave-confirm-nickname"
@@ -418,7 +422,7 @@ export const MySuggestions: React.FC = () => {
             disabled={isLeaving || !nicknameConfirmed}
             onClick={() => void onLeave()}
           >
-            Удалить учётную запись
+            {t('mine.deleteAccount')}
           </button>
         </section>
       )}
