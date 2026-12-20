@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CompositionEditor } from '../components/CompositionEditor';
@@ -36,9 +37,11 @@ function CreateForm({
   workId?: number;
   chapterId?: number;
 }) {
+  const { t } = useTranslation('compositions');
   const navigate = useNavigate();
   const [prefill, setPrefill] = useState<Prefill | null>(personId || workId ? null : {});
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   useEffect(() => {
     if (!personId && !workId) return;
     const controller = new AbortController();
@@ -47,7 +50,7 @@ function CreateForm({
       workId && chapterId ? loadCompositionSource(workId, chapterId, signal) : undefined,
       personId
         ? personsApi.byId(personId, signal).then(({ data }) => {
-            if (data.id !== personId) throw new Error('Автор не найден');
+            if (data.id !== personId) throw new Error('Author response did not match requested ID');
             return data;
           })
         : undefined,
@@ -55,26 +58,25 @@ function CreateForm({
       ([source, author]) => {
         if (signal.aborted) return;
         if (source && !source.card && !canLinkPublication(source.work, source.chapter)) {
-          setError('Эта глава закрыта или не подходит для привязки');
+          setFailure({ key: 'create.ineligible' });
         } else {
           setPrefill({ source, author });
         }
       },
       (err: unknown) => {
-        if (!signal.aborted)
-          setError(apiErrorMessage(err, 'Не удалось загрузить автора или главу'));
+        if (!signal.aborted) setFailure({ cause: err, key: 'create.loadFailed' });
       },
     );
     return () => controller.abort();
   }, [personId, workId, chapterId]);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!prefill) return <p role="status">Загружаем данные…</p>;
+  if (!prefill) return <p role="status">{t('create.loading')}</p>;
   const source = prefill.source;
   if (source?.card)
     return (
       <p>
-        Глава уже входит в&nbsp;карточку{' '}
+        {t('create.hasRecord')}{' '}
         <Link to={compositionPath(source.card.id)}>{source.card.title}</Link>
       </p>
     );
@@ -92,20 +94,21 @@ function CreateForm({
 }
 
 export function CompositionCreate() {
+  const { t } = useTranslation('compositions');
   const [params] = useSearchParams();
   const personId = queryID(params, 'person_id');
   const workId = queryID(params, 'work_id');
   const chapterId = queryID(params, 'chapter_id');
-  useDocumentTitle('Добавить произведение');
+  useDocumentTitle(t('create.heading'));
   return (
     <div className="search-container">
-      <Link to={catalog}>Каталог произведений</Link>
-      <h1>Добавить произведение</h1>
+      <Link to={catalog}>{t('create.catalog')}</Link>
+      <h1>{t('create.heading')}</h1>
       {personId === 0 ||
       workId === 0 ||
       chapterId === 0 ||
       (workId === undefined) !== (chapterId === undefined) ? (
-        <p role="alert">Проверьте адрес автора и&nbsp;главы</p>
+        <p role="alert">{t('create.checkAddress')}</p>
       ) : (
         <CreateForm
           key={params.toString()}

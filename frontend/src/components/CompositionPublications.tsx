@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   compositionPath,
-  versionKinds,
   type Bibliography,
   type CompositionVersion,
   type CompositionMember,
@@ -57,6 +56,7 @@ export function CompositionReference({
 }
 
 export function CompositionBibliographyDetails({ value }: { value: Bibliography }) {
+  const { t, i18n } = useTranslation('compositions');
   const {
     original_language,
     original_title,
@@ -69,16 +69,24 @@ export function CompositionBibliographyDetails({ value }: { value: Bibliography 
   return (
     <>
       {original_title && <p>{original_title}</p>}
-      {original_language && <p>Язык оригинала&nbsp;— {languageName(original_language)}</p>}
-      {written_date && <p>Написано&nbsp;— {compositionDate(written_date)}</p>}
+      {original_language && (
+        <p>
+          {t('card.originalLanguage', { language: languageName(original_language, i18n.language) })}
+        </p>
+      )}
+      {written_date && (
+        <p>{t('card.written', { date: compositionDate(written_date, i18n.language) })}</p>
+      )}
       {first_published_date && (
-        <p>Первая публикация&nbsp;— {compositionDate(first_published_date)}</p>
+        <p>
+          {t('card.firstPublished', { date: compositionDate(first_published_date, i18n.language) })}
+        </p>
       )}
       {titles.length > 0 && (
         <ul className="composition-titles">
           {titles.map(({ language, title }, i) => (
             <li key={i}>
-              {title} · {languageName(language)}
+              {title} · {languageName(language, i18n.language)}
             </li>
           ))}
         </ul>
@@ -96,6 +104,7 @@ export function CompositionPublications({
   publications: CompositionMember[];
   versions?: CompositionVersion[];
 }) {
+  const { t, i18n } = useTranslation('compositions');
   if (!versions?.length) return <PublicationRows publications={publications} />;
   const chapters = new Map(publications.map((p) => [p.publication.id, p.publication]));
   const byVersion = new Map<number, CompositionMember[]>();
@@ -106,7 +115,7 @@ export function CompositionPublications({
     if (group) group.push(publication);
     else byVersion.set(id, [publication]);
   }
-  const names = new Map(versions.map((v) => [v.id, v.title || versionKinds[v.kind]]));
+  const names = new Map(versions.map((v) => [v.id, v.title || t(`version.kind.${v.kind}`)]));
   return versions.map((v) => {
     const group = byVersion.get(v.id);
     if (!group) return null;
@@ -116,10 +125,10 @@ export function CompositionPublications({
         <h3>{name}</h3>
         <p className="search-volume-meta">
           {[
-            languageName(v.language),
-            v.title && versionKinds[v.kind],
+            languageName(v.language, i18n.language),
+            v.title && t(`version.kind.${v.kind}`),
             v.edition_label,
-            v.in_house && 'Работа Читальни',
+            v.in_house && t('version.inHouse'),
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -127,10 +136,7 @@ export function CompositionPublications({
         {v.contributors.length > 0 && (
           <p>
             {v.contributors
-              .map(
-                (credit) =>
-                  `${credit.role === 'translator' ? 'Перевод' : 'Редакция'}\u00a0— ${credit.printed}`,
-              )
+              .map((credit) => t(`version.credit.${credit.role}`, { name: credit.printed }))
               .join(' · ')}
           </p>
         )}
@@ -139,7 +145,7 @@ export function CompositionPublications({
           const sourceName = origin.version_id ? names.get(origin.version_id) : undefined;
           return (
             <p key={i}>
-              Источник&nbsp;—{' '}
+              {t('version.sourcePrefix')}{' '}
               {chapter ? <Link to={chapter.path}>{chapter.title}</Link> : sourceName}
               {(chapter || sourceName) && origin.citation && ' · '}
               {origin.citation}
@@ -159,26 +165,29 @@ function PublicationRows({
   publications: CompositionMember[];
   grouped?: boolean;
 }) {
+  const { t, i18n } = useTranslation('compositions');
   return (
     <ul className="search-catalog-list publication-list">
       {publications.map((p) => {
         const labels = [
-          !grouped && languageName(p.language),
-          !grouped && p.kind === 'original_language' && 'Текст на языке оригинала',
-          !grouped && p.kind === 'translation' && 'Перевод',
-          p.extent === 'full' && 'Полный текст',
-          p.extent === 'abridged' && 'Сокращённый текст',
+          !grouped && languageName(p.language, i18n.language),
+          !grouped && p.kind === 'original_language' && t('version.originalLanguageText'),
+          !grouped && p.kind === 'translation' && t('version.translation'),
+          p.extent === 'full' && t('version.fullText'),
+          p.extent === 'abridged' && t('version.abridged'),
           p.translator,
         ].filter(Boolean);
         const status = [
-          p.closed && 'Источник закрыт',
-          p.ineligible && 'Глава не подходит для привязки',
-          p.stale && 'Нужна повторная сверка',
+          p.closed && t('version.closed'),
+          p.ineligible && t('version.ineligible'),
+          p.stale && t('version.stale'),
         ].filter(Boolean);
         return (
           <li key={p.publication.id}>
             <Link to={p.publication.path}>{p.publication.title}</Link>
-            <div className="search-volume-meta">{publicationCoordinates(p.publication)}</div>
+            <div className="search-volume-meta">
+              {publicationCoordinates(p.publication, false, t)}
+            </div>
             {labels.length > 0 && <div className="search-volume-meta">{labels.join(' · ')}</div>}
             {status.length > 0 && <div>{status.join(' · ')}</div>}
           </li>

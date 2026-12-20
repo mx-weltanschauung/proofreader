@@ -17,6 +17,8 @@ const localizedComponents = import.meta.glob<string>(
     '../components/{EditionHighlights,PersonPicker,ShelfGroupField}.tsx',
     '../pages/{ChapterForm,EditionForm,EditionHighlightsEdit}.tsx',
     '../components/{ChapterTree,OutlineTranslationLinks,VolumeDepthControl,VolumeManagePanel,VolumeMasthead,VolumeOutline,VolumeOutlineRow,VolumeScale,VolumeTranslationSummary}.tsx',
+    '../components/{CompositionEditor,CompositionLinks,CompositionPublications,CompositionVersionEditor}.tsx',
+    '../pages/{CompositionCreate,CompositionView}.tsx',
     '../components/{MarkdownDiff,ProofreadScan}.tsx',
     '../pages/ProofreadChapter.tsx',
     '../components/{ChapterBreadcrumb,ManualProofreadingLinks,NoteScans,PageConcepts,PagePager,QuoteNotice,ScanViewer}.tsx',

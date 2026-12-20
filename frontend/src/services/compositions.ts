@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import api, { chaptersApi, worksApi } from './api';
 import type { ChapterEventLink } from '../types';
 import type { Publication } from './catalog';
@@ -208,15 +209,19 @@ export const emptyBibliography: Bibliography = {
   description: '',
 };
 
-function versionLabel(version: VersionInput) {
-  return [version.title || versionKinds[version.kind], version.language, version.edition_label]
+function versionLabel(version: VersionInput, t?: TFunction) {
+  return [
+    version.title || (t ? t(`version.kind.${version.kind}`) : versionKinds[version.kind]),
+    version.language,
+    version.edition_label,
+  ]
     .filter(Boolean)
     .join(' · ');
 }
 
-export function versionName(version: VersionInput, versions: VersionInput[]) {
-  const name = versionLabel(version);
-  const same = versions.filter((item) => versionLabel(item) === name);
+export function versionName(version: VersionInput, versions: VersionInput[], t?: TFunction) {
+  const name = versionLabel(version, t);
+  const same = versions.filter((item) => versionLabel(item, t) === name);
   if (same.length < 2) return name;
   return [
     name,
@@ -224,7 +229,9 @@ export function versionName(version: VersionInput, versions: VersionInput[]) {
       .map((credit) => credit.printed)
       .filter(Boolean)
       .join(', '),
-    `Версия ${same.findIndex((item) => item.key === version.key) + 1}`,
+    t
+      ? t('version.number', { number: same.findIndex((item) => item.key === version.key) + 1 })
+      : `Версия ${same.findIndex((item) => item.key === version.key) + 1}`,
   ]
     .filter(Boolean)
     .join(' · ');

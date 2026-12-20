@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { TranslationScope } from '../i18n/TranslationScope';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { compositionPath, compositionsApi, type Composition } from '../services/compositions';
@@ -18,6 +20,7 @@ export function CompositionLinks({
   chapter: Chapter;
   editable: boolean;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const returnTo = chapterPath(work, chapter);
   const [editorAddress, setEditorAddress] = useState<string>();
@@ -47,24 +50,26 @@ export function CompositionLinks({
   return (
     <>
       {card && (
-        <section className="other-editions" aria-label="Произведение">
-          <CompositionReference card={card} state={{ returnTo }} />
-          {others.length > 0 && (
-            <>
-              <h2>Другие публикации</h2>
-              <CompositionPublications publications={others} versions={card.versions} />
-            </>
-          )}
-          {editable && (
-            <Link to={compositionPath(card.id)} state={{ edit: true, returnTo }}>
-              Изменить карточку
-            </Link>
-          )}
-        </section>
+        <TranslationScope namespace="compositions">
+          <section className="other-editions" aria-label={t('chapterComposition.label')}>
+            <CompositionReference card={card} state={{ returnTo }} />
+            {others.length > 0 && (
+              <>
+                <h2>{t('chapterComposition.otherPublications')}</h2>
+                <CompositionPublications publications={others} versions={card.versions} />
+              </>
+            )}
+            {editable && (
+              <Link to={compositionPath(card.id)} state={{ edit: true, returnTo }}>
+                {t('chapterComposition.edit')}
+              </Link>
+            )}
+          </section>
+        </TranslationScope>
       )}
       {failed && (
         <p role="status">
-          Не удалось проверить связь с&nbsp;произведением.{' '}
+          {t('chapterComposition.loadFailed')}{' '}
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -73,7 +78,7 @@ export function CompositionLinks({
               setAttempt((n) => n + 1);
             }}
           >
-            Повторить запрос
+            {t('language.retry')}
           </button>
         </p>
       )}
@@ -93,24 +98,26 @@ export function CompositionLinks({
               className="btn btn-secondary btn-sm"
               to={`/compositions/new?work_id=${work.id}&chapter_id=${chapter.id}`}
             >
-              Добавить произведение
+              {t('chapterComposition.add')}
             </Link>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => setEditorAddress('')}
             >
-              Связать публикации
+              {t('chapterComposition.link')}
             </button>
           </div>
         ) : (
-          <CompositionEditor
-            source={{ work, chapter }}
-            initialAddress={editorAddress}
-            returnTo={returnTo}
-            onCancel={() => setEditorAddress(undefined)}
-            onSaved={(id) => void navigate(compositionPath(id), { state: { returnTo } })}
-          />
+          <TranslationScope namespace="compositions">
+            <CompositionEditor
+              source={{ work, chapter }}
+              initialAddress={editorAddress}
+              returnTo={returnTo}
+              onCancel={() => setEditorAddress(undefined)}
+              onSaved={(id) => void navigate(compositionPath(id), { state: { returnTo } })}
+            />
+          </TranslationScope>
         ))}
     </>
   );

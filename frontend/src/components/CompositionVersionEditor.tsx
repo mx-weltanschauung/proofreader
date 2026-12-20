@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   compositionStates,
@@ -17,30 +18,31 @@ export function BibliographyFields({
   value: Bibliography;
   change: (value: Bibliography) => void;
 }) {
+  const { t } = useTranslation('compositions');
   const update = (patch: Partial<Bibliography>) => change({ ...value, ...patch });
   return (
     <fieldset className="composition-fields">
-      <legend>Библиография</legend>
+      <legend>{t('biblio.heading')}</legend>
       <div className="catalog-controls">
         <label>
-          Состояние карточки
+          {t('biblio.state')}
           <select
             value={value.state}
             onChange={(event) => update({ state: event.target.value as Bibliography['state'] })}
           >
-            {Object.entries(compositionStates).map(([state, name]) => (
+            {Object.keys(compositionStates).map((state) => (
               <option value={state} key={state}>
-                {name}
+                {t(`biblio.state.${state}`)}
               </option>
             ))}
           </select>
         </label>
         {(
           [
-            ['written_date', 'Дата написания', 10],
-            ['first_published_date', 'Дата первой публикации', 10],
-            ['original_language', 'Язык оригинала', 40],
-            ['original_title', 'Заглавие оригинала', 500],
+            ['written_date', t('biblio.written'), 10],
+            ['first_published_date', t('biblio.firstPublished'), 10],
+            ['original_language', t('biblio.originalLanguage'), 40],
+            ['original_title', t('biblio.originalTitle'), 500],
           ] as const
         ).map(([field, label, maxLength]) => (
           <label key={field}>
@@ -56,7 +58,7 @@ export function BibliographyFields({
       {value.titles.map((title, index) => (
         <div className="catalog-controls" key={index}>
           <label>
-            Язык варианта
+            {t('biblio.variantLanguage')}
             <input
               value={title.language}
               required
@@ -70,7 +72,7 @@ export function BibliographyFields({
             />
           </label>
           <label>
-            Вариант заглавия
+            {t('biblio.variantTitle')}
             <input
               value={title.title}
               required
@@ -89,7 +91,7 @@ export function BibliographyFields({
             className="btn btn-secondary btn-sm"
             onClick={() => update({ titles: value.titles.filter((_, i) => i !== index) })}
           >
-            Удалить вариант
+            {t('biblio.removeVariant')}
           </button>
         </div>
       ))}
@@ -98,10 +100,10 @@ export function BibliographyFields({
         className="btn btn-secondary btn-sm"
         onClick={() => update({ titles: [...value.titles, { language: '', title: '' }] })}
       >
-        Добавить вариант заглавия
+        {t('biblio.addVariant')}
       </button>
       <label className="composition-evidence">
-        Библиографическая справка
+        {t('biblio.reference')}
         <textarea
           value={value.reference}
           maxLength={4000}
@@ -110,7 +112,7 @@ export function BibliographyFields({
         />
       </label>
       <label className="composition-evidence">
-        Описание
+        {t('biblio.description')}
         <textarea
           value={value.description}
           maxLength={10000}
@@ -137,6 +139,7 @@ export function CompositionVersionEditor({
   change: (version: VersionInput) => void;
   remove: () => void;
 }) {
+  const { t } = useTranslation('compositions');
   const update = (patch: Partial<VersionInput>) => change({ ...value, ...patch });
   const updateCredit = (index: number, patch: Partial<VersionInput['contributors'][number]>) =>
     update({
@@ -158,15 +161,15 @@ export function CompositionVersionEditor({
     versions.some((v) => v.sources.some((source) => source.version_key === value.key));
   return (
     <fieldset className="composition-fields">
-      <legend>{versionName(value, versions)}</legend>
+      <legend>{versionName(value, versions, t)}</legend>
       {compositionId && value.id && (
         <Link to={newElectronicEditionPath(compositionId, value.id)} target="_blank" rel="noopener">
-          Подготовить издание по сохранённой версии
+          {t('version.prepare')}
         </Link>
       )}
       <div className="catalog-controls">
         <label>
-          Заглавие версии
+          {t('version.title')}
           <input
             value={value.title}
             maxLength={500}
@@ -174,7 +177,7 @@ export function CompositionVersionEditor({
           />
         </label>
         <label>
-          Язык версии
+          {t('version.language')}
           <input
             value={value.language}
             placeholder="ru"
@@ -183,20 +186,20 @@ export function CompositionVersionEditor({
           />
         </label>
         <label>
-          Вид версии
+          {t('version.type')}
           <select
             value={value.kind}
             onChange={(e) => update({ kind: e.target.value as VersionInput['kind'] })}
           >
-            {Object.entries(versionKinds).map(([kind, label]) => (
+            {Object.keys(versionKinds).map((kind) => (
               <option value={kind} key={kind}>
-                {label}
+                {t(`version.kind.${kind}`)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Обозначение редакции
+          {t('version.editionLabel')}
           <input
             value={value.edition_label}
             maxLength={300}
@@ -209,7 +212,7 @@ export function CompositionVersionEditor({
             checked={value.in_house}
             onChange={(e) => update({ in_house: e.target.checked })}
           />
-          Работа Читальни
+          {t('version.inHouse')}
         </label>
       </div>
       {value.inherited_metadata && (
@@ -219,27 +222,30 @@ export function CompositionVersionEditor({
             checked={!!value.confirm_metadata}
             onChange={(event) => update({ confirm_metadata: event.target.checked })}
           />
-          Проверено заглавие и&nbsp;подписи версии для публикации независимо от исходной главы
+          {t('version.checked')}
         </label>
       )}
       {value.contributors.map((credit, index) => (
         <fieldset className="composition-fields" key={index}>
-          <legend>Участник {index + 1}</legend>
+          <legend>
+            {t('version.contributor')}
+            {index + 1}
+          </legend>
           <div className="catalog-controls">
             <label>
-              Роль
+              {t('version.role')}
               <select
                 value={credit.role}
                 onChange={(e) =>
                   updateCredit(index, { role: e.target.value as typeof credit.role })
                 }
               >
-                <option value="translator">Переводчик</option>
-                <option value="editor">Редактор</option>
+                <option value="translator">{t('version.translator')}</option>
+                <option value="editor">{t('version.editor')}</option>
               </select>
             </label>
             <label>
-              Печатная подпись
+              {t('version.printed')}
               <input
                 value={credit.printed}
                 maxLength={300}
@@ -253,7 +259,7 @@ export function CompositionVersionEditor({
               disabled={index === 0}
               onClick={() => moveCredit(index, index - 1)}
             >
-              Выше
+              {t('version.up')}
             </button>
             <button
               type="button"
@@ -261,7 +267,7 @@ export function CompositionVersionEditor({
               disabled={index === value.contributors.length - 1}
               onClick={() => moveCredit(index, index + 1)}
             >
-              Ниже
+              {t('version.down')}
             </button>
             <button
               type="button"
@@ -270,7 +276,7 @@ export function CompositionVersionEditor({
                 update({ contributors: value.contributors.filter((_, i) => i !== index) })
               }
             >
-              Удалить участника
+              {t('version.removeContributor')}
             </button>
           </div>
           <PersonPicker
@@ -285,10 +291,13 @@ export function CompositionVersionEditor({
       ))}
       {value.sources.map((source, index) => (
         <fieldset className="composition-fields" key={index}>
-          <legend>Источник {index + 1}</legend>
+          <legend>
+            {t('version.source')}
+            {index + 1}
+          </legend>
           <div className="catalog-controls">
             <label>
-              Версия источника
+              {t('version.sourceVersion')}
               <select
                 value={source.version_key ?? ''}
                 onChange={(e) =>
@@ -299,19 +308,19 @@ export function CompositionVersionEditor({
                   })
                 }
               >
-                <option value="">Библиографическая ссылка</option>
+                <option value="">{t('version.citation')}</option>
                 {versions
                   .filter((v) => v.key !== value.key)
                   .map((v) => (
                     <option value={v.key} key={v.key}>
-                      {versionName(v, versions)}
+                      {versionName(v, versions, t)}
                     </option>
                   ))}
               </select>
             </label>
             {source.version_key && (
               <label>
-                Публикация источника
+                {t('version.sourcePublication')}
                 <select
                   value={source.chapter_id ?? ''}
                   onChange={(e) =>
@@ -321,19 +330,22 @@ export function CompositionVersionEditor({
                     })
                   }
                 >
-                  <option value="">Любая публикация версии</option>
+                  <option value="">{t('version.anyPublication')}</option>
                   {publications
                     .filter((p) => p.version_key === source.version_key)
                     .map((p) => (
                       <option key={p.chapter_id} value={p.chapter_id}>
-                        {p.checked.title} · глава № {p.chapter_id}
+                        {t('version.sourceChapter', {
+                          title: p.checked.title,
+                          number: p.chapter_id,
+                        })}
                       </option>
                     ))}
                 </select>
               </label>
             )}
             <label>
-              Библиографическая ссылка
+              {t('version.citation')}
               <input
                 value={source.citation ?? ''}
                 required={!source.version_key}
@@ -346,18 +358,18 @@ export function CompositionVersionEditor({
               className="btn btn-secondary btn-sm"
               onClick={() => update({ sources: value.sources.filter((_, i) => i !== index) })}
             >
-              Удалить источник
+              {t('version.deleteSource')}
             </button>
           </div>
           {source.chapter_missing && (
             <p>
-              Публикация источника удалена. Укажите новую или подтвердите ссылку на&nbsp;всю версию.{' '}
+              {t('version.sourceDeleted')}{' '}
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => updateSource(index, { chapter_missing: undefined })}
               >
-                Сослаться на&nbsp;всю версию
+                {t('version.wholeVersion')}
               </button>
             </p>
           )}
@@ -371,14 +383,14 @@ export function CompositionVersionEditor({
             update({ contributors: [...value.contributors, { role: 'translator', printed: '' }] })
           }
         >
-          Добавить участника
+          {t('version.addContributor')}
         </button>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => update({ sources: [...value.sources, {}] })}
         >
-          Добавить источник
+          {t('version.addSource')}
         </button>
         <button
           type="button"
@@ -386,12 +398,10 @@ export function CompositionVersionEditor({
           disabled={referenced}
           onClick={remove}
         >
-          Удалить версию
+          {t('version.delete')}
         </button>
       </div>
-      {referenced && (
-        <p>Перед удалением версии перенесите её публикации и измените ссылки на неё</p>
-      )}
+      {referenced && <p>{t('version.deleteHint')}</p>}
     </fieldset>
   );
 }

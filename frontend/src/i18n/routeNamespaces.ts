@@ -12,6 +12,8 @@ export const routeNamespaces = {
   '/documents/:nickname/:slug': 'articles',
   '/documents/:nickname/:slug/edit': 'articles',
   '/catalog': 'catalog',
+  '/compositions/new': 'compositions',
+  '/compositions/:id': 'compositions',
   '/collections': 'collections',
   '/collections/new': 'collections',
   '/collections/:slug/edit': 'collections',
