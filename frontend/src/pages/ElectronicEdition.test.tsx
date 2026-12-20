@@ -130,7 +130,7 @@ describe('Электронное издание', () => {
     });
     await user.upload(await screen.findByLabelText('Загрузить Markdown'), file);
     expect(await screen.findByRole('alert')).toHaveTextContent('UTF-8');
-    expect(screen.getByRole('button', { name: 'Перейти к выпуску' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Перейти к выпуску' })).toBeDisabled();
     expect(api.publish).not.toHaveBeenCalled();
   });
 
@@ -177,7 +177,7 @@ describe('Электронное издание', () => {
   it('открывает главу после подтверждения выпуска', async () => {
     const user = userEvent.setup();
     const api = open('/electronic-drafts/6');
-    await user.click(await screen.findByRole('button', { name: 'Перейти к выпуску' }));
+    await user.click(await screen.findByRole('button', { name: 'Перейти к выпуску' }));
     expect(api.publish).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Выпустить издание' }));
     expect(await screen.findByRole('heading', { name: 'Глава 34' })).toBeVisible();

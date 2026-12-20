@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MarkdownEditor } from '../components/MarkdownEditor';
@@ -7,7 +9,6 @@ import {
   compositionsApi,
   type Composition,
   type CompositionVersion,
-  versionKinds,
 } from '../services/compositions';
 import {
   type ElectronicDraft,
@@ -38,22 +39,27 @@ function savedVersion(card: Composition, id: number) {
   return card.versions?.find((version) => version.id === id);
 }
 
-function versionSourceLabel(card: Composition, source: CompositionVersion['sources'][number]) {
+function versionSourceLabel(
+  card: Composition,
+  source: CompositionVersion['sources'][number],
+  t: TFunction,
+) {
   const publication = card.publications.find(
     (item) => item.publication.id === source.chapter_id,
   )?.publication;
   const version = source.version_id ? savedVersion(card, source.version_id) : undefined;
   return (
     [
-      publication?.title ?? version?.title ?? (version && versionKinds[version.kind]),
+      publication?.title ?? version?.title ?? (version && t(`version.kind.${version.kind}`)),
       source.citation,
     ]
       .filter(Boolean)
-      .join(' · ') || (source.chapter_missing ? 'Исходная публикация удалена' : 'Исходная версия')
+      .join(' · ') || (source.chapter_missing ? t('source.removed') : t('source.version'))
   );
 }
 
 function EditionForm({ card: initialCard, version: initialVersion, draft }: EditionData) {
+  const { t, i18n } = useTranslation('electronicEdition');
   const navigate = useNavigate();
   const [card, setCard] = useState(initialCard);
   const [saved, setSaved] = useState(draft);
@@ -72,8 +78,10 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [fileError, setFileError] = useState('');
-  const [error, setError] = useState('');
+  const [fileErrorKey, setFileError] = useState('');
+  const fileError = fileErrorKey ? t(fileErrorKey) : '';
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [conflict, setConflict] = useState(input.composition_revision !== card.revision);
   const section = input.sections[active];
   const version = savedVersion(card, input.version_id);
@@ -91,12 +99,12 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
     });
   }
 
-  function reportFailure(err: unknown, fallback: string) {
+  function reportFailure(err: unknown, key: string) {
     if (apiErrorStatus(err) === 409) {
       setConflict(true);
-      setError('Черновик, карточка или выпуск изменились. Введённый текст остался в форме.');
+      setFailure({ key: 'error.conflict' });
     } else {
-      setError(apiErrorMessage(err, fallback));
+      setFailure({ cause: err, key });
     }
   }
 
@@ -106,13 +114,13 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
     setFileError('');
     try {
       if (file.size > 2 << 20) {
-        setFileError('Загрузите файл размером до 2 МБ или вставьте текст по разделам.');
+        setFileError('error.fileSize');
         return;
       }
       const markdown = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       changeSection({ markdown });
     } catch {
-      setFileError('Сохраните файл в кодировке UTF-8 и загрузите его снова.');
+      setFileError('error.encoding');
     } finally {
       setBusy(false);
     }
@@ -120,7 +128,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
 
   async function refreshCard() {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await compositionsApi.get(card.id, new AbortController().signal);
       const currentVersion = savedVersion(data, input.version_id);
@@ -133,7 +141,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
       });
       setConflict(false);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось сверить карточку'));
+      setFailure({ cause: err, key: 'error.refresh' });
     } finally {
       setBusy(false);
     }
@@ -141,7 +149,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
 
   async function save() {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = saved
         ? await electronicEditionsApi.update(saved.id, { ...input, revision: saved.revision })
@@ -151,7 +159,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
       setDirty(false);
       if (!saved) void navigate(electronicDraftPath(data.id), { replace: true });
     } catch (err) {
-      reportFailure(err, 'Не удалось сохранить черновик');
+      reportFailure(err, 'error.save');
     } finally {
       setBusy(false);
     }
@@ -160,7 +168,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
   async function publish() {
     if (!saved || dirty || fileError || conflict) return;
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await electronicEditionsApi.publish(saved.id, {
         revision: saved.revision,
@@ -168,7 +176,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
       });
       void navigate(chapterPath({ id: data.work_id }, { id: data.chapter_id }), { replace: true });
     } catch (err) {
-      reportFailure(err, 'Не удалось выпустить издание. Подтвердите выпуск ещё раз.');
+      reportFailure(err, 'error.publish');
     } finally {
       setBusy(false);
     }
@@ -177,10 +185,10 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
   return (
     <>
       <Link to={compositionPath(card.id)}>← {card.title}</Link>
-      <h1>Электронное издание</h1>
+      <h1>{t('heading')}</h1>
       {version && (
         <p>
-          {version.title || versionKinds[version.kind]} · {version.language}
+          {version.title || t(`version.kind.${version.kind}`)} · {version.language}
         </p>
       )}
       {card.authors.length > 0 && <p>{card.authors.map((author) => author.name).join(', ')}</p>}
@@ -188,17 +196,18 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
         <ul>
           {version.contributors.map((person, i) => (
             <li key={i}>
-              {person.role === 'translator' ? 'Перевод' : 'Редактура'} · {person.printed}
+              {person.role === 'translator' ? t('credit.translator') : t('credit.editor')} ·{' '}
+              {person.printed}
             </li>
           ))}
         </ul>
       )}
       {!!version?.sources.length && (
         <section>
-          <h2>Источники версии</h2>
+          <h2>{t('source.heading')}</h2>
           <ul>
             {version.sources.map((source, i) => (
-              <li key={i}>{versionSourceLabel(card, source)}</li>
+              <li key={i}>{versionSourceLabel(card, source, t)}</li>
             ))}
           </ul>
         </section>
@@ -213,7 +222,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
         <fieldset className="electronic-form-fields" disabled={busy}>
           {(!version || draft?.version_id === 0) && (
             <label>
-              Версия произведения
+              {t('version.label')}
               <select
                 required
                 value={input.version_id || ''}
@@ -225,13 +234,13 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
                     composition_revision: card.revision ?? input.composition_revision,
                   });
                   setConflict(false);
-                  setError('');
+                  setFailure(undefined);
                 }}
               >
-                <option value="">Выберите версию</option>
+                <option value="">{t('version.choose')}</option>
                 {card.versions?.map((item) => (
                   <option value={item.id} key={item.id}>
-                    {item.title || versionKinds[item.kind]} · {item.language}
+                    {item.title || t(`version.kind.${item.kind}`)} · {item.language}
                   </option>
                 ))}
               </select>
@@ -239,7 +248,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
           )}
           <div className="catalog-controls">
             <label>
-              Заглавие издания
+              {t('title')}
               <input
                 required
                 maxLength={500}
@@ -248,21 +257,21 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
               />
             </label>
             <label>
-              Полнота текста
+              {t('extent.label')}
               <select
                 value={input.extent}
                 onChange={(event) =>
                   change({ extent: event.target.value as ElectronicDraftInput['extent'] })
                 }
               >
-                <option value="full">Полный текст</option>
-                <option value="abridged">Сокращённый текст</option>
-                <option value="unknown">Неизвестна</option>
+                <option value="full">{t('extent.full')}</option>
+                <option value="abridged">{t('extent.abridged')}</option>
+                <option value="unknown">{t('extent.unknown')}</option>
               </select>
             </label>
           </div>
           <label>
-            Источник текста
+            {t('source.text')}
             <textarea
               required
               maxLength={1000}
@@ -271,14 +280,14 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
               onChange={(event) => change({ source: event.target.value })}
             />
           </label>
-          <h2>Разделы</h2>
+          <h2>{t('sections.heading')}</h2>
           <div className="catalog-controls">
             <label>
-              Выбранный раздел
+              {t('sections.active')}
               <select value={active} onChange={(event) => setActive(Number(event.target.value))}>
                 {input.sections.map((value, i) => (
                   <option value={i} key={i}>
-                    {value.title || `Раздел ${i + 1}`}
+                    {value.title || t('sections.number', { number: i + 1 })}
                   </option>
                 ))}
               </select>
@@ -292,7 +301,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
                 change({ sections: [...input.sections, emptySection] });
               }}
             >
-              Добавить раздел
+              {t('sections.add')}
             </button>
             {input.sections.length > 1 && (
               <button
@@ -303,12 +312,12 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
                   change({ sections: input.sections.filter((_, i) => i !== active) });
                 }}
               >
-                Убрать раздел
+                {t('sections.remove')}
               </button>
             )}
           </div>
           <label>
-            Заглавие раздела
+            {t('sections.title')}
             <input
               maxLength={500}
               required={input.sections.length > 1}
@@ -317,7 +326,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
             />
           </label>
           <label>
-            Загрузить Markdown
+            {t('sections.upload')}
             <input
               type="file"
               accept=".md,.markdown,.txt,text/markdown,text/plain"
@@ -332,7 +341,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
             key={active}
             initialContent={section.markdown}
             onChange={(markdown) => changeSection({ markdown })}
-            textareaLabel="Markdown раздела"
+            textareaLabel={t('sections.markdown')}
             sanitizeUntrustedContent
           />
         </fieldset>
@@ -344,7 +353,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
             disabled={busy}
             onClick={() => void refreshCard()}
           >
-            Сверить карточку
+            {t('refresh')}
           </button>
         )}
         <button
@@ -352,24 +361,33 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
           className="btn btn-secondary"
           disabled={!version || busy || conflict || !!fileError}
         >
-          Сохранить черновик
+          {t('save')}
         </button>
       </form>
 
       {saved && (
         <>
-          <h2 id="electronic-preview">Предпросмотр издания</h2>
-          {dirty && <p>Сохраните правки, чтобы обновить предпросмотр.</p>}
+          <h2 id="electronic-preview">{t('preview')}</h2>
+          {dirty && <p>{t('preview.save')}</p>}
           <section aria-labelledby="electronic-preview" className="electronic-preview">
             {saved.warnings.length > 0 && (
               <ul>
-                {saved.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
+                {saved.warnings.map((warning, index) => {
+                  const detail = saved.warning_details?.[index];
+                  return (
+                    <li key={warning}>
+                      {i18n.language === 'ru'
+                        ? warning
+                        : detail
+                          ? t(`warning.${detail.code}`, { section: detail.section })
+                          : t('warning.validation')}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <div className="electronic-preview-source">
-              <strong>Источник текста</strong>
+              <strong>{t('source.text')}</strong>
               <p>{saved.source}</p>
             </div>
             {saved.preview.map((part, i) => (
@@ -381,11 +399,8 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
             ))}
           </section>
           {confirm ? (
-            <section aria-label="Подтверждение выпуска">
-              <p>
-                Издание получит открытый адрес, даже если библиографическая карточка остаётся в
-                черновике.
-              </p>
+            <section aria-label={t('publish.confirm')}>
+              <p>{t('publish.publicAddress')}</p>
               <div className="catalog-controls">
                 <button
                   type="button"
@@ -393,7 +408,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
                   disabled={busy || conflict}
                   onClick={() => void publish()}
                 >
-                  Выпустить издание
+                  {t('publish.submit')}
                 </button>
                 <button
                   type="button"
@@ -401,7 +416,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
                   disabled={busy}
                   onClick={() => setConfirm(false)}
                 >
-                  Отмена
+                  {t('cancel')}
                 </button>
               </div>
             </section>
@@ -412,7 +427,7 @@ function EditionForm({ card: initialCard, version: initialVersion, draft }: Edit
               disabled={busy || dirty || conflict || !!fileError}
               onClick={() => setConfirm(true)}
             >
-              Перейти к выпуску
+              {t('publish.continue')}
             </button>
           )}
         </>
@@ -430,9 +445,11 @@ function EditionLoader({
   compositionId: number;
   versionId: number;
 }) {
+  const { t } = useTranslation('electronicEdition');
   const [loaded, setLoaded] = useState<EditionData>();
   const [recovered, setRecovered] = useState<ElectronicDraft>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -451,7 +468,7 @@ function EditionLoader({
         );
         const version = savedVersion(card, draft?.version_id ?? versionId);
         if (!card.revision || (!draft && !version))
-          throw new Error('Сохранённая версия не найдена');
+          throw new Error('Saved composition version is unavailable');
         if (!controller.signal.aborted) setLoaded({ card, version, draft });
       } catch (err) {
         if (!draft || apiErrorStatus(err) !== 404) throw err;
@@ -459,8 +476,7 @@ function EditionLoader({
       }
     };
     void load().catch((err: unknown) => {
-      if (!controller.signal.aborted)
-        setError(apiErrorMessage(err, 'Не удалось открыть черновик или версию'));
+      if (!controller.signal.aborted) setFailure({ cause: err, key: 'error.load' });
     });
     return () => controller.abort();
   }, [attempt, compositionId, draftId, versionId]);
@@ -477,20 +493,18 @@ function EditionLoader({
                 { id: recovered.publication.chapter_id },
               )}
             >
-              Открыть издание
+              {t('open')}
             </Link>
           ) : (
-            <p role="status">Выпущенная глава удалена.</p>
+            <p role="status">{t('publishedRemoved')}</p>
           )
         ) : (
           <>
-            <p role="status">
-              Карточка недоступна. Скопируйте текст, чтобы подготовить издание в другой карточке.
-            </p>
+            <p role="status">{t('copyMissingCard')}</p>
             <p>{recovered.source}</p>
             {recovered.sections.map((section, index) => (
               <label key={index}>
-                {section.title || `Раздел ${index + 1}`}
+                {section.title || t('sections.number', { number: index + 1 })}
                 <textarea rows={8} readOnly value={section.markdown} />
               </label>
             ))}
@@ -507,24 +521,25 @@ function EditionLoader({
           type="button"
           className="btn btn-secondary"
           onClick={() => {
-            setError('');
+            setFailure(undefined);
             setAttempt((n) => n + 1);
           }}
         >
-          Повторить запрос
+          {t('retry')}
         </button>
       </>
     );
-  return loaded ? <EditionForm {...loaded} /> : <p role="status">Загружаем данные издания…</p>;
+  return loaded ? <EditionForm {...loaded} /> : <p role="status">{t('loading')}</p>;
 }
 
 export function ElectronicEdition() {
+  const { t } = useTranslation('electronicEdition');
   const { id, draftId: rawDraftId } = useParams();
   const [query] = useSearchParams();
   const compositionId = positiveId(id);
   const versionId = positiveId(query.get('version_id'));
   const draftId = positiveId(rawDraftId);
-  useDocumentTitle('Электронное издание');
+  useDocumentTitle(t('heading'));
 
   return (
     <main className="search-container electronic-edition">
@@ -536,7 +551,7 @@ export function ElectronicEdition() {
           versionId={versionId}
         />
       ) : (
-        <p role="alert">Выберите сохранённую версию произведения.</p>
+        <p role="alert">{t('version.required')}</p>
       )}
     </main>
   );
