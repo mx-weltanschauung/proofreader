@@ -71,7 +71,8 @@ func exactCutSource(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 	single := first == last
 	path := seo.PagePath(*cut.WorkID, slug, first)
 	anchor := fmt.Sprintf("chapter-page-%d", first)
-	if chapter := coveringChapter(tree, first, last); chapter != nil {
+	chapter := coveringChapter(tree, first, last)
+	if chapter != nil {
 		path = seo.ChapterPath(*cut.WorkID, slug, chapter.ID, chapter.Slug)
 	} else if !single {
 		if last-first >= maxPageRangeLength {
@@ -86,6 +87,13 @@ func exactCutSource(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 	source.Notice = "Точное место не найдено."
 	texts, edges, ok := verifiedCutText(r, cut, pages)
 	if !ok {
+		if chapter != nil && single && validCutBounds(cut, pages) {
+			if id := cutNoteAnchor(r, pages[0], cut.StartOffset, cut.EndOffset); id != "" {
+				address.Fragment = id
+				source.Href = address.String()
+				source.Notice = ""
+			}
+		}
 		return source
 	}
 	head := uniqueCutKey(texts[0], edges[0], false)
@@ -106,6 +114,36 @@ func exactCutSource(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 	source.Href = address.String()
 	source.Notice = ""
 	return source
+}
+
+// Текст примечания в главе живёт за пределами полосы. Обе границы
+// должны оказаться в одной сноске с существующим якорем.
+func cutNoteAnchor(r *markdown.Renderer, page *models.Page, lo, hi int) string {
+	const start, end = "ZZCutStartZZ", "ZZCutEndZZ"
+	raw := page.ContentMarkdown
+	if strings.Contains(raw, start) || strings.Contains(raw, end) {
+		return ""
+	}
+	notes := func(text string) []markdown.Note {
+		_, set := r.CollectPagesScoped("", []markdown.PageContent{{PageNumber: page.PageNumber, Content: text}})
+		return append(set.Subscript, set.Endnote...)
+	}
+	for _, probe := range notes(raw[:lo] + start + raw[lo:hi] + end + raw[hi:]) {
+		before, rest, ok := strings.Cut(cutVisibleText(probe.BodyHTML), start)
+		if !ok {
+			continue
+		}
+		inside, after, ok := strings.Cut(rest, end)
+		if !ok || normalizeCutText(inside) == "" {
+			continue
+		}
+		for _, note := range notes(raw) {
+			if note.AnchorID == probe.AnchorID && cutVisibleText(note.BodyHTML) == before+inside+after {
+				return note.AnchorID
+			}
+		}
+	}
+	return ""
 }
 
 func validCutBounds(cut *models.DocumentCut, pages []*models.Page) bool {

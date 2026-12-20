@@ -91,3 +91,27 @@ func TestDocumentCutRejectsAmbiguousReanchor(t *testing.T) {
 		t.Fatalf("неоднозначная вклейка получила координаты: %v, статус %q", store.anchors, store.status(2))
 	}
 }
+
+func TestCutSourceInsideFootnote(t *testing.T) {
+	const prefix = "Текст[^s1] и ещё[^s2].\n\n[^s1]: Начало "
+	const quote = "фрагмент примечания"
+	const raw = prefix + quote + " здесь.\n\n[^s2]: Тот же фрагмент примечания."
+	pages := []*models.Page{cutPage(10, 4, raw)}
+	cut := &models.DocumentCut{WorkID: ptrInt64(1), Status: models.CutStatusOK,
+		Anchor: models.Anchor{
+			StartPageID: 10, EndPageID: 10, StartOffset: len(prefix), EndOffset: len(prefix + quote),
+			StartHash: pageHash(raw), EndHash: pageHash(raw),
+		},
+	}
+	tree := []*models.Chapter{{ID: 20, Slug: "glava", StartPage: 4, EndPage: 5}}
+	source := func() cutSource {
+		return exactCutSource(markdown.NewRenderer(), cut, pages, &models.Work{ID: 1, Slug: "kniga"}, tree)
+	}
+	if got := source(); got.Href != "/works/1-kniga/chapters/20-glava#fn:4-s1" || got.Notice != "" {
+		t.Fatalf("ожидалась ссылка на первую сноску: %+v", got)
+	}
+	cut.EndOffset = len(raw) - 1
+	if got := source(); got.Notice == "" || strings.Contains(got.Href, "#fn:") {
+		t.Fatalf("границы попали в разные примечания: %+v", got)
+	}
+}

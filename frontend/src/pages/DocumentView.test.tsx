@@ -124,6 +124,46 @@ function renderViewForNavigation(opts: DocumentViewFixtureOpts, initialPath: str
 }
 
 describe('DocumentView — вклейки', () => {
+  const linkedCut = (id: number) => `
+    <div class="document-cut" data-cut-id="${id}">
+      <div class="document-cut-body"><div class="document-cut-page">
+        <p>Текст <em>цитаты ${id}</em><sup class="footnote-ref"><a href="#fn">${id}</a></sup></p>
+        <div class="margin-note-host">Пометка ${id}</div>
+      </div></div>
+      <p class="document-cut-actions">
+        <a class="document-cut-citation" href="/works/1/chapters/2#chapter-page-${id}" target="_blank" rel="noopener noreferrer">Источник ${id}</a>
+      </p>
+    </div>`;
+
+  it('по нажатию на текст открывает собственную ссылку вклейки в новой вкладке', async () => {
+    renderViewWith({ html_content: linkedCut(1) + linkedCut(2) });
+    const first = vi
+      .spyOn(await screen.findByText('Источник 1'), 'click')
+      .mockImplementation(() => {});
+    const second = vi.spyOn(screen.getByText('Источник 2'), 'click').mockImplementation(() => {});
+    await userEvent.click(screen.getByText('цитаты 2'));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('не открывает источник при выделении, нажатии на сноску или пометку', async () => {
+    renderViewWith({ html_content: linkedCut(1) });
+    const source = vi
+      .spyOn(await screen.findByText('Источник 1'), 'click')
+      .mockImplementation(() => {});
+    fireEvent.click(screen.getByText('1'));
+    fireEvent.click(screen.getByText('Пометка 1'));
+    const text = screen.getByText('цитаты 1');
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(text);
+    try {
+      fireEvent.click(text);
+    } finally {
+      selection.removeAllRanges();
+    }
+    expect(source).not.toHaveBeenCalled();
+  });
+
   it('колонцифра вклейки стоит в поле и ведёт по номеру полосы', async () => {
     const { container } = renderView();
     await waitFor(() => expect(container.querySelector('.document-cut-folio')).not.toBeNull());
