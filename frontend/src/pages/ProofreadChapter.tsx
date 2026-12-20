@@ -12,6 +12,7 @@ import {
 import { MarkdownDiff } from '../components/MarkdownDiff';
 import { ProofreadScan } from '../components/ProofreadScan';
 import { useAuth } from '../hooks/useAuth';
+import { readerImpersonation } from '../services/session';
 import { joinPathFor } from '../utils/returnUrl';
 import { chapterPath, pagePath } from '../utils/paths';
 import './ProofreadChapter.css';
@@ -233,10 +234,12 @@ function Review({ id }: { id: number }) {
                     </p>
                     <button
                       className="proof-helper-pair-button"
-                      disabled={busy}
+                      disabled={busy || readerImpersonation !== null}
                       onClick={() => act(async () => setCode((await proofreadAPI.pair(id)).code))}
                     >
-                      Получить одноразовый код
+                      {readerImpersonation
+                        ? 'Код может получить владелец учётной записи'
+                        : 'Получить одноразовый код'}
                     </button>
                     {code && (
                       <pre className="proof-helper-command">

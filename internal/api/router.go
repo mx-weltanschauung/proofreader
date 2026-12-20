@@ -574,7 +574,7 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/proofread-runs", rt.proofread.reader).Methods("GET", "POST")
 	reader.HandleFunc("/proofread-runs/{id}", rt.proofread.reader).Methods("GET")
 	reader.HandleFunc("/proofread-runs/{id}/findings/{findingId}", rt.proofread.reader).Methods("PATCH")
-	reader.HandleFunc("/proofread-runs/{id}/pair-code", rt.proofread.reader).Methods("POST")
+	reader.HandleFunc("/proofread-runs/{id}/pair-code", rt.proofread.reader).Methods("POST").Name("proofread-pair")
 	reader.HandleFunc("/proofread-runs/{id}/pages/{pageId}/refresh", rt.proofread.reader).Methods("POST").Name("proofread-refresh")
 	reader.HandleFunc("/proofread-runs/{id}/submit", rt.proofread.reader).Methods("POST").Name("proofread-submit")
 	worker.HandleFunc("/proofread-worker/pair", rt.proofread.pair).Methods("POST")
@@ -907,6 +907,7 @@ func (rt *Router) Setup() *mux.Router {
 	admin.HandleFunc("/admin/closures/active", rt.closedHandler.Active).Methods("GET")
 	admin.HandleFunc("/readers", rt.readerAdminHandler.List).Methods("GET")
 	admin.HandleFunc("/readers/{nickname}/collections", rt.readerAdminHandler.Collections).Methods("GET")
+	admin.HandleFunc("/readers/{id}/impersonate", rt.authHandler.Impersonate).Methods("POST")
 
 	admin.HandleFunc("/users", rt.userHandler.List).Methods("GET")
 	admin.HandleFunc("/admin/settings", rt.settingsHandler.Get).Methods("GET")

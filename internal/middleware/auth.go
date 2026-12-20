@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strings"
 
@@ -39,9 +40,7 @@ func AuthMiddleware(authService *auth.Service) func(http.Handler) http.Handler {
 				return
 			}
 
-			// Add user info to context
-			ctx := context.WithValue(r.Context(), UserContextKey, claims)
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next.ServeHTTP(w, withUser(w, r, claims))
 		})
 	}
 }
@@ -85,14 +84,22 @@ func OptionalAuth(authService *auth.Service) func(http.Handler) http.Handler {
 				if len(parts) == 2 && parts[0] == "Bearer" {
 					token := parts[1]
 					if claims, err := authService.ValidateToken(token); err == nil {
-						ctx := context.WithValue(r.Context(), UserContextKey, claims)
-						r = r.WithContext(ctx)
+						r = withUser(w, r, claims)
 					}
 				}
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func withUser(w http.ResponseWriter, r *http.Request, claims *auth.Claims) *http.Request {
+	if claims.ImpersonatorID != 0 {
+		w.Header().Set("Cache-Control", "private, no-store")
+		log.Printf("reader impersonation: administrator_id=%d reader_id=%d %s %s",
+			claims.ImpersonatorID, claims.UserID, r.Method, r.URL.EscapedPath())
+	}
+	return r.WithContext(context.WithValue(r.Context(), UserContextKey, claims))
 }
 
 // GetUserFromContext extracts user claims from context

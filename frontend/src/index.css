@@ -329,7 +329,8 @@ select:focus:not(:focus-visible) {
 }
 
 /* Immersive reading mode */
-body.reading-immersive .site-header,
+body.reading-immersive .site-header:not(:has(.header-reader-session)),
+body.reading-immersive .site-header:has(.header-reader-session) > :not(.header-reader-session),
 body.reading-immersive .site-footer {
   display: none;
 }
@@ -338,7 +339,7 @@ body.reading-immersive .site-footer {
    variable on body overrides the measured value inherited from html for the
    whole subtree, which fixes both the toolbar's stick point and the
    scroll-margin used when jumping to a note. */
-body.reading-immersive {
+body.reading-immersive:not(:has(.header-reader-session)) {
   --site-header-height: 0px;
 }
 

@@ -138,6 +138,10 @@ func (h *ProofreadHandler) reader(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "Требуется аккаунт читателя")
 		return
 	}
+	if claims.ImpersonatorID != 0 && mux.CurrentRoute(r).GetName() == "proofread-pair" {
+		writeError(w, http.StatusForbidden, "Подключить помощник может только владелец учётной записи")
+		return
+	}
 	id := proofreadID(r, "id")
 	if mux.Vars(r)["id"] == "" {
 		if r.Method == http.MethodGet {

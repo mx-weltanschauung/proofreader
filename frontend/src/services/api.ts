@@ -98,6 +98,13 @@ import type {
   StatsHealth,
 } from '../types';
 
+import {
+  endReaderImpersonation,
+  readerImpersonation,
+  readSessionToken,
+  type ReaderImpersonation,
+} from './session';
+
 // Get API base URL from environment variable
 // In development with Vite proxy, use relative URLs
 // In production or if VITE_API_BASE_URL is set, use full URL
@@ -122,14 +129,6 @@ declare module 'axios' {
 const api = axios.create({
   baseURL: API_BASE_URL ? `${API_BASE_URL}/api` : '/api',
 });
-
-function readSessionToken(): string | null {
-  try {
-    return localStorage.getItem('token');
-  } catch {
-    return null;
-  }
-}
 
 // Add auth token to requests
 api.interceptors.request.use((config) => {
@@ -170,6 +169,10 @@ api.interceptors.response.use(
       if (sessionToken !== undefined && sessionToken !== readSessionToken()) {
         return Promise.reject(error);
       }
+      if (readerImpersonation) {
+        endReaderImpersonation();
+        return Promise.reject(error);
+      }
       // Роли без сохранённого пользователя (первый заход) достаётся прежнее
       // поведение — на /login, хуже нынешнего не будет.
       const isReader = storedUserRole() === 'reader';
@@ -196,6 +199,9 @@ api.interceptors.response.use(
 
 // Auth API
 export const authApi = {
+  impersonate: (id: number, sessionToken: string) =>
+    api.post<ReaderImpersonation>(`/readers/${id}/impersonate`, undefined, { sessionToken }),
+
   login: (email: string, password: string) =>
     api.post<AuthResponse>('/auth/login', { email, password }, { keepPageOn401: true }),
 

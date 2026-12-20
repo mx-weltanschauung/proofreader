@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { authApi } from '../services/api';
+import { endReaderImpersonation, readerImpersonation } from '../services/session';
 import type { User } from '../types';
 
 export const canEdit = (user: User | null): boolean =>
@@ -58,9 +59,9 @@ interface AuthState {
 export const useAuth = create<AuthState>()(
   persist(
     (set) => ({
-      user: null,
-      token: null,
-      isAuthenticated: false,
+      user: readerImpersonation?.user ?? null,
+      token: readerImpersonation?.token ?? null,
+      isAuthenticated: readerImpersonation !== null,
       isLoading: false,
 
       login: async (email: string, password: string) => {
@@ -80,11 +81,16 @@ export const useAuth = create<AuthState>()(
       },
 
       logout: () => {
+        if (readerImpersonation) {
+          endReaderImpersonation();
+          return;
+        }
         localStorage.removeItem('token');
         set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       },
 
       checkAuth: async () => {
+        if (readerImpersonation) return;
         const token = localStorage.getItem('token');
 
         if (!token) {
@@ -108,6 +114,8 @@ export const useAuth = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
+      storage: createJSONStorage(() => (readerImpersonation ? sessionStorage : localStorage)),
+      skipHydration: readerImpersonation !== null,
       partialize: (state) => ({
         token: state.token,
         user: state.user,

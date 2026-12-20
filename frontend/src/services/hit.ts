@@ -1,4 +1,5 @@
 import { API_BASE_URL } from './api';
+import { readerImpersonation, readSessionToken } from './session';
 
 export type DeviceClass = 'narrow' | 'medium' | 'wide';
 
@@ -26,15 +27,9 @@ function currentDevice(): DeviceClass | '' {
 // чьи проверки иначе забили бы топ. Ответ не читается, ошибка глотается —
 // статистика не имеет права мешать чтению.
 export function sendHit(path: string, ref: string): void {
-  const headers: Record<string, string> = {};
-  try {
-    // Хранилище может бросить (приватное окно, заблокированные данные сайта):
-    // тогда маячок уходит без токена, а чтение не ломается.
-    const token = localStorage.getItem('token');
-    if (token) headers.Authorization = `Bearer ${token}`;
-  } catch {
-    // без токена сервер сочтёт посетителя читателем — это допустимо
-  }
+  if (readerImpersonation) return;
+  const token = readSessionToken();
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   try {
     void fetch(`${API_BASE_URL}/api/hit`, {
       method: 'POST',
@@ -49,13 +44,9 @@ export function sendHit(path: string, ref: string): void {
 
 /** Маячок полосы: тот же токен сотрудника и неблокирующая отправка. */
 export function sendVisiblePage(workId: number, pageNumber: number): void {
-  const headers: Record<string, string> = {};
-  try {
-    const token = localStorage.getItem('token');
-    if (token) headers.Authorization = `Bearer ${token}`;
-  } catch {
-    // Блокировка хранилища не мешает чтению.
-  }
+  if (readerImpersonation) return;
+  const token = readSessionToken();
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
   try {
     void fetch(`${API_BASE_URL}/api/visible-page`, {
       method: 'POST',

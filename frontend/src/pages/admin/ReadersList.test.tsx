@@ -1,13 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { readersApi, collectionsApi } from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
+import { authApi, readersApi, collectionsApi } from '../../services/api';
+import { startReaderImpersonation, type ReaderImpersonation } from '../../services/session';
 import type { AdminReader, AdminReaderCollection } from '../../types';
 import { ReadersList } from './ReadersList';
 
 vi.mock('../../services/api', () => ({
+  authApi: { impersonate: vi.fn() },
   readersApi: {
     list: vi.fn(),
     collections: vi.fn(),
@@ -15,6 +18,11 @@ vi.mock('../../services/api', () => ({
   collectionsApi: {
     remove: vi.fn(),
   },
+}));
+
+vi.mock('../../services/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/session')>()),
+  startReaderImpersonation: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({
@@ -56,11 +64,41 @@ const CHTEC_COLLECTIONS: AdminReaderCollection[] = [
 
 describe('читатели глазами администратора', () => {
   beforeEach(() => {
+    vi.mocked(startReaderImpersonation).mockReset();
+    vi.mocked(authApi.impersonate).mockReset();
     vi.mocked(readersApi.list).mockReset();
     vi.mocked(readersApi.collections).mockReset();
     vi.mocked(collectionsApi.remove).mockReset();
     vi.mocked(readersApi.list).mockReturnValue(ok(READERS));
     vi.mocked(readersApi.collections).mockReturnValue(ok(CHTEC_COLLECTIONS));
+  });
+
+  afterEach(() => {
+    useAuth.getState().logout();
+  });
+
+  it('входит под выбранным читателем', async () => {
+    localStorage.setItem('token', 'admin-token');
+    useAuth.setState({ token: 'admin-token' });
+    const session: ReaderImpersonation = {
+      user: { id: 8, role: 'reader', email: '', nickname: 'книгочей' },
+      token: 'reader-token',
+      expires_at: '2026-12-20T11:30:00Z',
+    };
+    vi.mocked(authApi.impersonate).mockReturnValue(ok(session));
+    render(
+      <MemoryRouter>
+        <ReadersList />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Войти как читатель «книгочей»' }),
+    );
+
+    expect(authApi.impersonate).toHaveBeenCalledWith(8, 'admin-token');
+    expect(startReaderImpersonation).toHaveBeenCalledWith(session);
+    expect(localStorage.getItem('token')).toBe('admin-token');
   });
 
   function renderList() {
@@ -93,7 +131,7 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: /Чтец/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
 
     expect(await screen.findByRole('link', { name: 'Ранний Маркс' })).toHaveAttribute(
       'href',
@@ -113,7 +151,7 @@ describe('читатели глазами администратора', () => {
     vi.mocked(collectionsApi.remove).mockReturnValue(ok(undefined));
     renderList();
     await screen.findByText('Чтец');
-    await userEvent.click(screen.getByRole('button', { name: /Чтец/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
     await screen.findByRole('link', { name: 'Ранний Маркс' });
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Снять' })[0]);
@@ -147,7 +185,7 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: /Чтец/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
 
     expect(await screen.findByText('снята с публикации')).toBeInTheDocument();
     expect(screen.queryByText('черновик')).toBeNull();
@@ -182,8 +220,8 @@ describe('читатели глазами администратора', () => {
     renderList();
     await screen.findByText('Чтец');
 
-    await userEvent.click(screen.getByRole('button', { name: /Чтец/ }));
-    await userEvent.click(screen.getByRole('button', { name: /книгочей/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Чтец' }));
+    await userEvent.click(screen.getByRole('button', { name: 'книгочей' }));
     await screen.findByText('Книгочеева');
 
     releaseFirst();

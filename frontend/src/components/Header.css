@@ -20,6 +20,18 @@
   gap: 20px;
 }
 
+.header-reader-session {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  background-color: var(--color-warning-tint);
+  color: var(--color-warning-ink);
+}
+
 .header-left {
   display: flex;
   align-items: center;
