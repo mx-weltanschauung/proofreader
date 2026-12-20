@@ -790,7 +790,9 @@ function App() {
                   path="/admin/users"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <UsersList />
+                      <TranslationScope namespace={routeNamespaces['/admin/users']}>
+                        <UsersList />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -798,7 +800,9 @@ function App() {
                   path="/admin/readers"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <ReadersList />
+                      <TranslationScope namespace={routeNamespaces['/admin/readers']}>
+                        <ReadersList />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -806,7 +810,9 @@ function App() {
                   path="/admin/feedback"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <FeedbackList />
+                      <TranslationScope namespace={routeNamespaces['/admin/feedback']}>
+                        <FeedbackList />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -814,7 +820,9 @@ function App() {
                   path="/admin/cache"
                   element={
                     <RequireRole roles={['administrator']}>
-                      <CacheAdmin />
+                      <TranslationScope namespace={routeNamespaces['/admin/cache']}>
+                        <CacheAdmin />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />

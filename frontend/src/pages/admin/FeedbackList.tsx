@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -7,17 +8,19 @@ import { apiErrorMessage } from '../../utils/apiError';
 import { internalPath } from '../../utils/internalPath';
 import './FeedbackList.css';
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+  return date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 export const FeedbackList: React.FC = () => {
+  const { t, i18n } = useTranslation('admin');
   const [letters, setLetters] = useState<Feedback[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('feedback.loadFailed')) : '';
 
   // Используется для перезагрузки после действий (пометка/удаление) — там
   // гонки нет, действия идут по одному клику за раз.
@@ -26,7 +29,7 @@ export const FeedbackList: React.FC = () => {
       const response = await feedbackApi.list(unreadOnly ? false : undefined);
       setLetters(response.data || []);
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить обращения'));
+      setFailure({ cause: err });
     }
   }, [unreadOnly]);
 
@@ -43,11 +46,11 @@ export const FeedbackList: React.FC = () => {
       .then((response) => {
         if (cancelled) return;
         setLetters(response.data || []);
-        setError('');
+        setFailure(null);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(apiErrorMessage(err, 'Не удалось загрузить обращения'));
+        setFailure({ cause: err });
       })
       .finally(() => {
         if (cancelled) return;
@@ -64,33 +67,33 @@ export const FeedbackList: React.FC = () => {
     try {
       await feedbackApi.setHandled(letter.id, handled);
       window.dispatchEvent(new Event('feedback-changed'));
-      toast.success(handled ? 'Помечено разобранным' : 'Возвращено в новые');
+      toast.success(handled ? t('feedback.handled') : t('feedback.reopened'));
       await load();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось изменить пометку'));
+      toast.error(apiErrorMessage(err, t('feedback.markFailed')));
     }
   };
 
   const handleDelete = async (letter: Feedback) => {
-    if (!window.confirm('Удалить обращение? Это навсегда.')) return;
+    if (!window.confirm(t('feedback.deleteConfirm'))) return;
 
     try {
       await feedbackApi.remove(letter.id);
       window.dispatchEvent(new Event('feedback-changed'));
-      toast.success('Обращение удалено');
+      toast.success(t('feedback.deleted'));
       await load();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось удалить обращение'));
+      toast.error(apiErrorMessage(err, t('feedback.deleteFailed')));
     }
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка обращений…</div>;
+    return <div className="loading-state">{t('feedback.loading')}</div>;
   }
 
   return (
     <div className="feedback-list-container">
-      <h1>Обращения</h1>
+      <h1>{t('feedback.heading')}</h1>
 
       {error && <div className="error-message">{error}</div>}
 
@@ -100,11 +103,11 @@ export const FeedbackList: React.FC = () => {
           checked={unreadOnly}
           onChange={(e) => setUnreadOnly(e.target.checked)}
         />
-        Только новые
+        {t('feedback.newOnly')}
       </label>
 
       {letters.length === 0 ? (
-        <p className="feedback-empty">Писем пока нет.</p>
+        <p className="feedback-empty">{t('feedback.empty')}</p>
       ) : (
         <ul className="feedback-letters">
           {letters.map((letter) => {
@@ -124,7 +127,7 @@ export const FeedbackList: React.FC = () => {
                 }
               >
                 <div className="feedback-letter-meta">
-                  <span>{formatDate(letter.created_at)}</span>
+                  <span>{formatDate(letter.created_at, i18n.language)}</span>
 
                   {letter.source_path &&
                     (safePath ? (
@@ -139,10 +142,10 @@ export const FeedbackList: React.FC = () => {
 
                 <div className="feedback-letter-actions">
                   <button type="button" onClick={() => void handleToggle(letter)}>
-                    {letter.handled_at === null ? 'Разобрано' : 'Вернуть в новые'}
+                    {letter.handled_at === null ? t('feedback.markHandled') : t('feedback.reopen')}
                   </button>
                   <button type="button" onClick={() => void handleDelete(letter)}>
-                    Удалить
+                    {t('remove')}
                   </button>
                 </div>
               </li>

@@ -7,7 +7,7 @@ import { authApi, readersApi, collectionsApi } from '../../services/api';
 import { readSessionToken, startReaderImpersonation } from '../../services/session';
 import type { AdminReader, AdminReaderCollection } from '../../types';
 import { apiErrorMessage } from '../../utils/apiError';
-import { russianDate } from '../../utils/russianDate';
+import { formatLongDate } from '../../utils/russianDate';
 import './ReadersList.css';
 
 /** Тот же потолок, что у сервера (readerListLimit). Нужен, чтобы сказать вслух,
@@ -35,7 +35,8 @@ const READER_LIST_CAP = 200;
  * ни удаления читателя».
  */
 export const ReadersList: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation('admin');
+  const number = new Intl.NumberFormat(i18n.language);
   const token = useAuth((state) => state.token);
   const [startingSession, setStartingSession] = useState(false);
   const [query, setQuery] = useState('');
@@ -44,11 +45,15 @@ export const ReadersList: React.FC = () => {
   const [applied, setApplied] = useState('');
   const [readers, setReaders] = useState<AdminReader[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t('readers.loadFailed')) : '';
 
   const [openNickname, setOpenNickname] = useState<string | null>(null);
   const [collections, setCollections] = useState<AdminReaderCollection[] | null>(null);
-  const [collectionsError, setCollectionsError] = useState('');
+  const [collectionsFailure, setCollectionsFailure] = useState<{ cause: unknown } | null>(null);
+  const collectionsError = collectionsFailure
+    ? apiErrorMessage(collectionsFailure.cause, t('readers.collectionsFailed'))
+    : '';
   // Имя, у которого подборки есть, а учётной записи нет: владельца удалили,
   // owner_id обнулился, подпись живёт снимком ника. Ради этого случая ключом и
   // взят ник, и дойти до него надо с экрана, а не голым запросом к API.
@@ -62,20 +67,20 @@ export const ReadersList: React.FC = () => {
   const loadCollections = useCallback(async (nickname: string) => {
     const seq = ++collectionsRequest.current;
     try {
-      setCollectionsError('');
+      setCollectionsFailure(null);
       const response = await readersApi.collections(nickname);
       if (seq !== collectionsRequest.current) return;
       setCollections(response.data || []);
     } catch (err: unknown) {
       if (seq !== collectionsRequest.current) return;
       setCollections([]);
-      setCollectionsError(apiErrorMessage(err, 'Не удалось загрузить подборки читателя'));
+      setCollectionsFailure({ cause: err });
     }
   }, []);
 
   const loadReaders = useCallback(async () => {
     try {
-      setError('');
+      setFailure(null);
       const response = await readersApi.list(applied);
       const rows = response.data || [];
       setReaders(rows);
@@ -90,7 +95,7 @@ export const ReadersList: React.FC = () => {
         setOrphanNickname(null);
       }
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить читателей'));
+      setFailure({ cause: err });
     } finally {
       setIsLoading(false);
     }
@@ -127,27 +132,28 @@ export const ReadersList: React.FC = () => {
     try {
       const { data } = await authApi.impersonate(id, token);
       if (readSessionToken() !== token) {
-        toast.error(t('impersonation.sessionChanged'));
+        toast.error(t('common:impersonation.sessionChanged'));
         return;
       }
       startReaderImpersonation(data);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, t('impersonation.failed')));
+      toast.error(apiErrorMessage(err, t('common:impersonation.failed')));
     } finally {
       setStartingSession(false);
     }
   };
 
   const handleTakedown = async (collection: AdminReaderCollection, nickname: string) => {
-    if (!window.confirm(`Снять подборку «${collection.title}» читателя ${nickname}?`)) return;
+    if (!window.confirm(t('readers.unpublishConfirm', { title: collection.title, nickname })))
+      return;
 
     try {
       await collectionsApi.remove(collection.slug, nickname);
-      toast.success('Подборка снята');
+      toast.success(t('readers.unpublishedNotice'));
       await loadCollections(nickname);
       await loadReaders();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось снять подборку'));
+      toast.error(apiErrorMessage(err, t('readers.unpublishFailed')));
     }
   };
 
@@ -155,17 +161,17 @@ export const ReadersList: React.FC = () => {
    *  снятую читатели видели, черновика не видел никто, кроме автора, и жалоба
    *  бывает только о первом. */
   const stateLabel = (collection: AdminReaderCollection): string => {
-    if (collection.published_at) return 'опубликована';
-    return collection.was_published ? 'снята с публикации' : 'черновик';
+    if (collection.published_at) return t('readers.published');
+    return collection.was_published ? t('readers.unpublished') : t('readers.draft');
   };
 
   const renderCollections = (nickname: string) => (
     <>
       {collectionsError && <div className="error-message">{collectionsError}</div>}
       {collections === null ? (
-        <span className="readers-collections-loading">Загрузка подборок…</span>
+        <span className="readers-collections-loading">{t('readers.collectionsLoading')}</span>
       ) : collections.length === 0 ? (
-        <span className="readers-collections-empty">Подборок нет</span>
+        <span className="readers-collections-empty">{t('readers.noCollections')}</span>
       ) : (
         <ul className="readers-collections">
           {collections.map((collection) => (
@@ -187,7 +193,7 @@ export const ReadersList: React.FC = () => {
                 className="danger-button"
                 onClick={() => void handleTakedown(collection, nickname)}
               >
-                Снять
+                {t('readers.unpublish')}
               </button>
             </li>
           ))}
@@ -197,58 +203,50 @@ export const ReadersList: React.FC = () => {
   );
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка читателей…</div>;
+    return <div className="loading-state">{t('readers.loading')}</div>;
   }
 
   return (
     <div className="readers-list-container">
-      <h1>Читатели</h1>
-      <p className="readers-list-hint">
-        Разбор жалобы: найдите читателя по имени из письма, раскройте его подборки и снимите ту, о
-        которой речь. Учётная запись при этом остаётся — снимается подборка, а не человек.
-      </p>
+      <h1>{t('readers.heading')}</h1>
+      <p className="readers-list-hint">{t('readers.instructions')}</p>
 
       {error && <div className="error-message">{error}</div>}
 
       <form className="readers-search-form" onSubmit={handleSearch} role="search">
         <input
           type="search"
-          aria-label="Ник читателя"
-          placeholder="Имя читателя"
+          aria-label={t('readers.nickname')}
+          placeholder={t('readers.nameHint')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button type="submit">Найти</button>
+        <button type="submit">{t('readers.find')}</button>
       </form>
 
       {readers.length === 0 ? (
         orphanNickname ? (
           <div className="readers-orphan">
-            <p>
-              Учётной записи с именем «{orphanNickname}» нет — возможно, читатель удалён. Подборки,
-              подписанные этим именем, остались:
-            </p>
+            <p>{t('readers.orphan', { name: orphanNickname })}</p>
             {renderCollections(orphanNickname)}
           </div>
         ) : (
           <p className="readers-list-empty">
-            {applied ? `Читателя «${applied}» не нашлось` : 'Читателей пока нет'}
+            {applied ? t('readers.noMatch', { name: applied }) : t('readers.empty')}
           </p>
         )
       ) : (
         <>
           {readers.length >= READER_LIST_CAP && (
-            <p className="readers-list-capped">
-              Показаны первые {READER_LIST_CAP} — уточните имя, чтобы увидеть остальных.
-            </p>
+            <p className="readers-list-capped">{t('readers.capped', { count: READER_LIST_CAP })}</p>
           )}
           <table className="readers-table">
             <thead>
               <tr>
-                <th>Имя</th>
-                <th>Заведён</th>
-                <th>Подборок</th>
-                <th scope="col">{t('impersonation.actions')}</th>
+                <th>{t('readers.name')}</th>
+                <th>{t('readers.created')}</th>
+                <th>{t('readers.collections')}</th>
+                <th scope="col">{t('common:impersonation.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -265,17 +263,19 @@ export const ReadersList: React.FC = () => {
                         {reader.nickname}
                       </button>
                     </td>
-                    <td>{russianDate(reader.created_at)}</td>
-                    <td>{reader.collections_count}</td>
+                    <td>{formatLongDate(reader.created_at, i18n.language)}</td>
+                    <td>{number.format(reader.collections_count)}</td>
                     <td>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        aria-label={t('impersonation.signInAs', { nickname: reader.nickname })}
+                        aria-label={t('common:impersonation.signInAs', {
+                          nickname: reader.nickname,
+                        })}
                         disabled={startingSession}
                         onClick={() => void handleImpersonate(reader.id)}
                       >
-                        {t('impersonation.signIn')}
+                        {t('common:impersonation.signIn')}
                       </button>
                     </td>
                   </tr>
