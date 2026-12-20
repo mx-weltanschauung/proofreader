@@ -78,10 +78,23 @@ export function DocumentToc({
     const target = sections.find((section) => section.id === id);
     if (!target) return;
 
-    // Длительность чтения может перенести кнопки панели на второй ряд.
-    // К этому кадру она уже выведена, а браузер обработал историю.
-    const frame = requestAnimationFrame(() => jump(target));
-    return () => cancelAnimationFrame(frame);
+    // Длительность чтения может перенести кнопки на второй ряд, а загрузка
+    // шрифта — изменить ширину колонки и положение заголовков.
+    let cancelled = false;
+    let frame = requestAnimationFrame(() => {
+      const fonts = document.fonts;
+      if (fonts?.status !== 'loading') {
+        jump(target);
+        return;
+      }
+      void fonts.ready.then(() => {
+        if (!cancelled) frame = requestAnimationFrame(() => jump(target));
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
   }, [hash, key, readingTimeReady, sections]);
 
   if (sections.length < 2) return null;

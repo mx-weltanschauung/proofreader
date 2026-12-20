@@ -560,6 +560,39 @@ describe('DocumentView — оглавление', () => {
     expect(documentsApi.view).toHaveBeenCalledTimes(1);
   });
 
+  it('переходит к входящему якорю после загрузки шрифтов статьи', async () => {
+    const previousFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+    let finishLoading = () => {};
+    const ready = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    const readReady = vi.fn(() => ready);
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: {
+        status: 'loading',
+        get ready() {
+          return readReady();
+        },
+      },
+    });
+
+    try {
+      renderViewWith(
+        { html_content: headingHtml },
+        '/documents/razbor#' + encodeURIComponent('section-Точный-ответ'),
+      );
+      const heading = await screen.findByRole('heading', { name: 'Точный ответ' });
+      await waitFor(() => expect(readReady).toHaveBeenCalled());
+      expect(heading).not.toHaveFocus();
+      finishLoading();
+      await waitFor(() => expect(heading).toHaveFocus());
+    } finally {
+      if (previousFonts) Object.defineProperty(document, 'fonts', previousFonts);
+      else Reflect.deleteProperty(document, 'fonts');
+    }
+  });
+
   it('после раскрытия вклейки сохраняет состав оглавления и якоря пометок', async () => {
     const user = userEvent.setup();
     const cut = (body: string) => `<div class="document-cut" data-cut-id="1">${body}</div>`;
