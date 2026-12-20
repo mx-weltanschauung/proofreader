@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { usersApi } from '../../services/api';
@@ -6,17 +7,19 @@ import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError';
 import { roleLabel } from '../../utils/roleLabel';
 import './UsersList.css';
 
-const LAST_ADMIN_MESSAGE = 'Нельзя удалить/разжаловать последнего администратора';
-
-function errorMessage(err: unknown, fallback: string): string {
-  if (apiErrorStatus(err) === 409) return LAST_ADMIN_MESSAGE;
+function errorMessage(err: unknown, fallback: string, lastAdmin: string): string {
+  if (apiErrorStatus(err) === 409) return lastAdmin;
   return apiErrorMessage(err, fallback);
 }
 
 export const UsersList: React.FC = () => {
+  const { t } = useTranslation('admin');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure
+    ? errorMessage(failure.cause, t('users.loadFailed'), t('users.lastAdmin'))
+    : '';
 
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -30,7 +33,7 @@ export const UsersList: React.FC = () => {
       const response = await usersApi.list();
       setUsers(response.data || []);
     } catch (err: unknown) {
-      setError(errorMessage(err, 'Не удалось загрузить пользователей'));
+      setFailure({ cause: err });
     } finally {
       setIsLoading(false);
     }
@@ -54,13 +57,13 @@ export const UsersList: React.FC = () => {
     setIsCreating(true);
     try {
       await usersApi.create({ email: newEmail, password: newPassword, role: newRole });
-      toast.success('Пользователь создан');
+      toast.success(t('users.created'));
       setNewEmail('');
       setNewPassword('');
       setNewRole('editor');
       await loadUsers();
     } catch (err: unknown) {
-      toast.error(errorMessage(err, 'Не удалось создать пользователя'));
+      toast.error(errorMessage(err, t('users.createFailed'), t('users.lastAdmin')));
     } finally {
       setIsCreating(false);
     }
@@ -69,70 +72,76 @@ export const UsersList: React.FC = () => {
   const handleRoleChange = async (user: AdminUser, role: UserRole) => {
     try {
       await usersApi.update(user.id, { role });
-      toast.success('Роль обновлена');
+      toast.success(t('users.roleSaved'));
       await loadUsers();
     } catch (err: unknown) {
-      toast.error(errorMessage(err, 'Не удалось изменить роль'));
+      toast.error(errorMessage(err, t('users.roleFailed'), t('users.lastAdmin')));
     }
   };
 
   const handleResetPassword = async (user: AdminUser) => {
-    const password = window.prompt(`Новый пароль для ${user.email}:`);
+    const password = window.prompt(t('users.resetPrompt', { email: user.email }));
     if (!password) return;
 
     try {
       await usersApi.update(user.id, { password });
-      toast.success('Пароль обновлён');
+      toast.success(t('users.passwordSaved'));
     } catch (err: unknown) {
-      toast.error(errorMessage(err, 'Не удалось сбросить пароль'));
+      toast.error(errorMessage(err, t('users.passwordFailed'), t('users.lastAdmin')));
     }
   };
 
   const handleDelete = async (user: AdminUser) => {
-    if (!window.confirm(`Удалить пользователя ${user.email}?`)) return;
+    if (!window.confirm(t('users.deleteConfirm', { email: user.email }))) return;
 
     try {
       await usersApi.remove(user.id);
-      toast.success('Пользователь удалён');
+      toast.success(t('users.deleted'));
       await loadUsers();
     } catch (err: unknown) {
-      toast.error(errorMessage(err, 'Не удалось удалить пользователя'));
+      toast.error(errorMessage(err, t('users.deleteFailed'), t('users.lastAdmin')));
     }
   };
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка пользователей…</div>;
+    return <div className="loading-state">{t('users.loading')}</div>;
   }
 
   return (
     <div className="users-list-container">
-      <h1>Пользователи</h1>
+      <h1>{t('users.heading')}</h1>
 
       {error && <div className="error-message">{error}</div>}
 
       <form className="user-create-form" onSubmit={handleCreate}>
-        <h2>Создать пользователя</h2>
+        <h2>{t('users.createHeading')}</h2>
         <div className="user-create-form-fields">
           <input
             type="email"
-            placeholder="Почта"
+            aria-label={t('users.email')}
+            placeholder={t('users.email')}
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
             required
           />
           <input
             type="password"
-            placeholder="Пароль"
+            aria-label={t('users.password')}
+            placeholder={t('users.password')}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
           />
-          <select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
+          <select
+            aria-label={t('users.role')}
+            value={newRole}
+            onChange={(e) => setNewRole(e.target.value as UserRole)}
+          >
             <option value="editor">{roleLabel('editor')}</option>
             <option value="administrator">{roleLabel('administrator')}</option>
           </select>
           <button type="submit" disabled={isCreating}>
-            {isCreating ? 'Создание...' : 'Создать'}
+            {isCreating ? t('users.creating') : t('users.create')}
           </button>
         </div>
       </form>
@@ -140,9 +149,9 @@ export const UsersList: React.FC = () => {
       <table className="users-table">
         <thead>
           <tr>
-            <th>Почта</th>
-            <th>Роль</th>
-            <th>Действия</th>
+            <th>{t('users.email')}</th>
+            <th>{t('users.role')}</th>
+            <th>{t('users.actions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -153,6 +162,7 @@ export const UsersList: React.FC = () => {
                 <td>{user.email}</td>
                 <td>
                   <select
+                    aria-label={t('users.roleFor', { email: user.email })}
                     value={user.role}
                     disabled={isLastAdmin}
                     onChange={(e) => handleRoleChange(user, e.target.value as UserRole)}
@@ -163,7 +173,7 @@ export const UsersList: React.FC = () => {
                 </td>
                 <td className="users-table-actions">
                   <button type="button" onClick={() => handleResetPassword(user)}>
-                    Сбросить пароль
+                    {t('users.resetPassword')}
                   </button>
                   <button
                     type="button"
@@ -171,7 +181,7 @@ export const UsersList: React.FC = () => {
                     disabled={isLastAdmin}
                     onClick={() => handleDelete(user)}
                   >
-                    Удалить
+                    {t('remove')}
                   </button>
                 </td>
               </tr>
