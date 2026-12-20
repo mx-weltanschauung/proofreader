@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useState } from 'react';
 import { conceptsApi } from '../services/api';
 import type { ConceptCutByBounds, ConceptCutInput } from '../types';
@@ -77,6 +78,7 @@ export function useCutEditor(
   pageNumber: number,
   existing: ConceptCutInput[],
 ): CutEditorResult {
+  const { t } = useTranslation('catalog');
   // existing входит в ключ содержимым, не только referenceId/pageNumber:
   // save() делает на сервере DELETE+INSERT (ReplaceForReference), и у каждой
   // вырезки после успешного сохранения новый id. Без этого чужие вырезки
@@ -98,7 +100,7 @@ export function useCutEditor(
   }
 
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
 
   const addCut = useCallback((cut: CutDraft) => {
     setState((prev) => ({
@@ -113,7 +115,7 @@ export function useCutEditor(
 
   const save = useCallback(async () => {
     setIsSaving(true);
-    setError('');
+    setFailure(undefined);
     try {
       await conceptsApi.putCuts(slug, referenceId, {
         status: 'confirmed',
@@ -133,7 +135,7 @@ export function useCutEditor(
         ],
       });
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить границы'));
+      setFailure({ cause: err });
     } finally {
       setIsSaving(false);
     }
@@ -146,6 +148,6 @@ export function useCutEditor(
     removeCut,
     save,
     isSaving,
-    error,
+    error: failure ? apiErrorMessage(failure.cause, t('concept.saveBoundsFailed')) : '',
   };
 }

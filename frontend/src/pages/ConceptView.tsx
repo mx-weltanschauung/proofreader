@@ -1,10 +1,10 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { conceptsApi } from '../services/api';
 import type { Concept, ConceptOrder } from '../types';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { askAiConceptPrompt } from '../utils/askAi';
-import { plural } from '../utils/volumeLabel';
 import { AskAiButton } from '../components/AskAiButton';
 import { ShareButton } from '../components/ShareButton';
 import { ConceptAddressPanel } from '../components/ConceptAddressPanel';
@@ -22,9 +22,10 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'ok'; concept: Concept }
   | { status: 'notFound' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; cause: unknown };
 
 export const ConceptView: React.FC = () => {
+  const { t } = useTranslation('catalog');
   const { slug } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -37,7 +38,9 @@ export const ConceptView: React.FC = () => {
 
   // Средний сегмент — тот же, что печатает internal/seo/render_index.go
   // (Concept): «название — предметный указатель — Читальня».
-  useDocumentTitle(state.status === 'ok' ? `${state.concept.title} — предметный указатель` : null);
+  useDocumentTitle(
+    state.status === 'ok' ? t('concept.title', { title: state.concept.title }) : null,
+  );
 
   // Смена slug (переход по отсылке на другое понятие) должна сразу сбросить
   // прошлый результат — иначе экран покажет статью уже покинутого понятия,
@@ -60,9 +63,7 @@ export const ConceptView: React.FC = () => {
       .catch((err: unknown) => {
         if (cancelled) return;
         setState(
-          apiErrorStatus(err) === 404
-            ? { status: 'notFound' }
-            : { status: 'error', message: apiErrorMessage(err, 'Не удалось загрузить понятие') },
+          apiErrorStatus(err) === 404 ? { status: 'notFound' } : { status: 'error', cause: err },
         );
       });
 
@@ -98,15 +99,19 @@ export const ConceptView: React.FC = () => {
   );
 
   if (state.status === 'loading') {
-    return <div className="loading-state">Загрузка понятия…</div>;
+    return <div className="loading-state">{t('concept.loading')}</div>;
   }
 
   if (state.status !== 'ok') {
     return (
       <div className="error-state">
-        <div>{state.status === 'notFound' ? 'Понятие не найдено' : state.message}</div>
+        <div>
+          {state.status === 'notFound'
+            ? t('concept.notFound')
+            : apiErrorMessage(state.cause, t('concept.loadFailed'))}
+        </div>
         <Link to="/concepts" className="back-link">
-          ← К указателю
+          {t('concept.back')}
         </Link>
       </div>
     );
@@ -122,7 +127,9 @@ export const ConceptView: React.FC = () => {
   }
   if (edition) shareQuery.set('edition', edition);
   const shareRubric = rubricPath.length > 0 ? rubricPath.join(' / ') : rubric;
-  const shareTitle = `${shareRubric ? `${concept.title}: ${shareRubric}` : concept.title} — предметный указатель`;
+  const shareTitle = t('concept.title', {
+    title: shareRubric ? `${concept.title}: ${shareRubric}` : concept.title,
+  });
   const sharePath = `/concepts/${concept.slug}${shareQuery.size > 0 ? `?${shareQuery}` : ''}`;
 
   const onFilterChange = (next: { rubric: string; rubricPath: string[]; volume: string }) => {
@@ -164,10 +171,10 @@ export const ConceptView: React.FC = () => {
           <h1>{concept.title}</h1>
           {isArticle && (
             <p className="concept-view-coverage">
-              доступно {plural(stream.total, ['фрагмент', 'фрагмента', 'фрагментов'])} из{' '}
-              {plural(addresses, ['адреса', 'адресов', 'адресов'])}
-              {/* «из 1 адреса», «из 2 адресов», «из 95 адресов» — родительный
-                  падеж во всех формах, поэтому первая форма здесь «адреса». */}
+              {t('concept.coverage', {
+                count: stream.total,
+                addresses: t('concept.ofAddresses', { count: addresses }),
+              })}
             </p>
           )}
         </div>
@@ -186,9 +193,9 @@ export const ConceptView: React.FC = () => {
 
       {editions.size > 1 && (
         <label className="concept-edition-filter">
-          Собрание
+          {t('author.edition')}
           <select value={edition} onChange={(event) => onEditionChange(event.target.value)}>
-            <option value="">Все собрания</option>
+            <option value="">{t('author.allEditions')}</option>
             {[...editions].map(([id, title]) => (
               <option key={id} value={id}>
                 {title}

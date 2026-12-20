@@ -603,7 +603,14 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/authors/:slug" element={<AuthorDetail />} />
+                <Route
+                  path="/authors/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/authors/:slug']}>
+                      <AuthorDetail />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/concepts"
                   element={
@@ -612,7 +619,14 @@ function App() {
                     </TranslationScope>
                   }
                 />
-                <Route path="/concepts/:slug" element={<ConceptView />} />
+                <Route
+                  path="/concepts/:slug"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/concepts/:slug']}>
+                      <ConceptView />
+                    </TranslationScope>
+                  }
+                />
                 <Route path="/collections" element={<CollectionList />} />
                 {/* Создание и правка своей подборки доступны любому вошедшему,
                     не только персоналу (POST /collections принимает читателя

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Fragment, useRef } from 'react';
 
 import type { ConceptOrder } from '../types';
@@ -24,6 +25,7 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
   order,
   onOrderChange,
 }) => {
+  const { t } = useTranslation('catalog');
   const sentinelRef = useRef<HTMLDivElement>(null);
   const { hasMore, loadMore } = stream;
 
@@ -32,15 +34,15 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
   // Тумблер стоит над потоком, а не в блоке фильтров панели: фильтры сужают и
   // панель, и поток, а порядок касается только потока.
   const orderToggle = (
-    <div className="concept-stream-order" role="group" aria-label="Порядок фрагментов">
-      <span className="concept-stream-order-label">порядок:</span>
+    <div className="concept-stream-order" role="group" aria-label={t('concept.orderLabel')}>
+      <span className="concept-stream-order-label">{t('concept.order')}</span>
       <button
         type="button"
         aria-pressed={order === 'rubric'}
         disabled={order === 'rubric'}
         onClick={() => onOrderChange('rubric')}
       >
-        по рубрикам
+        {t('concept.byHeading')}
       </button>
       <button
         type="button"
@@ -48,7 +50,7 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
         disabled={order === 'page'}
         onClick={() => onOrderChange('page')}
       >
-        по томам
+        {t('concept.byVolume')}
       </button>
     </div>
   );
@@ -57,7 +59,7 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
     return (
       <div className="concept-stream">
         {orderToggle}
-        <div className="concept-stream-note">Загружаем страницы понятия…</div>
+        <div className="concept-stream-note">{t('concept.loadingFragments')}</div>
       </div>
     );
   }
@@ -66,9 +68,7 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
     <div className="concept-stream">
       {orderToggle}
       {stream.entries.length === 0 && stream.error === '' && (
-        <p className="concept-stream-note">
-          Ни один том с этими адресами пока не загружен — адреса перечислены в статье указателя.
-        </p>
+        <p className="concept-stream-note">{t('concept.noFragments')}</p>
       )}
 
       {stream.entries.map((entry, i) => {
@@ -103,13 +103,15 @@ export const ConceptFragmentStream: React.FC<ConceptFragmentStreamProps> = ({
         );
       })}
 
-      {stream.isLoadingMore && <div className="concept-stream-note">Загружаем ещё…</div>}
+      {stream.isLoadingMore && (
+        <div className="concept-stream-note">{t('concept.loadingMore')}</div>
+      )}
 
       {stream.error !== '' && (
         <div className="concept-stream-error">
           <span>{stream.error}</span>{' '}
           <button type="button" className="concept-stream-retry" onClick={stream.retry}>
-            повторить
+            {t('concept.retry')}
           </button>
         </div>
       )}

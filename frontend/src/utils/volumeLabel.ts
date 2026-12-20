@@ -162,7 +162,7 @@ export function isDominant(top: TopChapter[]): boolean {
  *
  * Ручная подпись бьёт любой вывод: она для того и заведена.
  */
-export function volumeLabelParts(volume: VolumeSummary): string[] {
+export function volumeLabelParts(volume: VolumeSummary, t?: TFunction): string[] {
   const manual = (volume.shelf_label ?? '').trim();
   if (manual) return [manual];
 
@@ -172,7 +172,10 @@ export function volumeLabelParts(volume: VolumeSummary): string[] {
   // шесть десятков работ, и ни одна не задаёт его целиком.
   if (top.length >= 2) return [chapterLabel(top[0].title), chapterLabel(top[1].title)];
   if (top.length === 1) return [chapterLabel(top[0].title)];
-  if (volume.chapters_total > 0) return [worksPlural(volume.chapters_total)];
+  if (volume.chapters_total > 0) {
+    const count = volume.chapters_total;
+    return [t ? t('edition.worksCount', { count }) : worksPlural(count)];
+  }
   return [];
 }
 
@@ -180,8 +183,8 @@ export function volumeLabelParts(volume: VolumeSummary): string[] {
  * Подпись на корешке одной строкой. Нужна там, где строк нет: `aria-label`
  * книги и заголовок карточки читаются подряд, а не раскладываются.
  */
-export function volumeLabel(volume: VolumeSummary): string {
-  return volumeLabelParts(volume).join(' · ');
+export function volumeLabel(volume: VolumeSummary, t?: TFunction): string {
+  return volumeLabelParts(volume, t).join(' · ');
 }
 
 /**

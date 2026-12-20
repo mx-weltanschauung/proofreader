@@ -390,5 +390,7 @@
   "notes.editor.save": "Save",
   "notes.editor.cancel": "Cancel",
   "notes.editor.delete": "Delete",
-  "notes.editor.convert": "Turn into a comment"
+  "notes.editor.convert": "Turn into a comment",
+  "askAi.action": "Ask AI",
+  "askAi.copied": "Copied. Paste into an AI chat. <help>How this works</help>"
 }

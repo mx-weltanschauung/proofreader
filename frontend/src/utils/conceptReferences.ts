@@ -1,12 +1,27 @@
+import type { TFunction } from 'i18next';
 import type { ConceptReference } from '../types';
 import { pageRange } from './pageRange';
 
 /** Подпись адреса печатными номерами — теми, что стоят в указателе. */
-export function referenceLabel(ref: ConceptReference): string {
-  const volume = ref.volume_part
-    ? `т. ${ref.volume_number}, ${ref.volume_part}`
-    : `т. ${ref.volume_number}`;
-  return `${volume} · с. ${pageRange(ref.page_start, ref.page_end)}`;
+export function referenceLabel(ref: ConceptReference, t: TFunction): string {
+  return referenceAddressLabel(ref.volume_number, ref.volume_part, ref.page_start, ref.page_end, t);
+}
+
+export function referenceVolumeLabel(number: number, part: string | undefined, t: TFunction) {
+  return part ? t('concept.volumePart', { number, part }) : t('concept.volumeNumber', { number });
+}
+
+export function referenceAddressLabel(
+  number: number,
+  part: string | undefined,
+  start: number,
+  end: number,
+  t: TFunction,
+): string {
+  return t('concept.address', {
+    volume: referenceVolumeLabel(number, part, t),
+    pages: pageRange(start, end),
+  });
 }
 
 /**

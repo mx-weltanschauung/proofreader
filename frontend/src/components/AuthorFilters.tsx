@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -12,6 +13,7 @@ export function AuthorFilters({
   apply: (data: FormData) => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation('catalog');
   return (
     <form
       className="author-filters"
@@ -36,7 +38,7 @@ export function AuthorFilters({
       </div>
       <div className="author-filter-row author-filter-actions">
         <label>
-          С года
+          {t('author.fromYear')}
           <input
             type="number"
             min={1}
@@ -46,7 +48,7 @@ export function AuthorFilters({
           />
         </label>
         <label>
-          По год
+          {t('author.toYear')}
           <input
             type="number"
             min={1}
@@ -56,7 +58,7 @@ export function AuthorFilters({
           />
         </label>
         <button type="submit" className="btn btn-primary btn-sm">
-          Найти
+          {t('author.find')}
         </button>
         <button
           type="button"
@@ -66,7 +68,7 @@ export function AuthorFilters({
             apply(new FormData());
           }}
         >
-          Сбросить
+          {t('author.reset')}
         </button>
       </div>
     </form>
@@ -84,12 +86,13 @@ export function AuthorListingStatus({
   loading: string;
   empty: string | false;
 }) {
+  const { t } = useTranslation('catalog');
   if (error) {
     return (
       <p role="alert">
         {error}{' '}
         <button type="button" className="btn btn-secondary btn-sm" onClick={retry}>
-          Повторить запрос
+          {t('author.retry')}
         </button>
       </p>
     );
@@ -98,11 +101,12 @@ export function AuthorListingStatus({
 }
 
 export function AuthorPagination({ previous, next }: { previous?: string; next?: string }) {
+  const { t } = useTranslation('catalog');
   if (!previous && !next) return null;
   return (
-    <nav className="author-pagination" aria-label="Страницы результатов">
-      {previous && <Link to={previous}>← Назад</Link>}
-      {next && <Link to={next}>Дальше →</Link>}
+    <nav className="author-pagination" aria-label={t('author.resultPages')}>
+      {previous && <Link to={previous}>{t('author.previous')}</Link>}
+      {next && <Link to={next}>{t('author.next')}</Link>}
     </nav>
   );
 }

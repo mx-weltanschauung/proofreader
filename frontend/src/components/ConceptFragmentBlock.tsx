@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -39,11 +40,11 @@ interface ConceptFragmentBlockProps {
  * текста), и без отдельной пометки читатель принял бы её отсутствие за то,
  * что там никогда ничего не было.
  */
-function stateNote(entry: ConceptEntry): string {
-  if (entry.state === 'whole_page') return 'фрагмент не выделен';
-  if (entry.state === 'stale') return 'границы съехали после правки страницы';
+function stateNote(entry: ConceptEntry, t: TFunction): string {
+  if (entry.state === 'whole_page') return t('concept.unmarked');
+  if (entry.state === 'stale') return t('concept.stale');
   if (entry.state === 'fragment' && entry.stale_cuts.length > 0) {
-    return 'часть вырезок адреса отвязалась после правки другой страницы';
+    return t('concept.partlyStale');
   }
   return '';
 }
@@ -102,7 +103,8 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
   showRubric,
   replaceEntry,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('catalog');
+  const { t: translateCommon } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
 
@@ -122,10 +124,10 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
   // ранжирования серьёзности статусов в проекте нет, «худшую» выбрать нечем.
   const statuses = entry.cuts
     .flatMap((cut) => cut.parts)
-    .map((part) => readerStatusLabel(part.page_status, t))
+    .map((part) => readerStatusLabel(part.page_status, translateCommon))
     .filter(Boolean);
   const status = statuses[0] ?? '';
-  const note = stateNote(entry);
+  const note = stateNote(entry, t);
   const firstPage = entry.cuts[0]?.parts[0];
   const headQuote = entry.cuts[0]?.head_quote ?? '';
   const blocks = entryBlocks(entry);
@@ -134,7 +136,7 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
     <article className="concept-fragment" id={entryAnchorId(entry.reference_id)}>
       <header className="concept-fragment-header">
         {showRubric && <div className="concept-fragment-rubrics">{rubricPathLabel(entry)}</div>}
-        <div className="concept-fragment-address">{entryAddressLabel(entry)}</div>
+        <div className="concept-fragment-address">{entryAddressLabel(entry, t)}</div>
         <div className="concept-fragment-source">
           {entry.work_title}
           {entry.chapter_title && (
@@ -183,7 +185,7 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
               }
               className="concept-fragment-link"
             >
-              открыть страницу тома
+              {t('concept.openPage')}
             </Link>
           )}
         </div>
@@ -193,8 +195,10 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
         {blocks.map((block, i) =>
           block.kind === 'uncut' ? (
             <div key={`uncut-${block.page.page_id}`} className="concept-cut-uncut">
-              <div className="concept-fragment-folio">· с. {block.page.printed_page} ·</div>
-              <span className="concept-cut-note">фрагмент не выделен</span>
+              <div className="concept-fragment-folio">
+                {t('concept.folio', { page: block.page.printed_page })}
+              </div>
+              <span className="concept-cut-note">{t('concept.unmarked')}</span>
               <button
                 type="button"
                 className="concept-cut-expand"
@@ -203,8 +207,8 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
                 }
               >
                 {expanded === block.page.page_id
-                  ? 'свернуть страницу'
-                  : 'показать страницу целиком'}
+                  ? t('concept.collapsePage')
+                  : t('concept.expandPage')}
               </button>
               {expanded === block.page.page_id && (
                 <ConceptEntryExpand
@@ -239,7 +243,9 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
                         // Колонцифра показывает и первую часть, и вторую. На первой
                         // части это может дублировать информацию из шапки (если весь
                         // адрес на одной странице), но однозначность важнее краткости.
-                        <div className="concept-fragment-folio">· с. {part.printed_page} ·</div>
+                        <div className="concept-fragment-folio">
+                          {t('concept.folio', { page: part.printed_page })}
+                        </div>
                       }
                       <div
                         className="page-html-content"
@@ -251,8 +257,8 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
                         onClick={() => setExpanded(expanded === part.page_id ? null : part.page_id)}
                       >
                         {expanded === part.page_id
-                          ? 'свернуть страницу'
-                          : 'показать страницу целиком'}
+                          ? t('concept.collapsePage')
+                          : t('concept.expandPage')}
                       </button>
                       {expanded === part.page_id && (
                         <ConceptEntryExpand
@@ -274,9 +280,7 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
                   // Показываем откат на страницу целиком по known start_page_id.
                   block.cut.bounds && (
                     <div className="concept-cut-part">
-                      <span className="concept-cut-note">
-                        текст вырезки недоступен — страница выпала из диапазона адреса
-                      </span>
+                      <span className="concept-cut-note">{t('concept.excerptUnavailable')}</span>
                       <button
                         type="button"
                         className="concept-cut-expand"
@@ -289,8 +293,8 @@ export const ConceptFragmentBlock: React.FC<ConceptFragmentBlockProps> = ({
                         }
                       >
                         {expanded === block.cut.bounds.start_page_id
-                          ? 'свернуть страницу'
-                          : 'показать страницу целиком'}
+                          ? t('concept.collapsePage')
+                          : t('concept.expandPage')}
                       </button>
                       {expanded === block.cut.bounds.start_page_id && (
                         <ConceptEntryExpand

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useAuthorListing } from '../hooks/useAuthorListing';
 import { authorBibliographyApi } from '../services/authorBibliography';
 import type { AuthorEdition } from '../types';
@@ -12,12 +13,13 @@ export function AuthorPublications({
   slug: string;
   editions: AuthorEdition[];
 }) {
+  const { t } = useTranslation('catalog');
   const listing = useAuthorListing(slug, 'publications', authorBibliographyApi.publications);
   const { data, filters } = listing;
   if (data && !data.publications.length && !filters.size && !listing.previous) return null;
   return (
     <section className="author-publications">
-      <h2>Публикации в&nbsp;томах</h2>
+      <h2>{t('author.publications')}</h2>
       <form
         className="author-filters author-filter-row"
         key={filters.toString()}
@@ -27,30 +29,30 @@ export function AuthorPublications({
         }}
       >
         <label className="author-filter-search">
-          Заглавие
+          {t('author.title')}
           <input type="search" name="q" maxLength={300} defaultValue={filters.get('q') ?? ''} />
         </label>
         <label>
-          Авторство
+          {t('author.authorship')}
           <select
             name="authorship"
             defaultValue={filters.get('authorship') ?? ''}
             onChange={(e) => listing.applyForm(e.currentTarget.form)}
           >
-            <option value="">Все публикации</option>
-            <option value="solo">Без соавторов</option>
-            <option value="joint">В соавторстве</option>
+            <option value="">{t('author.allPublications')}</option>
+            <option value="solo">{t('author.solo')}</option>
+            <option value="joint">{t('author.joint')}</option>
           </select>
         </label>
         {(editions.length > 1 || filters.has('edition_id')) && (
           <label>
-            Собрание
+            {t('author.edition')}
             <select
               name="edition_id"
               defaultValue={filters.get('edition_id') ?? ''}
               onChange={(e) => listing.applyForm(e.currentTarget.form)}
             >
-              <option value="">Все собрания</option>
+              <option value="">{t('author.allEditions')}</option>
               {editions.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.title}
@@ -61,7 +63,7 @@ export function AuthorPublications({
         )}
         <div className="author-publication-actions">
           <button type="submit" className="btn btn-primary btn-sm">
-            Найти
+            {t('author.find')}
           </button>
           <button
             type="button"
@@ -71,15 +73,15 @@ export function AuthorPublications({
               listing.apply(new FormData());
             }}
           >
-            Сбросить
+            {t('author.reset')}
           </button>
         </div>
       </form>
       <AuthorListingStatus
         error={listing.error}
         retry={listing.retry}
-        loading="Загружаем публикации…"
-        empty={data ? data.publications.length === 0 && 'Публикации не найдены' : ''}
+        loading={t('author.loadingPublications')}
+        empty={data ? data.publications.length === 0 && t('author.noPublications') : ''}
       />
       {data && data.publications.length > 0 && (
         <PublicationList publications={data.publications} withinEdition={editions.length === 1} />

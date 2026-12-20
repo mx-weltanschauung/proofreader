@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import type { Concept } from '../types';
@@ -32,6 +33,7 @@ export const ConceptAddressPanel: React.FC<ConceptAddressPanelProps> = ({
   onFilterChange,
   loadedRefs,
 }) => {
+  const { t } = useTranslation('catalog');
   const incoming = concept.incoming_links ?? [];
   // Метка издания не нужна, пока статья одна — заголовок страницы её и так
   // называет; появляется только когда указателей о понятии несколько.
@@ -54,12 +56,12 @@ export const ConceptAddressPanel: React.FC<ConceptAddressPanelProps> = ({
 
       {incoming.length > 0 && (
         <section className="concept-panel-section">
-          <h2>Ссылаются сюда</h2>
+          <h2>{t('concept.backlinks')}</h2>
           <ul className="concept-link-list">
             {incoming.map((link) => (
               <li key={link.slug}>
                 <span className="concept-link-kind">
-                  {link.kind === 'see' ? 'см.' : 'см. также'}
+                  {link.kind === 'see' ? t('concept.see') : t('concept.seeAlso')}
                 </span>{' '}
                 <Link to={`/concepts/${link.slug}`}>{link.title}</Link>
               </li>
