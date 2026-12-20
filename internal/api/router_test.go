@@ -24,7 +24,7 @@ func createTestRouter() *Router {
 		// 401 "истёк токен", то есть проверяет не то, что заявлено.
 		ReaderExpiration: 90 * 24 * time.Hour,
 	}
-	authService := auth.NewService(cfg)
+	authService := auth.NewService(cfg).WithSessions(newTestAuthSessions())
 
 	// Не nil: тест границы ролей ждёт от редактора настоящих 200 на сбросе
 	// главы, а с nil-обработчиком случилась бы паника, которая засчиталась

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import { InterfaceLanguageSelector } from './InterfaceLanguageSelector';
 import { languagePreferenceEnabled } from '../i18n/languages';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { readerCommentsApi, suggestionsApi } from '../services/api';
 import { HelpNotificationBadge } from './help/HelpNotificationBadge';
 import { ReadingSettings } from './ReadingSettings';
 import { feedbackApi } from '../services/api';
-import { endReaderImpersonation, readerImpersonation } from '../services/session';
+import { readerImpersonation } from '../services/session';
 import { roleLabel } from '../utils/roleLabel';
 import { joinPathFor } from '../utils/returnUrl';
 import { STAFF_GROUPS, staffGroups } from '../utils/staffNavigation';
@@ -68,12 +69,23 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
   const { siteName, siteTagline } = useSite();
   const helpRequestsEnabled = useHelpRequestsEnabled() === true;
   const { user, logout, isAuthenticated } = useAuth();
+  const [endingSession, setEndingSession] = useState(false);
+  const handleLogout = useCallback(async () => {
+    setEndingSession(true);
+    try {
+      await logout();
+    } catch {
+      toast.error(t('impersonation.endFailed'));
+    } finally {
+      setEndingSession(false);
+    }
+  }, [logout, t]);
   useEffect(() => {
     if (!readerImpersonation) return;
     const remaining = Date.parse(readerImpersonation.expires_at) - Date.now();
-    const timer = window.setTimeout(endReaderImpersonation, Math.max(0, remaining));
+    const timer = window.setTimeout(() => void handleLogout(), Math.max(0, remaining));
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [handleLogout]);
   const headerRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -332,7 +344,12 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
               )}
               {helpRequestsEnabled && <HelpNotificationBadge key={user.id} />}
               {!readerImpersonation && (
-                <button onClick={logout} className="btn btn-secondary btn-sm">
+                <button
+                  type="button"
+                  disabled={endingSession}
+                  onClick={() => void handleLogout()}
+                  className="btn btn-secondary btn-sm"
+                >
                   {t('nav.signOut')}
                 </button>
               )}
@@ -347,11 +364,16 @@ export const Header: React.FC<{ actionsRef?: React.Ref<HTMLDivElement> }> = ({ a
 
       {readerImpersonation && (
         <div className="header-reader-session">
-          <span>{t('impersonation.active', { nickname: readerImpersonation.user.nickname })}</span>
+          <span>
+            {t('impersonation.active', { nickname: readerImpersonation.user.nickname })}
+            {' · '}
+            {t('impersonation.readOnly')}
+          </span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={endReaderImpersonation}
+            disabled={endingSession}
+            onClick={() => void handleLogout()}
           >
             {t('impersonation.return')}
           </button>

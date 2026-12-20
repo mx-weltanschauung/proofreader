@@ -1,10 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,14 +18,53 @@ import (
 	"proofreader/internal/models"
 )
 
+type testAuthSessions struct {
+	readerSessions map[string]auth.ReaderSession
+	revoked        map[string]bool
+}
+
+func newTestAuthSessions() *testAuthSessions {
+	return &testAuthSessions{readerSessions: map[string]auth.ReaderSession{}, revoked: map[string]bool{}}
+}
+
+func (s *testAuthSessions) StaffSessionActive(_ context.Context, id string, _, _ int64) (bool, error) {
+	return !s.revoked[id], nil
+}
+
+func (s *testAuthSessions) CreateReaderSession(_ context.Context, session auth.ReaderSession) (bool, error) {
+	s.readerSessions[session.ID] = session
+	return true, nil
+}
+
+func (s *testAuthSessions) ReaderSessionActive(_ context.Context, id string, actor, reader int64) (bool, error) {
+	session, ok := s.readerSessions[id]
+	return ok && !s.revoked[session.ParentID] && session.AdministratorID == actor && session.ReaderID == reader, nil
+}
+
+func (s *testAuthSessions) DeleteReaderSession(_ context.Context, id string) error {
+	delete(s.readerSessions, id)
+	return nil
+}
+
+func (s *testAuthSessions) RevokeStaffSession(_ context.Context, id string, _ time.Time) error {
+	s.revoked[id] = true
+	return nil
+}
+
 func TestReaderImpersonation(t *testing.T) {
 	rt := newTestRouter(t)
+	rt.authService.WithSessions(newTestAuthSessions())
 	users := newFakeAuthUserStore()
 	admin := &models.User{ID: 1, Role: models.RoleAdministrator}
 	reader := &models.User{ID: 2, Role: models.RoleReader, Nickname: nicknamePtr("Чтец")}
 	users.created = []*models.User{admin, reader}
 	rt.authHandler = NewAuthHandler(users, rt.authService, nil, "", false)
+	rt.marginNoteHandler = &MarginNoteHandler{}
 	router := rt.Setup()
+	var audit bytes.Buffer
+	previousLog := log.Writer()
+	log.SetOutput(&audit)
+	t.Cleanup(func() { log.SetOutput(previousLog) })
 
 	request := func(method, path, token string, want int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -40,7 +82,12 @@ func TestReaderImpersonation(t *testing.T) {
 
 	const start = "/api/readers/2/impersonate"
 	adminJWT := adminToken(t)
+	refresh, err := rt.authService.GenerateRefreshToken(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
 	request(http.MethodPost, start, "", http.StatusUnauthorized)
+	request(http.MethodPost, start, refresh, http.StatusUnauthorized)
 	request(http.MethodPost, start, editorToken(t), http.StatusForbidden)
 	request(http.MethodPost, start, readerToken(t), http.StatusForbidden)
 	request(http.MethodPost, "/api/readers/0/impersonate", adminJWT, http.StatusBadRequest)
@@ -78,20 +125,39 @@ func TestReaderImpersonation(t *testing.T) {
 	}
 	request(http.MethodDelete, "/api/auth/me", session.Token, http.StatusForbidden)
 	request(http.MethodPost, "/api/proofread-runs/1/pair-code", session.Token, http.StatusForbidden)
+	request(http.MethodDelete, "/api/margin-notes/1?private=query", session.Token, http.StatusForbidden)
+	request(http.MethodPost, "/api/margin-notes/export", session.Token, http.StatusForbidden)
+	request(http.MethodPost, "/api/margin-notes/search", session.Token, http.StatusBadRequest)
+	request(http.MethodPost, "/api/feedback", session.Token, http.StatusForbidden)
 	request(http.MethodGet, "/api/admin/settings", session.Token, http.StatusForbidden)
 	request(http.MethodPost, start, session.Token, http.StatusForbidden)
+	request(http.MethodPost, "/api/auth/logout", session.Token, http.StatusNoContent)
+	request(http.MethodGet, "/api/auth/me", session.Token, http.StatusUnauthorized)
+	request(http.MethodGet, "/api/auth/me", adminJWT, http.StatusOK)
+	for _, line := range []string{
+		"administrator_id=1 reader_id=2 POST /api/readers/2/impersonate 200 ",
+		"administrator_id=1 reader_id=2 DELETE /api/margin-notes/1 403 ",
+		"administrator_id=1 reader_id=2 POST /api/auth/logout 204 ",
+	} {
+		if !strings.Contains(audit.String(), line) {
+			t.Errorf("missing audit entry %q", line)
+		}
+	}
+	if strings.Contains(audit.String(), "private=query") {
+		t.Error("audit contains query parameters")
+	}
 	admin.Role = models.RoleEditor
 	request(http.MethodPost, start, adminJWT, http.StatusForbidden)
 }
 
 func TestReaderImpersonationExpiresWithAdminSession(t *testing.T) {
-	service := newTestAuthService()
+	service := newTestAuthService().WithSessions(newTestAuthSessions())
 	actor, err := service.ValidateToken(adminToken(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	actor.ExpiresAt = jwt.NewNumericDate(time.Now().Add(time.Minute))
-	token, expires, err := service.GenerateImpersonationToken(&models.User{ID: 2, Role: models.RoleReader}, actor)
+	token, expires, err := service.StartImpersonation(context.Background(), &models.User{ID: 2, Role: models.RoleReader}, actor)
 	if err != nil || token == "" || !expires.Equal(actor.ExpiresAt.Time) {
 		t.Fatalf("expected a token expiring at %v, got %v (%v)", actor.ExpiresAt, expires, err)
 	}

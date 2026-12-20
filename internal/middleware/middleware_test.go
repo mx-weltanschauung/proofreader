@@ -12,13 +12,19 @@ import (
 	"proofreader/internal/models"
 )
 
+type testStaffSessions struct{ auth.SessionStore }
+
+func (testStaffSessions) StaffSessionActive(context.Context, string, int64, int64) (bool, error) {
+	return true, nil
+}
+
 func createTestAuthService() *auth.Service {
 	cfg := &config.JWTConfig{
 		Secret:            "test-secret-key",
 		Expiration:        time.Hour,
 		RefreshExpiration: 24 * time.Hour,
 	}
-	return auth.NewService(cfg)
+	return auth.NewService(cfg).WithSessions(testStaffSessions{})
 }
 
 func TestCORS(t *testing.T) {
@@ -85,7 +91,6 @@ func TestResponseWriter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		rw := &responseWriter{
 			ResponseWriter: rec,
-			statusCode:     http.StatusOK,
 		}
 
 		rw.Write([]byte("test"))
@@ -99,7 +104,6 @@ func TestResponseWriter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		rw := &responseWriter{
 			ResponseWriter: rec,
-			statusCode:     http.StatusOK,
 		}
 
 		rw.WriteHeader(http.StatusNotFound)

@@ -73,8 +73,8 @@ describe('читатели глазами администратора', () => {
     vi.mocked(readersApi.collections).mockReturnValue(ok(CHTEC_COLLECTIONS));
   });
 
-  afterEach(() => {
-    useAuth.getState().logout();
+  afterEach(async () => {
+    await useAuth.getState().logout();
   });
 
   it('входит под выбранным читателем', async () => {

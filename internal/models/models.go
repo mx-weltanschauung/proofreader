@@ -76,6 +76,7 @@ type User struct {
 	ID           int64    `json:"id" db:"id"`
 	Email        string   `json:"email" db:"email"`
 	PasswordHash string   `json:"-" db:"password_hash"`
+	AuthVersion  int64    `json:"-" db:"auth_version"`
 	Role         UserRole `json:"role" db:"role"`
 	// Nickname есть только у читателя; сотрудник входит почтой. Пустой ник в
 	// адресе подборки означает «сотрудническая».

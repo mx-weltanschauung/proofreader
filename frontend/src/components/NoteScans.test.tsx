@@ -77,6 +77,8 @@ beforeEach(() => {
   adapter = vi.fn<AxiosAdapter>(async (config) => {
     const data = (() => {
       switch (config.url) {
+        case '/auth/logout':
+          return undefined;
         case '/works/903/note-scans':
           if (restrictBindingsToAdmin && config.headers.Authorization !== 'Bearer admin-token') {
             return {};
@@ -123,7 +125,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  useAuth.getState().logout();
+  localStorage.removeItem('token');
+  useAuth.setState({ user: null, token: null, isAuthenticated: false });
   api.defaults.adapter = nativeAdapter;
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
@@ -236,9 +239,9 @@ describe('Скан примечания в потоке', () => {
       fireEvent.click(trigger);
       expect(await screen.findByRole('img')).toHaveAttribute('src', '/signed/601');
 
-      act(() => {
+      await act(async () => {
         if (change === 'logout') {
-          useAuth.getState().logout();
+          await useAuth.getState().logout();
         } else {
           localStorage.setItem('token', 'reader-token');
           useAuth.setState({ user: { ...admin, role: 'reader' }, token: 'reader-token' });

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CommentRevision, ReaderComment } from '../types';
 import { readerCommentsApi } from '../services/api';
+import { readerImpersonation } from '../services/session';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { MarginNoteEditor } from './MarginNoteEditor';
 import { MarginNotes, type MarginNotesProps } from './MarginNotes';
@@ -106,17 +107,17 @@ export function ReaderCommentCard({
         </details>
       )}
       <div className="margin-note-actions">
-        {onReply && !c.removed && c.published && (
+        {!readerImpersonation && onReply && !c.removed && c.published && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReply}>
             {t('comment.reply')}
           </button>
         )}
-        {c.can_edit && !c.removed && !editing && (
+        {!readerImpersonation && c.can_edit && !c.removed && !editing && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
             {t('comment.edit')}
           </button>
         )}
-        {c.can_manage && !c.removed && (
+        {!readerImpersonation && c.can_manage && !c.removed && (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -151,26 +152,32 @@ export function ReaderCommentCard({
             {t('comment.history')}
           </button>
         )}
-        {c.can_edit && !c.removed && !c.thread_id && !c.published_revision && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={busy}
-            onClick={() =>
-              void action(
-                () =>
-                  readerCommentsApi.toNote(c.id).then((r) => {
-                    window.dispatchEvent(
-                      new CustomEvent('margin-note-created', { detail: { note: r.data, userId } }),
-                    );
-                  }),
-                () => onDelete(c.id),
-              )
-            }
-          >
-            {t('comment.returnToNotes')}
-          </button>
-        )}
+        {!readerImpersonation &&
+          c.can_edit &&
+          !c.removed &&
+          !c.thread_id &&
+          !c.published_revision && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() =>
+                void action(
+                  () =>
+                    readerCommentsApi.toNote(c.id).then((r) => {
+                      window.dispatchEvent(
+                        new CustomEvent('margin-note-created', {
+                          detail: { note: r.data, userId },
+                        }),
+                      );
+                    }),
+                  () => onDelete(c.id),
+                )
+              }
+            >
+              {t('comment.returnToNotes')}
+            </button>
+          )}
       </div>
       {history && (
         <ol>
@@ -200,7 +207,7 @@ function useDisplayedReplies(
 ) {
   const read = useRef(new Set<number>());
   useEffect(() => {
-    if (viewerId === null || !replies?.some((reply) => reply.unread)) return;
+    if (readerImpersonation || viewerId === null || !replies?.some((reply) => reply.unread)) return;
     let alive = true;
     let sending = false;
     const markRead = async () => {
@@ -472,7 +479,7 @@ function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: Ta
           ))}
         </details>
       )}
-      {user && !adding && (
+      {!readerImpersonation && user && !adding && (
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}>
           {t(chapterId !== undefined ? 'comment.addChapter' : 'comment.addVolume')}
         </button>

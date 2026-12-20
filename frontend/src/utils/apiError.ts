@@ -33,6 +33,8 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
     message?: unknown;
   };
   switch (code) {
+    case 'impersonation.read_only':
+      return i18n.t('error.impersonation.read_only');
     case 'comment.conflict':
       return i18n.t('error.comment.conflict');
     case 'comment.rate_limit':

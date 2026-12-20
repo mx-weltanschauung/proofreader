@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { authApi } from '../services/api';
-import { endReaderImpersonation, readerImpersonation } from '../services/session';
+import { endReaderImpersonation, readerImpersonation, readSessionToken } from '../services/session';
 import type { User } from '../types';
+import { apiErrorStatus } from '../utils/apiError';
 
 export const canEdit = (user: User | null): boolean =>
   user?.role === 'editor' || user?.role === 'administrator';
@@ -25,7 +26,7 @@ export const canEditCollection = (
   user: User | null,
   collection: { author_nickname: string; owner_id?: number },
 ): boolean => {
-  if (!user) return false;
+  if (!user || readerImpersonation) return false;
   if (!collection.author_nickname) return canEdit(user);
   return collection.owner_id != null && collection.owner_id === user.id;
 };
@@ -40,7 +41,7 @@ export const canEditDocument = (
   user: User | null,
   document: { author_nickname: string; owner_id: number | null },
 ): boolean => {
-  if (!user) return false;
+  if (!user || readerImpersonation) return false;
   if (!document.author_nickname) return canEdit(user);
   return document.owner_id != null && document.owner_id === user.id;
 };
@@ -52,13 +53,13 @@ interface AuthState {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   join: (nickname: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
 
 export const useAuth = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: readerImpersonation?.user ?? null,
       token: readerImpersonation?.token ?? null,
       isAuthenticated: readerImpersonation !== null,
@@ -80,11 +81,26 @@ export const useAuth = create<AuthState>()(
         set({ user, token, isAuthenticated: true, isLoading: false });
       },
 
-      logout: () => {
+      logout: async () => {
+        const { user, token } = get();
+        const activeToken = readSessionToken();
+        if (readerImpersonation || canEdit(user)) {
+          // Другая вкладка могла уже сменить пользователя в общем хранилище.
+          if (activeToken && activeToken !== token) return;
+          if (activeToken) {
+            try {
+              await authApi.logout(activeToken);
+            } catch (err) {
+              if (apiErrorStatus(err) !== 401) throw err;
+            }
+          }
+        }
         if (readerImpersonation) {
           endReaderImpersonation();
           return;
         }
+        const latestToken = readSessionToken();
+        if (latestToken && latestToken !== activeToken) return;
         localStorage.removeItem('token');
         set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       },
