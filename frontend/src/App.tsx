@@ -742,12 +742,28 @@ function App() {
                   path="/collection-programs/review"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <CollectionProgramReviewQueue />
+                      <TranslationScope namespace={routeNamespaces['/collection-programs/review']}>
+                        <CollectionProgramReviewQueue />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
-                <Route path="/collections/new" element={<CollectionForm />} />
-                <Route path="/collections/:slug/edit" element={<CollectionForm />} />
+                <Route
+                  path="/collections/new"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/collections/new']}>
+                      <CollectionForm />
+                    </TranslationScope>
+                  }
+                />
+                <Route
+                  path="/collections/:slug/edit"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/collections/:slug/edit']}>
+                      <CollectionForm />
+                    </TranslationScope>
+                  }
+                />
                 {/* Длинный (читательский) адрес несёт ник впереди слага — см.
                     paths.ts. Короткий адрес ниже остаётся витринным. */}
                 <Route

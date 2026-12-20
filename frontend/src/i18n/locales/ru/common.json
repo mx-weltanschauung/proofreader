@@ -94,6 +94,7 @@
   "search.hint.phrase": "в кавычках — точная фраза, слова подряд и в этом порядке",
   "search.hint.exclude": "минус перед словом — выбросить страницы, где оно есть",
   "search.hint.either": "or между словами — достаточно любого из них",
+  "combobox.empty": "Ничего не найдено",
   "status.page.read": "вычитана",
   "status.page.machine": "вычитано машиной",
   "status.page.doing": "вычитывается",

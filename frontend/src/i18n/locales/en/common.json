@@ -94,6 +94,7 @@
   "search.hint.phrase": "quotation marks — find the exact phrase",
   "search.hint.exclude": "a minus sign before a word — exclude pages that contain it",
   "search.hint.either": "or between words — find pages that contain either word",
+  "combobox.empty": "No results",
   "status.page.read": "Proofread",
   "status.page.machine": "Machine-proofread",
   "status.page.doing": "Being proofread",

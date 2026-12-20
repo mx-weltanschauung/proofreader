@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 const localizedComponents = import.meta.glob<string>(
   [
     '../App.tsx',
+    '../components/FilterCombobox.tsx',
+    '../pages/{CollectionForm,CollectionProgramForm,CollectionProgramReviewQueue}.tsx',
     '../components/{BlockPicker,CutPicker,DocumentAnnotationEditor,DocumentAnnotations,DocumentNotes,DocumentToc}.tsx',
     '../components/{AudioPanel,AudioQueueControl,AudioRow,RecordingManager,VolumeAudio}.tsx',
     '../components/{ChapterFacet,ChapterTocDrawer,CiteButton,ClosedBadge,ClosedPageNote,DownloadMenu,FeatureHint,Footer,Header,HomeHeaderActions,HomeToc,InterfaceLanguageSelector,JournalShelf,MarginNoteEditor,NoteButton,OrganizationShelf,PageJump,PlayerBar,PrintedPageLookup,ProgressTicks,RateMenu,ReadLaterShelf,ReadingSettings,ReadingStreamBar,ReadingSurface,ScopePicker,ScrollDock,SearchPanel,SearchTrigger,TranslationLinks,WorkVolumeFields}.tsx',

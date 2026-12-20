@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collectionsApi } from '../services/api';
@@ -13,18 +14,21 @@ function ProgramReviewRow({
   entry: CollectionProgramReviewEntry;
   onResolved: () => void;
 }) {
+  const { t, i18n } = useTranslation('collections');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+
+  const error = failure ? apiErrorMessage(failure.cause, t('review.saveFailed')) : '';
 
   const resolve = async (decision: 'approve' | 'reject') => {
     setSaving(true);
-    setError('');
+    setFailure(null);
     try {
       await collectionsApi.resolveProgram(entry, decision, reason.trim());
       onResolved();
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить решение'));
+      setFailure({ cause: err });
     } finally {
       setSaving(false);
     }
@@ -34,9 +38,11 @@ function ProgramReviewRow({
     <li className="document-review-row">
       <div className="document-review-row-main">
         <span className="document-review-title">{entry.title}</span>
-        <span className="document-review-author">Читатель {entry.author_nickname}</span>
+        <span className="document-review-author">
+          {t('review.reader', { name: entry.author_nickname })}
+        </span>
         <span className="document-review-date">
-          {new Date(entry.submitted_at).toLocaleDateString()}
+          {new Date(entry.submitted_at).toLocaleDateString(i18n.language)}
         </span>
         <Link
           to={collectionPath(entry)}
@@ -44,7 +50,7 @@ function ProgramReviewRow({
           rel="noreferrer"
           className="document-review-preview-link"
         >
-          Предпросмотр в новой вкладке
+          {t('review.preview')}
         </Link>
       </div>
       {error && (
@@ -59,11 +65,11 @@ function ProgramReviewRow({
           disabled={saving}
           onClick={() => void resolve('approve')}
         >
-          Одобрить и опубликовать
+          {t('review.approve')}
         </button>
         <textarea
-          aria-label="Причина возврата"
-          placeholder="Причина возврата"
+          aria-label={t('review.reason')}
+          placeholder={t('review.reason')}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           rows={2}
@@ -75,7 +81,7 @@ function ProgramReviewRow({
           disabled={saving || !reason.trim()}
           onClick={() => void resolve('reject')}
         >
-          Вернуть на доработку
+          {t('review.reject')}
         </button>
       </div>
     </li>
@@ -83,8 +89,11 @@ function ProgramReviewRow({
 }
 
 export function CollectionProgramReviewQueue() {
+  const { t } = useTranslation('collections');
   const [entries, setEntries] = useState<CollectionProgramReviewEntry[] | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+
+  const error = failure ? apiErrorMessage(failure.cause, t('review.loadFailed')) : '';
 
   useEffect(() => {
     let cancelled = false;
@@ -93,7 +102,7 @@ export function CollectionProgramReviewQueue() {
         if (!cancelled) setEntries(data);
       },
       (err: unknown) => {
-        if (!cancelled) setError(apiErrorMessage(err, 'Не удалось загрузить очередь программ'));
+        if (!cancelled) setFailure({ cause: err });
       },
     );
     return () => {
@@ -103,14 +112,14 @@ export function CollectionProgramReviewQueue() {
 
   return (
     <div className="document-review-container">
-      <h1>Программы на проверку</h1>
+      <h1>{t('review.heading')}</h1>
       {error && (
         <div role="alert" className="error-state">
           {error}
         </div>
       )}
-      {!entries && !error && <div className="loading-state">Загрузка…</div>}
-      {entries?.length === 0 && <div className="document-review-empty">Очередь пуста.</div>}
+      {!entries && !error && <div className="loading-state">{t('common:loading.route')}</div>}
+      {entries?.length === 0 && <div className="document-review-empty">{t('review.empty')}</div>}
       {entries && entries.length > 0 && (
         <ul className="document-review-list">
           {entries.map((entry) => (

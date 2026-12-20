@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import type {
   Collection,
@@ -37,12 +38,13 @@ function OrderButtons({
   count: number;
   onMove: (offset: -1 | 1) => void;
 }) {
+  const { t } = useTranslation('collections');
   return (
     <div className="program-order">
       <button
         type="button"
         className="arrow-button"
-        aria-label={`Переместить «${title}» вверх`}
+        aria-label={t('form.moveUp', { title })}
         disabled={index === 0}
         onClick={() => onMove(-1)}
       >
@@ -51,7 +53,7 @@ function OrderButtons({
       <button
         type="button"
         className="arrow-button"
-        aria-label={`Переместить «${title}» вниз`}
+        aria-label={t('form.moveDown', { title })}
         disabled={index === count - 1}
         onClick={() => onMove(1)}
       >
@@ -70,6 +72,8 @@ export function CollectionProgramForm({
   onSave: (input: CollectionProgramInput) => Promise<void>;
   onCancel: () => void;
 }) {
+  const { t, i18n } = useTranslation('collections');
+  const number = new Intl.NumberFormat(i18n.language);
   const [meetings, setMeetings] = useState<MeetingDraft[]>(() =>
     (collection.meetings ?? []).map((meeting) => ({
       key: meeting.position,
@@ -90,7 +94,7 @@ export function CollectionProgramForm({
   );
   const nextKey = useRef(meetings.length + 1);
   const nextQuestionKey = useRef(0);
-  const [affected, setAffected] = useState<string[]>([]);
+  const [affected, setAffected] = useState<{ title: string; position: number }[]>([]);
   const missingLinks = meetings.some(({ questions }) =>
     questions.some((question) => !question.general && question.item_ids.length === 0),
   );
@@ -139,7 +143,7 @@ export function CollectionProgramForm({
     return (
       <ol className="composition-list program-entries">
         {entries.map((entry, index) => {
-          const title = entry.unavailable ? 'Источник недоступен' : entry.title;
+          const title = entry.unavailable ? t('sourceUnavailable') : entry.title;
           return (
             <li className="composition-row" key={entry.id}>
               <OrderButtons
@@ -151,11 +155,15 @@ export function CollectionProgramForm({
               <div className="composition-body">
                 <div className="composition-head">
                   <span className="composition-title">{title}</span>
-                  {entry.source && <span className="composition-source">{sourceLabel(entry)}</span>}
+                  {entry.source && (
+                    <span className="composition-source">{sourceLabel(entry, t)}</span>
+                  )}
                 </div>
                 {meetings.length > 0 && (
                   <div className="form-group program-assignment">
-                    <label htmlFor={`program-item-${entry.id}`}>Занятие для «{title}»</label>
+                    <label htmlFor={`program-item-${entry.id}`}>
+                      {t('program.assignment', { title })}
+                    </label>
                     <select
                       id={`program-item-${entry.id}`}
                       value={meetingKey}
@@ -168,7 +176,7 @@ export function CollectionProgramForm({
                           setAffected(
                             source.questions.flatMap((question, index) =>
                               question.item_ids.includes(entry.id)
-                                ? [`${source.title} · Вопрос ${index + 1}`]
+                                ? [{ title: source.title, position: index + 1 }]
                                 : [],
                             ),
                           );
@@ -185,10 +193,10 @@ export function CollectionProgramForm({
                         updateEntries(key, [...(destination?.entries ?? unassigned), entry]);
                       }}
                     >
-                      <option value={0}>Вне занятий</option>
+                      <option value={0}>{t('program.unassigned')}</option>
                       {meetings.map((meeting, i) => (
                         <option key={meeting.key} value={meeting.key}>
-                          {i + 1}. {meeting.title.trim() || 'Без названия'}
+                          {number.format(i + 1)}. {meeting.title.trim() || t('program.untitled')}
                         </option>
                       ))}
                     </select>
@@ -208,9 +216,12 @@ export function CollectionProgramForm({
         {meetings.map((meeting, index) => (
           <section key={meeting.key} className="program-meeting">
             <div className="program-meeting-actions">
-              <h3>Занятие {index + 1}</h3>
+              <h3>
+                {t('program.session')}
+                {index + 1}
+              </h3>
               <OrderButtons
-                title={meeting.title.trim() || `Занятие ${index + 1}`}
+                title={meeting.title.trim() || t('program.sessionNumber', { position: index + 1 })}
                 index={index}
                 count={meetings.length}
                 onMove={(offset) => setMeetings((current) => move(current, index, offset))}
@@ -223,11 +234,11 @@ export function CollectionProgramForm({
                   setMeetings((current) => current.filter(({ key }) => key !== meeting.key));
                 }}
               >
-                Удалить занятие
+                {t('program.deleteSession')}
               </button>
             </div>
             <div className="form-group">
-              <label htmlFor={`program-title-${meeting.key}`}>Название занятия</label>
+              <label htmlFor={`program-title-${meeting.key}`}>{t('program.sessionTitle')}</label>
               <input
                 id={`program-title-${meeting.key}`}
                 value={meeting.title}
@@ -236,7 +247,7 @@ export function CollectionProgramForm({
               />
             </div>
             {meeting.questions.map((question, questionIndex) => {
-              const label = `Вопрос ${questionIndex + 1}`;
+              const label = t('program.questionNumber', { position: questionIndex + 1 });
               const fieldId = `program-question-${meeting.key}-${question.key}`;
               const update = (change: Partial<QuestionDraft>) =>
                 updateMeeting(meeting.key, {
@@ -269,7 +280,7 @@ export function CollectionProgramForm({
                         })
                       }
                     >
-                      Удалить вопрос
+                      {t('program.deleteQuestion')}
                     </button>
                   </div>
                   <textarea
@@ -279,7 +290,7 @@ export function CollectionProgramForm({
                     value={question.text}
                     onChange={(event) => update({ text: event.target.value })}
                   />
-                  <label htmlFor={`${fieldId}-scope`}>К каким текстам</label>
+                  <label htmlFor={`${fieldId}-scope`}>{t('program.questionScope')}</label>
                   <select
                     id={`${fieldId}-scope`}
                     value={question.general ? 'general' : 'linked'}
@@ -287,8 +298,8 @@ export function CollectionProgramForm({
                       update({ general: event.target.value === 'general', item_ids: [] })
                     }
                   >
-                    <option value="general">Ко всему занятию</option>
-                    <option value="linked">К выбранным текстам</option>
+                    <option value="general">{t('program.wholeSession')}</option>
+                    <option value="linked">{t('program.selectedTexts')}</option>
                   </select>
                   {!question.general && (
                     <>
@@ -305,11 +316,11 @@ export function CollectionProgramForm({
                               })
                             }
                           />
-                          {entry.unavailable || entry.broken ? 'Источник недоступен' : entry.title}
+                          {entry.unavailable || entry.broken ? t('sourceUnavailable') : entry.title}
                         </label>
                       ))}
                       {question.item_ids.length === 0 && (
-                        <p role="status">Выберите текст или сделайте вопрос общим.</p>
+                        <p role="status">{t('program.chooseText')}</p>
                       )}
                     </>
                   )}
@@ -329,7 +340,7 @@ export function CollectionProgramForm({
                 });
               }}
             >
-              Добавить вопрос
+              {t('program.addQuestion')}
             </button>
             {renderEntries(meeting.entries, meeting.key)}
           </section>
@@ -345,23 +356,29 @@ export function CollectionProgramForm({
             ]);
           }}
         >
-          Добавить занятие
+          {t('program.addSession')}
         </button>
         {unassigned.length > 0 && (
           <section className="program-unassigned">
-            <h3>Тексты вне занятий</h3>
+            <h3>{t('outsideMeetings')}</h3>
             {renderEntries(unassigned)}
           </section>
         )}
         {affected.length > 0 && (
-          <p role="status">После переноса изменились связи с текстами: {affected.join('; ')}.</p>
+          <p role="status">
+            {t('program.affected', {
+              questions: affected
+                .map(({ title, position }) => t('program.affectedQuestion', { title, position }))
+                .join(', '),
+            })}
+          </p>
         )}
         <div className="form-actions">
           <button type="button" className="cancel-button" onClick={onCancel}>
-            Отмена
+            {t('form.cancel')}
           </button>
           <button type="submit" className="submit-button" disabled={missingLinks}>
-            {saving ? 'Сохранение…' : 'Сохранить программу'}
+            {saving ? t('form.saving') : t('program.save')}
           </button>
         </div>
       </fieldset>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useId, useMemo, useState } from 'react';
 import { filterOptions, type ComboOption } from '../utils/filterOptions';
 import './FilterCombobox.css';
@@ -29,6 +30,7 @@ export const FilterCombobox: React.FC<Props> = ({
   disabled,
 }) => {
   const listId = useId();
+  const { t } = useTranslation();
   // null — поле не редактируется и показывает выбранное.
   const [query, setQuery] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -112,7 +114,7 @@ export const FilterCombobox: React.FC<Props> = ({
         <ul id={listId} role="listbox" className="filter-combobox-list">
           {visible.length === 0 && (
             <li role="presentation" className="filter-combobox-empty">
-              Ничего не найдено
+              {t('combobox.empty')}
             </li>
           )}
           {visible.map((option, index) => {

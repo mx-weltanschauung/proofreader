@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -5,6 +6,7 @@ import { collectionsApi, chaptersApi } from '../services/api';
 import type { Chapter, Collection, CollectionEntry, CollectionProgramInput, Shelf } from '../types';
 import { FilterCombobox, type ComboOption } from '../components/FilterCombobox';
 import { loadShelfOnce } from '../utils/shelfCache';
+import { i18n } from '../i18n';
 import { apiErrorMessage } from '../utils/apiError';
 import { slugify } from '../utils/slugify';
 import { sourceLabel } from '../utils/sourceLabel';
@@ -40,7 +42,7 @@ function flattenChapters(chapters: Chapter[]): ComboOption[] {
  * по номеру, служебные передние листы в неё не входят. Ищется том и по
  * названию собрания, и по автору.
  */
-function shelfOptions(shelf: Shelf): ComboOption[] {
+function shelfOptions(shelf: Shelf, looseWorksLabel: string): ComboOption[] {
   const result: ComboOption[] = [];
   for (const { edition, volumes } of shelf.editions) {
     for (const volume of volumes) {
@@ -53,12 +55,13 @@ function shelfOptions(shelf: Shelf): ComboOption[] {
     }
   }
   for (const work of shelf.loose_works) {
-    result.push({ id: work.id, label: work.title, group: 'Отдельные работы' });
+    result.push({ id: work.id, label: work.title, group: looseWorksLabel });
   }
   return result;
 }
 
 export const CollectionForm: React.FC = () => {
+  const { t } = useTranslation('collections');
   const { slug: routeSlug } = useParams<{ slug?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -81,13 +84,19 @@ export const CollectionForm: React.FC = () => {
   const [isLoading, setIsLoading] = useState(isEditMode);
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   // Состав существует только у уже созданной подборки — в режиме создания
   // остаётся null.
   const [collection, setCollection] = useState<Collection | null>(null);
 
-  const [workOptions, setWorkOptions] = useState<ComboOption[]>([]);
+  const [shelf, setShelf] = useState<Shelf | null>(null);
+  const looseWorksLabel = t('form.looseWorks');
+  const workOptions = useMemo(
+    () => (shelf ? shelfOptions(shelf, looseWorksLabel) : []),
+    [shelf, looseWorksLabel],
+  );
   const [selectedWorkId, setSelectedWorkId] = useState<number | ''>('');
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [selectedChapterId, setSelectedChapterId] = useState<number | ''>('');
@@ -117,7 +126,7 @@ export const CollectionForm: React.FC = () => {
         // Существующий слаг менять подсказкой нельзя ни при каких правках.
         setSlugTouched(true);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить подборку'));
+        setFailure({ key: 'loadFailed', cause: err });
       } finally {
         setIsLoading(false);
       }
@@ -133,9 +142,9 @@ export const CollectionForm: React.FC = () => {
 
     const loadWorks = async () => {
       try {
-        setWorkOptions(shelfOptions(await loadShelfOnce()));
+        setShelf(await loadShelfOnce());
       } catch (err: unknown) {
-        toast.error(apiErrorMessage(err, 'Не удалось загрузить список томов'));
+        toast.error(apiErrorMessage(err, i18n.t('form.loadVolumes', { ns: 'collections' })));
       }
     };
 
@@ -154,7 +163,7 @@ export const CollectionForm: React.FC = () => {
         setChapters(response.data ?? []);
       } catch (err: unknown) {
         setChapters([]);
-        toast.error(apiErrorMessage(err, 'Не удалось загрузить главы тома'));
+        toast.error(apiErrorMessage(err, i18n.t('form.loadChapters', { ns: 'collections' })));
       }
     };
 
@@ -181,11 +190,11 @@ export const CollectionForm: React.FC = () => {
     e.preventDefault();
 
     if (!title.trim() || !slug.trim()) {
-      setError('Название и слаг обязательны');
+      setFailure({ key: 'form.required' });
       return;
     }
 
-    setError('');
+    setFailure(null);
     setIsSaving(true);
 
     const payload = { title: title.trim(), slug: slug.trim(), description };
@@ -193,7 +202,7 @@ export const CollectionForm: React.FC = () => {
     try {
       if (isEditMode && routeSlug) {
         await collectionsApi.update(routeSlug, payload, nickname);
-        toast.success('Подборка сохранена');
+        toast.success(t('form.saved'));
         if (payload.slug !== routeSlug) {
           // Слаг сменился — состав правится под новым адресом. Адрес правки
           // не несёт ника: CollectionForm сам вычисляет его из вошедшего
@@ -204,13 +213,13 @@ export const CollectionForm: React.FC = () => {
         }
       } else {
         const created = await collectionsApi.create(payload);
-        toast.success('Подборка создана');
+        toast.success(t('form.created'));
         // Состав правится уже у существующей подборки — своего адреса у
         // ещё не созданного нет.
         navigate(`/collections/${created.data.slug}/edit`);
       }
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить подборку'));
+      setFailure({ key: 'form.saveFailed', cause: err });
     } finally {
       setIsSaving(false);
     }
@@ -222,7 +231,7 @@ export const CollectionForm: React.FC = () => {
       await collectionsApi.moveItem(routeSlug, entry.id, neighborOrderNumber, nickname);
       await reloadCollection(routeSlug);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось переставить строку'));
+      toast.error(apiErrorMessage(err, t('form.moveFailed')));
     }
   };
 
@@ -232,21 +241,21 @@ export const CollectionForm: React.FC = () => {
       await collectionsApi.updateItem(routeSlug, entry.id, { author_override: value }, nickname);
       await reloadCollection(routeSlug);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось сохранить автора'));
+      toast.error(apiErrorMessage(err, t('form.authorFailed')));
     }
   };
 
   const handleRemove = async (entry: CollectionEntry) => {
     if (!routeSlug) return;
-    const confirmed = window.confirm(`Убрать «${entry.title}» из состава?`);
+    const confirmed = window.confirm(t('form.removeConfirm', { title: entry.title }));
     if (!confirmed) return;
 
     try {
       await collectionsApi.removeItem(routeSlug, entry.id, nickname);
-      toast.success('Строка убрана из состава');
+      toast.success(t('form.removed'));
       await reloadCollection(routeSlug);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось убрать строку'));
+      toast.error(apiErrorMessage(err, t('form.removeFailed')));
     }
   };
 
@@ -259,11 +268,11 @@ export const CollectionForm: React.FC = () => {
         { kind: 'chapter', chapter_id: selectedChapterId },
         nickname,
       );
-      toast.success('Глава добавлена в состав');
+      toast.success(t('form.chapterAdded'));
       setSelectedChapterId('');
       await reloadCollection(routeSlug);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось добавить главу'));
+      toast.error(apiErrorMessage(err, t('form.addChapterFailed')));
     } finally {
       setIsAdding(false);
     }
@@ -274,10 +283,10 @@ export const CollectionForm: React.FC = () => {
     setIsAdding(true);
     try {
       await collectionsApi.addItem(routeSlug, { kind: 'work', work_id: selectedWorkId }, nickname);
-      toast.success('Том добавлен в состав целиком');
+      toast.success(t('form.volumeAdded'));
       await reloadCollection(routeSlug);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось добавить том'));
+      toast.error(apiErrorMessage(err, t('form.addVolumeFailed')));
     } finally {
       setIsAdding(false);
     }
@@ -289,7 +298,7 @@ export const CollectionForm: React.FC = () => {
       await reloadCollection(routeSlug);
       setIsEditingProgram(true);
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось загрузить программу'));
+      toast.error(apiErrorMessage(err, t('form.programLoadFailed')));
     }
   };
 
@@ -299,9 +308,9 @@ export const CollectionForm: React.FC = () => {
       await collectionsApi.saveProgram(routeSlug, input, nickname);
       await reloadCollection(routeSlug);
       setIsEditingProgram(false);
-      toast.success('Программа сохранена');
+      toast.success(t('form.programSaved'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось сохранить программу'));
+      toast.error(apiErrorMessage(err, t('form.programSaveFailed')));
     }
   };
 
@@ -313,9 +322,9 @@ export const CollectionForm: React.FC = () => {
       setCollection((current) =>
         current ? { ...current, published_at: response.data.published_at } : current,
       );
-      toast.success('Подборка опубликована');
+      toast.success(t('form.published'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось опубликовать подборку'));
+      toast.error(apiErrorMessage(err, t('form.publishFailed')));
     } finally {
       setIsPublishing(false);
     }
@@ -327,9 +336,9 @@ export const CollectionForm: React.FC = () => {
     try {
       await collectionsApi.submitProgram(routeSlug, collection.program_revision, nickname);
       await reloadCollection(routeSlug);
-      toast.success('Программа отправлена на проверку');
+      toast.success(t('form.submitted'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось отправить программу на проверку'));
+      toast.error(apiErrorMessage(err, t('form.submitFailed')));
     } finally {
       setIsPublishing(false);
     }
@@ -342,9 +351,9 @@ export const CollectionForm: React.FC = () => {
     try {
       await collectionsApi.unpublish(routeSlug, nickname);
       await reloadCollection(routeSlug);
-      toast.success(pending ? 'Программа отозвана с проверки' : 'Подборка снята с публикации');
+      toast.success(pending ? t('form.withdrawn') : t('form.unpublished'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось снять подборку с публикации'));
+      toast.error(apiErrorMessage(err, t('form.unpublishFailed')));
     } finally {
       setIsPublishing(false);
     }
@@ -354,14 +363,14 @@ export const CollectionForm: React.FC = () => {
     return (
       <div className="collection-form-container">
         <Link to="/collections" className="back-link">
-          ← К подборкам
+          {t('back')}
         </Link>
         <div className="collection-form-card">
-          <h1>{isEditMode ? 'Правка подборки' : 'Новая подборка'}</h1>
+          <h1>{isEditMode ? t('form.edit') : t('form.new')}</h1>
           <div className="collection-form-join-invite">
-            <p>Собирать и публиковать свою подборку может только читатель, вошедший в читальню.</p>
+            <p>{t('form.joinRequired')}</p>
             <Link to={joinPathFor(location.pathname, location.search)} className="btn btn-primary">
-              Записаться
+              {t('form.join')}
             </Link>
           </div>
         </div>
@@ -370,11 +379,11 @@ export const CollectionForm: React.FC = () => {
   }
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.route')}</div>;
   }
 
   const backHref = collection ? collectionPath(collection) : '/collections';
-  const backLabel = isEditMode ? '← К подборке' : '← К подборкам';
+  const backLabel = isEditMode ? t('backToCollection') : t('back');
   const items = collection?.items ?? [];
   const readerProgram = Boolean(collection?.author_nickname && collection.meetings?.length);
   const pending = collection?.program_review_status === 'pending';
@@ -382,13 +391,11 @@ export const CollectionForm: React.FC = () => {
   const publishedReaderProgram = readerProgram && Boolean(collection?.published_at);
   const locked = pending || publishedReaderProgram;
   const publishedReaderCollection = Boolean(collection?.author_nickname && collection.published_at);
-  let publicationStatus = 'Подборка сейчас черновик — её видите только вы.';
-  if (pending) publicationStatus = 'Программа на проверке. Для правки отзовите её.';
-  if (rejected) publicationStatus = 'Редактор вернул программу на доработку.';
+  let publicationStatus = t('form.draft');
+  if (pending) publicationStatus = t('form.pending');
+  if (rejected) publicationStatus = t('form.rejected');
   if (collection?.published_at) {
-    publicationStatus = publishedReaderProgram
-      ? 'При начале правки программа будет снята с публикации. После изменений её нужно снова отправить на проверку.'
-      : 'Подборка опубликована.';
+    publicationStatus = publishedReaderProgram ? t('form.editPublished') : t('form.isPublished');
   }
 
   return (
@@ -398,7 +405,7 @@ export const CollectionForm: React.FC = () => {
       </Link>
 
       <div className="collection-form-card">
-        <h1>{isEditMode ? 'Правка подборки' : 'Новая подборка'}</h1>
+        <h1>{isEditMode ? t('form.edit') : t('form.new')}</h1>
 
         {error && <div className="error-message">{error}</div>}
 
@@ -406,21 +413,21 @@ export const CollectionForm: React.FC = () => {
           <form onSubmit={(e) => void handleSubmit(e)} className="collection-form">
             <div className="form-group">
               <label htmlFor="collection-title">
-                Название <span className="required">*</span>
+                {t('form.title')} <span className="required">*</span>
               </label>
               <input
                 id="collection-title"
                 type="text"
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
-                placeholder="Материализм и эмпириокритицизм"
+                placeholder={t('form.exampleTitle')}
                 required
               />
             </div>
 
             <div className="form-group">
               <label htmlFor="collection-slug">
-                Слаг <span className="required">*</span>
+                {t('form.slug')} <span className="required">*</span>
               </label>
               <input
                 id="collection-slug"
@@ -433,11 +440,11 @@ export const CollectionForm: React.FC = () => {
                 placeholder="materializm"
                 required
               />
-              <p className="form-help-text">Сервер слаг не генерирует и пустой не принимает.</p>
+              <p className="form-help-text">{t('form.slugHelp')}</p>
             </div>
 
             <div className="form-group">
-              <label htmlFor="collection-description">Описание</label>
+              <label htmlFor="collection-description">{t('form.description')}</label>
               <textarea
                 id="collection-description"
                 value={description}
@@ -453,10 +460,10 @@ export const CollectionForm: React.FC = () => {
                 className="cancel-button"
                 disabled={isSaving}
               >
-                Отмена
+                {t('form.cancel')}
               </button>
               <button type="submit" className="submit-button" disabled={isSaving}>
-                {isSaving ? 'Сохранение…' : isEditMode ? 'Сохранить' : 'Создать'}
+                {isSaving ? t('form.saving') : isEditMode ? t('form.save') : t('form.create')}
               </button>
             </div>
           </form>
@@ -465,16 +472,15 @@ export const CollectionForm: React.FC = () => {
 
       {isEditMode && collection && (
         <div className="collection-form-card collection-publish-card">
-          <h2>{publishedReaderProgram ? 'Начало правки' : 'Публикация'}</h2>
+          <h2>
+            {publishedReaderProgram ? t('form.startEditingHeading') : t('form.publishingHeading')}
+          </h2>
           <p className="collection-publish-status">{publicationStatus}</p>
           {rejected && (
             <p className="collection-publish-status">{collection.program_reject_reason}</p>
           )}
           {!publishedReaderProgram && (
-            <p className="collection-publish-note">
-              Опубликованная подборка живёт по своей ссылке — её можно переслать. В общий список
-              подборок читальни она не попадает.
-            </p>
+            <p className="collection-publish-note">{t('form.shareHelp')}</p>
           )}
           {collection.published_at || pending ? (
             <button
@@ -484,10 +490,10 @@ export const CollectionForm: React.FC = () => {
               onClick={() => void handleUnpublish()}
             >
               {pending
-                ? 'Отозвать с проверки'
+                ? t('form.withdraw')
                 : publishedReaderProgram
-                  ? 'Начать правку'
-                  : 'Снять с публикации'}
+                  ? t('form.startEditing')
+                  : t('form.unpublish')}
             </button>
           ) : (
             <button
@@ -497,10 +503,10 @@ export const CollectionForm: React.FC = () => {
               onClick={() => void (readerProgram ? handleSubmitProgram() : handlePublish())}
             >
               {isPublishing
-                ? 'Сохраняем…'
+                ? t('form.publishing')
                 : readerProgram
-                  ? 'Отправить на проверку'
-                  : 'Опубликовать'}
+                  ? t('form.submit')
+                  : t('form.publish')}
             </button>
           )}
         </div>
@@ -508,9 +514,9 @@ export const CollectionForm: React.FC = () => {
 
       {isEditMode && collection && !locked && (
         <div className="collection-form-card">
-          <h2>Программа встреч</h2>
+          <h2>{t('meeting.program')}</h2>
           {publishedReaderCollection ? (
-            <p className="form-help-text">Снимите подборку с публикации, чтобы добавить занятия.</p>
+            <p className="form-help-text">{t('form.programUnpublish')}</p>
           ) : isEditingProgram ? (
             <CollectionProgramForm
               collection={collection}
@@ -523,7 +529,7 @@ export const CollectionForm: React.FC = () => {
               className="btn btn-secondary"
               onClick={() => void handleEditProgram()}
             >
-              {collection.meetings?.length ? 'Изменить программу' : 'Составить программу'}
+              {collection.meetings?.length ? t('form.editProgram') : t('form.createProgram')}
             </button>
           )}
         </div>
@@ -531,10 +537,10 @@ export const CollectionForm: React.FC = () => {
 
       {isEditMode && routeSlug && !isEditingProgram && !locked && (
         <div className="collection-form-card collection-composition">
-          <h2>Состав</h2>
+          <h2>{t('form.composition')}</h2>
 
           {items.length === 0 ? (
-            <p className="form-help-text">В подборке пока ничего нет.</p>
+            <p className="form-help-text">{t('empty')}</p>
           ) : (
             <ol className="composition-list">
               {items.map((entry, index) => (
@@ -544,7 +550,7 @@ export const CollectionForm: React.FC = () => {
                       <button
                         type="button"
                         className="arrow-button"
-                        aria-label={`Переместить «${entry.title}» вверх`}
+                        aria-label={t('form.moveUp', { title: entry.title })}
                         disabled={index === 0}
                         onClick={() => void handleMove(entry, items[index - 1].order_number)}
                       >
@@ -553,7 +559,7 @@ export const CollectionForm: React.FC = () => {
                       <button
                         type="button"
                         className="arrow-button"
-                        aria-label={`Переместить «${entry.title}» вниз`}
+                        aria-label={t('form.moveDown', { title: entry.title })}
                         disabled={index === items.length - 1}
                         onClick={() => void handleMove(entry, items[index + 1].order_number)}
                       >
@@ -565,11 +571,11 @@ export const CollectionForm: React.FC = () => {
                   <div className="composition-body">
                     <div className="composition-head">
                       <span className="composition-title">{entry.title}</span>
-                      <span className="composition-source">{sourceLabel(entry)}</span>
+                      <span className="composition-source">{sourceLabel(entry, t)}</span>
                     </div>
 
                     <div className="composition-author-field">
-                      <label htmlFor={`composition-author-${entry.id}`}>Автор</label>
+                      <label htmlFor={`composition-author-${entry.id}`}>{t('form.author')}</label>
                       <input
                         id={`composition-author-${entry.id}`}
                         type="text"
@@ -585,7 +591,7 @@ export const CollectionForm: React.FC = () => {
                     className="btn btn-danger btn-sm"
                     onClick={() => void handleRemove(entry)}
                   >
-                    Убрать
+                    {t('form.remove')}
                   </button>
                 </li>
               ))}
@@ -593,27 +599,29 @@ export const CollectionForm: React.FC = () => {
           )}
 
           <div className="composition-add">
-            <h3>Добавить в состав</h3>
+            <h3>{t('form.add')}</h3>
             <div className="composition-add-row">
               <div className="form-group">
-                <label htmlFor="composition-add-work">Том</label>
+                <label htmlFor="composition-add-work">{t('form.volume')}</label>
                 <FilterCombobox
                   id="composition-add-work"
                   options={workOptions}
                   value={selectedWorkId}
                   onChange={handleWorkSelect}
-                  placeholder="Собрание, том или автор: «плеханов 14»"
+                  placeholder={t('form.volumePlaceholder')}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="composition-add-chapter">Глава</label>
+                <label htmlFor="composition-add-chapter">{t('form.chapter')}</label>
                 <FilterCombobox
                   id="composition-add-chapter"
                   options={flatChapters}
                   value={selectedChapterId}
                   onChange={setSelectedChapterId}
-                  placeholder={selectedWorkId ? 'Название главы' : 'Сначала выберите том'}
+                  placeholder={
+                    selectedWorkId ? t('form.chapterPlaceholder') : t('form.selectVolume')
+                  }
                   disabled={!selectedWorkId || flatChapters.length === 0}
                 />
               </div>
@@ -626,7 +634,7 @@ export const CollectionForm: React.FC = () => {
                 disabled={!selectedChapterId || isAdding}
                 onClick={() => void handleAddChapter()}
               >
-                Добавить главу
+                {t('form.addChapter')}
               </button>
               <button
                 type="button"
@@ -634,7 +642,7 @@ export const CollectionForm: React.FC = () => {
                 disabled={!selectedWorkId || isAdding}
                 onClick={() => void handleAddWork()}
               >
-                Добавить том целиком
+                {t('form.addVolume')}
               </button>
             </div>
           </div>
