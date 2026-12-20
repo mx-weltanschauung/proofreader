@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { catalogApi, type Publication } from '../services/catalog';
 import { PublicationList } from './PublicationList';
@@ -18,8 +19,10 @@ export function OtherEditions({
   shownIds: number[];
   onFromPair?: (path: string) => void;
 }) {
+  const { t } = useTranslation();
   const [list, setList] = useState<Publication[]>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
 
@@ -31,7 +34,7 @@ export function OtherEditions({
       },
       (err: unknown) => {
         if (!controller.signal.aborted && apiErrorStatus(err) !== 404) {
-          setError(apiErrorMessage(err, 'Не удалось загрузить другие издания'));
+          setFailure({ cause: err, key: 'pair.loadFailed' });
         }
       },
     );
@@ -40,13 +43,13 @@ export function OtherEditions({
 
   const change = async (operation: () => Promise<unknown>) => {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       await operation();
       setRevision((n) => n + 1);
       return true;
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось сохранить связь'));
+      setFailure({ cause: err, key: 'pair.saveFailed' });
       return false;
     } finally {
       setBusy(false);
@@ -57,16 +60,16 @@ export function OtherEditions({
   if (!visible.length && !editable && !error) return null;
 
   return (
-    <section className="other-editions" aria-label="Другие издания">
+    <section className="other-editions" aria-label={t('pair.heading')}>
       {visible.length > 0 && (
         <>
-          <h2>Другие издания</h2>
+          <h2>{t('pair.heading')}</h2>
           <PublicationList publications={visible} linkByEdition />
         </>
       )}
       {editable && !!list?.length && (
         <details>
-          <summary>Управление парами изданий</summary>
+          <summary>{t('pair.manage')}</summary>
           <PublicationList
             publications={list}
             linkByEdition
@@ -78,7 +81,7 @@ export function OtherEditions({
                   disabled={busy}
                   onClick={() => void change(() => catalogApi.removeEdition(work, chapter, p.id))}
                 >
-                  Убрать связь
+                  {t('pair.unlink')}
                 </button>
                 {onFromPair && (
                   <button
@@ -87,7 +90,7 @@ export function OtherEditions({
                     disabled={busy}
                     onClick={() => onFromPair(p.path)}
                   >
-                    Создать карточку по паре
+                    {t('pair.createCard')}
                   </button>
                 )}
               </div>
@@ -102,7 +105,7 @@ export function OtherEditions({
       )}
       {editable && list && (
         <details>
-          <summary>Связать с&nbsp;другим изданием</summary>
+          <summary>{t('pair.add')}</summary>
           <form
             className="catalog-controls"
             onSubmit={(event) => {
@@ -112,7 +115,7 @@ export function OtherEditions({
               const address = String(data.get('address')).trim();
               const target = parseChapterAddress(address, window.location.origin);
               if (!target) {
-                setError('Укажите ссылку на\u00a0главу или журнальную статью');
+                setFailure({ key: 'pair.addressRequired' });
                 return;
               }
               void change(() =>
@@ -129,15 +132,15 @@ export function OtherEditions({
             }}
           >
             <label>
-              Ссылка на другое издание
+              {t('pair.address')}
               <input name="address" required />
             </label>
             <label>
-              Что подтверждает связь
+              {t('pair.evidence')}
               <input name="evidence" required maxLength={1000} />
             </label>
             <button type="submit" className="btn btn-secondary" disabled={busy}>
-              Подтвердить связь
+              {t('pair.confirm')}
             </button>
           </form>
         </details>

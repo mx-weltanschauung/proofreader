@@ -1,17 +1,9 @@
+import { Trans, useTranslation } from 'react-i18next';
 import { useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { RefMDEditor } from '@uiw/react-md-editor';
 import { checkPageMarkup, type MarkupFinding } from '../utils/pageMarkupChecks';
 import './PageMarkupHints.css';
-
-const instructions: Record<MarkupFinding['kind'], string> = {
-  footnote:
-    'У ссылки нет определения. Добавьте определение с тем же именем внизу страницы или сверьте имя ссылки со сканом.',
-  emphasis:
-    'Проверьте выделение. Для курсива поставьте по одной звёздочке, для полужирного — по две. Уберите лишний знак, если выделения на скане нет.',
-  table:
-    'Проверьте столбцы. Под каждым заголовком нужен разделитель из дефисов. Число столбцов в строке сверяйте со сканом. Для черты внутри ячейки используйте \\|.',
-};
 
 function selectFinding(editor: RefObject<RefMDEditor>, finding: MarkupFinding) {
   if (editor.current?.preview === 'preview') {
@@ -56,33 +48,44 @@ interface Props {
 }
 
 export default function PageMarkupHints({ value, editor }: Props) {
+  const { t } = useTranslation();
   const [checked, setChecked] = useState<{ value: string; findings: MarkupFinding[] }>();
   const findings = checked?.value === value ? checked.findings : undefined;
 
   return (
     <details className="page-markup-hints">
-      <summary>Разметка страницы</summary>
+      <summary>{t('markup.heading')}</summary>
       <dl>
-        <dt>Абзацы и заголовки</dt>
+        <dt>{t('markup.paragraphs')}</dt>
         <dd>
-          Пустая строка между абзацами. Заголовок начинается с <code>## </code>.
+          <Trans t={t} i18nKey="markup.headingExample" components={{ marker: <code>## </code> }} />
         </dd>
-        <dt>Выделение</dt>
+        <dt>{t('markup.emphasis')}</dt>
         <dd>
-          <code>*курсив*</code>, <code>**полужирный**</code>.
+          <code>{t('markup.emphasisExample')}</code>, <code>{t('markup.boldExample')}</code>.
         </dd>
-        <dt>Сноски</dt>
+        <dt>{t('markup.footnotes')}</dt>
         <dd>
-          Ссылка <code>[^s1]</code> в тексте. Определение <code>[^s1]: Текст сноски</code> с новой
-          строки внизу той же страницы.
+          <Trans
+            t={t}
+            i18nKey="markup.footnoteSyntax"
+            components={{
+              reference: <code>[^s1]</code>,
+              definition: <code>[^s1]: {t('markup.footnoteExample')}</code>,
+            }}
+          />
         </dd>
-        <dt>Таблицы</dt>
+        <dt>{t('markup.tables')}</dt>
         <dd>
-          <pre>{'| Год | Число |\n| --- | ----- |\n| 1918 | 12 |'}</pre>
+          <pre>{t('markup.tableExample')}</pre>
         </dd>
-        <dt>Цитаты и формулы</dt>
+        <dt>{t('markup.quotes')}</dt>
         <dd>
-          Цитата начинается с <code>&gt; </code>. Формула в строке <code>$x^2$</code>.
+          <Trans
+            t={t}
+            i18nKey="markup.quoteSyntax"
+            components={{ quote: <code>&gt; </code>, formula: <code>$x^2$</code> }}
+          />
         </dd>
       </dl>
       <button
@@ -90,11 +93,10 @@ export default function PageMarkupHints({ value, editor }: Props) {
         className="btn btn-secondary btn-sm"
         onClick={() => setChecked({ value, findings: checkPageMarkup(value) })}
       >
-        Проверить разметку
+        {t('markup.check')}
       </button>
       <div role="status">
-        {findings &&
-          (findings.length ? 'Проверьте отмеченные места.' : 'Подсказок к этой странице нет.')}
+        {findings && (findings.length ? t('markup.found') : t('markup.clear'))}
       </div>
       {!!findings?.length && (
         <ul className="page-markup-findings">
@@ -105,9 +107,9 @@ export default function PageMarkupHints({ value, editor }: Props) {
                 className="btn btn-secondary btn-sm"
                 onClick={() => selectFinding(editor, finding)}
               >
-                Строка {finding.line}
+                {t('markup.line', { line: finding.line })}
               </button>{' '}
-              {instructions[finding.kind]}
+              {t(`markup.issue.${finding.kind}`)}
             </li>
           ))}
         </ul>

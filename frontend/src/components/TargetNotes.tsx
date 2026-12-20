@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { marginNotesApi } from '../services/api';
@@ -35,6 +36,7 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
   onChange,
   onDelete,
 }) => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -52,8 +54,7 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
       ? n.target === 'chapter' && n.chapter_id === chapterId
       : n.target === 'work' || lostChapter(n),
   );
-  const noun = ofChapter ? 'главе' : 'тому';
-  const addLabel = ofChapter ? 'Заметка к главе' : 'Заметка к тому';
+  const addLabel = ofChapter ? t('targetNotes.addChapter') : t('targetNotes.addWork');
 
   const addEditor = (
     <MarginNoteEditor
@@ -99,7 +100,9 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        Мои заметки к {noun} ({mine.length})
+        {t(ofChapter ? 'targetNotes.chapterCount' : 'targetNotes.workCount', {
+          count: mine.length,
+        })}
       </button>
       {open && (
         <div className="target-notes-body">
@@ -125,7 +128,9 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
                 ) : (
                   <>
                     {!ofChapter && lostChapter(n) && (
-                      <div className="target-notes-lost">глава не найдена: {n.chapter_title}</div>
+                      <div className="target-notes-lost">
+                        {t('targetNotes.chapterMissing', { title: n.chapter_title })}
+                      </div>
                     )}
                     <p className="target-notes-text">{n.body}</p>
                     <button
@@ -133,7 +138,7 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
                       className="btn btn-ghost btn-sm"
                       onClick={() => setEditingId(n.id)}
                     >
-                      Изменить
+                      {t('targetNotes.edit')}
                     </button>
                   </>
                 )}

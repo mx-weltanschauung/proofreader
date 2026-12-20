@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { eventsApi } from '../services/api';
@@ -7,6 +8,7 @@ import './ChapterEvents.css';
 
 /** «Входит в: …» — события, в повестке которых стоит глава. Сбой и пусто — ничего. */
 export function ChapterEvents({ workId, chapterId }: { workId: number; chapterId: number }) {
+  const { t } = useTranslation();
   const [loaded, setLoaded] = useState<{ key: string; links: ChapterEventLink[] } | null>(null);
   const key = `${workId}/${chapterId}`;
   useEffect(() => {
@@ -25,7 +27,7 @@ export function ChapterEvents({ workId, chapterId }: { workId: number; chapterId
   if (links.length === 0) return null;
   return (
     <p className="event-chapter-links">
-      Входит в:{' '}
+      {t('chapter.eventMembership')}{' '}
       {links.map((l, i) => (
         <span key={`${l.event_slug}-${l.section_position}`}>
           {i > 0 && ' · '}

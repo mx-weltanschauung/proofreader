@@ -63,7 +63,7 @@ describe('TargetNotes', () => {
 
   it('у главы показывает только её заметки', async () => {
     setup({ chapterId: 10 });
-    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к главе \(1\)/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к\u00a0главе \(1\)/ }));
     expect(screen.getByText('к главе 10')).toBeInTheDocument();
     expect(screen.queryByText('к главе 11')).toBeNull();
     expect(screen.queryByText('к тому')).toBeNull();
@@ -71,7 +71,7 @@ describe('TargetNotes', () => {
 
   it('у тома показывает только заметки к тому', async () => {
     setup({});
-    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к тому \(1\)/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к\u00a0тому \(1\)/ }));
     expect(screen.getByText('к тому')).toBeInTheDocument();
     expect(screen.queryByText('к главе 10')).toBeNull();
     expect(screen.queryByText('к цитате')).toBeNull();
@@ -86,7 +86,7 @@ describe('TargetNotes', () => {
         note({ id: 5, chapter_id: null, chapter_title: 'Снесённая глава', body: 'осиротевшая' }),
       ],
     });
-    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к тому \(2\)/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к\u00a0тому \(2\)/ }));
     expect(screen.getByText('осиротевшая')).toBeInTheDocument();
     expect(screen.getByText('глава не найдена: Снесённая глава')).toBeInTheDocument();
     // Заметка к тому пометки не несёт.
@@ -95,7 +95,7 @@ describe('TargetNotes', () => {
 
   it('без заметок — одна кнопка, без заголовка', () => {
     setup({ chapterId: 99 });
-    expect(screen.getByRole('button', { name: 'Заметка к главе' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Заметка к\u00a0главе' })).toBeInTheDocument();
     expect(screen.queryByText(/Мои заметки/)).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('TargetNotes', () => {
     const created = note({ id: 50, chapter_id: 99, body: 'новая' });
     const spy = vi.spyOn(marginNotesApi, 'create').mockResolvedValue({ data: created } as never);
     const h = setup({ chapterId: 99 });
-    await userEvent.click(screen.getByRole('button', { name: 'Заметка к главе' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Заметка к\u00a0главе' }));
     await userEvent.type(screen.getByLabelText('Текст заметки'), 'новая');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(h.onCreated).toHaveBeenCalledWith(created));
@@ -114,7 +114,7 @@ describe('TargetNotes', () => {
     const created = note({ id: 51, target: 'work', chapter_id: null, body: 'том' });
     const spy = vi.spyOn(marginNotesApi, 'create').mockResolvedValue({ data: created } as never);
     const h = setup({ notes: [] });
-    await userEvent.click(screen.getByRole('button', { name: 'Заметка к тому' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Заметка к\u00a0тому' }));
     await userEvent.type(screen.getByLabelText('Текст заметки'), 'том');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(h.onCreated).toHaveBeenCalledWith(created));
@@ -125,7 +125,7 @@ describe('TargetNotes', () => {
     const updated = note({ id: 1, body: 'иначе' });
     const spy = vi.spyOn(marginNotesApi, 'update').mockResolvedValue({ data: updated } as never);
     const h = setup({ chapterId: 10 });
-    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к главе/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к\u00a0главе/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
     const field = screen.getByLabelText('Текст заметки');
     await userEvent.clear(field);
@@ -139,7 +139,7 @@ describe('TargetNotes', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const spy = vi.spyOn(marginNotesApi, 'remove').mockResolvedValue({} as never);
     const h = setup({ chapterId: 10 });
-    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к главе/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Мои заметки к\u00a0главе/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Изменить' }));
     await userEvent.click(screen.getByRole('button', { name: 'Удалить' }));
     await waitFor(() => expect(h.onDelete).toHaveBeenCalledWith(1));
@@ -154,11 +154,11 @@ describe('TargetNotes', () => {
       </MemoryRouter>
     );
     const { rerender } = render(ui(10));
-    await userEvent.click(screen.getByRole('button', { name: 'Заметка к главе' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Заметка к\u00a0главе' }));
     await userEvent.type(screen.getByLabelText('Текст заметки'), 'черновик');
     rerender(ui(11));
     expect(screen.queryByLabelText('Текст заметки')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Заметка к главе' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Заметка к\u00a0главе' })).toBeInTheDocument();
   });
 
   it('аноним: ничего не рисуется', () => {

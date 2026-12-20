@@ -212,12 +212,12 @@ function WorkReadBody({ workId: numericWorkId, startPage }: { workId: number; st
     return levels[levels.length - 1]?.[0] ?? null;
   }, [chapters, visiblePage]);
 
-  // Экран чтения прячет шапку сайта тем же классом, что и режим чтения главы:
-  // стили для него уже написаны.
+  const readingFailed = Boolean(contextFailure || (stream.error && stream.windows.length === 0));
   useEffect(() => {
+    if (readingFailed) return;
     document.body.classList.add('reading-immersive');
     return () => document.body.classList.remove('reading-immersive');
-  }, []);
+  }, [readingFailed]);
 
   // Адрес следует за читателем, чтобы перезагрузка и «скопировать ссылку»
   // попадали туда, где он стоит. replaceState, а не navigate: каждая
