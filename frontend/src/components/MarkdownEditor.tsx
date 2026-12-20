@@ -1,12 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import React from 'react';
-import MDEditor, {
-  getCommands,
-  getExtraCommands,
-  type ICommand,
-  type RefMDEditor,
-} from '@uiw/react-md-editor';
+import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
+import { useMarkdownCommands } from '../hooks/useMarkdownCommands';
 import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
@@ -45,27 +40,6 @@ interface MarkdownEditorProps {
   previewDocumentCuts?: boolean;
 }
 
-function translateCommand(command: ICommand, t: TFunction): ICommand {
-  if (!command.buttonProps || !command.name) return command;
-  const heading = /^heading([1-6])$/.exec(command.name);
-  const title = heading
-    ? t('markdown.command.heading', { level: heading[1] })
-    : t(`markdown.command.${command.name}`, { defaultValue: command.buttonProps.title });
-  const localized = {
-    ...command,
-    buttonProps: { ...command.buttonProps, title, 'aria-label': title },
-    icon:
-      heading && command.icon ? React.cloneElement(command.icon, undefined, title) : command.icon,
-  };
-  if ('children' in localized && Array.isArray(localized.children)) {
-    return {
-      ...localized,
-      children: localized.children.map((child) => translateCommand(child, t)),
-    };
-  }
-  return localized;
-}
-
 type EditorViewMode = 'editor-preview' | 'editor-scan';
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
@@ -79,14 +53,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   previewDocumentCuts = false,
 }) => {
   const { t } = useTranslation();
-  const commands = React.useMemo(
-    () => getCommands().map((command) => translateCommand(command, t)),
-    [t],
-  );
-  const extraCommands = React.useMemo(
-    () => getExtraCommands().map((command) => translateCommand(command, t)),
-    [t],
-  );
+  const { commands, extraCommands } = useMarkdownCommands();
   const [value, setValue] = React.useState(initialContent);
   const previewOptions = previewDocumentCuts
     ? documentMarkdownPreviewOptions
