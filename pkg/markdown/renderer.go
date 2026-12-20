@@ -11,6 +11,7 @@ package markdown
 
 import (
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
@@ -168,13 +169,33 @@ func NewRenderer() *Renderer {
 //
 // Копия поверхностная и это безопасно: правятся только extensions и
 // rendererOpts.Flags (оба — значения), а ссылочные поля html.RendererOptions
-// (Head, Comments, RenderNodeHook) у конструкторов пакета не заполняются
-// вовсе и здесь только переносятся.
+// (Head, Comments, RenderNodeHook) здесь только переносятся.
 func (r *Renderer) ForUntrustedAuthor() *Renderer {
 	safe := *r
 	safe.extensions &^= parser.Attributes
 	safe.rendererOpts.Flags |= html.SkipHTML | html.Safelink | html.SkipImages
 	return &safe
+}
+
+// WithNewTabLinksForPaths открывает ссылки с указанными префиксами
+// относительных путей в новой вкладке. Обычный рендерер по-прежнему проверяет
+// адрес и экранирует его при выводе.
+func (r *Renderer) WithNewTabLinksForPaths(prefixes ...string) *Renderer {
+	withLinks := *r
+	withLinks.rendererOpts.RenderNodeHook = func(_ io.Writer, node ast.Node, entering bool) (ast.WalkStatus, bool) {
+		if link, ok := node.(*ast.Link); entering && ok && link.NoteID == 0 {
+			path := string(link.Destination)
+			for _, prefix := range prefixes {
+				if strings.HasPrefix(path, prefix) {
+					link.AdditionalAttributes = append(link.AdditionalAttributes,
+						`target="_blank"`, `rel="noopener noreferrer"`)
+					break
+				}
+			}
+		}
+		return ast.GoToNext, false
+	}
+	return &withLinks
 }
 
 // newParser builds a parser with our extensions and the footnote/parenthesis

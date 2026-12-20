@@ -75,6 +75,41 @@ func TestRenderCutPullsFootnoteBodyIntoSlice(t *testing.T) {
 	}
 }
 
+func TestRenderCutShowsOnlyReferencedNotes(t *testing.T) {
+	first := "До цитаты[^s1].\n\nНачало цитаты.\n\n[^s1]: Примечание до цитаты.\n\n[^25]: Примечание без знака."
+	second := "Конец цитаты[^s1].\n\nДальше[^s2].\n\n[^s1]: Примечание к цитате.\n\n[^s2]: Примечание после цитаты."
+	cut := &models.DocumentCut{
+		ID: 7, WorkID: ptrInt64(1),
+		Anchor: models.Anchor{
+			StartPageID: 10, StartOffset: strings.Index(first, "Начало"),
+			EndPageID: 11, EndOffset: len("Конец цитаты[^s1]."),
+		},
+	}
+	pages := []*models.Page{cutPage(10, 203, first), cutPage(11, 204, second)}
+	got := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), false, false)
+
+	if strings.Count(got, `class="fn-item `) != 1 ||
+		!strings.Contains(got, `href="#fn:v1-204-s1">(1)</a>`) ||
+		!strings.Contains(got, `href="#fnref:v1-204-s1">(1)</a> Примечание к цитате.`) {
+		t.Fatalf("во вклейке должно быть только примечание по видимому знаку: %s", got)
+	}
+}
+
+func TestAssembleOpensCorpusLinksInNewTab(t *testing.T) {
+	const source = "[Источник](/works/1/chapters/2?quote=начало&to=конец#chapter-page-4)"
+	const body = source + " [Полоса](/p/edition/1/203). См. примечание[^1].\n\n[^1]: " + source
+	r := markdown.NewRenderer()
+	got := assembleDocument(r, body, nil, nil, nil, nil, false)
+	if strings.Count(got, `<a target="_blank" rel="noopener noreferrer" href="/works/1/chapters/2?quote=`) != 2 ||
+		!strings.Contains(got, `<a target="_blank" rel="noopener noreferrer" href="/p/edition/1/203">Полоса</a>`) ||
+		!strings.Contains(got, `<a class="fn-back" href="#fnref:a-0-1">1</a>`) {
+		t.Fatalf("ссылки на корпус должны открываться в новой вкладке: %s", got)
+	}
+	if archive := assembleDocument(r, source, nil, nil, nil, nil, true); strings.Contains(archive, `target=`) {
+		t.Fatalf("в статической копии ссылки должны открываться в текущей вкладке: %s", archive)
+	}
+}
+
 // Тело разбора называет вклейки отдельными строками; порядок вклеек — это
 // порядок в тексте, он же область имён их сносок.
 func TestCutPlaceholderIDsInTextOrder(t *testing.T) {

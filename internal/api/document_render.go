@@ -158,7 +158,7 @@ func renderDocumentCut(r *markdown.Renderer, cut *models.DocumentCut, pages []*m
 			Content:    withFootnoteDefs(s, pages[i].ContentMarkdown),
 		}
 	}
-	pageHTML, notes := r.CollectPagesScoped(cutScope(ordinal), contents)
+	pageHTML, notes := r.CollectExcerptPagesScoped(cutScope(ordinal), contents)
 
 	class := "document-cut"
 	if trimmed {
@@ -401,7 +401,11 @@ func assembleDocument(
 	nonce := cutSlotNonce(body)
 	masked, ids := maskCutPlaceholders(body, nonce)
 
-	authorHTML, authorNotes := r.ForUntrustedAuthor().CollectPagesScoped("a-", []markdown.PageContent{
+	authorRenderer := r.ForUntrustedAuthor()
+	if !archive {
+		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
+	}
+	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
 		{PageNumber: 0, Content: masked},
 	})
 
