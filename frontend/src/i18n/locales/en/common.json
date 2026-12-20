@@ -50,6 +50,12 @@
   "staff.audio": "Audio",
   "staff.users": "Users",
   "staff.feedback": "Feedback",
+  "chapterComposition.label": "Literary work",
+  "chapterComposition.otherPublications": "Other publications",
+  "chapterComposition.edit": "Edit record",
+  "chapterComposition.loadFailed": "Could not check the link to the literary work.",
+  "chapterComposition.add": "Add a literary work",
+  "chapterComposition.link": "Link publications",
   "staff.compositions": "Literary works",
   "staff.closures": "Access restrictions",
   "staff.cache": "Cache",
@@ -538,5 +544,10 @@
   "error.manual.page_changed": "The page text changed. Reopen the task.",
   "error.manual.action_unavailable": "This action is no longer available",
   "error.manual.rate_limit": "Too many suggestions in the past hour. Try again later.",
-  "error.manual.invalid_input": "Check the text you entered"
+  "error.manual.invalid_input": "Check the text you entered",
+  "publication.volume": "vol. {{number}}",
+  "publication.part": "part {{number}}",
+  "publication.electronic": "Electronic edition",
+  "publication.page": "p. {{start}}",
+  "publication.pages": "pp. {{start}}–{{end}}"
 }

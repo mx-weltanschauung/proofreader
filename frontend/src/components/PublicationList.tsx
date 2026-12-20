@@ -18,7 +18,7 @@ export function PublicationList({
   return (
     <ul className="search-catalog-list publication-list">
       {publications.map((p) => {
-        const coordinates = publicationCoordinates(p, withinEdition);
+        const coordinates = publicationCoordinates(p, withinEdition, t);
         const prefix = p.authors.join(' и ') + '. ';
         const title =
           withinEdition && p.title.startsWith(prefix)

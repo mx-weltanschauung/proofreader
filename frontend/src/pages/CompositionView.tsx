@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from 'react-i18next';
+import { languageName } from '../utils/compositionDisplay';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -8,13 +10,7 @@ import {
 import { CompositionEditor } from '../components/CompositionEditor';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import {
-  compositionPath,
-  compositionStates,
-  versionKinds,
-  compositionsApi,
-  type Composition,
-} from '../services/compositions';
+import { compositionPath, compositionsApi, type Composition } from '../services/compositions';
 import { chaptersApi } from '../services/api';
 import {
   electronicDraftPath,
@@ -36,6 +32,7 @@ interface CardNavigation {
 }
 
 function ElectronicEditionLinks({ card }: { card: Composition }) {
+  const { t, i18n } = useTranslation('compositions');
   const [drafts, setDrafts] = useState<ElectronicDraftSummary[]>([]);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -53,20 +50,22 @@ function ElectronicEditionLinks({ card }: { card: Composition }) {
   if (!card.versions?.length && drafts.length === 0) return null;
   return (
     <section>
-      <h2>Электронные издания</h2>
+      <h2>{t('card.electronic')}</h2>
       <ul>
         {card.versions?.map((version) => (
           <li key={version.id}>
             <Link to={newElectronicEditionPath(card.id, version.id)}>
-              Подготовить издание · {version.title || versionKinds[version.kind]} ·{' '}
-              {version.language}
+              {t('card.prepare', {
+                title: version.title || t(`version.kind.${version.kind}`),
+                language: languageName(version.language, i18n.language),
+              })}
             </Link>
           </li>
         ))}
       </ul>
       {drafts.length > 0 && (
         <>
-          <h3>Мои черновики</h3>
+          <h3>{t('card.drafts')}</h3>
           <ul>
             {drafts.map((draft) => (
               <li key={draft.id}>
@@ -76,12 +75,13 @@ function ElectronicEditionLinks({ card }: { card: Composition }) {
           </ul>
         </>
       )}
-      {error && <p role="status">Не удалось загрузить список черновиков.</p>}
+      {error && <p role="status">{t('card.draftsFailed')}</p>}
     </section>
   );
 }
 
 function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
+  const { t } = useTranslation('compositions');
   const { state } = useLocation() as { state: CardNavigation | null };
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -117,16 +117,17 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
   };
 
   const [card, setCard] = useState<Composition>();
-  const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState('');
+  const error = errorKey ? t(errorKey) : '';
   const [attempt, setAttempt] = useState(0);
   const reload = () => {
-    setError('');
+    setErrorKey('');
     setCard(undefined);
     setReloadPending(false);
     setInitialAddress(undefined);
     setAttempt((n) => n + 1);
   };
-  useDocumentTitle(card?.title ?? 'Произведение');
+  useDocumentTitle(card?.title ?? t('card.work'));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,9 +140,7 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
-          setError(
-            apiErrorStatus(err) === 404 ? 'Карточка недоступна' : 'Не удалось загрузить карточку',
-          );
+          setErrorKey(apiErrorStatus(err) === 404 ? 'card.unavailable' : 'card.loadFailed');
         }
       },
     );
@@ -153,27 +152,31 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
       <>
         <p role="alert">{error}</p>
         <button type="button" className="btn btn-secondary" onClick={reload}>
-          Повторить запрос
+          {t('card.retry')}
         </button>
       </>
     );
   }
-  if (!card) return <p role="status">Загружаем карточку…</p>;
+  if (!card) return <p role="status">{t('card.loading')}</p>;
   return (
     <>
       {state?.authorReturnTo?.startsWith('/authors/') && (
-        <Link to={state.authorReturnTo}>← {state.authorName || 'К автору'}</Link>
+        <Link to={state.authorReturnTo}>← {state.authorName || t('card.author')}</Link>
       )}
       <h1>{card.title}</h1>
       <CompositionMetadata card={card} />
       {card.bibliography && <CompositionBibliographyDetails value={card.bibliography} />}
       {preview && (
         <p>
-          Предпросмотр для читателя · <Link to={compositionPath(id)}>К&nbsp;карточке</Link>
+          <Trans
+            t={t}
+            i18nKey="card.preview"
+            components={{ record: <Link to={compositionPath(id)} /> }}
+          />
         </p>
       )}
       {editable && !preview && card.bibliography && (
-        <p>{compositionStates[card.bibliography.state]}</p>
+        <p>{t(`biblio.state.${card.bibliography.state}`)}</p>
       )}
       {editable &&
         !preview &&
@@ -201,28 +204,28 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
             className="btn btn-secondary btn-sm"
             onClick={() => setEditing(true)}
           >
-            Изменить карточку
+            {t('card.edit')}
           </button>
         ))}
       {editable && !preview && !editing && <ElectronicEditionLinks card={card} />}
       {reloadPending && (
         <div className="catalog-controls">
-          <p>При загрузке новой версии несохранённые правки будут удалены.</p>
+          <p>{t('card.reloadNotice')}</p>
           <button type="button" className="btn btn-primary" onClick={reload}>
-            Загрузить новую версию
+            {t('card.reload')}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => setReloadPending(false)}
           >
-            Отмена
+            {t('cancel')}
           </button>
         </div>
       )}
       {card.events && card.events.length > 0 && (
         <section>
-          <h2>В&nbsp;повестках</h2>
+          <h2>{t('card.agendas')}</h2>
           <ul>
             {card.events.map((event) => {
               const href = `${eventPath(event.organization_slug, event.event_slug)}#section-${event.section_position + 1}`;
@@ -239,17 +242,18 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
       )}
       {card.publications.length > 0 ? (
         <>
-          <h2>Публикации</h2>
+          <h2>{t('card.publications')}</h2>
           <CompositionPublications publications={card.publications} versions={card.versions} />
         </>
       ) : (
-        <p>Текста пока нет</p>
+        <p>{t('card.noText')}</p>
       )}
     </>
   );
 }
 
 export function CompositionView() {
+  const { t } = useTranslation('compositions');
   const { id } = useParams();
   const { user } = useAuth();
   const [params] = useSearchParams();
@@ -269,7 +273,7 @@ export function CompositionView() {
           editable={canEdit(user)}
         />
       ) : (
-        <p role="alert">Карточка недоступна</p>
+        <p role="alert">{t('card.unavailable')}</p>
       )}
     </div>
   );

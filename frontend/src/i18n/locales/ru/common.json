@@ -50,6 +50,12 @@
   "staff.audio": "Озвучка",
   "staff.users": "Пользователи",
   "staff.feedback": "Обращения",
+  "chapterComposition.label": "Произведение",
+  "chapterComposition.otherPublications": "Другие публикации",
+  "chapterComposition.edit": "Изменить карточку",
+  "chapterComposition.loadFailed": "Не удалось проверить связь с произведением.",
+  "chapterComposition.add": "Добавить произведение",
+  "chapterComposition.link": "Связать публикации",
   "staff.compositions": "Карточки произведений",
   "staff.closures": "Закрытия",
   "staff.cache": "Кэш",
@@ -558,5 +564,10 @@
   "error.manual.page_changed": "Текст полосы изменился, откройте задание заново",
   "error.manual.action_unavailable": "Это действие уже недоступно",
   "error.manual.rate_limit": "Слишком много предложений за час, попробуйте позже",
-  "error.manual.invalid_input": "Проверьте введённый текст"
+  "error.manual.invalid_input": "Проверьте введённый текст",
+  "publication.volume": "т. {{number}}",
+  "publication.part": "ч. {{number}}",
+  "publication.electronic": "Электронное издание",
+  "publication.page": "с. {{start}}",
+  "publication.pages": "с. {{start}}–{{end}}"
 }

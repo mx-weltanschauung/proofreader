@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Publication } from '../services/catalog';
@@ -103,8 +105,12 @@ function memberDraft(member: CompositionMember): DraftPublication {
   };
 }
 
-function snapshotDescription(value: CompositionSnapshot) {
-  return `${value.title} · полосы ${value.start_page}–${value.end_page}`;
+function snapshotDescription(value: CompositionSnapshot, t: TFunction) {
+  return t('editor.snapshot', {
+    title: value.title,
+    first: value.start_page,
+    last: value.end_page,
+  });
 }
 
 function PublicationFields({
@@ -120,6 +126,7 @@ function PublicationFields({
   change: (row: DraftPublication) => void;
   remove: () => void;
 }) {
+  const { t } = useTranslation('compositions');
   const { publication, current, input } = row;
   const update = (patch: Partial<CompositionDescription> & { evidence?: string }) =>
     change({ ...row, pending: true, input: { ...input, ...patch, confirm: false } });
@@ -130,23 +137,30 @@ function PublicationFields({
         <Link to={publication.path} target="_blank" rel="noopener noreferrer">
           {publication.work_title}
         </Link>
-        {' · '}Полосы {current.start_page}–{current.end_page}
+        {' · '}
+        {t('editor.pageSpan', { first: current.start_page, last: current.end_page })}
       </p>
       {row.stale && (
         <>
           <p>
-            Подтверждённая версия — {snapshotDescription(input.checked)} (том № {row.checkedWork})
+            {t('editor.checked', {
+              snapshot: snapshotDescription(input.checked, t),
+              work: row.checkedWork,
+            })}
           </p>
           <p>
-            Текущая версия — {snapshotDescription(current)} (том № {publication.work_id})
+            {t('editor.current', {
+              snapshot: snapshotDescription(current, t),
+              work: publication.work_id,
+            })}
           </p>
         </>
       )}
-      {row.locked && <p>Эту публикацию можно оставить в карточке или отвязать.</p>}
+      {row.locked && <p>{t('editor.ineligibleHint')}</p>}
       <div className="catalog-controls">
         {versions ? (
           <label>
-            Версия публикации
+            {t('editor.publicationVersion')}
             <select
               value={input.version_key ?? ''}
               disabled={row.locked}
@@ -161,19 +175,19 @@ function PublicationFields({
                   });
               }}
             >
-              <option value="">Выберите версию</option>
+              <option value="">{t('editor.chooseVersion')}</option>
               {versions.map((v) => (
                 <option value={v.key} key={v.key}>
-                  {versionName(v, versions)}
+                  {versionName(v, versions, t)}
                 </option>
               ))}
-              <option value="new">Новая версия</option>
+              <option value="new">{t('editor.newVersion')}</option>
             </select>
           </label>
         ) : (
           <>
             <label>
-              Язык
+              {t('editor.language')}
               <input
                 value={input.language}
                 placeholder="ru"
@@ -182,39 +196,39 @@ function PublicationFields({
               />
             </label>
             <label>
-              Вид
+              {t('editor.kind')}
               <select
-                aria-label="Вид"
+                aria-label={t('editor.kind')}
                 value={input.kind}
                 disabled={row.locked}
                 onChange={(event) =>
                   update({ kind: event.target.value as CompositionDescription['kind'] })
                 }
               >
-                <option value="unknown">Не указан</option>
-                <option value="original_language">Текст на языке оригинала</option>
-                <option value="translation">Перевод</option>
+                <option value="unknown">{t('editor.unspecified')}</option>
+                <option value="original_language">{t('version.originalLanguageText')}</option>
+                <option value="translation">{t('version.translation')}</option>
               </select>
             </label>
           </>
         )}
         <label>
-          Полнота
+          {t('editor.extent')}
           <select
-            aria-label="Полнота"
+            aria-label={t('editor.extent')}
             value={input.extent}
             disabled={row.locked}
             onChange={(event) =>
               update({ extent: event.target.value as CompositionDescription['extent'] })
             }
           >
-            <option value="unknown">Не указана</option>
-            <option value="full">Полный текст</option>
-            <option value="abridged">Сокращённый текст</option>
+            <option value="unknown">{t('editor.noExtent')}</option>
+            <option value="full">{t('version.fullText')}</option>
+            <option value="abridged">{t('version.abridged')}</option>
           </select>
         </label>
         <label>
-          Подпись переводчика в издании
+          {t('editor.printedTranslator')}
           <input
             value={input.translator}
             maxLength={300}
@@ -224,7 +238,7 @@ function PublicationFields({
         </label>
       </div>
       <label className="composition-evidence">
-        Основание сверки
+        {t('editor.verificationBasis')}
         <textarea
           value={input.evidence}
           maxLength={1000}
@@ -240,7 +254,7 @@ function PublicationFields({
             className="btn btn-secondary btn-sm"
             onClick={() => change({ ...row, ready: true, pending: true })}
           >
-            Сверить заново
+            {t('editor.recheck')}
           </button>
         )}
         {!row.locked && row.ready && (
@@ -261,11 +275,11 @@ function PublicationFields({
                 })
               }
             />
-            Подтверждаю сверку
+            {t('editor.confirmMatch')}
           </label>
         )}
         <button type="button" className="btn btn-secondary btn-sm" onClick={remove}>
-          Отвязать публикацию
+          {t('editor.unlink')}
         </button>
       </div>
     </fieldset>
@@ -315,6 +329,7 @@ export function CompositionEditor({
   onReload,
   onRemoved,
 }: EditorProps) {
+  const { t } = useTranslation('compositions');
   const [title, setTitle] = useState(card?.title ?? '');
   const [date, setDate] = useState(card?.date_text ?? '');
   const [authors, setAuthors] = useState<CompositionAuthor[]>(
@@ -345,13 +360,22 @@ export function CompositionEditor({
     author: string;
     cards: CompositionSummary[];
   }>();
-  const [similarError, setSimilarError] = useState('');
+  const [similarFailure, setSimilarFailure] = useState<{ key: string; cause?: unknown } | null>(
+    null,
+  );
+  const similarError = similarFailure
+    ? apiErrorMessage(similarFailure.cause, t(similarFailure.key))
+    : '';
   const [address, setAddress] = useState(initialAddress);
-  const [lookupError, setLookupError] = useState('');
+  const [lookupFailure, setLookupFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const lookupError = lookupFailure
+    ? apiErrorMessage(lookupFailure.cause, t(lookupFailure.key))
+    : '';
   const [linked, setLinked] = useState<RelatedComposition[]>([]);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [saveFailure, setSaveFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const error = saveFailure ? apiErrorMessage(saveFailure.cause, t(saveFailure.key)) : '';
   const [conflict, setConflict] = useState(false);
   const [confirmation, setConfirmation] = useState<'save' | 'remove'>();
   const request = useRef<AbortController | null>(null);
@@ -407,7 +431,7 @@ export function CompositionEditor({
     similarRequest.current?.abort();
     const controller = new AbortController();
     similarRequest.current = controller;
-    setSimilarError('');
+    setSimilarFailure(null);
     try {
       const { data } = await compositionsApi.search(
         { title: title.trim(), author: similarAuthor.trim(), offset: 0 },
@@ -417,7 +441,7 @@ export function CompositionEditor({
         setSimilar({ title, author: similarAuthor, cards: data.compositions });
     } catch (err) {
       if (!controller.signal.aborted)
-        setSimilarError(apiErrorMessage(err, 'Не удалось найти похожие карточки'));
+        setSimilarFailure({ key: 'editor.similarFailed', cause: err });
     }
   };
   const publishLinked =
@@ -443,16 +467,16 @@ export function CompositionEditor({
   };
 
   const checkAddress = async () => {
-    setLookupError('');
+    setLookupFailure(null);
     setLinked([]);
     const parsed = parseChapterAddress(address, window.location.origin);
     if (!parsed) {
-      setLookupError('Укажите ссылку на главу или журнальную статью Читальни');
+      setLookupFailure({ key: 'editor.enterAddress' });
       return;
     }
     const { workId, chapterId } = parsed;
     if (source?.chapter.id === chapterId || rows.some((row) => row.publication.id === chapterId)) {
-      setLookupError('Эта публикация уже в списке');
+      setLookupFailure({ key: 'editor.duplicate' });
       return;
     }
     const signal = startLookup();
@@ -490,20 +514,20 @@ export function CompositionEditor({
         return;
       }
       if (!canLinkPublication(work, chapter)) {
-        setLookupError('Эта глава закрыта или не подходит для привязки');
+        setLookupFailure({ key: 'create.ineligible' });
         return;
       }
       setRows((current) => [...current, sourceDraft({ work, chapter })]);
       setAddress('');
     } catch (err: unknown) {
-      if (!signal.aborted) setLookupError(apiErrorMessage(err, 'Не удалось проверить публикацию'));
+      if (!signal.aborted) setLookupFailure({ key: 'editor.checkPublicationFailed', cause: err });
     } finally {
       if (!signal.aborted) setChecking(false);
     }
   };
 
   const refreshSources = async () => {
-    setLookupError('');
+    setLookupFailure(null);
     const signal = startLookup();
     try {
       const sources = await Promise.all(
@@ -541,9 +565,9 @@ export function CompositionEditor({
       setRows(refreshed);
       setLinked([]);
       setConflict(false);
-      setError('');
+      setSaveFailure(null);
     } catch (err: unknown) {
-      if (!signal.aborted) setLookupError(apiErrorMessage(err, 'Не удалось перечитать источники'));
+      if (!signal.aborted) setLookupFailure({ key: 'editor.reloadSourcesFailed', cause: err });
     } finally {
       if (!signal.aborted) setChecking(false);
     }
@@ -552,7 +576,7 @@ export function CompositionEditor({
   const persist = async (operation: 'save' | 'remove') => {
     setConfirmation(undefined);
     setBusy(true);
-    setError('');
+    setSaveFailure(null);
     try {
       if (operation === 'remove' && card?.revision !== undefined) {
         await compositionsApi.remove(card.id, card.revision);
@@ -589,10 +613,8 @@ export function CompositionEditor({
     } catch (err: unknown) {
       const changed = apiErrorStatus(err) === 409;
       setConflict(changed);
-      setError(
-        changed
-          ? 'Карточка или публикация изменилась. Проверьте данные перед сохранением'
-          : apiErrorMessage(err, 'Не удалось сохранить карточку'),
+      setSaveFailure(
+        changed ? { key: 'editor.conflict' } : { key: 'editor.saveFailed', cause: err },
       );
     } finally {
       setBusy(false);
@@ -602,7 +624,7 @@ export function CompositionEditor({
   return (
     <form
       className="composition-editor"
-      aria-label="Редактор произведения"
+      aria-label={t('editor.label')}
       onSubmit={(event) => {
         event.preventDefault();
         if (!allowed || busy || confirmation) return;
@@ -612,15 +634,11 @@ export function CompositionEditor({
     >
       <fieldset className="composition-form" disabled={busy || !!confirmation}>
         <legend>
-          {card
-            ? 'Изменить карточку'
-            : bibliographyMode
-              ? 'Карточка произведения'
-              : 'Связать публикации'}
+          {card ? t('card.edit') : bibliographyMode ? t('editor.heading') : t('editor.link')}
         </legend>
         <div className="catalog-controls">
           <label>
-            Общее заглавие
+            {t('editor.title')}
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -629,17 +647,17 @@ export function CompositionEditor({
             />
           </label>
           <label>
-            Дата произведения
+            {t('editor.date')}
             <input
               value={date}
               onChange={(e) => setDate(e.target.value)}
               maxLength={10}
-              placeholder="ГГГГ-ММ-ДД"
+              placeholder={t('editor.isoDate')}
             />
           </label>
         </div>
         <fieldset className="composition-fields">
-          <legend>Авторы</legend>
+          <legend>{t('editor.authors')}</legend>
           {authors.map((author, i) => (
             <PersonPicker
               key={author.id}
@@ -670,13 +688,13 @@ export function CompositionEditor({
               disabled={title.trim().length < 2}
               onClick={() => void checkSimilar()}
             >
-              Найти похожие карточки
+              {t('editor.findSimilar')}
             </button>
             {similarError && <p role="alert">{similarError}</p>}
             {similar?.title === title &&
               similar.author === similarAuthor &&
               (similar.cards.length ? (
-                <ul aria-label="Похожие карточки">
+                <ul aria-label={t('editor.similar')}>
                   {similar.cards.map((match) => (
                     <li key={match.id}>
                       <Link
@@ -700,7 +718,7 @@ export function CompositionEditor({
                   ))}
                 </ul>
               ) : (
-                <p>Похожие карточки не найдены</p>
+                <p>{t('editor.noSimilar')}</p>
               ))}
           </>
         )}
@@ -708,7 +726,7 @@ export function CompositionEditor({
           <>
             <BibliographyFields value={bibliography} change={setBibliography} />
             <fieldset className="composition-fields">
-              <legend>Версии</legend>
+              <legend>{t('editor.versions')}</legend>
               {versions.map((version) => (
                 <CompositionVersionEditor
                   key={version.key}
@@ -731,26 +749,22 @@ export function CompositionEditor({
                 className="btn btn-secondary btn-sm"
                 onClick={() => addVersion()}
               >
-                Добавить версию
+                {t('editor.addVersion')}
               </button>
             </fieldset>
-            {brokenSource && (
-              <p role="alert">
-                После переноса или отвязки главы уточните публикацию источника в&nbsp;версии
-              </p>
-            )}
+            {brokenSource && <p role="alert">{t('editor.reviewSource')}</p>}
           </>
         )}
         <div className="catalog-controls">
           <label>
-            Адрес главы
+            {t('editor.chapterAddress')}
             <input
               value={address}
               onChange={(event) => {
                 request.current?.abort();
                 setChecking(false);
                 setLinked([]);
-                setLookupError('');
+                setLookupFailure(null);
                 setAddress(event.target.value);
               }}
               onKeyDown={(event) => {
@@ -767,10 +781,10 @@ export function CompositionEditor({
             disabled={!address.trim() || checking}
             onClick={() => void checkAddress()}
           >
-            Проверить публикацию
+            {t('editor.checkPublication')}
           </button>
         </div>
-        {checking && <p role="status">Проверяем адрес главы…</p>}
+        {checking && <p role="status">{t('editor.checkingAddress')}</p>}
         {lookupError && <p role="alert">{lookupError}</p>}
         {linked.length > 0 && (
           <ul className="search-catalog-list">
@@ -786,7 +800,7 @@ export function CompositionEditor({
                 >
                   {item.card.title}
                 </Link>
-                {item.address && <> · Добавить публикацию к этой карточке</>}
+                {item.address && <> {t('editor.addHere')}</>}
               </li>
             ))}
           </ul>
@@ -804,16 +818,16 @@ export function CompositionEditor({
             }
             remove={() => {
               setRows((all) => all.filter((r) => r.publication.id !== row.publication.id));
-              setLookupError('');
+              setLookupFailure(null);
             }}
           />
         ))}
         <div className="catalog-controls">
           <button type="submit" className="btn btn-primary" disabled={!allowed}>
-            Сохранить карточку
+            {t('editor.save')}
           </button>
           <button type="button" className="btn btn-secondary" onClick={onCancel}>
-            Отмена
+            {t('cancel')}
           </button>
           {bibliographyMode && card && (
             <Link
@@ -822,7 +836,7 @@ export function CompositionEditor({
               rel="noopener noreferrer"
               to={`${compositionPath(card.id)}?preview=1${bibliography.state === 'draft' ? '' : `&preview_state=${bibliography.state}`}`}
             >
-              Предпросмотр сохранённой карточки
+              {t('editor.preview')}
             </Link>
           )}
           {card && (
@@ -832,7 +846,7 @@ export function CompositionEditor({
               disabled={conflict}
               onClick={() => setConfirmation('remove')}
             >
-              Удалить карточку
+              {t('editor.delete')}
             </button>
           )}
         </div>
@@ -840,26 +854,25 @@ export function CompositionEditor({
       {confirmation && (
         <div className="composition-fields">
           {confirmation === 'remove' ? (
-            <p>Главы сохранятся. Прежние пары и переводы останутся доступны.</p>
+            <p>{t('editor.deleteHint')}</p>
           ) : (
             <>
-              {publishLinked && (
-                <p>
-                  Проверьте общие сведения. Читатели увидят заглавие, имена авторов
-                  и&nbsp;библиографию даже при закрытых публикациях.
-                </p>
-              )}
+              {publishLinked && <p>{t('editor.publishHint')}</p>}
               {removed.length > 0 && (
                 <>
                   <ul>
                     {added.map(({ publication }) => (
-                      <li key={publication.id}>Добавить «{publication.title}»</li>
+                      <li key={publication.id}>
+                        {t('editor.addNamed', { title: publication.title })}
+                      </li>
                     ))}
                     {removed.map(({ publication }) => (
-                      <li key={publication.id}>Отвязать «{publication.title}»</li>
+                      <li key={publication.id}>
+                        {t('editor.unlinkNamed', { title: publication.title })}
+                      </li>
                     ))}
                   </ul>
-                  <p>Прежняя пара изданий может снова появиться у&nbsp;главы.</p>
+                  <p>{t('editor.pairHint')}</p>
                 </>
               )}
             </>
@@ -871,27 +884,27 @@ export function CompositionEditor({
               onClick={() => void persist(confirmation)}
             >
               {confirmation === 'remove'
-                ? 'Подтвердить удаление карточки'
+                ? t('editor.confirmDelete')
                 : publishLinked
-                  ? 'Подтвердить публикацию карточки'
-                  : 'Подтвердить изменение состава'}
+                  ? t('editor.confirmPublish')
+                  : t('editor.confirmChanges')}
             </button>
             <button
               type="button"
               className="btn btn-secondary"
               onClick={() => setConfirmation(undefined)}
             >
-              Продолжить редактирование
+              {t('editor.continue')}
             </button>
           </div>
         </div>
       )}
-      {busy && <p role="status">Сохраняем изменения…</p>}
+      {busy && <p role="status">{t('editor.saving')}</p>}
       {error && <p role="alert">{error}</p>}
       {conflict &&
         (card && onReload ? (
           <button type="button" className="btn btn-secondary" onClick={onReload}>
-            Перечитать карточку
+            {t('editor.reloadRecord')}
           </button>
         ) : (
           <button
@@ -900,7 +913,7 @@ export function CompositionEditor({
             disabled={checking}
             onClick={() => void refreshSources()}
           >
-            Проверить публикации заново
+            {t('editor.recheckPublications')}
           </button>
         ))}
     </form>

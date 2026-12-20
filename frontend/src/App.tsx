@@ -375,7 +375,9 @@ function App() {
                   path="/compositions/new"
                   element={
                     <RequireRole roles={['administrator', 'editor']}>
-                      <CompositionCreate />
+                      <TranslationScope namespace={routeNamespaces['/compositions/new']}>
+                        <CompositionCreate />
+                      </TranslationScope>
                     </RequireRole>
                   }
                 />
@@ -395,7 +397,14 @@ function App() {
                     </RequireRole>
                   }
                 />
-                <Route path="/compositions/:id" element={<CompositionView />} />
+                <Route
+                  path="/compositions/:id"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/compositions/:id']}>
+                      <CompositionView />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/works/new"
                   element={
