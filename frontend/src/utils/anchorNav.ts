@@ -19,15 +19,21 @@ export function cancelAnchorJump(): void {
 }
 
 export function jumpToAnchor(anchorId: string): boolean {
-  cancelAnchorJump();
   const target = document.getElementById(anchorId);
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof HTMLElement)) {
+    cancelAnchorJump();
+    return false;
+  }
+  jumpToElement(target);
+  return true;
+}
 
+export function jumpToElement(target: HTMLElement): void {
+  cancelAnchorJump();
   target.focus({ preventScroll: true });
   const behavior = scrollBehavior();
   target.scrollIntoView({ behavior, block: 'start' });
   if (behavior === 'smooth') settleAfterFlight(target);
-  return true;
 }
 
 /**

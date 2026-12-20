@@ -6,9 +6,11 @@ import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
+import { DocumentToc } from '../components/DocumentToc';
 import { ShareButton } from '../components/ShareButton';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
+import { useDocumentSections } from '../hooks/useDocumentSections';
 import { useKatex } from '../hooks/useKatex';
 import { readingTimeLabels } from '../utils/readingTime';
 import 'katex/dist/katex.min.css';
@@ -87,6 +89,7 @@ export const DocumentView: React.FC = () => {
     };
   }, [nickname, slug, edition, requestKey]);
 
+  const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   useKatex(contentRef, [document, domVersion]);
   const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
   const { totalReadingTime, remainingReadingTime } = readingTimeLabels(time);
@@ -188,7 +191,7 @@ export const DocumentView: React.FC = () => {
       <article className="document-content">
         <div
           ref={toolbarRef}
-          className={`document-view-header${remainingReadingTime ? ' is-sticky' : ''}`}
+          className={`document-view-header${remainingReadingTime || sections.length >= 2 ? ' is-sticky' : ''}`}
         >
           <Link to="/documents" className="back-link">
             ← К статьям
@@ -199,6 +202,12 @@ export const DocumentView: React.FC = () => {
             </span>
           )}
           <div className="document-view-actions">
+            <DocumentToc
+              sections={sections}
+              activeId={activeId}
+              readingTimeReady={time.ready}
+              contentRef={contentRef}
+            />
             {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
             {document.published_at && (

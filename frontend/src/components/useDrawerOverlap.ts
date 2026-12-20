@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 
 const DRAWER_WIDTH = 320;
 const ATTR = 'data-reading-panel';
@@ -12,7 +12,7 @@ const ATTR = 'data-reading-panel';
  * — a character count at a user-chosen font size — against the viewport
  * margin, and CSS cannot compare two lengths.
  */
-export function useDrawerOverlap(open: boolean): void {
+export function useDrawerOverlap(open: boolean, columnRef?: RefObject<HTMLElement>): void {
   useEffect(() => {
     const root = document.documentElement;
     if (!open) {
@@ -21,6 +21,7 @@ export function useDrawerOverlap(open: boolean): void {
     }
 
     const getColumn = () =>
+      columnRef?.current ??
       document.querySelector('.chapter-pages-content') ??
       document.querySelector('.page-html-content');
 
@@ -47,5 +48,5 @@ export function useDrawerOverlap(open: boolean): void {
       observer.disconnect();
       root.removeAttribute(ATTR);
     };
-  }, [open]);
+  }, [open, columnRef]);
 }
