@@ -1,9 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { Chapter, PageMapEntry, Work } from '../types';
 import type { LastRead } from '../hooks/useReadingProgress';
 import { volumeCoordinates } from '../utils/volumeCoordinates';
-import { plural, worksPlural } from '../utils/volumeLabel';
 import { worksLevel } from '../utils/volumeOutline';
 import { ReadLaterButton } from './ReadLaterButton';
 import { DownloadMenu } from './DownloadMenu';
@@ -30,6 +30,8 @@ export const VolumeMasthead: React.FC<Props> = ({
   lastRead,
   hasAudio = false,
 }) => {
+  const { t } = useTranslation('reader');
+  const { t: translateCommon } = useTranslation();
   // Работы считаются по уровню работ тома, а не по длине массива верхних глав:
   // в томе, где верхний уровень — одна обёртка на весь том, «1 работа» было бы
   // неправдой. Правило не зависит от того, на какой глубине читатель сейчас
@@ -47,7 +49,9 @@ export const VolumeMasthead: React.FC<Props> = ({
   const editionNumber = work.edition_title?.match(/(?:^|,\s*)(\d+[-‑]е\s+изд\.)\s*$/u)?.[1];
   const editionDetails =
     !work.journal_issue && work.edition_id != null
-      ? [volumeCoordinates(work), editionNumber, work.publication_year].filter(Boolean).join(' · ')
+      ? [volumeCoordinates(work, translateCommon), editionNumber, work.publication_year]
+          .filter(Boolean)
+          .join(' · ')
       : '';
   const byline =
     work.edition_id == null &&
@@ -69,7 +73,7 @@ export const VolumeMasthead: React.FC<Props> = ({
     <header className="vol-masthead">
       {work.journal_issue && (
         <p className="vol-masthead-eyebrow">
-          Журналы ·{' '}
+          {t('volume.journals')}{' '}
           <Link to={journalPath({ slug: work.journal_issue.journal_slug })}>
             {work.journal_issue.journal_title}
           </Link>{' '}
@@ -83,7 +87,7 @@ export const VolumeMasthead: React.FC<Props> = ({
       </h1>
 
       {byline && <p className="vol-masthead-byline">{byline}</p>}
-      {work.electronic && <p className="vol-masthead-figures">Электронное издание</p>}
+      {work.electronic && <p className="vol-masthead-figures">{t('volume.electronic')}</p>}
       {editionDetails && <p className="vol-masthead-figures">{editionDetails}</p>}
 
       {work.description?.trim() && (
@@ -94,38 +98,38 @@ export const VolumeMasthead: React.FC<Props> = ({
         <p className="vol-masthead-description">{work.description}</p>
       )}
 
-      <section className="vol-masthead-sources" aria-label="Источники тома">
-        <h2>Источники</h2>
+      <section className="vol-masthead-sources" aria-label={t('volume.sourcesLabel')}>
+        <h2>{t('volume.sources')}</h2>
         {work.sources ? (
           <dl>
             <div>
-              <dt>Текст</dt>
-              <dd>{work.sources.text || 'Источник не указан'}</dd>
+              <dt>{t('volume.sourceText')}</dt>
+              <dd>{work.sources.text || t('volume.sourceUnknown')}</dd>
             </div>
             {!work.electronic && (
               <div>
-                <dt>Изображения</dt>
-                <dd>{workImageCaption(work.sources.image_kind)}</dd>
+                <dt>{t('volume.sourceImages')}</dt>
+                <dd>{workImageCaption(work.sources.image_kind, t)}</dd>
               </div>
             )}
             <div>
-              <dt>Вычитка</dt>
-              <dd>{work.sources.proofreading || 'Сведения о сверке не указаны'}</dd>
+              <dt>{t('volume.sourceProofreading')}</dt>
+              <dd>{work.sources.proofreading || t('volume.sourceProofreadingUnknown')}</dd>
             </div>
           </dl>
         ) : (
-          <p>Сведения об источниках и&nbsp;сверке не&nbsp;указаны.</p>
+          <p>{t('volume.sourcesUnknown')}</p>
         )}
       </section>
 
       {pages.length > 0 && (
         <p className="vol-masthead-figures">
           {work.electronic ? (
-            plural(pages.length, ['раздел', 'раздела', 'разделов'])
+            t('chapter.sections', { count: pages.length })
           ) : (
             <>
-              {worksPlural(works.length)} ·{' '}
-              {plural(pages.length, ['страница', 'страницы', 'страниц'])}
+              {t('common:edition.worksCount', { count: works.length })} ·{' '}
+              {t('common:edition.pageCount', { count: pages.length })}
             </>
           )}
         </p>
@@ -135,7 +139,7 @@ export const VolumeMasthead: React.FC<Props> = ({
         {canStartReading && (
           <>
             <Link to={startHref} className="vol-masthead-start">
-              Читать с начала
+              {t('volume.start')}
             </Link>
             {resume && (
               <Link
@@ -145,8 +149,9 @@ export const VolumeMasthead: React.FC<Props> = ({
                 to={chapterPath(work, { id: resume.chapterId })}
                 className="vol-masthead-resume"
               >
-                Продолжить: {resume.chapterTitle}
-                {!work.electronic && resume.pageNumber !== null && `, стр. ${resume.pageNumber}`}
+                {!work.electronic && resume.pageNumber !== null
+                  ? t('volume.resumeAt', { title: resume.chapterTitle, page: resume.pageNumber })
+                  : t('volume.resume', { title: resume.chapterTitle })}
               </Link>
             )}
             <DownloadMenu
@@ -177,7 +182,7 @@ export const VolumeMasthead: React.FC<Props> = ({
       {children.length > 0 && (
         <>
           <p className="vol-masthead-front" ref={frontRef}>
-            Предваряющие материалы:{' '}
+            {t('volume.frontMatter')}{' '}
             {children.map((child, i) => (
               <span key={child.id}>
                 {i > 0 && ' · '}

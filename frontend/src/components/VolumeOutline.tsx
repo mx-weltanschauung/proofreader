@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { RowLinks } from '../utils/outlineTranslations';
@@ -21,7 +22,6 @@ import { PageCells } from './PageCells';
 import { splitAuthor } from '../utils/chapterAuthor';
 import { pageRangeLabel } from '../utils/folio';
 import { uncoveredRanges } from '../utils/pageCoverage';
-import { plural } from '../utils/volumeLabel';
 import { useMeasuredHeight } from '../utils/useMeasuredHeight';
 import './VolumeOutline.css';
 
@@ -47,6 +47,7 @@ export const VolumeOutline: React.FC<Props> = ({
   reveal,
   onRevealed,
 }) => {
+  const { t } = useTranslation('reader');
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState<string | null>(null);
   const [state, setState] = useState<OutlineState>(emptyOutlineState);
@@ -187,10 +188,10 @@ export const VolumeOutline: React.FC<Props> = ({
   // глав, и запрос, и фасет пусты — кнопка «Сбросить» была мёртвой.
   const canReset = searching || author !== null;
   const emptyMessage = searching
-    ? `По запросу «${query.trim()}» ничего нет`
+    ? t('volume.outlineQueryEmpty', { query: query.trim() })
     : canReset
-      ? 'Работы не найдены'
-      : 'Том ещё не расписан по главам';
+      ? t('volume.outlineNotFound')
+      : t('volume.outlineEmpty');
 
   const barRef = useMeasuredHeight<HTMLDivElement>('data-toc-bar-height', '--vol-toc-bar-height');
 
@@ -198,16 +199,16 @@ export const VolumeOutline: React.FC<Props> = ({
     <section ref={section} className="vol-toc" aria-labelledby="vol-toc-title">
       <div className="vol-toc-bar" ref={barRef}>
         <h2 className="vol-toc-heading" id="vol-toc-title">
-          Содержание
+          {t('volume.outline')}
         </h2>
 
         <label className="vol-toc-search">
-          <span className="vol-toc-search-label">Поиск по работам</span>
+          <span className="vol-toc-search-label">{t('volume.outlineSearch')}</span>
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="название работы"
+            placeholder={t('volume.outlinePlaceholder')}
           />
         </label>
 
@@ -242,7 +243,7 @@ export const VolumeOutline: React.FC<Props> = ({
           <p>{emptyMessage}</p>
           {canReset && (
             <button type="button" onClick={reset}>
-              Сбросить
+              {t('volume.outlineReset')}
             </button>
           )}
         </div>
@@ -296,16 +297,18 @@ export const VolumeOutline: React.FC<Props> = ({
 
       {!searching && outside.length > 0 && (
         <div className="vol-outside">
-          <h2 className="vol-toc-heading">Вне оглавления</h2>
-          <p className="vol-outside-hint">
-            Титул, примечания, указатели — страницы, которых нет в содержании тома.
-          </p>
+          <h2 className="vol-toc-heading">{t('volume.outsideOutline')}</h2>
+          <p className="vol-outside-hint">{t('volume.outsideOutlineNote')}</p>
           <ul className="vol-outside-list">
             {outside.map((range) => (
               <li key={range.start}>
                 <p className="vol-toc-range">
-                  {pageRangeLabel(range.start, range.end, work)} ·{' '}
-                  {plural(range.end - range.start + 1, ['страница', 'страницы', 'страниц'])}
+                  {pageRangeLabel(range.start, range.end, work, (from, to) =>
+                    from === to
+                      ? t('volume.scan', { page: from })
+                      : t('volume.scans', { from, to }),
+                  )}{' '}
+                  · {t('common:edition.pageCount', { count: range.end - range.start + 1 })}
                 </p>
                 <PageCells
                   work={work}

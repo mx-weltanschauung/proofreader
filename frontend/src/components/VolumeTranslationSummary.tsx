@@ -1,17 +1,18 @@
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Link } from 'react-router-dom';
 import type { Work } from '../types';
 import type { OutlineTranslations, RowLinks } from '../utils/outlineTranslations';
 import { translationPath } from '../utils/translationPaths';
-import { plural } from '../utils/volumeLabel';
 import { OutlineTranslationLinks, OutlineReadLinks } from './OutlineTranslationLinks';
 import './VolumeTranslationSummary.css';
 
-function chapterLabel(row: RowLinks) {
-  const title = `«${row.localTitle}»`;
-  if (row.hostedOnly) return `Страницы главы ${title} на\u00a0другом языке`;
-  if (row.direction === 'both') return `Переводы и\u00a0оригиналы главы ${title}`;
-  if (row.direction === 'reverse') return `Оригинал главы ${title}`;
-  return `Перевод главы ${title}`;
+function chapterLabel(row: RowLinks, t: TFunction) {
+  const params = { title: row.localTitle };
+  if (row.hostedOnly) return t('volume.translationHosted', params);
+  if (row.direction === 'both') return t('volume.translationBoth', params);
+  if (row.direction === 'reverse') return t('volume.translationOriginal', params);
+  return t('volume.translationForward', params);
 }
 
 function SummaryChapter({
@@ -23,12 +24,13 @@ function SummaryChapter({
   row: RowLinks;
   onReveal?: (id: number) => void;
 }) {
+  const { t } = useTranslation('reader');
   return (
     <div className="volume-translation-chapter">
-      <span>{chapterLabel(row)}</span>
+      <span>{chapterLabel(row, t)}</span>
       {onReveal ? (
         <button type="button" onClick={() => onReveal(id)}>
-          {'Показать в\u00a0содержании'}
+          {t('volume.revealTranslation')}
           <span className="visually-hidden"> · «{row.localTitle}»</span>
         </button>
       ) : (
@@ -49,6 +51,7 @@ export function VolumeTranslationSummary({
   editable: boolean;
   onReveal?: (id: number) => void;
 }) {
+  const { t } = useTranslation('reader');
   const count = index.ordered.length;
   if (!count && !index.pages.length && !editable) return null;
   const chapter = (id: number) => (
@@ -56,14 +59,11 @@ export function VolumeTranslationSummary({
   );
 
   return (
-    <section className="volume-translations" aria-label="Переводы и оригиналы">
+    <section className="volume-translations" aria-label={t('volume.translations')}>
       {count === 1 && chapter(index.ordered[0].id)}
       {count > 1 && (
         <details>
-          <summary>
-            {'Переводы и\u00a0оригиналы ·'}{' '}
-            {plural(count, ['глава', 'главы', 'глав']).replace(' ', '\u00a0')}
-          </summary>
+          <summary>{t('volume.translationChapters', { count })}</summary>
           <ul className="volume-translation-chapters">
             {index.ordered.map(({ id }) => (
               <li key={id}>{chapter(id)}</li>
@@ -73,7 +73,7 @@ export function VolumeTranslationSummary({
       )}
       {index.pages.length > 0 && (
         <details>
-          <summary>Отдельные страницы</summary>
+          <summary>{t('volume.translationPages')}</summary>
           <OutlineReadLinks links={index.pages} />
         </details>
       )}
@@ -84,7 +84,12 @@ export function VolumeTranslationSummary({
               {index.manage.map(({ key, title, label, to, draft }) => (
                 <li key={key}>
                   {title}
-                  {draft && <span className="outline-translation-status"> · Черновик</span>}
+                  {draft && (
+                    <span className="outline-translation-status">
+                      {' '}
+                      · {t('common:reading.translationDraft')}
+                    </span>
+                  )}
                   {' · '}
                   <Link to={to}>
                     {label}
@@ -94,7 +99,7 @@ export function VolumeTranslationSummary({
               ))}
             </ul>
           )}
-          <Link to={translationPath(work, 'new')}>Добавить перевод</Link>
+          <Link to={translationPath(work, 'new')}>{t('common:reading.addTranslation')}</Link>
         </div>
       )}
     </section>

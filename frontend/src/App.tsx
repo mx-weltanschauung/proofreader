@@ -403,7 +403,14 @@ function App() {
                     </RequireRole>
                   }
                 />
-                <Route path="/works/:id" element={<WorkDetail />} />
+                <Route
+                  path="/works/:id"
+                  element={
+                    <TranslationScope namespace={routeNamespaces['/works/:id']}>
+                      <WorkDetail />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/works/:workId/translations/:translationId"
                   element={<TranslationView />}

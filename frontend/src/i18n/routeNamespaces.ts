@@ -8,6 +8,7 @@ export const routeNamespaces = {
   '/feedback': 'personal',
   '/mine/notes': 'personal',
   '/works/new': 'editor',
+  '/works/:id': 'reader',
   '/works/:id/edit': 'editor',
   '/admin/settings': 'admin',
   '/works/:workId/read/:pageNumber': 'reader',

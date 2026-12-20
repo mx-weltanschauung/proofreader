@@ -46,10 +46,11 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   translations,
   onToggle,
 }) => {
-  const { t } = useTranslation();
+  const { t: translateCommon } = useTranslation();
+  const { t } = useTranslation('reader');
   const [cellsOpen, setCellsOpen] = useState(false);
   const rowId = useId();
-  const subchaptersLabel = node.isOpen ? 'Скрыть подглавы' : 'Показать подглавы';
+  const subchaptersLabel = node.isOpen ? t('volume.hideChildren') : t('volume.showChildren');
 
   const { chapter } = node;
   const translation = translations?.get(chapter.id);
@@ -57,7 +58,10 @@ export const VolumeOutlineRow: React.FC<Props> = ({
   // Метка вида, повторяющая заглавие («Выступление выступление» — речи на
   // сессии в ПЗМ 1933 № 3), ничего не добавляет: её нет.
   const kind = articleKindLabel(chapter.article_kind);
-  const kindLabel = kind && kind.toLowerCase() !== title.trim().toLowerCase() ? kind : '';
+  const kindLabel =
+    kind && kind.toLowerCase() !== title.trim().toLowerCase()
+      ? articleKindLabel(chapter.article_kind, translateCommon)
+      : '';
   const pages = pagesInRange(chapter.start_page, chapter.end_page);
   const segments = readinessSegments(pages);
 
@@ -104,9 +108,9 @@ export const VolumeOutlineRow: React.FC<Props> = ({
             <Link
               to={readPath(work, chapter.start_page)}
               className="vol-toc-read-link"
-              aria-label={`Читать потоком: ${title}`}
+              aria-label={t('volume.readContinuousTitle', { title })}
             >
-              Читать потоком
+              {t('volume.readContinuous')}
             </Link>
             {!work.electronic && pages.length > 0 && (
               <button
@@ -114,10 +118,10 @@ export const VolumeOutlineRow: React.FC<Props> = ({
                 className="vol-toc-cells-btn"
                 aria-expanded={cellsOpen}
                 aria-controls={`${rowId}-pages`}
-                aria-label={`Выбрать страницу: ${title}`}
+                aria-label={t('volume.choosePageTitle', { title })}
                 onClick={() => setCellsOpen((open) => !open)}
               >
-                Выбрать страницу
+                {t('volume.choosePage')}
               </button>
             )}
             <ReadLaterButton
@@ -128,14 +132,20 @@ export const VolumeOutlineRow: React.FC<Props> = ({
           </span>
 
           <span className="vol-toc-pages">
-            {pageRangeLabel(chapter.start_page, chapter.end_page, work)}
+            {pageRangeLabel(chapter.start_page, chapter.end_page, work, (from, to) =>
+              from === to ? t('volume.scan', { page: from }) : t('volume.scans', { from, to }),
+            )}
           </span>
 
           {/* Место под полоску занято всегда, даже когда сегментов нет: иначе
               правый край плясал бы от строки к строке. */}
           <span className="vol-toc-ready">
             {segments.length > 0 && (
-              <span className="vol-toc-ready-bar" role="img" aria-label={readinessLabel(pages, t)}>
+              <span
+                className="vol-toc-ready-bar"
+                role="img"
+                aria-label={readinessLabel(pages, translateCommon)}
+              >
                 {segments.map((segment) => (
                   <i
                     key={segment.status}

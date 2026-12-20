@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -21,7 +22,6 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Chapter, Work } from '../types';
 import { findChapterById, flattenChapters } from '../utils/chapterTree';
 import { chapterTypeLabel } from '../utils/chapterTypeLabel';
-import { plural } from '../utils/volumeLabel';
 import { chapterPath } from '../utils/paths';
 import { chaptersApi } from '../services/api';
 import { ClosedBadge } from './ClosedBadge';
@@ -84,6 +84,8 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
   onToggleScansHidden,
   isOverlay = false,
 }) => {
+  const { t } = useTranslation('reader');
+  const { t: translateCommon } = useTranslation();
   const navigate = useNavigate();
   const hasChildren = chapter.children && chapter.children.length > 0;
 
@@ -111,7 +113,12 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
     >
       <div className="chapter-tree-card">
         {canEdit && (
-          <div className="drag-handle" {...attributes} {...listeners}>
+          <div
+            className="drag-handle"
+            {...attributes}
+            {...listeners}
+            aria-label={t('volume.treeDragLabel', { title: chapter.title })}
+          >
             <span className="drag-icon">⋮⋮</span>
           </div>
         )}
@@ -121,7 +128,7 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
             <button
               className="expand-button"
               onClick={() => onToggleExpand(chapter.id)}
-              title={isExpanded ? 'Свернуть' : 'Развернуть'}
+              title={isExpanded ? t('volume.treeCollapse') : t('volume.treeExpand')}
             >
               {isExpanded ? '▼' : '▶'}
             </button>
@@ -136,13 +143,15 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
             {closed && <ClosedBadge />}
           </div>
           <div className="chapter-tree-meta">
-            <span className="chapter-type-badge">{chapterTypeLabel(chapter.type)}</span>
+            <span className="chapter-type-badge">
+              {chapterTypeLabel(chapter.type, translateCommon)}
+            </span>
             <span className="chapter-pages-info">
-              Страницы {chapter.start_page}—{chapter.end_page}
+              {t('chapter.pageRange', { from: chapter.start_page, to: chapter.end_page })}
             </span>
             {hasChildren && (
               <span className="chapter-children-count">
-                {plural(chapter.children!.length, ['подглава', 'подглавы', 'подглав'])}
+                {t('volume.subchapters', { count: chapter.children!.length })}
               </span>
             )}
           </div>
@@ -153,7 +162,7 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
             onClick={() => navigate(chapterPath(work, chapter))}
             className="chapter-tree-btn view"
           >
-            Открыть
+            {t('volume.treeOpen')}
           </button>
           {canEdit && (
             <>
@@ -161,10 +170,10 @@ const SortableChapterNode: React.FC<ChapterNodeProps> = ({
                 onClick={() => navigate(`${chapterPath(work, chapter)}/edit`)}
                 className="chapter-tree-btn edit"
               >
-                Изменить
+                {t('volume.treeEdit')}
               </button>
               <button onClick={() => onDelete(chapter.id)} className="chapter-tree-btn delete">
-                Удалить
+                {t('volume.treeDelete')}
               </button>
               {onToggleClosed && !isOverlay && (
                 <ClosedToggle
@@ -200,6 +209,7 @@ export const ChapterTree: React.FC<ChapterTreeProps> = ({
   onToggleClosed,
   onToggleScansHidden,
 }) => {
+  const { t } = useTranslation('reader');
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [activeId, setActiveId] = useState<number | null>(null);
 
@@ -282,7 +292,7 @@ export const ChapterTree: React.FC<ChapterTreeProps> = ({
   if (chapters.length === 0) {
     return (
       <div className="chapter-tree-empty">
-        <p>Глав пока нет.</p>
+        <p>{t('volume.treeEmpty')}</p>
       </div>
     );
   }
@@ -291,18 +301,30 @@ export const ChapterTree: React.FC<ChapterTreeProps> = ({
     <div className="chapter-tree-container">
       <div className="chapter-tree-toolbar">
         <button onClick={expandAll} className="toolbar-btn">
-          Развернуть все
+          {t('volume.treeExpandAll')}
         </button>
         <button onClick={collapseAll} className="toolbar-btn">
-          Свернуть все
+          {t('volume.treeCollapseAll')}
         </button>
-        {canEdit && (
-          <span className="toolbar-hint">Перетаскивайте главы, чтобы изменить порядок</span>
-        )}
+        {canEdit && <span className="toolbar-hint">{t('volume.treeReorder')}</span>}
       </div>
 
       <DndContext
         sensors={sensors}
+        accessibility={{
+          screenReaderInstructions: { draggable: t('volume.treeKeyboard') },
+          announcements: {
+            onDragStart: () => t('volume.treeDragStart'),
+            onDragOver: ({ over }) =>
+              over
+                ? t('volume.treeDragOver', {
+                    title: findChapterById(chapters, Number(over.id))?.title ?? over.id,
+                  })
+                : t('volume.treeDragOutside'),
+            onDragEnd: ({ over }) => t(over ? 'volume.treeDrop' : 'volume.treeDragCancel'),
+            onDragCancel: () => t('volume.treeDragCancel'),
+          },
+        }}
         collisionDetection={closestCenter}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}

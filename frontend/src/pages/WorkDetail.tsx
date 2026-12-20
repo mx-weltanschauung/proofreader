@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -41,6 +42,7 @@ const emptyTranslations: OutlineTranslations = {
 };
 
 function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }) {
+  const { t, i18n } = useTranslation('reader');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const marginNotes = useMarginNotes(id);
@@ -62,7 +64,8 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
   const [isCreatingPages, setIsCreatingPages] = useState(false);
   const [highlight, setHighlight] = useState<PageStatus | null>(null);
   const [reordering, setReordering] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const { audio, reload: reloadAudio } = useWorkAudio(id);
   const hasAudio = !!audio && (audio.tracks.length > 0 || audio.recordings.length > 0);
 
@@ -84,9 +87,9 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
   const translationIndex = useMemo(
     () =>
       currentWork && translations.data
-        ? buildOutlineTranslations(currentWork, chapters, translations.data)
+        ? buildOutlineTranslations(currentWork, chapters, translations.data, i18n.language, t)
         : emptyTranslations,
-    [currentWork, chapters, translations.data],
+    [currentWork, chapters, translations.data, i18n.language, t],
   );
   const [focusRequest, setFocusRequest] = useState<{
     id: number;
@@ -126,7 +129,7 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
         setChapters(chaptersResponse.data || []);
       } catch (err: unknown) {
         if (signal?.aborted) return;
-        setError(apiErrorMessage(err, 'Не удалось загрузить том'));
+        setFailure({ cause: err, key: 'loadVolumeFailed' });
       }
       setIsLoading(false);
 
@@ -187,10 +190,10 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
     if (!work) return;
     try {
       await worksApi.delete(work.id);
-      toast.success('Том удалён');
+      toast.success(t('volume.deleted'));
       navigate('/');
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось удалить том'));
+      setFailure({ cause: err, key: 'volume.deleteFailed' });
     }
   };
 
@@ -203,9 +206,9 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
       refreshTranslations();
       const { data } = await worksApi.get(work.id);
       setWork(data);
-      toast.success(next ? 'Том закрыт' : 'Том открыт');
+      toast.success(next ? t('volume.closed') : t('volume.opened'));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось изменить доступ к тому'));
+      setFailure({ cause: err, key: 'volume.accessFailed' });
     }
   };
 
@@ -215,9 +218,9 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
       await worksApi.setScansHidden(work.id, next, reason);
       const { data } = await worksApi.get(work.id);
       setWork(data);
-      toast.success(next ? 'Сканы тома скрыты' : 'Сканы тома открыты');
+      toast.success(next ? t('volume.scansHidden') : t('volume.scansVisible'));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось изменить доступ к сканам'));
+      setFailure({ cause: err, key: 'volume.scansFailed' });
     }
   };
 
@@ -230,9 +233,9 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
     try {
       await chaptersApi.setScansHidden(work.id, chapterId, next, reason);
       await loadWorkDetail();
-      toast.success(next ? 'Сканы главы скрыты' : 'Сканы главы открыты');
+      toast.success(next ? t('chapter.scansHidden') : t('chapter.scansVisible'));
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к сканам главы'));
+      toast.error(apiErrorMessage(err, t('chapter.scansFailed')));
     }
   };
 
@@ -241,10 +244,10 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
     try {
       await chaptersApi.setClosed(work.id, chapterId, next, reason);
       refreshTranslations();
-      toast.success(next ? 'Глава закрыта' : 'Глава открыта');
+      toast.success(next ? t('chapter.closed') : t('chapter.opened'));
       await loadWorkDetail();
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось изменить доступ к главе'));
+      toast.error(apiErrorMessage(err, t('chapter.accessFailed')));
     }
   };
 
@@ -253,21 +256,21 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
 
     const validTypes = ['application/pdf', 'image/vnd.djvu', 'image/x-djvu'];
     if (!validTypes.includes(file.type) && !file.name.endsWith('.djvu')) {
-      setError('Нужен файл PDF или DJVU');
+      setFailure({ key: 'volume.needFile' });
       return;
     }
 
     setIsUploading(true);
-    setError('');
+    setFailure(undefined);
     try {
       const formData = new FormData();
       formData.append('file', file);
       await worksApi.uploadFile(work.id, formData);
       refreshTranslations();
-      toast.success('Файл загружен');
+      toast.success(t('volume.uploaded'));
       void loadWorkDetail();
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось загрузить файл'));
+      setFailure({ cause: err, key: 'volume.uploadFailed' });
     } finally {
       setIsUploading(false);
     }
@@ -279,15 +282,15 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
     if (!work) return false;
 
     setIsCreatingPages(true);
-    setError('');
+    setFailure(undefined);
     try {
       const response = await worksApi.createPages(work.id, pageRange || undefined);
       refreshTranslations();
-      toast.success(`Создано страниц: ${response.data.created_pages}`);
+      toast.success(t('volume.pagesCreated', { count: response.data.created_pages }));
       void loadWorkDetail();
       return true;
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось создать страницы'));
+      setFailure({ cause: err, key: 'volume.createPagesFailed' });
       return false;
     } finally {
       setIsCreatingPages(false);
@@ -295,14 +298,14 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
   };
 
   const handleDeleteChapter = async (chapterId: number) => {
-    if (!work || !window.confirm('Удалить главу?')) return;
+    if (!work || !window.confirm(t('volume.deleteChapterAsk'))) return;
     try {
       await chaptersApi.delete(work.id, chapterId);
       refreshTranslations();
-      toast.success('Глава удалена');
+      toast.success(t('volume.chapterDeleted'));
       void loadWorkDetail();
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось удалить главу'));
+      setFailure({ cause: err, key: 'volume.deleteChapterFailed' });
     }
   };
 
@@ -320,7 +323,7 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
       refreshTranslations();
       await loadWorkDetail();
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Не удалось переставить главу'));
+      setFailure({ cause: err, key: 'volume.reorderFailed' });
     }
   };
 
@@ -333,15 +336,15 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
   );
 
   if (isLoading) {
-    return <div className="loading-state">Загружаем том…</div>;
+    return <div className="loading-state">{t('volume.loading')}</div>;
   }
 
   if (!currentWork) {
     return (
       <div className="error-state">
-        <div>{error || 'Том не найден'}</div>
+        <div>{error || t('volume.missing')}</div>
         <Link to="/" className="back-link">
-          ← В читальню
+          {t('volume.back')}
         </Link>
       </div>
     );
@@ -357,7 +360,7 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
         className="back-link"
         title={editionHref ? edition?.title || currentWork.edition_title : undefined}
       >
-        ← {editionHref ? 'К собранию' : 'В читальню'}
+        {t(editionHref ? 'volume.toEdition' : 'volume.back')}
       </Link>
 
       {error && <div className="error-message">{error}</div>}
@@ -378,9 +381,9 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
       />
       {translations.failed && (
         <div className="volume-translation-error">
-          <span role="alert">Не удалось загрузить переводы</span>
+          <span role="alert">{t('volume.translationsFailed')}</span>
           <button type="button" onClick={translations.retry}>
-            Повторить
+            {t('common:language.retry')}
           </button>
         </div>
       )}
@@ -398,22 +401,16 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
         <div className="work-detail-search">
           <SearchTrigger
             scope={{ editions: [], works: [currentWork.id], chapters: [] }}
-            label="Искать в томе"
+            label={t('volume.search')}
           />
         </div>
       )}
 
-      {pageMapStatus === 'failed' && (
-        <p className="vol-map-error">Карту страниц не удалось загрузить</p>
-      )}
+      {pageMapStatus === 'failed' && <p className="vol-map-error">{t('volume.pageMapFailed')}</p>}
 
       {emptyVolume ? (
         <div className="vol-empty">
-          <p>
-            {editable
-              ? 'В томе ещё нет страниц. Загрузите файл и создайте их в панели управления.'
-              : 'Том ещё не расписан по страницам.'}
-          </p>
+          <p>{editable ? t('volume.emptyEditor') : t('volume.empty')}</p>
         </div>
       ) : (
         <>

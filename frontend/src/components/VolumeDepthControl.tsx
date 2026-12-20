@@ -1,6 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import { useRef } from 'react';
 import { SEGMENT_CAP, depthSegments, type OutlineMetrics } from '../utils/volumeOutline';
-import { plural } from '../utils/volumeLabel';
 import { FeatureHint } from './FeatureHint';
 import './VolumeDepthControl.css';
 
@@ -30,6 +30,7 @@ export const VolumeDepthControl: React.FC<Props> = ({
   disabled,
   onPick,
 }) => {
+  const { t } = useTranslation('reader');
   const segments = depthSegments(metrics, depth);
   const limit = metrics.max;
   const segRef = useRef<HTMLDivElement>(null);
@@ -39,15 +40,15 @@ export const VolumeDepthControl: React.FC<Props> = ({
   // родительном множественном («из 4 строк»), склонять его по числу не надо.
   const counter =
     total !== undefined && shown < total
-      ? `${shown} из ${total} строк`
-      : plural(shown, ['строка', 'строки', 'строк']);
+      ? t('volume.rowsPartial', { shown, total })
+      : t('volume.rows', { count: shown });
 
   return (
     <>
       {segments.length > 0 && (
         <div className="vol-toc-depth">
           <span className="vol-toc-depth-label" id="vol-toc-depth-label">
-            глубина
+            {t('volume.outlineDepth')}
           </span>
           <div
             className="vol-toc-depth-seg"
@@ -59,14 +60,15 @@ export const VolumeDepthControl: React.FC<Props> = ({
               // Подпись — один раз на видимый текст и на доступное имя:
               // иначе для «всё» они расходятся, и голосовое управление по
               // видимому слову кнопку не находит (WCAG 2.5.3).
-              const label = value === limit && limit > SEGMENT_CAP ? 'всё' : String(value);
+              const label =
+                value === limit && limit > SEGMENT_CAP ? t('volume.outlineAll') : String(value);
               return (
                 <button
                   key={value}
                   type="button"
                   className={`vol-toc-depth-btn${value === depth ? ' is-on' : ''}`}
                   aria-pressed={value === depth}
-                  aria-label={`Глубина ${label}`}
+                  aria-label={t('volume.depthLevel', { label })}
                   disabled={disabled}
                   onClick={() => onPick(value)}
                 >
