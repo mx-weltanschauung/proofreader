@@ -847,8 +847,9 @@ type CollectionItem struct {
 
 // CollectionSource — откуда взят элемент. Номера страниц печатные.
 type CollectionSource struct {
-	Electronic bool  `json:"electronic,omitempty"`
-	WorkID     int64 `json:"work_id"`
+	Language   string `json:"language,omitempty"`
+	Electronic bool   `json:"electronic,omitempty"`
+	WorkID     int64  `json:"work_id"`
 	// WorkSlug — хвост адреса тома-источника; см. SearchChapter.WorkSlug.
 	// Пусто, если источник (работа) пропал.
 	WorkSlug     string  `json:"work_slug,omitempty"`

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HelpContext } from './HelpContext';
@@ -36,11 +37,16 @@ export function MeetingHelp({
   material: string;
   editable: boolean;
 }) {
+  const { t } = useTranslation('collections');
   const listPath = `/help-meetings/${meetingId}/outcomes`;
   const [outcomes, setOutcomes] = useState<MeetingOutcome[]>([]);
   const [link, setLink] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<{ cause: unknown }>();
+  const loadError = loadFailure
+    ? apiErrorMessage(loadFailure.cause, t('meeting.loadOutcomeFailed'))
+    : '';
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -53,7 +59,7 @@ export function MeetingHelp({
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
-          setLoadError(apiErrorMessage(err, 'Не удалось загрузить итоги занятия'));
+          setLoadFailure({ cause: err });
         }
       })
       .finally(() => {
@@ -66,22 +72,22 @@ export function MeetingHelp({
     event.preventDefault();
     const id = requestId(link);
     if (!id) {
-      setError('Укажите ссылку на дело на доске «Нужна помощь»');
+      setFailure({ key: 'meeting.boardLink' });
       return;
     }
-    setError('');
+    setFailure(undefined);
     setSaving(true);
     try {
       await api.put(`${listPath}/${id}`);
       const { data } = await api.get<MeetingOutcome[]>(listPath);
       setOutcomes(data);
-      setLoadError('');
+      setLoadFailure(undefined);
       setLink('');
     } catch (err) {
-      setError(
+      setFailure(
         apiErrorStatus(err) === 404
-          ? 'Укажите ссылку на опубликованное завершённое дело'
-          : apiErrorMessage(err, 'Не удалось приложить итог'),
+          ? { key: 'meeting.outcomeLinkInvalid' }
+          : { key: 'meeting.attachFailed', cause: err },
       );
     } finally {
       setSaving(false);
@@ -91,16 +97,18 @@ export function MeetingHelp({
   return (
     <>
       {outcomes.length > 0 && (
-        <section aria-label="Итоги работы к занятию">
-          <h3>Итоги работы</h3>
+        <section aria-label={t('meeting.outcomesForSession')}>
+          <h3>{t('meeting.outcomes')}</h3>
           <ul className="help-list">
             {outcomes.map((item) => (
               <li key={item.request_id}>
                 <Link to={helpPath(item.request_id)}>{item.title}</Link>
                 {item.summary && <p className="help-text">{item.summary}</p>}
-                {item.remaining && <p className="help-text">Осталось выяснить. {item.remaining}</p>}
+                {item.remaining && (
+                  <p className="help-text">{t('meeting.remaining', { work: item.remaining })}</p>
+                )}
                 {item.followup_request_id && (
-                  <Link to={helpPath(item.followup_request_id)}>Просьба по оставшейся работе</Link>
+                  <Link to={helpPath(item.followup_request_id)}>{t('meeting.followup')}</Link>
                 )}
               </li>
             ))}
@@ -109,13 +117,13 @@ export function MeetingHelp({
       )}
       {loadError && <p role="alert">{loadError}</p>}
       <details className="meeting-help-actions">
-        <summary>Помощь и итоги</summary>
+        <summary>{t('meeting.helpAndOutcomes')}</summary>
         <div className="meeting-help-actions-content">
           <HelpContext material={material} />
           {editable && (
             <form className="help-form" onSubmit={(event) => void attach(event)}>
               <label>
-                Ссылка на завершённое дело
+                {t('meeting.outcomeLink')}
                 <input
                   value={link}
                   onChange={(event) => setLink(event.target.value)}
@@ -129,7 +137,7 @@ export function MeetingHelp({
                   className="btn btn-secondary btn-sm"
                   disabled={loading || saving}
                 >
-                  Приложить итог
+                  {t('meeting.attach')}
                 </button>
               </div>
             </form>

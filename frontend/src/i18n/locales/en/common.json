@@ -506,5 +506,7 @@
   "error.comment.conflict": "The comment has changed or already been reviewed. Refresh the list",
   "error.comment.rate_limit": "Too many comments. Try again later",
   "error.comment.banned": "The editorial team has blocked you from commenting",
-  "error.comment.note_limit": "You have reached the note limit. Delete some old notes"
+  "error.comment.note_limit": "You have reached the note limit. Delete some old notes",
+  "help.ask": "Ask for help",
+  "help.openForMaterial": "Open requests about this material"
 }

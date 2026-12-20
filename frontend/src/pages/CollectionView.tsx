@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
@@ -29,27 +30,27 @@ function MeetingDownload({
   missing: boolean;
   empty: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation('collections');
   const [busy, setBusy] = useState(false);
   async function download() {
     setBusy(true);
-    const notification = toast.loading(t('download.meetingPreparing'));
+    const notification = toast.loading(t('common:download.meetingPreparing'));
     try {
       await downloadAttachment(href, 'zanyatie.zip', true);
-      toast.success(t('download.meetingReady'), {
+      toast.success(t('common:download.meetingReady'), {
         id: notification,
         duration: 6000,
       });
     } catch (error) {
-      toast.error(apiErrorMessage(error, t('download.meetingFailed')), { id: notification });
+      toast.error(apiErrorMessage(error, t('common:download.meetingFailed')), { id: notification });
     } finally {
       setBusy(false);
     }
   }
   if (empty) {
-    return <p className="collection-meeting-download-note">Скачивать пока нечего.</p>;
+    return <p className="collection-meeting-download-note">{t('meeting.emptyDownload')}</p>;
   }
-  const label = 'Скачать занятие · ZIP';
+  const label = t('meeting.download');
   return (
     <>
       <button
@@ -63,20 +64,18 @@ function MeetingDownload({
         <DownloadIcon size={18} />
       </button>
       {missing && (
-        <p className="collection-meeting-download-note">
-          В архиве будут только доступные источники.
-        </p>
+        <p className="collection-meeting-download-note">{t('meeting.availableSources')}</p>
       )}
     </>
   );
 }
 
-async function copyMeetingLink(path: string) {
+async function copyMeetingLink(path: string, t: TFunction) {
   try {
     await navigator.clipboard.writeText(window.location.origin + path);
-    toast.success('Ссылка скопирована');
+    toast.success(t('common:share.copied'));
   } catch {
-    toast.error('Не удалось скопировать ссылку');
+    toast.error(t('common:share.copyFailed'));
   }
 }
 
@@ -128,6 +127,7 @@ function CollectionToc({
   collection: Collection;
   items: CollectionEntry[];
 }) {
+  const { t } = useTranslation('collections');
   return (
     <ol className="collection-toc">
       {items.map((entry) => (
@@ -152,13 +152,15 @@ function CollectionToc({
               </Link>
             )}
             {!entry.unavailable && (
-              <span className="collection-entry-source">{sourceLabel(entry)}</span>
+              <span className="collection-entry-source">{sourceLabel(entry, t)}</span>
             )}
           </div>
 
-          {entry.unavailable && <div className="collection-entry-note">Источник недоступен</div>}
+          {entry.unavailable && (
+            <div className="collection-entry-note">{t('sourceUnavailable')}</div>
+          )}
 
-          {entry.broken && <div className="collection-entry-note">Источник удалён из читальни</div>}
+          {entry.broken && <div className="collection-entry-note">{t('sourceRemoved')}</div>}
 
           {entry.children && entry.children.length > 0 && (
             <TocNodes
@@ -177,6 +179,7 @@ function CollectionToc({
 }
 
 export const CollectionView: React.FC = () => {
+  const { t } = useTranslation('collections');
   // nickname есть только у длинного (читательского) адреса — короткий вид
   // разбирает те же :slug, что и раньше (см. paths.ts: у витринной подборки
   // author_nickname пуст, и сервер под коротким адресом ищет ровно такую).
@@ -188,7 +191,8 @@ export const CollectionView: React.FC = () => {
   const helpRequestsEnabled = useHelpRequestsEnabled();
   const [collection, setCollection] = useState<Collection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
 
   // Своё/чужое — по нику владельца подборки, а не по общей роли: та же
   // проверка, что mayEdit на сервере (canEditCollection в useAuth.ts).
@@ -196,7 +200,7 @@ export const CollectionView: React.FC = () => {
 
   // Средний сегмент — тот же, что печатает internal/seo/render_index.go
   // (Collection): «название — подборка — Читальня».
-  useDocumentTitle(collection ? `${collection.title} — подборка` : null);
+  useDocumentTitle(collection ? t('collectionTitle', { title: collection.title }) : null);
   useHashAnchor(collection);
 
   useEffect(() => {
@@ -207,7 +211,7 @@ export const CollectionView: React.FC = () => {
         const response = await collectionsApi.get(slug, nickname);
         setCollection(response.data);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить подборку'));
+        setFailure({ cause: err, key: 'loadFailed' });
       } finally {
         setIsLoading(false);
       }
@@ -219,26 +223,26 @@ export const CollectionView: React.FC = () => {
 
   const handleDelete = async () => {
     if (!collection) return;
-    const confirmed = window.confirm(`Удалить подборку «${collection.title}»?`);
+    const confirmed = window.confirm(t('deleteConfirm', { title: collection.title }));
     if (!confirmed) return;
 
     try {
       await collectionsApi.remove(collection.slug, nickname);
-      toast.success('Подборка удалена');
+      toast.success(t('deleted'));
       navigate('/collections');
     } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, 'Не удалось удалить подборку'));
+      toast.error(apiErrorMessage(err, t('deleteFailed')));
     }
   };
 
-  if (isLoading) return <div className="loading-state">Загрузка подборки…</div>;
+  if (isLoading) return <div className="loading-state">{t('loading')}</div>;
 
   if (error || !collection) {
     return (
       <div className="error-state">
-        <div>{error || 'Подборка не найдена'}</div>
+        <div>{error || t('missing')}</div>
         <Link to="/collections" className="back-link">
-          ← К подборкам
+          {t('back')}
         </Link>
       </div>
     );
@@ -251,7 +255,7 @@ export const CollectionView: React.FC = () => {
   return (
     <div className="collection-view">
       <Link to="/collections" className="back-link">
-        ← К подборкам
+        {t('back')}
       </Link>
 
       <header className="collection-masthead">
@@ -262,26 +266,29 @@ export const CollectionView: React.FC = () => {
       </header>
 
       {collection.program_review_status === 'pending' && (
-        <p className="collection-description">Программа на проверке</p>
+        <p className="collection-description">{t('programPending')}</p>
       )}
 
       <div className="collection-view-actions">
         <DownloadMenu href={`/api${collectionPath(collection)}/download`} />
         {/* Черновик видит только владелец: получатель ссылки открыл бы 404. */}
         {collection.published_at && (
-          <ShareButton title={`${collection.title} — подборка`} path={collectionPath(collection)} />
+          <ShareButton
+            title={t('collectionTitle', { title: collection.title })}
+            path={collectionPath(collection)}
+          />
         )}
         {editable && (
           <>
             <Link to={`/collections/${collection.slug}/edit`} className="btn btn-secondary btn-sm">
-              Изменить
+              {t('edit')}
             </Link>
             <button
               type="button"
               className="btn btn-danger btn-sm"
               onClick={() => void handleDelete()}
             >
-              Удалить
+              {t('delete')}
             </button>
           </>
         )}
@@ -290,7 +297,7 @@ export const CollectionView: React.FC = () => {
       {meetings.length > 0 ? (
         <section aria-labelledby="collection-program-title">
           <h2 id="collection-program-title" className="collection-toc-title">
-            Программа встреч
+            {t('meeting.program')}
           </h2>
           {meetings.map((meeting) => {
             const assigned = items.filter((entry) => entry.meeting_position === meeting.position);
@@ -319,7 +326,7 @@ export const CollectionView: React.FC = () => {
                 <div className="collection-meeting-content">
                   {assigned.length > 0 && (
                     <>
-                      <h3>Что прочитать</h3>
+                      <h3>{t('meeting.read')}</h3>
                       <CollectionToc collection={collection} items={assigned} />
                     </>
                   )}
@@ -330,10 +337,10 @@ export const CollectionView: React.FC = () => {
                         <button
                           type="button"
                           className="btn btn-ghost collection-meeting-action"
-                          title="Скопировать ссылку"
-                          aria-label="Скопировать ссылку"
+                          title={t('meeting.copyLink')}
+                          aria-label={t('meeting.copyLink')}
                           onClick={() =>
-                            void copyMeetingLink(`${collectionPath(collection)}#${anchor}`)
+                            void copyMeetingLink(`${collectionPath(collection)}#${anchor}`, t)
                           }
                         >
                           <LinkIcon size={18} />
@@ -369,17 +376,17 @@ export const CollectionView: React.FC = () => {
           })}
           {unassigned.length > 0 && (
             <>
-              <h2 className="collection-toc-title">Тексты вне занятий</h2>
+              <h2 className="collection-toc-title">{t('outsideMeetings')}</h2>
               <CollectionToc collection={collection} items={unassigned} />
             </>
           )}
         </section>
       ) : (
         <>
-          <h2 className="collection-toc-title">Содержание</h2>
+          <h2 className="collection-toc-title">{t('contents')}</h2>
           {items.length === 0 ? (
             <div className="empty-state">
-              <p>В подборке пока ничего нет.</p>
+              <p>{t('empty')}</p>
             </div>
           ) : (
             <CollectionToc collection={collection} items={items} />

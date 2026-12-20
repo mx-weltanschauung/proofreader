@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { CollectionTocNode } from '../types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
@@ -9,7 +10,6 @@ import { ReadingProgressBar } from '../components/ProgressTicks';
 import './CollectionRead.css';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
-import { plural } from '../utils/volumeLabel';
 import { sourceLabel } from '../utils/sourceLabel';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { pageAnchorId } from '../utils/pageAnchor';
@@ -25,6 +25,7 @@ function adjacentIndex(items: readonly CollectionEntry[], index: number, step: -
 }
 
 export const CollectionRead: React.FC = () => {
+  const { t } = useTranslation('collections');
   // nickname есть только у длинного (читательского) адреса — см. paths.ts.
   const { nickname, slug, itemId } = useParams<{
     nickname?: string;
@@ -39,7 +40,8 @@ export const CollectionRead: React.FC = () => {
   // приезжают сетевым ответом кругом позже.
   const [loadedItemId, setLoadedItemId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   // 410 — отдельный случай, не общая ошибка: источник элемента удалён из
   // читальни, а не «не получилось загрузить».
   const [sourceRemoved, setSourceRemoved] = useState(false);
@@ -53,7 +55,7 @@ export const CollectionRead: React.FC = () => {
   // краулеру тот же Doc, что и сама подборка (Collection), только noindex.
   // Взять здесь entry.title вместо collection.title означало бы разойтись с
   // тем, что видит поисковик, на индексируемой странице.
-  useDocumentTitle(collection ? `${collection.title} — подборка` : null);
+  useDocumentTitle(collection ? t('collectionTitle', { title: collection.title }) : null);
 
   useEffect(() => {
     if (!slug || !itemId) return;
@@ -76,7 +78,7 @@ export const CollectionRead: React.FC = () => {
         if (apiErrorStatus(err) === 410) {
           setSourceRemoved(true);
         } else {
-          setError(apiErrorMessage(err, 'Не удалось загрузить элемент подборки'));
+          setFailure({ cause: err, key: 'itemFailed' });
         }
       } finally {
         if (active) setIsLoading(false);
@@ -108,9 +110,10 @@ export const CollectionRead: React.FC = () => {
   const sourceWorkId = entry?.source?.work_id;
   const sourceWorkSlug = entry?.source?.work_slug;
   const electronic = entry?.source?.electronic;
+  const language = entry?.source?.language;
   const readingWork = useMemo(
-    () => ({ id: sourceWorkId ?? 0, slug: sourceWorkSlug, page_offset: 0, electronic }),
-    [sourceWorkId, sourceWorkSlug, electronic],
+    () => ({ id: sourceWorkId ?? 0, slug: sourceWorkSlug, page_offset: 0, electronic, language }),
+    [sourceWorkId, sourceWorkSlug, electronic, language],
   );
   // Маркер полосы — якорь на её начало в читаемой сейчас записи подборки:
   // голый фрагмент, который и <Link>, и браузер разворачивают в полный адрес.
@@ -173,15 +176,15 @@ export const CollectionRead: React.FC = () => {
   );
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка…</div>;
+    return <div className="loading-state">{t('common:loading.route')}</div>;
   }
 
   if (sourceRemoved) {
     return (
       <div className="error-state">
-        <div>Источник удалён из читальни — эту запись больше нечем читать.</div>
+        <div>{t('itemRemoved')}</div>
         <Link to={backToCollection} className="back-link">
-          ← К подборке
+          {t('backToCollection')}
         </Link>
       </div>
     );
@@ -190,9 +193,9 @@ export const CollectionRead: React.FC = () => {
   if (error || !collection || !entry || !entry.source) {
     return (
       <div className="error-state">
-        <div>{error || 'Элемент подборки не найден'}</div>
+        <div>{error || t('itemMissing')}</div>
         <Link to={backToCollection} className="back-link">
-          ← Назад
+          {t('backItem')}
         </Link>
       </div>
     );
@@ -202,7 +205,7 @@ export const CollectionRead: React.FC = () => {
   // под ним.
   const meeting = collection.meetings?.find(({ position }) => position === entry.meeting_position);
   const collectionNav = (prevEntry || nextEntry) && (
-    <nav className="collection-read-nav" aria-label="Переход по подборке">
+    <nav className="collection-read-nav" aria-label={t('nav')}>
       {prevEntry ? (
         <Link
           to={collectionReadPath(collection, prevEntry.id)}
@@ -253,20 +256,17 @@ export const CollectionRead: React.FC = () => {
         onVisiblePageChange={setVisiblePage}
         pageHref={pageHref}
         crumbs={crumbs}
-        emptyState={<p>Страницы этой записи ещё не выложены.</p>}
+        emptyState={<p>{t('noPages')}</p>}
         header={
           <header className="collection-read-header">
             <h1>{entry.title}</h1>
             <div className="collection-read-meta">
               {entry.author && <span>{entry.author}</span>}
-              <span>{sourceLabel(entry)}</span>
+              <span>{sourceLabel(entry, t)}</span>
               <span>
-                {plural(
-                  pagesWithHtml.length,
-                  electronic
-                    ? ['раздел', 'раздела', 'разделов']
-                    : ['страница', 'страницы', 'страниц'],
-                )}
+                {t(electronic ? 'sections' : 'common:edition.pageCount', {
+                  count: pagesWithHtml.length,
+                })}
               </span>
             </div>
           </header>

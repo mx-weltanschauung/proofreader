@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { Collection, CollectionEntry, CollectionMeeting } from '../types';
 import { meetingQuestions } from '../utils/meetingQuestions';
@@ -15,6 +16,7 @@ export function MeetingQuestions({
   items: CollectionEntry[];
   itemId?: number;
 }) {
+  const { t } = useTranslation('collections');
   const questions = meetingQuestions(meeting)
     .map((question, index) => ({ ...question, number: index + 1 }))
     .filter(
@@ -37,7 +39,7 @@ export function MeetingQuestions({
                 .map((item) => (
                   <li key={item.id}>
                     {item.unavailable || item.broken ? (
-                      'Источник недоступен'
+                      t('sourceUnavailable')
                     ) : item.id === itemId ? (
                       item.title
                     ) : (
@@ -55,14 +57,14 @@ export function MeetingQuestions({
   if (itemId === undefined) {
     return (
       <>
-        <h3>Вопросы для обсуждения</h3>
+        <h3>{t('meeting.questions')}</h3>
         {list}
       </>
     );
   }
   return (
     <details className="reading-meeting-questions">
-      <summary className="btn btn-secondary btn-sm">Вопросы к тексту</summary>
+      <summary className="btn btn-secondary btn-sm">{t('meeting.questionsForText')}</summary>
       <div className="reading-meeting-questions-panel">{list}</div>
     </details>
   );

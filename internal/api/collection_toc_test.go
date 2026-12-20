@@ -33,6 +33,7 @@ func chapterRow(itemID int64, order int, chapterID, workID int64) repository.Ite
 
 func TestBuildCollectionTOCPrintedPages(t *testing.T) {
 	rows := []repository.ItemRow{chapterRow(1, 1, 100, 41)}
+	rows[0].Language = "de"
 	chapters := []*models.Chapter{
 		{ID: 100, WorkID: 41, Title: "Людвиг Фейербах", OrderNumber: 1, StartPage: 265, EndPage: 313},
 		{ID: 101, WorkID: 41, ParentID: ptrInt64(100), Title: "I", OrderNumber: 1, StartPage: 265, EndPage: 271},
@@ -56,6 +57,9 @@ func TestBuildCollectionTOCPrintedPages(t *testing.T) {
 	}
 	if e.Source == nil {
 		t.Fatal("источник не заполнен")
+	}
+	if e.Source.Language != "de" {
+		t.Errorf("язык источника %q, ожидается de", e.Source.Language)
 	}
 	// 265 + 4 и 313 + 4: печатные, а не внутренние.
 	if e.Source.PageStart != 269 || e.Source.PageEnd != 317 {

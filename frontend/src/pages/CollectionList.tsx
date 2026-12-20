@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collectionsApi } from '../services/api';
@@ -9,13 +10,15 @@ import { collectionPath } from '../utils/paths';
 import './CollectionList.css';
 
 export const CollectionList: React.FC = () => {
+  const { t } = useTranslation('collections');
   // Тот же заголовок, что печатает internal/seo/render_index.go
   // (CollectionList): «Подборки — Читальня».
-  useDocumentTitle('Подборки');
+  useDocumentTitle(t('heading'));
 
   const [collections, setCollections] = useState<Collection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   // Список отдаёт только витрину читальни (author_nickname == ''), но
   // создать подборку с этого экрана может любой вошедший — читатель тоже:
   // POST /collections принимает читателя наравне с редактором/администратором
@@ -30,7 +33,7 @@ export const CollectionList: React.FC = () => {
         // Список отдаёт null на пустой выборке, как и остальные списки API.
         setCollections(response.data ?? []);
       } catch (err: unknown) {
-        setError(apiErrorMessage(err, 'Не удалось загрузить подборки'));
+        setFailure({ cause: err, key: 'loadListFailed' });
       } finally {
         setIsLoading(false);
       }
@@ -42,13 +45,13 @@ export const CollectionList: React.FC = () => {
   }, []);
 
   if (isLoading) {
-    return <div className="loading-state">Загрузка подборок…</div>;
+    return <div className="loading-state">{t('loadingList')}</div>;
   }
 
   return (
     <div className="collection-list-container">
       <div className="collection-list-header">
-        <h1>Подборки</h1>
+        <h1>{t('heading')}</h1>
       </div>
 
       {error && <div className="error-message">{error}</div>}
@@ -56,17 +59,17 @@ export const CollectionList: React.FC = () => {
       {isAuthenticated && (
         <div className="collection-list-actions">
           <Link to="/collections/new" className="btn btn-primary">
-            Создать подборку
+            {t('create')}
           </Link>
         </div>
       )}
 
       {collections.length === 0 ? (
         <div className="empty-state">
-          <p>Подборок пока нет.</p>
+          <p>{t('listEmpty')}</p>
           {isAuthenticated && (
             <Link to="/collections/new" className="btn btn-primary">
-              Создать первую подборку
+              {t('createFirst')}
             </Link>
           )}
         </div>
