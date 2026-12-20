@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MarginNote } from '../types';
@@ -14,13 +15,15 @@ function ProofreadingNoteStatus({
   note: MarginNote;
   onChange(note: MarginNote): void;
 }) {
+  const { t } = useTranslation();
   const resolved = note.proofreading_status === 'resolved';
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown }>();
+  const error = failure ? apiErrorMessage(failure.cause, t('marginNote.updateStatusFailed')) : '';
 
   const changeStatus = async () => {
     setBusy(true);
-    setError('');
+    setFailure(undefined);
     try {
       const { data } = await marginNotesApi.updateProofreadingStatus(
         note.id,
@@ -28,7 +31,7 @@ function ProofreadingNoteStatus({
       );
       onChange(data);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Не удалось изменить статус пометки'));
+      setFailure({ cause: err });
     } finally {
       setBusy(false);
     }
@@ -36,14 +39,14 @@ function ProofreadingNoteStatus({
 
   return (
     <div className="margin-note-proofreading">
-      <div>Для вычитки · {resolved ? 'Решена' : 'Открыта'}</div>
+      <div>{t(resolved ? 'marginNote.proofreadingResolved' : 'marginNote.proofreadingOpen')}</div>
       <button
         type="button"
         className="btn btn-ghost btn-sm"
         disabled={busy}
         onClick={() => void changeStatus()}
       >
-        {resolved ? 'Открыть снова' : 'Отметить решённой'}
+        {resolved ? t('marginNote.reopen') : t('marginNote.resolve')}
       </button>
       {error && (
         <div role="alert" className="margin-note-failure">
@@ -219,6 +222,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
   renderCard,
   scrollToId,
 }) => {
+  const { t } = useTranslation();
   const layerRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>('narrow');
   const [placed, setPlaced] = useState<Placed[]>([]);
@@ -457,7 +461,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
       >
         {!p.found && (
           <>
-            <div className="margin-note-missing">Место в тексте не найдено</div>
+            <div className="margin-note-missing">{t('marginNote.missing')}</div>
             {note.quote_text && <div className="margin-note-snapshot">«{note.quote_text}»</div>}
           </>
         )}
@@ -484,7 +488,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
             <button
               type="button"
               className="margin-note-open"
-              title="Изменить заметку"
+              title={t('marginNote.edit')}
               aria-label={shortLabel(note.body)}
               onClick={() => setEditing(note.id)}
             >

@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { pagesApi } from '../services/api';
 import { pagePath } from '../utils/paths';
 
 export function QuoteContextLink({ workId, page }: { workId: number; page: number }) {
+  const { t } = useTranslation();
   const key = `${workId}:${page}`;
   const [available, setAvailable] = useState('');
   useEffect(() => {
@@ -20,7 +22,7 @@ export function QuoteContextLink({ workId, page }: { workId: number; page: numbe
   }, [key, page, workId]);
   return available === key ? (
     <p>
-      <Link to={pagePath({ id: workId }, page)}>Открыть начало отрывка</Link>
+      <Link to={pagePath({ id: workId }, page)}>{t('quote.openStart')}</Link>
     </p>
   ) : null;
 }
