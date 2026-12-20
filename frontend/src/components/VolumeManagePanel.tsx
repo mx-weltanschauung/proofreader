@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Chapter, Work } from '../types';
@@ -43,6 +44,7 @@ export const VolumeManagePanel: React.FC<Props> = ({
   reordering,
   onReorderingChange,
 }) => {
+  const { t } = useTranslation('reader');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pageRange, setPageRange] = useState('');
 
@@ -54,18 +56,18 @@ export const VolumeManagePanel: React.FC<Props> = ({
 
   return (
     <details className="vol-manage">
-      <summary>{work.electronic ? 'Управление изданием' : 'Управление томом'}</summary>
+      <summary>{work.electronic ? t('volume.manageDigital') : t('volume.manage')}</summary>
 
       <div className="vol-manage-body">
         {!work.electronic && (
           <section className="vol-manage-block">
-            <h3>Файл</h3>
+            <h3>{t('volume.file')}</h3>
             <p className="vol-manage-status">
               {work.file_path
-                ? 'Файл загружен'
+                ? t('volume.uploaded')
                 : work.scans_hidden_by
-                  ? 'Файл доступен только администратору'
-                  : 'Файл не загружен'}
+                  ? t('volume.fileRestricted')
+                  : t('volume.noFile')}
             </p>
             <input
               ref={fileInputRef}
@@ -80,21 +82,25 @@ export const VolumeManagePanel: React.FC<Props> = ({
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
             >
-              {isUploading ? 'Загружаем…' : work.file_path ? 'Заменить файл' : 'Загрузить PDF/DJVU'}
+              {isUploading
+                ? t('volume.uploading')
+                : work.file_path
+                  ? t('volume.replaceFile')
+                  : t('volume.uploadFile')}
             </button>
           </section>
         )}
 
         {work.file_path && (
           <section className="vol-manage-block">
-            <h3>Страницы</h3>
-            <label htmlFor="vol-manage-range">Диапазон страниц</label>
+            <h3>{t('volume.pages')}</h3>
+            <label htmlFor="vol-manage-range">{t('volume.pageRange')}</label>
             <input
               id="vol-manage-range"
               type="text"
               value={pageRange}
               onChange={(event) => setPageRange(event.target.value)}
-              placeholder="1-5,7,10-12 — пусто значит весь том"
+              placeholder={t('volume.rangeExample')}
             />
             <button
               type="button"
@@ -104,18 +110,18 @@ export const VolumeManagePanel: React.FC<Props> = ({
               }}
               disabled={isCreatingPages}
             >
-              {isCreatingPages ? 'Создаём…' : 'Создать страницы'}
+              {isCreatingPages ? t('volume.creatingPages') : t('volume.createPages')}
             </button>
           </section>
         )}
 
         <section className="vol-manage-block">
-          <h3>Главы</h3>
+          <h3>{t('volume.chapters')}</h3>
           <Link to={`${workPath(work)}/chapters/new`} className="vol-manage-link">
-            Добавить главу
+            {t('volume.addChapter')}
           </Link>
           <button type="button" onClick={() => onReorderingChange(!reordering)}>
-            {reordering ? 'Закончить перестановку' : 'Изменить порядок глав'}
+            {reordering ? t('volume.finishReorder') : t('volume.reorder')}
           </button>
           {/* Дерево живёт внутри панели: перетаскивание, правка и удаление глав
               нужны редактору и мешают чтению. Компонент — прежний. */}
@@ -133,9 +139,9 @@ export const VolumeManagePanel: React.FC<Props> = ({
         </section>
 
         <section className="vol-manage-block">
-          <h3>Том</h3>
+          <h3>{t('volume.label')}</h3>
           <Link to={`${workPath(work)}/edit`} className="vol-manage-link">
-            Изменить сведения
+            {t('volume.edit')}
           </Link>
           <ClosedToggle
             closed={!!work.closed_by}
@@ -154,12 +160,12 @@ export const VolumeManagePanel: React.FC<Props> = ({
             type="button"
             className="vol-manage-danger"
             onClick={() => {
-              if (window.confirm(`Удалить том «${work.title}» со всеми страницами?`)) {
+              if (window.confirm(t('volume.deleteAsk', { title: work.title }))) {
                 onDeleteWork();
               }
             }}
           >
-            Удалить том
+            {t('volume.delete')}
           </button>
         </section>
       </div>

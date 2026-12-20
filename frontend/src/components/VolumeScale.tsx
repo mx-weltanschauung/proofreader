@@ -7,7 +7,7 @@ import { pageStatusLabel } from '../utils/pageStatusLabel';
 import { FeatureHint } from './FeatureHint';
 import { chapterPath, pagePath } from '../utils/paths';
 import { pageAnchorId } from '../utils/pageAnchor';
-import { missingPageMessage, parsePrintedPage, resolvePageJump } from '../utils/pageJump';
+import { parsePrintedPage, resolvePageJump } from '../utils/pageJump';
 import './VolumeScale.css';
 
 interface Props {
@@ -31,10 +31,11 @@ export const VolumeScale: React.FC<Props> = ({
   highlight,
   onHighlight,
 }) => {
-  const { t } = useTranslation();
+  const { t: translateCommon } = useTranslation();
+  const { t } = useTranslation('reader');
   const navigate = useNavigate();
   const [jump, setJump] = useState('');
-  const [jumpError, setJumpError] = useState('');
+  const [jumpError, setJumpError] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
 
   const counts = useMemo(() => countByStatus(pages), [pages]);
@@ -63,10 +64,10 @@ export const VolumeScale: React.FC<Props> = ({
     event.preventDefault();
     const target = parsePrintedPage(jump, work);
     if (target === null || !known.has(target)) {
-      setJumpError(missingPageMessage(jump));
+      setJumpError(jump.trim());
       return;
     }
-    setJumpError('');
+    setJumpError(null);
     if (editable) {
       navigate(`${pagePath(work, target)}/edit`);
       return;
@@ -84,13 +85,13 @@ export const VolumeScale: React.FC<Props> = ({
   return (
     <section className="vol-scale" aria-labelledby="vol-scale-title">
       <h2 className="vol-scale-title" id="vol-scale-title">
-        Обрез тома
+        {t('volume.pageMap')}
       </h2>
 
       {/* Полоса — картина, а не список ссылок: при 840 страницах на клетку
           приходится один-два пикселя, и попасть в неё нельзя. Переход по
           страницам живёт в клетках карточек работ и в поле ниже. */}
-      <div className="vol-scale-strip" ref={stripRef} role="img" aria-label="Обрез тома">
+      <div className="vol-scale-strip" ref={stripRef} role="img" aria-label={t('volume.pageMap')}>
         {pages.map((entry) => {
           const chapterTitle = titleByPage.get(entry.page_number);
           const dimmed = highlight !== null && entry.status !== highlight;
@@ -107,8 +108,8 @@ export const VolumeScale: React.FC<Props> = ({
                 .join(' ')}
               title={
                 chapterTitle
-                  ? `стр. ${entry.page_number} · ${chapterTitle}`
-                  : `стр. ${entry.page_number}`
+                  ? t('volume.mapPageChapter', { page: entry.page_number, title: chapterTitle })
+                  : t('volume.mapPage', { page: entry.page_number })
               }
             />
           );
@@ -130,8 +131,8 @@ export const VolumeScale: React.FC<Props> = ({
                   className={`vol-scale-swatch is-${PAGE_STATUS_MODIFIER[status]}`}
                   aria-hidden="true"
                 />
-                {t('status.legend', {
-                  status: pageStatusLabel(status, 'legend', t),
+                {translateCommon('status.legend', {
+                  status: pageStatusLabel(status, 'legend', translateCommon),
                   count: counts[status],
                 })}
               </button>
@@ -140,7 +141,7 @@ export const VolumeScale: React.FC<Props> = ({
         </ul>
 
         <form className="vol-scale-jump" onSubmit={submitJump}>
-          <label htmlFor="vol-scale-jump-input">Перейти к странице</label>
+          <label htmlFor="vol-scale-jump-input">{t('common:jump.toPage')}</label>
           <input
             id="vol-scale-jump-input"
             inputMode={work.numbering_style === 'roman' ? 'text' : 'numeric'}
@@ -148,16 +149,16 @@ export const VolumeScale: React.FC<Props> = ({
             value={jump}
             onChange={(event) => {
               setJump(event.target.value);
-              setJumpError('');
+              setJumpError(null);
             }}
           />
-          <button type="submit">Перейти</button>
+          <button type="submit">{t('volume.jump')}</button>
         </form>
       </div>
 
-      {jumpError && (
+      {jumpError !== null && (
         <p className="vol-scale-error" role="alert">
-          {jumpError}
+          {t('volume.jumpMissing', { page: jumpError })}
         </p>
       )}
     </section>

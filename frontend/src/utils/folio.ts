@@ -56,10 +56,16 @@ export function printedFolio(pageNumber: number, work: FolioSource): string | nu
 }
 
 /** В оглавлении диапазон относится к той же нумерации, что и ссылки на страницы. */
-export function pageRangeLabel(start: number, end: number, work: FolioSource): string {
+export function pageRangeLabel(
+  start: number,
+  end: number,
+  work: FolioSource,
+  scanLabel?: (from: number, to: number) => string,
+): string {
   if (work.electronic) return '';
   const first = printedFolio(start, work);
   const last = printedFolio(end, work);
   if (first && last) return start === end ? first : `${first}—${last}`;
+  if (scanLabel) return scanLabel(start, end);
   return start === end ? `скан ${start}` : `сканы ${start}—${end}`;
 }

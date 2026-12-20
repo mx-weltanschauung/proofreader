@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+import { i18n } from '../i18n';
 import { compositionPath } from '../services/compositions';
 import type {
   OutlineItem,
@@ -57,21 +59,32 @@ const adjectives: Record<string, string> = {
   en: 'Английский',
 };
 
-function languageLabel(language: string, original: boolean, card?: OutlinePair['card']) {
+function languageLabel(
+  language: string,
+  original: boolean,
+  card: OutlinePair['card'],
+  t: TFunction,
+  locale: string,
+) {
   const tag = language.toLowerCase();
-  const adjective = adjectives[tag.split('-')[0]];
-  if (tag === '' || tag === 'und') return original ? 'Исходный текст' : 'Перевод';
+  const adjective = locale === 'ru' ? adjectives[tag.split('-')[0]] : undefined;
+  if (tag === '' || tag === 'und') return t(original ? 'outline.source' : 'outline.translation');
   if (!adjective)
-    return `${original ? 'Исходный текст' : 'Перевод'} · ${translationLanguage(language)}`;
+    return t(original ? 'outline.sourceLanguage' : 'outline.translationLanguage', {
+      language: translationLanguage(language, locale),
+    });
   if (!original) return `${adjective} перевод`;
   return `${adjective} ${card?.kind === 'original_language' ? 'оригинал' : 'текст'}`;
 }
 
-function folios({ from, to }: OutlineSpan, work: FolioSource) {
+function folios({ from, to }: OutlineSpan, work: FolioSource, t: TFunction, continuation = false) {
   const first = printedFolio(from, work);
   const last = printedFolio(to, work);
-  if (!first || !last) return from === to ? `скан ${from}` : `сканы ${from}–${to}`;
-  return `с.\u00a0${from === to ? first : `${first}–${last}`}`;
+  if (!first || !last) {
+    return from === to ? t('volume.scan', { page: from }) : t('outline.scanRange', { from, to });
+  }
+  const pages = from === to ? first : `${first}–${last}`;
+  return continuation ? pages : t('outline.folios', { pages });
 }
 
 function validSpan({ from, to }: OutlineSpan) {
@@ -82,22 +95,27 @@ function alignedCandidate(
   work: Work,
   item: Extract<OutlineItem, { kind: 'aligned' }>,
   { here, there, card }: OutlinePair,
+  t: TFunction,
+  locale: string,
 ): Candidate {
   const destination = { id: item.destination_work_id };
   const language = card?.language || item.language;
-  const descriptor = languageLabel(language, item.original, card);
-  const extent = card?.extent === 'abridged' ? ' с\u00a0сокращениями' : '';
+  const descriptor = languageLabel(language, item.original, card, t, locale);
+  const extent =
+    card?.extent === 'abridged' ? t('outline.abridged', { title: descriptor }) : descriptor;
   const longRange = there.chapter_id === undefined && there.to - there.from >= 200;
   const page = printedFolio(there.from, item);
-  const start = page ? `с\u00a0${page}` : `со\u00a0скана\u00a0${there.from}`;
+  const start = page
+    ? t('outline.readFromPage', { page })
+    : t('outline.readFromScan', { page: there.from });
   const target =
     there.chapter_id !== undefined
       ? there.title
-      : `${longRange ? `Читать ${start} · ` : ''}${folios(there, item)}`;
-  const label = `${descriptor}${extent} · ${target}`;
+      : `${longRange ? `${start} · ` : ''}${folios(there, item, t)}`;
+  const label = `${extent} · ${target}`;
   const to = longRange ? pagePath(destination, there.from) : alignedPath(destination, there);
   const key = there.chapter_id !== undefined ? to : `${destination.id}/${there.from}-${there.to}`;
-  const local = folios(here, work);
+  const local = folios(here, work, t);
   return {
     key: here.chapter_id === undefined ? `${here.from}-${here.to}:${key}` : key,
     to,
@@ -124,7 +142,7 @@ function candidateOrder(a: Candidate, b: Candidate) {
   );
 }
 
-function readingLinks(candidates: Candidate[]): ReadLink[] {
+function readingLinks(candidates: Candidate[], t: TFunction): ReadLink[] {
   const distinct = new Map<string, Candidate>();
   for (const candidate of candidates.sort(candidateOrder)) {
     if (!distinct.has(candidate.key)) distinct.set(candidate.key, { ...candidate });
@@ -132,11 +150,17 @@ function readingLinks(candidates: Candidate[]): ReadLink[] {
   const links = [...distinct.values()];
   const suffixes: ((link: Candidate) => string)[] = [
     ({ item }) =>
-      item.kind === 'hosted' ? item.title : item.translator ? `пер. ${item.translator}` : '',
+      item.kind === 'hosted'
+        ? item.title
+        : item.translator
+          ? t('outline.translator', { name: item.translator })
+          : '',
     ({ item }) => (item.kind === 'aligned' ? item.destination_title : ''),
     ({ destinationChapter }) =>
-      destinationChapter === undefined ? '' : `глава №\u00a0${destinationChapter}`,
-    ({ item }) => `перевод №\u00a0${item.id}`,
+      destinationChapter === undefined
+        ? ''
+        : t('outline.chapterNumber', { number: destinationChapter }),
+    ({ item }) => t('outline.translationNumber', { number: item.id }),
   ];
   for (const suffix of suffixes) {
     const signature = (link: Candidate) => `${link.origin ?? ''}\n${link.label}`;
@@ -177,24 +201,29 @@ function hostedCandidate(
   work: Work,
   item: Extract<OutlineItem, { kind: 'hosted' }>,
   pages: OutlinePage[],
+  t: TFunction,
+  locale: string,
   chapter?: number,
 ): Candidate {
   const first = pages[0];
   const spans = runs(pages.map(({ number }) => number));
-  const places = spans.map((span) => folios(span, work));
-  // У соседних печатных серий достаточно одного сокращения «с.».
-  const label = places
-    .map((place, i) =>
-      i && place.startsWith('с.\u00a0') && places[i - 1].startsWith('с.\u00a0')
-        ? place.slice(3)
-        : place,
-    )
+  const label = spans
+    .map((span, index) => {
+      const previous = spans[index - 1];
+      const followsPrinted = Boolean(
+        previous && printedFolio(previous.from, work) && printedFolio(previous.to, work),
+      );
+      return folios(span, work, t, followsPrinted);
+    })
     .join(', ');
   const to = translatedPagePath(work, item.id, first.number, chapter);
   return {
     key: to,
     to,
-    label: `${languageLabel(item.language, false)} по\u00a0страницам · ${label}`,
+    label: t('outline.hosted', {
+      kind: languageLabel(item.language, false, undefined, t, locale),
+      pages: label,
+    }),
     item,
     language: item.language,
     draft: item.draft,
@@ -213,6 +242,8 @@ export function buildOutlineTranslations(
   work: Work,
   chapters: Chapter[],
   data: TranslationOutline,
+  locale = 'ru',
+  t: TFunction = i18n.getFixedT(locale, 'reader'),
 ): OutlineTranslations {
   const entries = new Map<number, ChapterEntry>();
   const titleCounts = new Map<string, number>();
@@ -231,7 +262,7 @@ export function buildOutlineTranslations(
   const manage = data.items.map((item) => ({
     key: String(item.id),
     title: item.title,
-    label: item.kind === 'aligned' ? 'Соответствия' : 'Открыть перевод',
+    label: item.kind === 'aligned' ? t('common:reading.alignments') : t('outline.openTranslation'),
     to: translationPath({ id: item.source_work_id }, item.id),
     draft: item.draft,
   }));
@@ -242,12 +273,12 @@ export function buildOutlineTranslations(
         if (!validSpan(here) || !validSpan(there)) continue;
         if (there.chapter_id === undefined && there.from <= 0) continue;
         if (here.chapter_id === undefined) {
-          pages.push(alignedCandidate(work, item, pair));
+          pages.push(alignedCandidate(work, item, pair, t, locale));
           continue;
         }
         const chapter = entries.get(here.chapter_id)?.chapter;
         if (chapter?.start_page !== here.from || chapter.end_page !== here.to) continue;
-        addRow(rows, chapter.id, alignedCandidate(work, item, pair));
+        addRow(rows, chapter.id, alignedCandidate(work, item, pair, t, locale));
       }
       continue;
     }
@@ -259,7 +290,7 @@ export function buildOutlineTranslations(
         previous &&
         (previous.unchecked !== page.unchecked || previous.number + 1 !== page.number)
       ) {
-        pages.push(hostedCandidate(work, item, series));
+        pages.push(hostedCandidate(work, item, series, t, locale));
         series = [];
       }
       series.push(page);
@@ -276,10 +307,10 @@ export function buildOutlineTranslations(
       row[page.unchecked ? 'unchecked' : 'checked'].push(page);
       selected.set(chapter.id, row);
     }
-    if (series.length) pages.push(hostedCandidate(work, item, series));
+    if (series.length) pages.push(hostedCandidate(work, item, series, t, locale));
     for (const [id, { checked, unchecked }] of selected) {
       for (const group of [checked, unchecked]) {
-        if (group.length) addRow(rows, id, hostedCandidate(work, item, group, id));
+        if (group.length) addRow(rows, id, hostedCandidate(work, item, group, t, locale, id));
       }
     }
   }
@@ -293,12 +324,12 @@ export function buildOutlineTranslations(
     if (!candidates?.length) continue;
     const forward = candidates.some(({ item }) => item.kind === 'hosted' || !item.original);
     const reverse = candidates.some(({ item }) => item.kind === 'aligned' && item.original);
-    const links = readingLinks(candidates);
+    const links = readingLinks(candidates, t);
     const card = candidates.find((candidate) => candidate.card !== undefined)?.card;
     const parents: string[] = [];
     for (let parent = entry.parent; parent; parent = parent.parent)
       parents.unshift(parent.chapter.title);
-    const place = folios({ from: chapter.start_page, to: chapter.end_page }, work);
+    const place = folios({ from: chapter.start_page, to: chapter.end_page }, work, t);
     const localTitle =
       titleCounts.get(chapter.title) === 1
         ? chapter.title
@@ -314,7 +345,8 @@ export function buildOutlineTranslations(
     ordered.push(chapter);
   }
   for (const [id, row] of byChapter) {
-    if ((localTitles.get(row.localTitle) ?? 0) > 1) row.localTitle += ` · глава №\u00a0${id}`;
+    if ((localTitles.get(row.localTitle) ?? 0) > 1)
+      row.localTitle += ` · ${t('outline.chapterNumber', { number: id })}`;
   }
-  return { byChapter, ordered, pages: readingLinks(pages), manage };
+  return { byChapter, ordered, pages: readingLinks(pages, t), manage };
 }
