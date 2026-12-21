@@ -167,6 +167,26 @@ describe('ConceptView', () => {
     vi.restoreAllMocks();
   });
 
+  it('ссылается из указателя на понятие статей по его слагу', async () => {
+    vi.spyOn(conceptsApi, 'get').mockImplementation(() =>
+      ok({
+        ...CONCEPT,
+        document_concepts: [{ slug: 'article-term', title: 'Понятие статей', count: 2 }],
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/concepts/abstrakciya']}>
+        <Routes>
+          <Route path="/concepts/:slug" element={<ConceptView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('link', { name: 'Понятие статей (2)' })).toHaveAttribute(
+      'href',
+      '/documents?concept=article-term',
+    );
+  });
+
   it('фильтрует адреса и вырезки по собранию и сохраняет выбор при возврате', async () => {
     const second: ConceptArticle = {
       ...ARTICLE,

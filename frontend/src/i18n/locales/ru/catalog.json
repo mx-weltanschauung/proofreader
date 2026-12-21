@@ -241,5 +241,6 @@
   "concept.coverage_other": "доступно {{count, number}} фрагмента из {{addresses}}",
   "concept.ofAddresses_other": "{{count, number}} адреса",
   "concept.totalReferences_other": "всего {{count, number}} адреса",
-  "concept.saveOnPage_other": "Сохранится {{count, number}} вырезки этой страницы."
+  "concept.saveOnPage_other": "Сохранится {{count, number}} вырезки этой страницы.",
+  "concept.documentConcepts": "Статьи об этом понятии"
 }

@@ -164,3 +164,19 @@
   color: var(--color-text-tertiary);
   font-size: 0.85rem;
 }
+
+.concept-document-links {
+  margin-block: 1rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--color-border);
+}
+
+.concept-document-links h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.concept-document-links ul {
+  margin-block: 0.35rem;
+  padding-inline-start: 1.15rem;
+}

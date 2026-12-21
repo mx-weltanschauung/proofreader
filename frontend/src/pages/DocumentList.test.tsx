@@ -216,3 +216,18 @@ it('фокусирует результаты после выбора и отб�
   resolveSlow(await ok(data('Старый ответ')));
   expect(screen.queryByText('Старый ответ')).not.toBeInTheDocument();
 });
+
+it('показывает только полученные ссылки на указатель', async () => {
+  vi.mocked(documentCatalogApi.list).mockReturnValue(
+    ok(
+      catalog([document()], {
+        index_links: [{ slug: 'entry', title: 'Запись указателя' }],
+      }),
+    ),
+  );
+  renderList('/documents?concept=term');
+  expect(await screen.findByRole('link', { name: 'Запись указателя' })).toHaveAttribute(
+    'href',
+    '/concepts/entry',
+  );
+});

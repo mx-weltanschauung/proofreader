@@ -235,6 +235,18 @@ export const DocumentList: React.FC = () => {
               {t('catalog.clear')}
             </Link>
           )}
+          {Boolean(current?.index_links.length) && (
+            <nav className="document-catalog-index-links" aria-label={t('catalog.inIndex')}>
+              <h3>{t('catalog.inIndex')}</h3>
+              <ul>
+                {current?.index_links.map(({ slug, title }) => (
+                  <li key={slug}>
+                    <Link to={`/concepts/${encodeURIComponent(slug)}`}>{title}</Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
           {loading && <p role="status">{t('listLoading')}</p>}
           {!loading && Boolean(state?.error) && (
             <div role="alert" className="error-message">

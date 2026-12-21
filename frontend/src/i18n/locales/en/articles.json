@@ -179,5 +179,10 @@
   "catalog.more": "{{count}} more",
   "catalog.fewer": "Show fewer concepts",
   "catalog.pages": "Catalog pages",
-  "catalog.conceptsInArticle": "Concepts in this article"
+  "catalog.conceptsInArticle": "Concepts in this article",
+  "catalog.inIndex": "In the subject index",
+  "catalog.indexLinks": "Subject index links",
+  "catalog.findIndex": "Find an index entry",
+  "catalog.removeLink": "Remove link to {{title}}",
+  "catalog.saveIndexLinks": "Save index links"
 }

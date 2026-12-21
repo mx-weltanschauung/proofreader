@@ -23,9 +23,15 @@ type CatalogSection struct {
 	Position int   `json:"position"`
 }
 
-type CatalogConcept struct {
+type CatalogIndexTerm struct {
 	CatalogTerm
 	ID int64 `json:"id"`
+}
+
+type CatalogConcept struct {
+	CatalogTerm
+	ID         int64              `json:"id"`
+	IndexLinks []CatalogIndexTerm `json:"index_links,omitempty"`
 }
 
 type CatalogAssignment struct {

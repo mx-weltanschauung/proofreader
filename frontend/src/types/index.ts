@@ -851,6 +851,7 @@ export interface Concept {
   updated_at: string;
   articles: ConceptArticle[];
   /** Может отсутствовать у старых ответов сервера — читать как пустой список. */
+  document_concepts?: (CatalogTerm & { count: number })[];
   incoming_links?: ConceptIncomingLink[] | null;
 }
 
@@ -1623,8 +1624,13 @@ export interface CatalogSection extends CatalogTerm {
   position: number;
 }
 
+export interface CatalogIndexTerm extends CatalogTerm {
+  id: number;
+}
+
 export interface CatalogConcept extends CatalogTerm {
   id: number;
+  index_links?: CatalogIndexTerm[];
 }
 
 export interface CatalogAssignment {

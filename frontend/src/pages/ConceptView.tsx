@@ -13,6 +13,7 @@ import { useConceptFragments } from '../hooks/useConceptFragments';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { DEFAULT_CONCEPT_ORDER, parseConceptOrder } from '../utils/conceptOrder';
 import { decodeRubricPath, encodeRubricPath } from '../utils/rubricPathParam';
+import { documentCatalogPath } from '../utils/documentPaths';
 import './ConceptView.css';
 
 // Единое состояние загрузки вместо связки isLoading/notFound/error: они
@@ -203,6 +204,21 @@ export const ConceptView: React.FC = () => {
             ))}
           </select>
         </label>
+      )}
+
+      {Boolean(concept.document_concepts?.length) && (
+        <nav className="concept-document-links" aria-label={t('concept.documentConcepts')}>
+          <h2>{t('concept.documentConcepts')}</h2>
+          <ul>
+            {concept.document_concepts?.map(({ slug, title, count }) => (
+              <li key={slug}>
+                <Link to={documentCatalogPath({ concept: slug })}>
+                  {title} <span>({count})</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
 
       <div className="concept-view-columns">

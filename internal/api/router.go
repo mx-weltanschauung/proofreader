@@ -762,6 +762,7 @@ func (rt *Router) Setup() *mux.Router {
 		staff.HandleFunc("/document-catalog/concepts", catalog.SaveConcept).Methods("POST")
 		staff.HandleFunc("/document-catalog/concepts/{id}", catalog.SaveConcept).Methods("PUT")
 		staff.HandleFunc("/document-catalog/documents/{id}", catalog.Edition).Methods("GET", "PUT")
+		staff.HandleFunc("/document-catalog/concepts/{id}/index-links", catalog.IndexLinks).Methods("PUT")
 	}
 	public.HandleFunc("/documents", rt.documentHandler.List).Methods("GET")
 	public.HandleFunc("/documents/{slug}/view", rt.documentHandler.View).Methods("GET")

@@ -160,3 +160,25 @@ func (h *DocumentCatalogHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, result)
 }
+
+func (h *DocumentCatalogHandler) IndexLinks(w http.ResponseWriter, r *http.Request) {
+	id, ok := catalogID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		IDs []int64 `json:"index_concept_ids"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || body.IDs == nil {
+		writeError(w, 400, "Передайте список записей указателя")
+		return
+	}
+	links, err := h.repo.ReplaceIndexLinks(r.Context(), id, body.IDs)
+	if err != nil {
+		catalogError(w, err)
+		return
+	}
+	writeJSON(w, links)
+}

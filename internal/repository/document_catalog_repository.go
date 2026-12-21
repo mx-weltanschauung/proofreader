@@ -34,14 +34,18 @@ func (r *DocumentCatalogRepository) Sections(ctx context.Context) ([]models.Cata
 }
 
 func (r *DocumentCatalogRepository) Concepts(ctx context.Context, prefix string, limit, offset int) ([]models.CatalogConcept, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id,slug,title FROM document_concepts
- WHERE starts_with(title_key,$1) ORDER BY title_key,id LIMIT $2 OFFSET $3`, models.NormalizeIndexTitle(prefix), limit, offset)
+	rows, err := r.pool.Query(ctx, `SELECT dc.id,dc.slug,dc.title,
+ coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'slug',c.slug,'title',c.title) ORDER BY c.sort_key,c.id)
+    FROM document_concept_index_links l JOIN index_concepts c ON c.id=l.index_concept_id
+    WHERE l.document_concept_id=dc.id),'[]'::jsonb)
+ FROM document_concepts dc
+ WHERE starts_with(dc.title_key,$1) ORDER BY dc.title_key,dc.id LIMIT $2 OFFSET $3`, models.NormalizeIndexTitle(prefix), limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CatalogConcept, error) {
 		var concept models.CatalogConcept
-		err := row.Scan(&concept.ID, &concept.Slug, &concept.Title)
+		err := row.Scan(&concept.ID, &concept.Slug, &concept.Title, &concept.IndexLinks)
 		return concept, err
 	})
 }

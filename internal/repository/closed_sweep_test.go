@@ -742,6 +742,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"margin-notes/{id}":                 ids(append(append([]int64{}, f.marginClosed...), f.ch.openNote)...),
 		"reader-comments/{id}":              ids(append(append([]int64{}, f.commentClosed...), f.openComment)...),
 		"documents/{slug}":                  {"razbor"},
+		"documents/{id}":                    ids(f.documents...),
 		"document-annotations/{documentId}": ids(f.documents...),
 		"documents/{nickname}":              {f.readerNick},
 		"cuts/{cutId}":                      ids(append(append([]int64{}, f.cuts...), f.ch.cuts...)...),
@@ -799,6 +800,9 @@ func closedSweepSilent() map[string]string {
 	const staff = "только сотрудник: анониму 401, читателю 403"
 	return map[string]string{
 		"/api/help-requests/review":                               staff,
+		"/api/document-catalog/concepts":                          staff,
+		"/api/document-catalog/sections":                          staff,
+		"/api/document-catalog/documents/{id}":                    staff,
 		"/api/manual-proofreading/starter/{id}":                   staff,
 		"/api/manual-proofreading/chapters/{id}/starter":          staff,
 		"/api/manual-proofreading/questions":                      staff,
@@ -1142,6 +1146,22 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		cfg.Server.CrossReferenceEditionID = f.openEd
 	})
 	seedSweepCrossReferences(t, pool, f)
+
+	if _, err := pool.Exec(t.Context(), `INSERT INTO document_concepts (id,slug,title,title_key)
+  VALUES (80,'catalog-fixture','Понятие статей','понятие статей');
+  INSERT INTO document_concept_index_links SELECT 80,id FROM index_concepts WHERE slug IN ('zakrytoe','otkrytoe');`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO document_concept_assignments (document_id,edition,concept_id)
+  VALUES ($1,'published',80)`, f.documents[0]); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"", f.readerTok, f.editorTok} {
+		res := sweepDo(t, router, "/api/document-catalog?concept=catalog-fixture", token)
+		if res.code != 200 || !strings.Contains(res.text, f.openConcept) || strings.Contains(res.text, f.closedConcept) {
+			t.Fatalf("каталог статей выдал закрытую ссылку или потерял открытую: %d %s", res.code, res.text)
+		}
+	}
 	seedHelpSweep(t, pool, f)
 	seedCompositionSweep(t, pool, f)
 	if _, err := pool.Exec(context.Background(), `INSERT INTO composition_authors (composition_id,position,person_id)

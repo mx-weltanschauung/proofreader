@@ -1,11 +1,108 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { documentCatalogApi } from '../services/api';
-import type { CatalogConcept, CatalogSection } from '../types';
+import { conceptsApi, documentCatalogApi } from '../services/api';
+import type { CatalogConcept, CatalogIndexTerm, CatalogSection } from '../types';
 import { apiErrorStatus } from '../utils/apiError';
 import './DocumentCatalogEditor.css';
 
 type Dictionary = 'sections' | 'concepts';
+
+function CatalogIndexLinks({
+  concept,
+  onChanged,
+}: {
+  concept: CatalogConcept;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation('articles');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<CatalogIndexTerm[]>(concept.index_links ?? []);
+  const [result, setResult] = useState<{
+    query: string;
+    items: CatalogIndexTerm[];
+    failed?: boolean;
+  }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const prefix = query.trim();
+
+  useEffect(() => {
+    if (!prefix) return;
+    let active = true;
+    conceptsApi
+      .list({ q: prefix, limit: 30 })
+      .then(({ data }) => {
+        if (active) setResult({ query: prefix, items: data ?? [] });
+      })
+      .catch(() => {
+        if (active) setResult({ query: prefix, items: [], failed: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [prefix]);
+
+  const save = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      const { data } = await documentCatalogApi.replaceIndexLinks(
+        concept.id,
+        selected.map(({ id }) => id),
+      );
+      setSelected(data);
+      onChanged();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const current = result?.query === prefix ? result : undefined;
+  return (
+    <fieldset disabled={busy}>
+      <legend>{t('catalog.indexLinks')}</legend>
+      <label>
+        {t('catalog.findIndex')}
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      {current?.failed && <p role="alert">{t('catalog.loadFailed')}</p>}
+      <div className="document-catalog-choices">
+        {current?.items.map((item) => (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            key={item.id}
+            disabled={selected.some(({ id }) => id === item.id)}
+            onClick={() => setSelected([...selected, item])}
+          >
+            {item.title}
+          </button>
+        ))}
+      </div>
+      <ul>
+        {selected.map((item) => (
+          <li key={item.id}>
+            <span>{item.title}</span>{' '}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-label={t('catalog.removeLink', { title: item.title })}
+              onClick={() => setSelected(selected.filter(({ id }) => id !== item.id))}
+            >
+              {t('catalog.remove')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{t('catalog.saveFailed')}</p>}
+      <button type="button" className="btn btn-primary" onClick={() => void save()}>
+        {t('catalog.saveIndexLinks')}
+      </button>
+    </fieldset>
+  );
+}
 
 export function DocumentCatalogDictionaries({ onChanged }: { onChanged?: () => void }) {
   const { t } = useTranslation('articles');
@@ -68,6 +165,8 @@ export function DocumentCatalogDictionaries({ onChanged }: { onChanged?: () => v
       setBusy(false);
     }
   };
+
+  const selectedConcept = kind === 'concepts' && rows.find(({ id }) => id === edit?.id);
 
   return (
     <details
@@ -205,6 +304,16 @@ export function DocumentCatalogDictionaries({ onChanged }: { onChanged?: () => v
             </div>
           </fieldset>
         </form>
+      )}
+      {selectedConcept && (
+        <CatalogIndexLinks
+          key={selectedConcept.id}
+          concept={selectedConcept}
+          onChanged={() => {
+            setRevision((value) => value + 1);
+            onChanged?.();
+          }}
+        />
       )}
     </details>
   );

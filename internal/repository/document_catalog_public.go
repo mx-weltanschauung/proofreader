@@ -30,7 +30,9 @@ const publicCatalogLinksJoin = `
 
 func (r *DocumentCatalogRepository) PublicCatalog(ctx context.Context, section, concept string, limit, offset int) (models.DocumentCatalog, error) {
 	var result models.DocumentCatalog
-	err := r.pool.QueryRow(ctx, `WITH publications AS (
+	result.IndexLinks = []models.CatalogTerm{}
+	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `WITH publications AS (
   SELECT id,slug,author_nickname,published_title AS title,published_at FROM documents WHERE published_at IS NOT NULL
  ), in_section AS (
   SELECT p.* FROM publications p WHERE $1='' OR EXISTS (
@@ -64,7 +66,12 @@ func (r *DocumentCatalogRepository) PublicCatalog(ctx context.Context, section, 
          'sections',coalesce(sl.sections,'[]'::jsonb),'concepts',coalesce(cl.concepts,'[]'::jsonb))
          ORDER BY p.priority DESC,p.published_at DESC,p.id DESC) FROM page p`+publicCatalogLinksJoin+`),'[]'::jsonb)
  `, section, concept, limit, offset).Scan(&result.AllCount, &result.Total, &result.Sections, &result.Concepts, &result.Items)
-	result.IndexLinks = []models.CatalogTerm{}
+		if err != nil || concept == "" || result.Total == 0 {
+			return err
+		}
+		result.IndexLinks, err = publicCatalogIndexLinks(ctx, tx, concept)
+		return err
+	})
 	return result, err
 }
 

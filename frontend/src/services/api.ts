@@ -6,6 +6,7 @@ import type {
   CatalogEdition,
   CatalogEditionName,
   CatalogEditionUpdate,
+  CatalogIndexTerm,
   CatalogSection,
   CatalogVersion,
   PublicCatalogLinks,
@@ -565,6 +566,8 @@ export const documentCatalogApi = {
     id === undefined
       ? api.post<CatalogConcept>(`${catalogBase}/concepts`, data)
       : api.put<CatalogConcept>(`${catalogBase}/concepts/${id}`, data),
+  replaceIndexLinks: (id: number, index_concept_ids: number[]) =>
+    api.put<CatalogIndexTerm[]>(`${catalogBase}/concepts/${id}/index-links`, { index_concept_ids }),
   edition: (id: number, edition: CatalogEditionName) =>
     api.get<CatalogEdition>(`${catalogBase}/documents/${id}`, { params: { edition } }),
   saveEdition: (id: number, edition: CatalogEditionName, data: CatalogEditionUpdate) =>

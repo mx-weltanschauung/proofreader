@@ -179,5 +179,10 @@
   "catalog.more": "Ещё {{count}}",
   "catalog.fewer": "Свернуть понятия",
   "catalog.pages": "Страницы каталога",
-  "catalog.conceptsInArticle": "Понятия в статье"
+  "catalog.conceptsInArticle": "Понятия в статье",
+  "catalog.inIndex": "В предметном указателе",
+  "catalog.indexLinks": "Связи с предметным указателем",
+  "catalog.findIndex": "Найти запись указателя",
+  "catalog.removeLink": "Убрать связь с «{{title}}»",
+  "catalog.saveIndexLinks": "Сохранить связи"
 }
