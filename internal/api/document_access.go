@@ -101,8 +101,8 @@ func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document
 }
 
 const (
-	documentEditionPublished = "published"
-	documentEditionDraft     = "draft"
+	documentEditionPublished = models.DocumentEditionPublished
+	documentEditionDraft     = models.DocumentEditionDraft
 )
 
 // Явное чтение публикации идёт с публичными правами и у сотрудника.

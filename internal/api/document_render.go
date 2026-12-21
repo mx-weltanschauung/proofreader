@@ -396,20 +396,7 @@ func assembleDocument(
 		byID[c.ID] = c
 	}
 
-	// Плейсхолдеры снимаются ДО рендера: сам тег — сырой HTML, и подавление
-	// авторского HTML унесло бы его вместе с полезной нагрузкой.
-	nonce := cutSlotNonce(body)
-	masked, ids := maskCutPlaceholders(body, nonce)
-
-	authorRenderer := r.ForUntrustedAuthor()
-	if !archive {
-		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
-	}
-	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
-		{PageNumber: 0, Content: masked},
-	})
-
-	out := authorHTML[0]
+	out, authorNotes, nonce, ids := renderDocumentAuthor(r, body, archive)
 	for i, id := range ids {
 		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
 		if cut, ok := byID[id]; ok {
@@ -428,6 +415,23 @@ func assembleDocument(
 		out += `<section class="document-author-notes"><h2>Примечания автора</h2>` + notes + `</section>`
 	}
 	return out
+}
+
+func renderDocumentAuthor(r *markdown.Renderer, body string, archive bool) (string, markdown.NoteSet, string, []int64) {
+	// Плейсхолдеры снимаются ДО рендера: сам тег — сырой HTML, и подавление
+	// авторского HTML унесло бы его вместе с полезной нагрузкой.
+	nonce := cutSlotNonce(body)
+	masked, ids := maskCutPlaceholders(body, nonce)
+
+	authorRenderer := r.ForUntrustedAuthor()
+	if !archive {
+		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
+	}
+	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
+		{PageNumber: 0, Content: masked},
+	})
+
+	return authorHTML[0], authorNotes, nonce, ids
 }
 
 // renderCutState печатает вклейку по её состоянию. Три состояния не должны

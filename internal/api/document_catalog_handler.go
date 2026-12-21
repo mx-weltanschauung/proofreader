@@ -135,6 +135,10 @@ func catalogError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		writeError(w, 404, "Запись не найдена")
+	case errors.Is(err, repository.ErrCatalogConflict):
+		writeCodedError(w, 409, "Текст или разметка изменились. Сверьте версии", "document_catalog_conflict", nil)
+	case errors.Is(err, repository.ErrCatalogLinkInvalid):
+		writeError(w, 400, "Проверьте выбранные разделы, понятия и заголовки")
 	case errors.Is(err, repository.ErrCatalogTitleTaken):
 		writeError(w, 409, "Это название уже есть в словаре")
 	default:
