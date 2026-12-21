@@ -146,3 +146,17 @@ func catalogError(w http.ResponseWriter, err error) {
 		writeError(w, 500, "Не удалось загрузить или сохранить разметку")
 	}
 }
+
+func (h *DocumentCatalogHandler) List(w http.ResponseWriter, r *http.Request) {
+	limit, offset, ok := catalogWindow(w, r)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	result, err := h.repo.PublicCatalog(r.Context(), query.Get("section"), query.Get("concept"), limit, offset)
+	if err != nil {
+		catalogError(w, err)
+		return
+	}
+	writeJSON(w, result)
+}

@@ -754,6 +754,7 @@ func (rt *Router) Setup() *mux.Router {
 	// читательский разбор со слагом «view» недостижим, поэтому такой слаг не
 	// выдаётся вовсе. Тот же приём и тот же порядок у подборок ниже.
 	if catalog := rt.documentCatalogHandler; catalog != nil {
+		public.HandleFunc("/document-catalog", catalog.List).Methods("GET")
 		staff.HandleFunc("/document-catalog/sections", catalog.Sections).Methods("GET")
 		staff.HandleFunc("/document-catalog/sections", catalog.SaveSection).Methods("POST")
 		staff.HandleFunc("/document-catalog/sections/{id}", catalog.SaveSection).Methods("PUT")

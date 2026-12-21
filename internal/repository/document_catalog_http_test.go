@@ -241,3 +241,99 @@ func TestDocumentCatalogReviewRoundTrip(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDocumentCatalogPublicFilters(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	_, err := pool.Exec(t.Context(), `INSERT INTO documents (id,slug,title,markdown_content,published_title,published_markdown,published_at,was_published)
+ SELECT n,'article-'||n,'Draft-'||n,'## Draft heading','Article-'||n,'## Answer',
+ '2026-01-01'::timestamptz,true FROM generate_series(1,51) n;
+ INSERT INTO document_sections(id,slug,title,title_key,position) VALUES
+ (1,'one','One','one',1),(2,'two','Two','two',2),(3,'empty','Empty','empty',0);
+ INSERT INTO document_concepts(id,slug,title,title_key) VALUES (1,'selected','Selected','selected'),(2,'other','Other','other');
+ INSERT INTO document_section_memberships VALUES (1,'published',1),(1,'published',2),(2,'published',1);
+ INSERT INTO document_concept_assignments(document_id,edition,concept_id,is_primary,question,heading_id) VALUES
+ (1,'published',1,true,'Public question','section-Answer'),(2,'published',2,false,'',''),
+ (1,'draft',2,true,'PRIVATE-QUESTION-987','section-Draft-heading')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, authService, _ := closedSweepRouter(t, pool)
+	get := func(path, token string, want int) string {
+		t.Helper()
+		result := sweepSend(t, router, "GET", "/api"+path, token, "")
+		if result.code != want {
+			t.Fatalf("%s: %d != %d: %s", path, result.code, want, result.text)
+		}
+		if strings.Contains(result.text, "PRIVATE-QUESTION-987") {
+			t.Fatal("draft leaked")
+		}
+		return result.text
+	}
+	get("/document-catalog?limit=0", "", 400)
+	get("/document-catalog?offset=-1", "", 400)
+	var response struct {
+		AllCount int `json:"all_count"`
+		Total    int
+		Sections []struct {
+			Slug  string
+			Count int
+		}
+		Concepts []struct {
+			Slug  string
+			Count int
+		}
+		Items []struct {
+			ID    int64
+			Title string
+		}
+	}
+	decode := func(path string) {
+		t.Helper()
+		response = struct {
+			AllCount int `json:"all_count"`
+			Total    int
+			Sections []struct {
+				Slug  string
+				Count int
+			}
+			Concepts []struct {
+				Slug  string
+				Count int
+			}
+			Items []struct {
+				ID    int64
+				Title string
+			}
+		}{}
+		if err := json.Unmarshal([]byte(get(path, "", 200)), &response); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decode("/document-catalog")
+	if response.AllCount != 51 || response.Total != 51 || len(response.Items) != 50 || response.Items[0].ID != 51 ||
+		len(response.Sections) != 2 || response.Sections[0].Count != 2 || response.Sections[1].Count != 1 {
+		t.Fatalf("%+v", response)
+	}
+	decode("/document-catalog?offset=50")
+	if len(response.Items) != 1 || response.Items[0].ID != 1 {
+		t.Fatalf("%+v", response)
+	}
+	decode("/document-catalog?section=one&concept=selected")
+	if response.Total != 1 || len(response.Concepts) != 2 || len(response.Items) != 1 || response.Items[0].Title != "Article-1" {
+		t.Fatalf("%+v", response)
+	}
+	decode("/document-catalog?section=empty")
+	if response.Total != 0 || len(response.Items) != 0 || len(response.Concepts) != 0 {
+		t.Fatalf("%+v", response)
+	}
+	for _, role := range []models.UserRole{models.RoleReader, models.RoleEditor} {
+		token, err := authService.GenerateToken(&models.User{ID: 1, Role: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		get("/document-catalog", token, 200)
+		if view := get("/documents/article-1/view?edition=published", token, 200); !strings.Contains(view, "Public question") {
+			t.Fatal(view)
+		}
+	}
+}

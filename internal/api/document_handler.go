@@ -17,6 +17,7 @@ import (
 )
 
 type DocumentHandler struct {
+	catalog                    *repository.DocumentCatalogRepository
 	annotationCreationDisabled bool
 	documentRepo               DocumentStore
 	renderer                   *markdown.Renderer
@@ -494,6 +495,17 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		"review_status":           shown.ReviewStatus,
 		"was_published":           shown.WasPublished,
 		"has_unpublished_changes": unpublishedChanges,
+	}
+
+	if edition == documentEditionPublished && h.catalog != nil {
+		links, err := h.catalog.PublicLinks(r.Context(), shown.ID, shown.PublicationRevision)
+		if err != nil {
+			catalogError(w, err)
+			return
+		}
+		if links != nil {
+			response["catalog"] = links
+		}
 	}
 
 	writeJSON(w, response)

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
+	"time"
 )
 
 const (
@@ -108,4 +109,39 @@ func uniqueCatalogHeading(headings []CatalogHeading, id, title string) bool {
 		}
 	}
 	return count == 1 && sameID
+}
+
+type CatalogFacet struct {
+	CatalogTerm
+	Count int64 `json:"count"`
+}
+
+type PublicCatalogConcept struct {
+	CatalogTerm
+	IsPrimary bool   `json:"is_primary"`
+	Question  string `json:"question"`
+	HeadingID string `json:"heading_id"`
+}
+
+type PublicCatalogLinks struct {
+	Sections []CatalogTerm          `json:"sections"`
+	Concepts []PublicCatalogConcept `json:"concepts"`
+}
+
+type DocumentCatalogItem struct {
+	PublicCatalogLinks
+	ID             int64     `json:"id"`
+	Slug           string    `json:"slug"`
+	AuthorNickname string    `json:"author_nickname"`
+	Title          string    `json:"title"`
+	PublishedAt    time.Time `json:"published_at"`
+}
+
+type DocumentCatalog struct {
+	AllCount   int64                 `json:"all_count"`
+	Total      int64                 `json:"total"`
+	Sections   []CatalogFacet        `json:"sections"`
+	Concepts   []CatalogFacet        `json:"concepts"`
+	IndexLinks []CatalogTerm         `json:"index_links"`
+	Items      []DocumentCatalogItem `json:"items"`
 }

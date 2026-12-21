@@ -194,6 +194,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// она собирается только после seoHandler.
 	documentCatalog := &DocumentCatalogHandler{repo: repository.NewDocumentCatalogRepository(pool), renderer: markdownRenderer}
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
+	documentHandler.catalog = documentCatalog.repo
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)
