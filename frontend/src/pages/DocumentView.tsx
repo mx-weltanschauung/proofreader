@@ -8,6 +8,7 @@ import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels
 import { documentEditPath, documentPath } from '../utils/documentPaths';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { DocumentToc } from '../components/DocumentToc';
+import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
@@ -264,6 +265,12 @@ export const DocumentView: React.FC = () => {
               activeId={activeId}
               readingTimeReady={time.ready}
               contentRef={contentRef}
+            />
+            <DownloadMenu
+              href={`/api${documentPath(document)}/view/download${edition === 'published' ? '?edition=published' : ''}`}
+              formats={['epub', 'fb2', 'pdf', 'html']}
+              proofreading={false}
+              withToken={Boolean(token) && edition !== 'published'}
             />
             {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}

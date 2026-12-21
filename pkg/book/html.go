@@ -275,6 +275,8 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.25; font-weight: 600; }
   .page-marker { float: none; margin: 0 0 0 0.5rem; display: inline-block; width: auto; }
 }
 blockquote { margin: 1rem 0 1rem 1.5rem; color: var(--muted); font-style: italic; }
+.document-cut-body { padding-inline-start: 1em; border-inline-start: 2px solid var(--muted); }
+.document-cut-folio, .document-cut-actions { font-size: 0.875em; color: var(--muted); }
 table { border-collapse: collapse; margin: 1rem 0; }
 td, th { border: 1px solid var(--muted); padding: 0.3rem 0.5rem; }
 .footnotes { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--muted); font-size: 0.9rem; }

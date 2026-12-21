@@ -765,25 +765,28 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 	}
 	all := strings.Join([]string{itoa(f.open), itoa(f.self), itoa(f.front), itoa(f.edVol), itoa(f.issue), itoa(f.ch.work)}, ",")
 	downloads := []string{"format=md", "format=md-printed-pages", "format=html", "format=fb2", "format=pdf", "format=m3u"}
+	articleDownloads := []string{"format=html", "format=epub", "format=fb2", "format=pdf"}
 	return map[string][]string{
 		"/api/proofread-runs": {"work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.parent), "work_id=" + itoa(f.ch.work) + "&chapter_id=" + itoa(f.ch.closed)},
 		"/api/search": {"q=" + q, "q=" + url.QueryEscape("сокровенном"), "q=" + q + "&terms_only=1",
 			"q=" + q + "&editions=" + itoa(f.openEd) + "," + itoa(f.closedEd), "q=" + q + "&works=" + all},
-		"/api/catalog":                                {"title=" + q, "author=" + q},
-		"/api/compositions":                           {"title=" + q, "author=" + q, "title=" + url.QueryEscape("Сводная карточка")},
-		"/api/journals/{slug}/search":                 {"q=" + q + "&from=1800&to=2099"},
-		"/api/search/pages":                           append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
-		"/api/works":                                  {"", "limit=500"},
-		"/api/persons":                                {"q=" + url.QueryEscape("Иван")},
-		"/api/concepts":                               {"", "q=" + url.QueryEscape("Сокровен")},
-		"/api/works/{id}/download":                    downloads,
-		"/api/works/{workId}/chapters/{id}/download":  downloads,
-		"/api/collections/{slug}/download":            downloads,
-		"/api/collections/{nickname}/{slug}/download": downloads,
-		"/api/works/{id}/audio":                       {"", "format=m3u"},
-		"/api/works/{workId}/reading":                 {"", "from=1&count=50", "before=4&count=4"},
-		"/api/works/{workId}/note-scans":              {"from=1&to=4"},
-		"/api/readers":                                {"q=" + f.readerNick},
+		"/api/catalog":                                   {"title=" + q, "author=" + q},
+		"/api/compositions":                              {"title=" + q, "author=" + q, "title=" + url.QueryEscape("Сводная карточка")},
+		"/api/journals/{slug}/search":                    {"q=" + q + "&from=1800&to=2099"},
+		"/api/search/pages":                              append(searchPages, "q="+url.QueryEscape("сокровенном")+"&work_id="+itoa(f.ch.work)),
+		"/api/works":                                     {"", "limit=500"},
+		"/api/persons":                                   {"q=" + url.QueryEscape("Иван")},
+		"/api/concepts":                                  {"", "q=" + url.QueryEscape("Сокровен")},
+		"/api/works/{id}/download":                       downloads,
+		"/api/works/{workId}/chapters/{id}/download":     downloads,
+		"/api/collections/{slug}/download":               downloads,
+		"/api/collections/{nickname}/{slug}/download":    downloads,
+		"/api/documents/{slug}/view/download":            articleDownloads,
+		"/api/documents/{nickname}/{slug}/view/download": articleDownloads,
+		"/api/works/{id}/audio":                          {"", "format=m3u"},
+		"/api/works/{workId}/reading":                    {"", "from=1&count=50", "before=4&count=4"},
+		"/api/works/{workId}/note-scans":                 {"from=1&to=4"},
+		"/api/readers":                                   {"q=" + f.readerNick},
 	}
 }
 
@@ -1501,6 +1504,7 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 		"/api/collections/podborka/items/" + itoa(c.staffItem) + "/pages":  {410, nil, nil},
 		"/api/collections/podborka/download?format=md":                     {200, []string{"Открытое заключение"}, []string{sharedText}},
 		"/api/documents/razbor/view":                                       {200, []string{"Текст разбора"}, []string{sharedText}},
+		"/api/documents/razbor/view/download?format=html":                  {200, []string{"Текст разбора"}, []string{sharedText}},
 		// Догрузка вклейки целиком: с закрытой и с общей полосы — 404 (в
 		// чужом разборе та же вклейка — 410 «нет в этом разборе», общий обход).
 		"/api/documents/razbor/cuts/" + itoa(c.cuts[0]): {404, nil, nil},
