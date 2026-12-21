@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { documentsApi } from '../services/api';
-import { useAuth, canEditDocument } from '../hooks/useAuth';
+import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
@@ -15,6 +15,8 @@ import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
 import { useDocumentSections } from '../hooks/useDocumentSections';
 import { useKatex } from '../hooks/useKatex';
 import { readingTimeLabels } from '../utils/readingTime';
+import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
+import type { PublicCatalogLinks } from '../types';
 import 'katex/dist/katex.min.css';
 import './DocumentView.css';
 // Стиль вклеек подключён здесь, а не в отдельном ленивом чанке: DocumentView
@@ -29,6 +31,7 @@ interface DocumentViewData {
   publication_revision?: number;
   version?: string;
   render_token?: string;
+  catalog?: PublicCatalogLinks;
   slug: string;
   title: string;
   html_content: string;
@@ -56,6 +59,8 @@ export const DocumentView: React.FC = () => {
   const navigate = useNavigate();
   const { user, token } = useAuth();
   const [query] = useSearchParams();
+  const [catalogKey, setCatalogKey] = useState<string>();
+  const [catalogRefresh, setCatalogRefresh] = useState(0);
   const edition = query.get('edition') ?? undefined;
   const requestKey = JSON.stringify([nickname, slug, edition, user?.id, user?.role, token]);
   const [loaded, setLoaded] = useState<{
@@ -94,7 +99,7 @@ export const DocumentView: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [nickname, slug, edition, requestKey]);
+  }, [nickname, slug, edition, requestKey, catalogRefresh]);
 
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   useKatex(contentRef, [document, domVersion]);
@@ -280,6 +285,15 @@ export const DocumentView: React.FC = () => {
                 path={documentPath(document)}
               />
             )}
+            {canEdit(user) && document.edition === 'published' && document.published_at && (
+              <button
+                type="button"
+                className="edit-button"
+                onClick={() => setCatalogKey(requestKey)}
+              >
+                {t('catalog.editPublished')}
+              </button>
+            )}
             {editable && (
               <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
                 {t('edit')}
@@ -309,6 +323,18 @@ export const DocumentView: React.FC = () => {
               <Link to={`${documentPath(document)}?edition=published`}>{t('showPublished')}</Link>
             )}
           </p>
+        )}
+
+        {canEdit(user) && document.edition === 'published' && catalogKey === requestKey && (
+          <DocumentCatalogEditor
+            id={document.id}
+            edition="published"
+            onCancel={() => setCatalogKey(undefined)}
+            onSaved={() => {
+              setCatalogKey(undefined);
+              setCatalogRefresh((current) => current + 1);
+            }}
+          />
         )}
 
         <header className="document-header">

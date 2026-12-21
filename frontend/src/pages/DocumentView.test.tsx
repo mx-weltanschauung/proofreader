@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi } from '../services/api';
+import { documentCatalogApi, documentsApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { DocumentView } from './DocumentView';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 
 vi.mock('../services/api', () => ({
   API_BASE_URL: '',
+  documentCatalogApi: { edition: vi.fn(), sections: vi.fn(), concepts: vi.fn() },
   documentsApi: {
     view: vi.fn(),
     cut: vi.fn(),
@@ -31,6 +32,7 @@ const DEFAULT_HTML =
   '<a href="/works/1/pages/7">Читать в томе</a></p>';
 
 interface DocumentViewFixtureOpts {
+  edition?: 'draft' | 'published';
   html_content?: string;
   cut?: ReturnType<typeof vi.fn>;
   author_nickname?: string;
@@ -47,6 +49,7 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
     .mockReturnValue(
       ok({
         id: 5,
+        edition: opts.edition,
         slug: 'razbor',
         title: 'Разбор',
         owner_id: opts.owner_id ?? null,
@@ -135,6 +138,34 @@ function renderViewForNavigation(opts: DocumentViewFixtureOpts, initialPath: str
     </MemoryRouter>,
   );
 }
+
+it('позволяет редактору размечать публикацию читателя', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    ok({
+      edition: 'published',
+      title: 'Статья',
+      text_version: 'published',
+      publication_revision: 1,
+      published_version: 0,
+      sections: [],
+      concepts: [],
+      headings: [],
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  renderViewWith(
+    { edition: 'published', author_nickname: 'автор', owner_id: 2 },
+    '/documents/автор/razbor',
+  );
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Изменить разметку публикации' }),
+  );
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeInTheDocument();
+  expect(documentCatalogApi.edition).toHaveBeenCalledWith(5, 'published');
+  useAuth.setState({ user: null, isAuthenticated: false });
+});
 
 describe('DocumentView — вклейки', () => {
   const linkedCut = (id: number) => `

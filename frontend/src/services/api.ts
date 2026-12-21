@@ -2,6 +2,15 @@ import axios from 'axios';
 import { loginPathFor, joinPathFor } from '../utils/returnUrl';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
 import type {
+  CatalogConcept,
+  CatalogEdition,
+  CatalogEditionName,
+  CatalogEditionUpdate,
+  CatalogSection,
+  CatalogVersion,
+  PublicCatalogLinks,
+} from '../types';
+import type {
   ReadLaterEntry,
   ReadLaterTarget,
   MarginNote,
@@ -455,6 +464,7 @@ export const documentsApi = {
     api.get<{
       id: number;
       edition?: 'published' | 'draft';
+      catalog?: PublicCatalogLinks;
       publication_revision?: number;
       version?: string;
       render_token?: string;
@@ -510,7 +520,8 @@ export const documentsApi = {
   mine: () => api.get<Document[]>('/documents/mine'),
 
   /** Отправить черновик на проверку. У сотрудника публикует сразу. */
-  submit: (key: DocumentKey) => api.post<Document>(documentApiPath(key, '/submit')),
+  submit: (key: DocumentKey, expected?: CatalogVersion) =>
+    api.post<Document>(documentApiPath(key, '/submit'), expected && { expected_catalog: expected }),
 
   /** Убрать с людей, оставив себе черновик. Владельцу и редакции. */
   unpublish: (key: DocumentKey) => api.post<Document>(documentApiPath(key, '/unpublish')),
@@ -523,7 +534,11 @@ export const documentsApi = {
    *  — иначе модератор не увидел бы исхода собственного действия
    *  (`respondWithOwnDecision` на сервере, в отличие от `respondWith` у
    *  submit/unpublish). */
-  approve: (key: DocumentKey) => api.post<Document>(documentApiPath(key, '/approve')),
+  approve: (key: DocumentKey, expected?: CatalogVersion) =>
+    api.post<Document>(
+      documentApiPath(key, '/approve'),
+      expected && { expected_catalog: expected },
+    ),
 
   reject: (key: DocumentKey, reason: DocumentRejectReason) =>
     api.post<Document>(documentApiPath(key, '/reject'), { reason }),
@@ -532,6 +547,26 @@ export const documentsApi = {
 // Editions API — собрания сочинений и их тома
 // Тело POST/PUT /editions. volume_numbering необязателен: без него сервер
 // заводит печатную нумерацию, а при правке оставляет прежнюю.
+const catalogBase = '/document-catalog';
+
+export const documentCatalogApi = {
+  sections: () => api.get<CatalogSection[]>(`${catalogBase}/sections`),
+  concepts: (q: string, offset = 0) =>
+    api.get<CatalogConcept[]>(`${catalogBase}/concepts`, { params: { q, offset } }),
+  saveSection: (data: { title: string; position: number }, id?: number) =>
+    id === undefined
+      ? api.post<CatalogSection>(`${catalogBase}/sections`, data)
+      : api.put<CatalogSection>(`${catalogBase}/sections/${id}`, data),
+  saveConcept: (data: { title: string }, id?: number) =>
+    id === undefined
+      ? api.post<CatalogConcept>(`${catalogBase}/concepts`, data)
+      : api.put<CatalogConcept>(`${catalogBase}/concepts/${id}`, data),
+  edition: (id: number, edition: CatalogEditionName) =>
+    api.get<CatalogEdition>(`${catalogBase}/documents/${id}`, { params: { edition } }),
+  saveEdition: (id: number, edition: CatalogEditionName, data: CatalogEditionUpdate) =>
+    api.put<CatalogEdition>(`${catalogBase}/documents/${id}`, data, { params: { edition } }),
+};
+
 export interface EditionPayload {
   author_ids?: number[];
   title: string;

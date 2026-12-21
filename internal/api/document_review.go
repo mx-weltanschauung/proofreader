@@ -134,6 +134,9 @@ func (h *DocumentReviewHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	if documents == nil {
 		documents = []*models.Document{}
 	}
+	for _, doc := range documents {
+		doc.TextVersion = documentEditionVersion(doc, documentEditionDraft)
+	}
 	writeJSON(w, documents)
 }
 

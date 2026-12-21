@@ -3,13 +3,19 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi } from '../services/api';
+import { documentCatalogApi, documentsApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
 import type { Document } from '../types';
 import { DocumentForm } from './DocumentForm';
 
 vi.mock('../services/api', () => ({
+  documentCatalogApi: {
+    edition: vi.fn(),
+    sections: vi.fn(),
+    concepts: vi.fn(),
+    saveEdition: vi.fn(),
+  },
   documentsApi: {
     get: vi.fn(),
     create: vi.fn(),
@@ -42,15 +48,16 @@ function doc(over: Partial<Document> = {}): Document {
   };
 }
 
-function renderEdit() {
+function renderEdit(path = '/documents/чтец/razbor-o-chernyshevskom/edit') {
   // MarkdownEditor зовёт useReadingPrefs() — в приложении маршрут уже стоит
   // внутри ReadingPreferencesProvider (App.tsx), здесь оборачиваем локально,
   // как делает PageSuggest.test.tsx.
   return render(
     <ReadingPreferencesProvider>
-      <MemoryRouter initialEntries={['/documents/чтец/razbor-o-chernyshevskom/edit']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/documents/:nickname/:slug/edit" element={<DocumentForm />} />
+          <Route path="/documents/:slug/edit" element={<DocumentForm />} />
         </Routes>
       </MemoryRouter>
     </ReadingPreferencesProvider>,
@@ -218,4 +225,32 @@ describe('DocumentForm — состояние и отправка на пров�
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/заглавие/i)).toBeNull();
   });
+});
+
+it('показывает редактору разметку и сохраняет её отдельно от публикации', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  vi.mocked(documentsApi.get).mockReturnValue(
+    ok(doc({ author_nickname: '', text_version: 'saved' })),
+  );
+  const edition = {
+    edition: 'draft' as const,
+    title: 'Статья',
+    text_version: 'saved',
+    publication_revision: 0,
+    draft_version: 0,
+    published_version: 0,
+    sections: [],
+    concepts: [],
+    headings: [],
+  };
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(ok(edition));
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.saveEdition).mockReturnValue(ok({ ...edition, draft_version: 1 }));
+  vi.mocked(documentsApi.submit).mockClear();
+  renderEdit('/documents/razbor-o-chernyshevskom/edit');
+  await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Сохранить разметку' }));
+  expect(documentCatalogApi.saveEdition).toHaveBeenCalledWith(7, 'draft', expect.anything());
+  expect(documentsApi.submit).not.toHaveBeenCalled();
 });

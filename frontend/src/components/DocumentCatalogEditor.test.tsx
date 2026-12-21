@@ -1,0 +1,73 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { AxiosResponse } from 'axios';
+import { expect, it, vi } from 'vitest';
+import { DocumentCatalogEditor } from './DocumentCatalogEditor';
+import { documentCatalogApi } from '../services/api';
+import type { CatalogEdition } from '../types';
+
+vi.mock('../services/api', () => ({
+  documentCatalogApi: {
+    edition: vi.fn(),
+    sections: vi.fn(),
+    concepts: vi.fn(),
+    saveEdition: vi.fn(),
+  },
+}));
+
+const version: CatalogEdition = {
+  edition: 'draft',
+  title: 'Статья',
+  publication_revision: 0,
+  text_version: 'version',
+  published_version: 0,
+  draft_version: 0,
+  sections: [],
+  concepts: [],
+  headings: [{ id: 'section-Ответ', title: 'Ответ', level: 2 }],
+};
+const term = { id: 5, slug: 'example', title: 'Пример' };
+const response = <T,>(data: T) => Promise.resolve({ data } as AxiosResponse<T>);
+
+it('выбирает понятие один раз и отправляет пустой набор после удаления', async () => {
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(response(version));
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(response([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(response([term]));
+  vi.mocked(documentCatalogApi.saveEdition).mockReturnValue(
+    response({ ...version, draft_version: 1 }),
+  );
+  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Пример' }));
+  expect(screen.getByRole('button', { name: 'Пример' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Убрать' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить разметку' }));
+  await waitFor(() =>
+    expect(documentCatalogApi.saveEdition).toHaveBeenCalledWith(
+      7,
+      'draft',
+      expect.objectContaining({ concepts: [], section_ids: [] }),
+    ),
+  );
+});
+
+it('сохраняет введённый вопрос при конфликте и показывает сохранённую версию', async () => {
+  vi.mocked(documentCatalogApi.edition)
+    .mockReset()
+    .mockReturnValueOnce(response(version))
+    .mockReturnValueOnce(response({ ...version, published_version: 1, title: 'Новая статья' }));
+  vi.mocked(documentCatalogApi.saveEdition).mockRejectedValue({ response: { status: 409 } });
+  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Пример' }));
+  const question = screen.getByRole('textbox', { name: 'Какой вопрос разбирает статья?' });
+  fireEvent.change(question, { target: { value: '<b>Вопрос</b>' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить разметку' }));
+  expect(await screen.findByText('Новая статья')).toBeInTheDocument();
+  expect(question).toHaveValue('<b>Вопрос</b>');
+  expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+});
+
+it('показывает отказ доступа', async () => {
+  vi.mocked(documentCatalogApi.edition).mockRejectedValue({ response: { status: 403 } });
+  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/нет доступа/);
+  expect(screen.queryByRole('button', { name: 'Сохранить разметку' })).not.toBeInTheDocument();
+});

@@ -2,15 +2,17 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { documentsApi } from '../services/api';
+import { documentCatalogApi, documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { CutPicker } from '../components/CutPicker';
 import { apiErrorMessage } from '../utils/apiError';
-import { useAuth, canEditDocument } from '../hooks/useAuth';
+import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
-import { documentPath } from '../utils/documentPaths';
-import type { Document } from '../types';
+import { documentEditPath, documentPath } from '../utils/documentPaths';
+import type { CatalogEdition, Document } from '../types';
+import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
+import { catalogVersion, sameCatalogVersion } from '../utils/catalogVersion';
 import './DocumentForm.css';
 
 export const DocumentForm: React.FC = () => {
@@ -32,6 +34,14 @@ export const DocumentForm: React.FC = () => {
   // published_at, reject_reason и т.д.), которых нет в title/markdownContent.
   const [doc, setDoc] = useState<Document | null>(null);
   const [isReviewActionPending, setIsReviewActionPending] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogDirty, setCatalogDirty] = useState(false);
+  const [catalogBasis, setCatalogBasis] = useState<CatalogEdition>();
+  const editorial = canEdit(user) && doc?.author_nickname === '';
+  const textDirty = Boolean(
+    doc && (doc.title !== title || doc.markdown_content !== markdownContent),
+  );
+
   // MarkdownEditor держит value в своём состоянии и не отдаёт наружу ref на
   // textarea, но сама обёртка вокруг него — наша: querySelector достаёт
   // внутренний <textarea> через границу компонента, без правки MarkdownEditor.tsx.
@@ -79,6 +89,8 @@ export const DocumentForm: React.FC = () => {
           },
         );
         setDoc(response.data);
+        setTitle(response.data.title);
+        setMarkdownContent(response.data.markdown_content);
         toast.success(t('form.draftSaved'));
         // Update() на сервере молча откатывает «на_рассмотрении» в
         // «черновик» при любой правке тела — интерфейс обязан сказать об
@@ -90,6 +102,7 @@ export const DocumentForm: React.FC = () => {
           setNotice('form.changed');
           return;
         }
+        if (editorial) return;
         navigate(documentPath(response.data));
       } else {
         const response = await documentsApi.create({
@@ -97,7 +110,11 @@ export const DocumentForm: React.FC = () => {
           markdown_content: markdownContent,
         });
         toast.success(t('form.draftSaved'));
-        navigate(documentPath(response.data));
+        navigate(
+          canEdit(user) && !response.data.author_nickname
+            ? documentEditPath(response.data)
+            : documentPath(response.data),
+        );
       }
     } catch (err: unknown) {
       setFailure({ cause: err, key: isEdit ? 'form.saveFailed' : 'form.createFailed' });
@@ -107,12 +124,29 @@ export const DocumentForm: React.FC = () => {
   };
 
   const handleSubmitForReview = async () => {
-    if (!slug) return;
+    if (!slug || (editorial && (textDirty || catalogDirty))) return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
-      const response = await documentsApi.submit({ nickname, slug });
+      let response;
+      if (editorial && doc) {
+        const { data: current } = await documentCatalogApi.edition(doc.id, 'draft');
+        if (doc.text_version && current.text_version !== doc.text_version) {
+          setFailure({ key: 'catalog.draftChanged' });
+          return;
+        }
+        if (
+          current.needs_review ||
+          (catalogOpen && catalogBasis && !sameCatalogVersion(current, catalogBasis))
+        ) {
+          setFailure({ key: 'catalog.reviewNeeded' });
+          return;
+        }
+        response = await documentsApi.submit({ nickname, slug }, catalogVersion(current));
+      } else {
+        response = await documentsApi.submit({ nickname, slug });
+      }
       setDoc(response.data);
       toast.success(
         response.data.review_status === 'на_рассмотрении'
@@ -216,7 +250,6 @@ export const DocumentForm: React.FC = () => {
 
   // Кнопка отправки на проверку не показывается, пока разбор уже стоит в
   // очереди — второй раз отправлять там нечего.
-  const editorial = doc?.author_nickname === '' && user?.role !== 'reader';
   const showSubmitForReview = isEdit && doc && doc.review_status !== 'на_рассмотрении';
   const showUnpublish = isEdit && doc && !!doc.published_at;
 
@@ -246,7 +279,7 @@ export const DocumentForm: React.FC = () => {
             <button
               type="button"
               className="submit-button"
-              disabled={isReviewActionPending}
+              disabled={isReviewActionPending || (editorial && (textDirty || catalogDirty))}
               onClick={() => void handleSubmitForReview()}
             >
               {isReviewActionPending
@@ -269,6 +302,37 @@ export const DocumentForm: React.FC = () => {
             >
               {isReviewActionPending ? t('form.unpublishing') : t('form.unpublish')}
             </button>
+          )}
+        </div>
+      )}
+
+      {editorial && doc && (
+        <div>
+          {textDirty && <p>{t('catalog.saveText')}</p>}
+          {!catalogOpen && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={textDirty}
+              onClick={() => setCatalogOpen(true)}
+            >
+              {t('catalog.markup')}
+            </button>
+          )}
+          {catalogOpen && (
+            <DocumentCatalogEditor
+              key={doc.id}
+              id={doc.id}
+              edition="draft"
+              disabled={textDirty || isSaving || isReviewActionPending}
+              sourceVersion={doc.text_version}
+              onCancel={() => {
+                setCatalogOpen(false);
+                setCatalogBasis(undefined);
+              }}
+              onDirtyChange={setCatalogDirty}
+              onEditionChange={setCatalogBasis}
+            />
           )}
         </div>
       )}

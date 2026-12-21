@@ -2,11 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { documentsApi } from '../services/api';
-import type { Document, DocumentRejectReason } from '../types';
+import { documentCatalogApi, documentsApi } from '../services/api';
+import type { CatalogEdition, Document, DocumentRejectReason } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { DOCUMENT_REJECT_LABEL, documentRejectLabel } from '../utils/documentLabels';
 import { documentPath } from '../utils/documentPaths';
+import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
+import { catalogVersion, sameCatalogVersion } from '../utils/catalogVersion';
 import './DocumentReviewQueue.css';
 
 type ListState =
@@ -14,8 +16,19 @@ type ListState =
   | { status: 'ok'; items: Document[] }
   | { status: 'error'; cause: unknown };
 
-function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Document) => void }) {
+function QueueRow({
+  doc,
+  onResolved,
+  onRefresh,
+}: {
+  doc: Document;
+  onResolved: (updated: Document) => void;
+  onRefresh: () => void;
+}) {
   const { t, i18n } = useTranslation('articles');
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogDirty, setCatalogDirty] = useState(false);
+  const [catalogBasis, setCatalogBasis] = useState<CatalogEdition>();
   const [reason, setReason] = useState<DocumentRejectReason | ''>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
@@ -26,10 +39,23 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
   const key = { nickname: doc.author_nickname || undefined, slug: doc.slug };
 
   const handleApprove = async () => {
+    if (catalogDirty) return;
     setIsSubmitting(true);
     setFailure(undefined);
     try {
-      const response = await documentsApi.approve(key);
+      const { data: current } = await documentCatalogApi.edition(doc.id, 'draft');
+      if (
+        current.text_version !== doc.text_version ||
+        current.review_status !== doc.review_status
+      ) {
+        setFailure({ key: 'catalog.draftChanged' });
+        return;
+      }
+      if (current.needs_review || (catalogBasis && !sameCatalogVersion(current, catalogBasis))) {
+        setFailure({ key: 'catalog.reviewNeeded' });
+        return;
+      }
+      const response = await documentsApi.approve(key, catalogVersion(current));
       toast.success(t('review.approved'));
       onResolved(response.data);
     } catch (err: unknown) {
@@ -73,13 +99,46 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
         </Link>
       </div>
 
-      {error && <div className="document-review-error">{error}</div>}
+      {error && (
+        <div role="alert" className="document-review-error">
+          {error}
+        </div>
+      )}
+      {failure?.key === 'catalog.draftChanged' && (
+        <button type="button" className="btn btn-secondary" onClick={onRefresh}>
+          {t('catalog.refreshQueue')}
+        </button>
+      )}
+
+      {!catalogOpen && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setCatalogOpen(true)}
+          disabled={isSubmitting}
+        >
+          {t('catalog.markup')}
+        </button>
+      )}
+      {catalogOpen && (
+        <DocumentCatalogEditor
+          id={doc.id}
+          edition="draft"
+          disabled={isSubmitting}
+          onCancel={() => {
+            setCatalogOpen(false);
+            setCatalogBasis(undefined);
+          }}
+          onDirtyChange={setCatalogDirty}
+          onEditionChange={setCatalogBasis}
+        />
+      )}
 
       <div className="document-review-actions">
         <button
           type="button"
           className="btn btn-primary"
-          disabled={isSubmitting}
+          disabled={isSubmitting || catalogDirty || (catalogOpen && !catalogBasis)}
           onClick={() => void handleApprove()}
         >
           {t('review.approve')}
@@ -101,7 +160,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={isSubmitting || !reason}
+          disabled={isSubmitting || !reason || catalogDirty}
           onClick={() => void handleReject()}
         >
           {t('review.reject')}
@@ -120,6 +179,7 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
  */
 export const DocumentReviewQueue: React.FC = () => {
   const { t } = useTranslation('articles');
+  const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<ListState>({ status: 'loading' });
 
   useEffect(() => {
@@ -140,7 +200,7 @@ export const DocumentReviewQueue: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh]);
 
   const handleResolved = (id: number) => {
     // Разобранная запись выходит из очереди сама по себе — approve/reject не
@@ -170,7 +230,12 @@ export const DocumentReviewQueue: React.FC = () => {
       {!isLoading && !loadError && items.length > 0 && (
         <ul className="document-review-list">
           {items.map((doc) => (
-            <QueueRow key={doc.id} doc={doc} onResolved={(updated) => handleResolved(updated.id)} />
+            <QueueRow
+              key={`${doc.id}:${doc.text_version}`}
+              doc={doc}
+              onResolved={(updated) => handleResolved(updated.id)}
+              onRefresh={() => setRefresh((current) => current + 1)}
+            />
           ))}
         </ul>
       )}

@@ -2,11 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { documentsApi } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { canEdit, useAuth } from '../hooks/useAuth';
 import type { Document } from '../types';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentPath } from '../utils/documentPaths';
 import { documentOriginLabel } from '../utils/documentLabels';
+import { DocumentCatalogDictionaries } from '../components/DocumentCatalogDictionaries';
 import './DocumentList.css';
 
 export const DocumentList: React.FC = () => {
@@ -17,7 +18,7 @@ export const DocumentList: React.FC = () => {
   const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   // Собрать и опубликовать свой разбор может любой вошедший, не только
   // персонал — mayEditDocument на сервере решает по нику-снимку (задача 11).
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const editable = isAuthenticated;
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export const DocumentList: React.FC = () => {
         </div>
       )}
 
+      {canEdit(user) && <DocumentCatalogDictionaries />}
       {documents.length === 0 ? (
         <div className="empty-state">
           <p>{t('listEmpty')}</p>

@@ -653,6 +653,7 @@ export type DocumentRejectReason =
   | 'нарушает_закон';
 
 export interface Document {
+  text_version?: string;
   id: number;
   /** Ключ адреса ВМЕСТЕ с `author_nickname` (см. `utils/documentPaths.ts`),
    *  не украшение, как `Work.slug`: сервер лепит его из заглавия и замора-
@@ -1611,3 +1612,86 @@ export type CreateMarginNote =
     }
   | { target: 'chapter'; chapter_id: number; body: string }
   | { target: 'work'; body: string };
+
+export interface CatalogTerm {
+  slug: string;
+  title: string;
+}
+
+export interface CatalogSection extends CatalogTerm {
+  id: number;
+  position: number;
+}
+
+export interface CatalogConcept extends CatalogTerm {
+  id: number;
+}
+
+export interface CatalogAssignment {
+  concept_id: number;
+  is_primary: boolean;
+  question: string;
+  heading_id: string;
+}
+
+export interface CatalogConceptAssignment extends CatalogConcept, CatalogAssignment {
+  needs_heading?: boolean;
+}
+
+export interface CatalogHeading {
+  id: string;
+  title: string;
+  level: number;
+}
+
+export interface CatalogLinks {
+  sections: CatalogSection[];
+  concepts: CatalogConceptAssignment[];
+}
+
+export interface CatalogVersion {
+  publication_revision: number;
+  text_version: string;
+  published_version: number;
+  draft_version?: number;
+}
+
+export type CatalogEditionName = 'draft' | 'published';
+
+export interface CatalogEdition extends CatalogLinks, CatalogVersion {
+  edition: CatalogEditionName;
+  title: string;
+  headings: CatalogHeading[];
+  has_draft?: boolean;
+  needs_review?: boolean;
+  published?: CatalogLinks;
+  review_status?: string;
+}
+
+export interface CatalogEditionUpdate extends CatalogVersion {
+  section_ids: number[];
+  concepts: CatalogAssignment[];
+  review_status?: string;
+}
+
+export interface PublicCatalogLinks {
+  sections: CatalogTerm[];
+  concepts: (CatalogTerm & Omit<CatalogAssignment, 'concept_id'>)[];
+}
+
+export interface CatalogItem extends PublicCatalogLinks {
+  id: number;
+  slug: string;
+  author_nickname: string;
+  title: string;
+  published_at: string;
+}
+
+export interface PublicDocumentCatalog {
+  all_count: number;
+  total: number;
+  sections: (CatalogTerm & { count: number })[];
+  concepts: (CatalogTerm & { count: number })[];
+  index_links: CatalogTerm[];
+  items: CatalogItem[];
+}

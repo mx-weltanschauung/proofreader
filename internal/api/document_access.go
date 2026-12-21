@@ -84,7 +84,9 @@ func documentVisibleTo(claims *auth.Claims, d *models.Document) (status int, mes
 // читателям, испортить её нельзя.
 func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document {
 	if mayReadDraft(claims, d) {
-		return d
+		shown := *d
+		shown.TextVersion = documentEditionVersion(d, documentEditionDraft)
+		return &shown
 	}
 	shown := *d
 	shown.Title = d.PublishedTitle
