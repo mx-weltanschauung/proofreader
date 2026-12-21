@@ -100,6 +100,14 @@ describe('DocumentReviewQueue', () => {
     );
   });
 
+  it('просит перечитать статью при конфликте решения', async () => {
+    vi.mocked(documentsApi.approve).mockRejectedValue({ response: { status: 409 } });
+    renderQueue();
+    await userEvent.click(await screen.findByRole('button', { name: /принять/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/черновик изменился/i);
+    expect(screen.getByRole('button', { name: 'Обновить очередь' })).toBeInTheDocument();
+  });
+
   it('открывает рабочую разметку и отменяет её без публикации', async () => {
     renderQueue();
     await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));

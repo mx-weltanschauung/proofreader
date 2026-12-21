@@ -216,9 +216,7 @@ func (h *DocumentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(documentForViewer(claims, document))
+	writeJSONStatus(w, http.StatusCreated, documentForViewer(claims, document))
 }
 
 func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -289,8 +287,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(documentForViewer(claims, document))
+	writeJSON(w, documentForViewer(claims, document))
 }
 
 // uniqueIDs убирает повторы, сохраняя порядок первого появления: тело может

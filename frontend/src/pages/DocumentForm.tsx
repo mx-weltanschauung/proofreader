@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { documentCatalogApi, documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { CutPicker } from '../components/CutPicker';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
@@ -154,7 +154,11 @@ export const DocumentForm: React.FC = () => {
           : t('form.published'),
       );
     } catch (err: unknown) {
-      setFailure({ cause: err, key: editorial ? 'form.publishFailed' : 'form.submitFailed' });
+      if (editorial && apiErrorStatus(err) === 409) {
+        setFailure({ key: 'catalog.conflict' });
+      } else {
+        setFailure({ cause: err, key: editorial ? 'form.publishFailed' : 'form.submitFailed' });
+      }
     } finally {
       setIsReviewActionPending(false);
     }

@@ -79,17 +79,23 @@ export function DocumentToc({
 
     // Длительность чтения может перенести кнопки на второй ряд, а загрузка
     // шрифта — изменить ширину колонки и положение заголовков.
+    // У прямой ссылки место задаёт заголовок. Восстановление пиксельной
+    // позиции этой записи истории может сработать позже загрузки статьи.
+    window.history.scrollRestoration = 'manual';
     let cancelled = false;
-    let frame = requestAnimationFrame(() => {
-      const fonts = document.fonts;
-      if (fonts?.status !== 'loading') {
-        jump(target);
-        return;
+    let frame = 0;
+    const queueJump = () => {
+      if (!cancelled) {
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => jump(target));
+        });
       }
-      void fonts.ready.then(() => {
-        if (!cancelled) frame = requestAnimationFrame(() => jump(target));
-      });
-    });
+    };
+    if (document.fonts?.status === 'loading') {
+      void document.fonts.ready.then(queueJump);
+    } else {
+      queueJump();
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);

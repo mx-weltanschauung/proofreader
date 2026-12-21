@@ -201,11 +201,6 @@ export const DocumentList: React.FC = () => {
               className={conceptsOpen ? 'is-open' : undefined}
             >
               <h2>{t('catalog.conceptsInCatalog')}</h2>
-              {concept && (
-                <Link to={documentCatalogPath({ section })} onClick={filter}>
-                  {t('catalog.clear')}
-                </Link>
-              )}
               <ul>
                 {catalog?.concepts.map(({ slug, title, count }) => (
                   <li key={slug}>
@@ -230,7 +225,7 @@ export const DocumentList: React.FC = () => {
           >
             {selected?.title ?? t('catalog.results')}
           </h2>
-          {selected && (
+          {concept && current && (
             <Link to={documentCatalogPath({ section })} onClick={filter}>
               {t('catalog.clear')}
             </Link>

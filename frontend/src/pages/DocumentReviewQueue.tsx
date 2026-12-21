@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { documentCatalogApi, documentsApi } from '../services/api';
 import type { CatalogEdition, Document, DocumentRejectReason } from '../types';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { DOCUMENT_REJECT_LABEL, documentRejectLabel } from '../utils/documentLabels';
 import { documentPath } from '../utils/documentPaths';
 import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
@@ -59,7 +59,11 @@ function QueueRow({
       toast.success(t('review.approved'));
       onResolved(response.data);
     } catch (err: unknown) {
-      setFailure({ cause: err, key: 'review.approveFailed' });
+      if (apiErrorStatus(err) === 409) {
+        setFailure({ key: 'catalog.draftChanged' });
+      } else {
+        setFailure({ cause: err, key: 'review.approveFailed' });
+      }
     } finally {
       setIsSubmitting(false);
     }

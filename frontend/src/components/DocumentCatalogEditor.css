@@ -1,15 +1,18 @@
 .document-catalog-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--spacing-md, 1rem);
   margin-block: 1rem;
   padding: clamp(0.75rem, 3vw, 1.25rem);
   border: 1px solid var(--color-border);
   border-radius: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .document-catalog-editor fieldset {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -24,6 +27,7 @@
 
 .document-catalog-editor label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   margin-block: 0.5rem;
 }
@@ -36,7 +40,12 @@
 }
 
 .document-catalog-editor :is(input, select, textarea) {
+  min-width: 0;
   max-width: 100%;
+}
+
+.document-catalog-editor :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
 }
 
 .document-catalog-choices {
