@@ -1,52 +1,65 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi } from '../services/api';
+import { documentCatalogApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
-import type { Document } from '../types';
+import type { CatalogItem, PublicDocumentCatalog } from '../types';
 import { DocumentList } from './DocumentList';
 
 vi.mock('../services/api', () => ({
-  documentsApi: { list: vi.fn() },
+  documentCatalogApi: { list: vi.fn(), sections: vi.fn(), concepts: vi.fn() },
 }));
 
 function ok<T>(data: T): Promise<AxiosResponse<T>> {
   return Promise.resolve({ data } as unknown as AxiosResponse<T>);
 }
 
-function document(over: Partial<Document> = {}): Document {
+function document(over: Partial<CatalogItem> = {}): CatalogItem {
   return {
     id: 1,
-    slug: 'o-gosudarstve-i-revolyutsii',
+    slug: 'example',
     title: 'О государстве и революции',
-    markdown_content: '',
-    owner_id: 1,
     author_nickname: 'читатель',
-    published_title: '',
-    published_markdown: '',
     published_at: '2026-09-19T00:00:00Z',
-    was_published: true,
-    review_status: 'одобрено',
-    created_at: '2026-09-01T00:00:00Z',
-    updated_at: '2026-09-19T00:00:00Z',
+    sections: [],
+    concepts: [],
     ...over,
   };
 }
 
-function renderList() {
+function catalog(
+  items: CatalogItem[] = [],
+  extra?: Partial<PublicDocumentCatalog>,
+): PublicDocumentCatalog {
+  return {
+    all_count: items.length,
+    total: items.length,
+    items,
+    sections: [],
+    concepts: [],
+    index_links: [],
+    ...extra,
+  };
+}
+
+function Back() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Назад по истории</button>;
+}
+
+function renderList(path = '/documents') {
   return render(
-    <MemoryRouter initialEntries={['/documents']}>
+    <MemoryRouter initialEntries={[path]}>
       <DocumentList />
+      <Back />
     </MemoryRouter>,
   );
 }
 
 describe('DocumentList', () => {
   beforeEach(() => {
-    vi.mocked(documentsApi.list)
-      .mockReset()
-      .mockReturnValue(ok([] as Document[]));
+    vi.mocked(documentCatalogApi.list).mockReset().mockReturnValue(ok(catalog()));
     useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
   });
 
@@ -66,14 +79,15 @@ describe('DocumentList', () => {
     // documentsApi.list отдаёт разбор с published_at на день позже created_at;
     // на карточке обязана стоять дата ПУБЛИКАЦИИ: витрина показывает, когда
     // разбор вышел к читателю, а не когда автор завёл черновик.
-    vi.mocked(documentsApi.list).mockReturnValue(
-      ok([
-        document({
-          author_nickname: 'чтец',
-          created_at: '2026-09-01T00:00:00Z',
-          published_at: '2026-09-19T00:00:00Z',
-        }),
-      ]),
+    vi.mocked(documentCatalogApi.list).mockReturnValue(
+      ok(
+        catalog([
+          document({
+            author_nickname: 'чтец',
+            published_at: '2026-09-19T00:00:00Z',
+          }),
+        ]),
+      ),
     );
 
     renderList();
@@ -86,8 +100,8 @@ describe('DocumentList', () => {
   });
 
   it('показывает разборы ссылками, построенными documentPath', async () => {
-    vi.mocked(documentsApi.list).mockReturnValue(
-      ok([document({ author_nickname: 'чтец', slug: 'razbor' })]),
+    vi.mocked(documentCatalogApi.list).mockReturnValue(
+      ok(catalog([document({ author_nickname: 'чтец', slug: 'razbor' })])),
     );
 
     renderList();
@@ -111,4 +125,94 @@ describe('DocumentList', () => {
       '/documents/new',
     );
   });
+});
+
+it('показывает четвёртое выбранное понятие и связывает вопрос с публикацией', async () => {
+  const concepts = ['Первое', 'Второе', 'Третье', 'Четвёртое'].map((title, index) => ({
+    slug: `term-${index}`,
+    title,
+    question: index === 3 ? 'Что здесь разобрано?' : '',
+    heading_id: index === 3 ? 'section-Ответ' : '',
+    is_primary: false,
+  }));
+  vi.mocked(documentCatalogApi.list).mockReturnValue(
+    ok(
+      catalog([document({ author_nickname: '', concepts })], {
+        concepts: concepts.map(({ slug, title }) => ({ slug, title, count: 1 })),
+      }),
+    ),
+  );
+  renderList('/documents?concept=term-3');
+  const card = await screen.findByRole('article');
+  expect(within(card).getByRole('link', { name: 'Четвёртое' })).toBeInTheDocument();
+  expect(within(card).getByText('Что здесь разобрано?')).toBeInTheDocument();
+  expect(within(card).getByRole('link', { name: /читать с\sэтого места/i })).toHaveAttribute(
+    'href',
+    '/documents/example?edition=published#section-%D0%9E%D1%82%D0%B2%D0%B5%D1%82',
+  );
+  expect(card.querySelector('a a, strong')).toBeNull();
+  fireEvent.click(within(card).getByRole('button', { name: /ещё 1/i }));
+  expect(within(card).getByRole('link', { name: 'Третье' })).toBeInTheDocument();
+});
+
+it('сбрасывает понятие при смене раздела и возвращает фильтры из истории', async () => {
+  vi.mocked(documentCatalogApi.list).mockImplementation((params) =>
+    ok(
+      catalog([document()], {
+        sections: [{ slug: 'new', title: 'Другой раздел', count: 1 }],
+        concepts: [{ slug: 'term', title: 'Понятие', count: 1 }],
+        total: params?.section === 'new' ? 100 : 1,
+      }),
+    ),
+  );
+  renderList('/documents?section=old&concept=term&offset=2');
+  fireEvent.click(await screen.findByRole('link', { name: /другой раздел/i }));
+  await waitFor(() =>
+    expect(documentCatalogApi.list).toHaveBeenLastCalledWith({
+      section: 'new',
+      concept: undefined,
+      offset: undefined,
+    }),
+  );
+  fireEvent.click(await screen.findByRole('link', { name: 'Дальше' }));
+  await waitFor(() =>
+    expect(documentCatalogApi.list).toHaveBeenLastCalledWith({
+      section: 'new',
+      concept: undefined,
+      offset: '50',
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Назад по истории' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Назад по истории' }));
+  await waitFor(() =>
+    expect(documentCatalogApi.list).toHaveBeenLastCalledWith({
+      section: 'old',
+      concept: 'term',
+      offset: '2',
+    }),
+  );
+});
+
+it('фокусирует результаты после выбора и отбрасывает запоздалый ответ', async () => {
+  let resolveSlow: (response: AxiosResponse<PublicDocumentCatalog>) => void = () => {};
+  const old = new Promise<AxiosResponse<PublicDocumentCatalog>>((resolve) => {
+    resolveSlow = resolve;
+  });
+  const data = (title: string) =>
+    catalog([document({ title })], {
+      sections: [
+        { slug: 'slow', title: 'Медленно', count: 1 },
+        { slug: 'fast', title: 'Быстро', count: 1 },
+      ],
+    });
+  vi.mocked(documentCatalogApi.list).mockImplementation(({ section }) =>
+    section === 'slow' ? old : ok(data(section === 'fast' ? 'Новая статья' : 'Все статьи')),
+  );
+  renderList();
+  fireEvent.click(await screen.findByRole('link', { name: /медленно/i }));
+  fireEvent.click(screen.getByRole('link', { name: /быстро/i }));
+  expect(await screen.findByRole('link', { name: 'Новая статья' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Список статей' })).toHaveFocus();
+  resolveSlow(await ok(data('Старый ответ')));
+  expect(screen.queryByText('Старый ответ')).not.toBeInTheDocument();
 });

@@ -167,5 +167,16 @@
   "catalog.saveFailed": "Не удалось сохранить разметку",
   "catalog.duplicateTitle": "Это название уже есть в словаре",
   "catalog.previous": "Назад",
-  "catalog.next": "Дальше"
+  "catalog.next": "Дальше",
+  "catalog.all": "Все",
+  "catalog.conceptsInCatalog": "Понятия в статьях",
+  "catalog.chooseConcept": "Выбрать понятие",
+  "catalog.clear": "Снять фильтр",
+  "catalog.reset": "Сбросить фильтры",
+  "catalog.emptyFilter": "По этим фильтрам статей нет",
+  "catalog.results": "Список статей",
+  "catalog.readAnswer": "Читать с этого места",
+  "catalog.more": "Ещё {{count}}",
+  "catalog.fewer": "Свернуть понятия",
+  "catalog.pages": "Страницы каталога"
 }

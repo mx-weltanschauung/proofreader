@@ -167,5 +167,16 @@
   "catalog.saveFailed": "Could not save classification",
   "catalog.duplicateTitle": "This title is already in the dictionary",
   "catalog.previous": "Previous",
-  "catalog.next": "Next"
+  "catalog.next": "Next",
+  "catalog.all": "All",
+  "catalog.conceptsInCatalog": "Concepts in articles",
+  "catalog.chooseConcept": "Choose a concept",
+  "catalog.clear": "Clear concept filter",
+  "catalog.reset": "Reset filters",
+  "catalog.emptyFilter": "No articles match these filters",
+  "catalog.results": "Article list",
+  "catalog.readAnswer": "Read from here",
+  "catalog.more": "{{count}} more",
+  "catalog.fewer": "Show fewer concepts",
+  "catalog.pages": "Catalog pages"
 }

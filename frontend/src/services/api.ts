@@ -9,6 +9,7 @@ import type {
   CatalogSection,
   CatalogVersion,
   PublicCatalogLinks,
+  PublicDocumentCatalog,
 } from '../types';
 import type {
   ReadLaterEntry,
@@ -550,6 +551,9 @@ export const documentsApi = {
 const catalogBase = '/document-catalog';
 
 export const documentCatalogApi = {
+  list: (params: { section?: string; concept?: string; offset?: string }) =>
+    api.get<PublicDocumentCatalog>(catalogBase, { params }),
+
   sections: () => api.get<CatalogSection[]>(`${catalogBase}/sections`),
   concepts: (q: string, offset = 0) =>
     api.get<CatalogConcept[]>(`${catalogBase}/concepts`, { params: { q, offset } }),
