@@ -128,6 +128,8 @@ function QueueRow({
         <DocumentCatalogEditor
           id={doc.id}
           edition="draft"
+          sourceVersion={doc.text_version}
+          onReloadSource={onRefresh}
           disabled={isSubmitting}
           onCancel={() => {
             setCatalogOpen(false);
@@ -235,7 +237,7 @@ export const DocumentReviewQueue: React.FC = () => {
         <ul className="document-review-list">
           {items.map((doc) => (
             <QueueRow
-              key={`${doc.id}:${doc.text_version}`}
+              key={doc.id}
               doc={doc}
               onResolved={(updated) => handleResolved(updated.id)}
               onRefresh={() => setRefresh((current) => current + 1)}

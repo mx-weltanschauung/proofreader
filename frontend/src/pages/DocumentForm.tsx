@@ -78,8 +78,27 @@ export const DocumentForm: React.FC = () => {
     setMarkdownContent(value);
   };
 
+  const [isReloadingSource, setIsReloadingSource] = useState(false);
+  const reloadSource = async () => {
+    if (!slug || textDirty || isSaving || isReloadingSource) return;
+    const requestedEdits = { ...edits.current };
+    setIsReloadingSource(true);
+    setFailure(undefined);
+    try {
+      const { data } = await documentsApi.get({ nickname, slug });
+      setDoc(data);
+      if (requestedEdits.title === edits.current.title) setTitle(data.title);
+      if (requestedEdits.markdown === edits.current.markdown)
+        setMarkdownContent(data.markdown_content);
+    } catch (cause: unknown) {
+      setFailure({ key: 'loadFailed', cause });
+    } finally {
+      setIsReloadingSource(false);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (isSaving || isReviewActionPending) return;
+    if (isSaving || isReloadingSource || isReviewActionPending) return;
     if (!title.trim()) {
       setFailure({ key: 'form.needTitle' });
       return;
@@ -138,7 +157,8 @@ export const DocumentForm: React.FC = () => {
   };
 
   const handleSubmitForReview = async () => {
-    if (!slug || isSaving || (editorial && (textDirty || catalogDirty))) return;
+    if (!slug || isSaving || isReloadingSource || (editorial && (textDirty || catalogDirty)))
+      return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
@@ -344,8 +364,9 @@ export const DocumentForm: React.FC = () => {
               key={doc.id}
               id={doc.id}
               edition="draft"
-              disabled={textDirty || isSaving || isReviewActionPending}
+              disabled={textDirty || isSaving || isReloadingSource || isReviewActionPending}
               sourceVersion={doc.text_version}
+              onReloadSource={() => void reloadSource()}
               onCancel={() => {
                 setCatalogOpen(false);
                 setCatalogBasis(undefined);

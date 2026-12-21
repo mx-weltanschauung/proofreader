@@ -33,6 +33,7 @@ const DEFAULT_HTML =
 
 interface DocumentViewFixtureOpts {
   edition?: 'draft' | 'published';
+  version?: string;
   catalog?: Awaited<ReturnType<typeof documentsApi.view>>['data']['catalog'];
   html_content?: string;
   cut?: ReturnType<typeof vi.fn>;
@@ -51,6 +52,7 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
       ok({
         id: 5,
         edition: opts.edition,
+        version: opts.version,
         catalog: opts.catalog,
         slug: 'razbor',
         title: 'Разбор',
@@ -158,7 +160,7 @@ it('позволяет редактору размечать публикаци�
   vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
   vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
   renderViewWith(
-    { edition: 'published', author_nickname: 'автор', owner_id: 2 },
+    { edition: 'published', version: 'published', author_nickname: 'автор', owner_id: 2 },
     '/documents/автор/razbor',
   );
   await userEvent.click(
@@ -710,4 +712,42 @@ it('ведёт к единственному авторскому заголов
   answer.focus();
   fireEvent.click(answer);
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Один ответ' })).toHaveFocus());
+});
+
+it('блокирует разметку новой публикации, пока показан прежний текст', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    ok({
+      edition: 'published',
+      title: 'Новая публикация',
+      text_version: 'new',
+      publication_revision: 2,
+      published_version: 0,
+      sections: [],
+      concepts: [],
+      headings: [],
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  renderViewWith({ edition: 'published', version: 'old', html_content: '<p>Прежний текст</p>' });
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Изменить разметку публикации' }),
+  );
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+  expect(screen.getByText('Прежний текст')).toBeInTheDocument();
+  const shown = vi.mocked(documentsApi.view).mock.results[0].value as ReturnType<
+    typeof documentsApi.view
+  >;
+  vi.mocked(documentsApi.view).mockImplementation(async () => {
+    const { data } = await shown;
+    return {
+      data: { ...data, version: 'new', html_content: '<p>Новый текст</p>' },
+    } as AxiosResponse<typeof data>;
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Загрузить актуальный текст' }));
+  expect(await screen.findByText('Новый текст')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
+  );
 });

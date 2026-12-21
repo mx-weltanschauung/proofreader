@@ -339,6 +339,8 @@ export const DocumentView: React.FC = () => {
           <DocumentCatalogEditor
             id={document.id}
             edition="published"
+            sourceVersion={document.version}
+            onReloadSource={() => setCatalogRefresh((current) => current + 1)}
             onCancel={() => setCatalogKey(undefined)}
             onSaved={() => {
               setCatalogKey(undefined);

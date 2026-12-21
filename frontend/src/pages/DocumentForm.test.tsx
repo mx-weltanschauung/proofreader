@@ -313,3 +313,35 @@ it.each([
     );
   },
 );
+
+it('блокирует разметку черновика, если форма показывает предыдущую редакцию', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  const old = doc({ author_nickname: '', text_version: 'old' });
+  vi.mocked(documentsApi.get)
+    .mockReset()
+    .mockReturnValueOnce(ok(old))
+    .mockReturnValue(ok({ ...old, text_version: 'new', markdown_content: 'Новый текст' }));
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    ok({
+      edition: 'draft',
+      title: old.title,
+      text_version: 'new',
+      publication_revision: 0,
+      draft_version: 0,
+      published_version: 0,
+      sections: [],
+      concepts: [],
+      headings: [],
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  renderEdit('/documents/razbor-o-chernyshevskom/edit');
+  await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Загрузить актуальный текст' }));
+  expect(await screen.findByDisplayValue('Новый текст')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
+  );
+});

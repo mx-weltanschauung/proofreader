@@ -16,11 +16,12 @@ import './DocumentCatalogEditor.css';
 interface Props {
   id: number;
   edition: CatalogEditionName;
-  sourceVersion?: string;
+  sourceVersion: string | undefined;
+  onReloadSource?: () => void;
   disabled?: boolean;
   onCancel: () => void;
   onSaved?: (edition: CatalogEdition) => void;
-  onEditionChange?: (edition: CatalogEdition) => void;
+  onEditionChange?: (edition: CatalogEdition | undefined) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -55,6 +56,7 @@ export function DocumentCatalogEditor({
   edition,
   disabled = false,
   sourceVersion,
+  onReloadSource,
   onCancel,
   onSaved,
   onDirtyChange,
@@ -72,6 +74,13 @@ export function DocumentCatalogEditor({
   const [searchFailed, setSearchFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const dirty = useRef(false);
+  const [reload, setReload] = useState(0);
+  const [conflicted, setConflicted] = useState(false);
+  const visibleVersion = latest ?? basis;
+  const sourceMismatch = Boolean(visibleVersion && visibleVersion.text_version !== sourceVersion);
+  const canSave = Boolean(basis && !sourceMismatch && !conflicted && !latest && !disabled && !busy);
+  const canCompare = latest && !sourceMismatch && !disabled && !busy;
+  const readyEdition = !sourceMismatch && !conflicted && !latest ? basis : undefined;
 
   const changed = (value: boolean) => {
     dirty.current = value;
@@ -93,6 +102,7 @@ export function DocumentCatalogEditor({
         setSectionIDs(data.sections.map(({ id }) => id));
         setConcepts(data.concepts);
         setLatest(undefined);
+        setConflicted(false);
         setError('');
       })
       .catch((cause: unknown) => {
@@ -102,7 +112,7 @@ export function DocumentCatalogEditor({
     return () => {
       active = false;
     };
-  }, [id, edition, sourceVersion]);
+  }, [id, edition, sourceVersion, reload]);
 
   useEffect(() => {
     let active = true;
@@ -126,8 +136,8 @@ export function DocumentCatalogEditor({
   }, [prefix]);
 
   useEffect(() => {
-    if (basis) onEditionChange?.(basis);
-  }, [basis, onEditionChange]);
+    onEditionChange?.(readyEdition);
+  }, [readyEdition, onEditionChange]);
 
   const modify = (next: CatalogConceptAssignment[]) => {
     setConcepts(next);
@@ -150,7 +160,7 @@ export function DocumentCatalogEditor({
   };
 
   const save = async () => {
-    if (!basis || latest || disabled) return;
+    if (!basis || !canSave) return;
     const { publication_revision, text_version, published_version, draft_version, review_status } =
       basis;
     setBusy(true);
@@ -184,7 +194,10 @@ export function DocumentCatalogEditor({
             ? 'catalog.denied'
             : 'catalog.saveFailed',
       );
-      if (status === 409) await getLatest();
+      if (status === 409) {
+        setConflicted(true);
+        await getLatest();
+      }
     } finally {
       setBusy(false);
     }
@@ -194,6 +207,25 @@ export function DocumentCatalogEditor({
     <section className="document-catalog-editor" aria-label={t('catalog.markup')}>
       <h2>{t('catalog.markup')}</h2>
       {error && <p role="alert">{t(error)}</p>}
+      {(sourceMismatch || (conflicted && !latest)) && (
+        <div>
+          {sourceMismatch && <p role="alert">{t('catalog.sourceChanged')}</p>}
+          {onReloadSource && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy || disabled}
+              onClick={() => {
+                if (dirty.current && !window.confirm(t('catalog.confirmReload'))) return;
+                setReload((value) => value + 1);
+                onReloadSource();
+              }}
+            >
+              {t('catalog.reloadText')}
+            </button>
+          )}
+        </div>
+      )}
       {!basis && !error && <p role="status">{t('loading')}</p>}
       {basis && (
         <>
@@ -209,35 +241,48 @@ export function DocumentCatalogEditor({
                   <SavedLinks links={latest.published} />
                 </details>
               )}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setConcepts(latest.concepts);
-                  setSectionIDs(latest.sections.map(({ id }) => id));
-                  setBasis(latest);
-                  setLatest(undefined);
-                  setError('');
-                  changed(false);
-                }}
-              >
-                {t('catalog.discardLocal')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setBasis(latest);
-                  setLatest(undefined);
-                  setError('');
-                  changed(true);
-                }}
-              >
-                {t('catalog.keepLocal')}
-              </button>
+              {canCompare && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setConcepts(latest.concepts);
+                    setSectionIDs(latest.sections.map(({ id }) => id));
+                    setBasis(latest);
+                    setLatest(undefined);
+                    setConflicted(false);
+                    setError('');
+                    changed(false);
+                  }}
+                >
+                  {t('catalog.discardLocal')}
+                </button>
+              )}
+              {canCompare && basis.text_version === latest.text_version && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setBasis(latest);
+                    setLatest(undefined);
+                    setConflicted(false);
+                    setError('');
+                    changed(true);
+                  }}
+                >
+                  {t('catalog.keepLocal')}
+                </button>
+              )}
             </div>
           )}
-          <fieldset disabled={busy || disabled}>
+          <fieldset
+            disabled={
+              busy ||
+              disabled ||
+              sourceMismatch ||
+              (latest !== undefined && basis.text_version !== latest.text_version)
+            }
+          >
             <legend>{t('catalog.sections')}</legend>
             {sections.length === 0 && <p>{t('catalog.noSections')}</p>}
             {sections.map((section) => (
@@ -258,7 +303,14 @@ export function DocumentCatalogEditor({
               </label>
             ))}
           </fieldset>
-          <fieldset disabled={busy || disabled}>
+          <fieldset
+            disabled={
+              busy ||
+              disabled ||
+              sourceMismatch ||
+              (latest !== undefined && basis.text_version !== latest.text_version)
+            }
+          >
             <legend>{t('catalog.concepts')}</legend>
             <label>
               {t('catalog.findConcept')}
@@ -387,9 +439,7 @@ export function DocumentCatalogEditor({
             type="button"
             className="btn btn-primary"
             disabled={
-              busy ||
-              disabled ||
-              Boolean(latest) ||
+              !canSave ||
               concepts.some(
                 ({ heading_id }) =>
                   heading_id && !basis.headings.some(({ id }) => id === heading_id),

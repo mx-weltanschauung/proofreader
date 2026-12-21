@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -106,6 +106,32 @@ describe('DocumentReviewQueue', () => {
     await userEvent.click(await screen.findByRole('button', { name: /принять/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/черновик изменился/i);
     expect(screen.getByRole('button', { name: 'Обновить очередь' })).toBeInTheDocument();
+  });
+
+  it('блокирует разметку, если в очереди показана прежняя редакция', async () => {
+    vi.mocked(documentCatalogApi.edition).mockReturnValue(
+      ok({
+        edition: 'draft',
+        title: 'Новая статья',
+        text_version: 'new',
+        publication_revision: 0,
+        draft_version: 0,
+        published_version: 0,
+        sections: [],
+        concepts: [],
+        headings: [],
+      }),
+    );
+    renderQueue();
+    await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));
+    expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+    vi.mocked(documentsApi.review).mockReturnValue(
+      ok([doc({ text_version: 'new', title: 'Новая статья' })]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Загрузить актуальный текст' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
+    );
   });
 
   it('открывает рабочую разметку и отменяет её без публикации', async () => {

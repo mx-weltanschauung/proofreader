@@ -35,7 +35,14 @@ it('выбирает понятие один раз и отправляет пу
   vi.mocked(documentCatalogApi.saveEdition).mockReturnValue(
     response({ ...version, draft_version: 1 }),
   );
-  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Пример' }));
   expect(screen.getByRole('button', { name: 'Пример' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Убрать' }));
@@ -55,7 +62,14 @@ it('сохраняет введённый вопрос при конфликте
     .mockReturnValueOnce(response(version))
     .mockReturnValueOnce(response({ ...version, published_version: 1, title: 'Новая статья' }));
   vi.mocked(documentCatalogApi.saveEdition).mockRejectedValue({ response: { status: 409 } });
-  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
   fireEvent.click(await screen.findByRole('button', { name: 'Пример' }));
   const question = screen.getByRole('textbox', { name: 'Какой вопрос разбирает статья?' });
   fireEvent.change(question, { target: { value: '<b>Вопрос</b>' } });
@@ -67,7 +81,45 @@ it('сохраняет введённый вопрос при конфликте
 
 it('показывает отказ доступа', async () => {
   vi.mocked(documentCatalogApi.edition).mockRejectedValue({ response: { status: 403 } });
-  render(<DocumentCatalogEditor id={7} edition="draft" onCancel={() => {}} />);
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
   expect(await screen.findByRole('alert')).toHaveTextContent(/нет доступа/);
   expect(screen.queryByRole('button', { name: 'Сохранить разметку' })).not.toBeInTheDocument();
+});
+
+it('при конфликте другой редакции блокирует повторную отправку и сохраняет локальный вопрос', async () => {
+  vi.mocked(documentCatalogApi.edition)
+    .mockReset()
+    .mockReturnValueOnce(response(version))
+    .mockReturnValue(response({ ...version, text_version: 'new', title: 'Новый текст' }));
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(response([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(response([term]));
+  vi.mocked(documentCatalogApi.saveEdition)
+    .mockReset()
+    .mockRejectedValue({ response: { status: 409 } });
+  const props = { id: 7, edition: 'draft' as const, sourceVersion: 'version', onCancel: () => {} };
+  const editor = render(<DocumentCatalogEditor {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Пример' }));
+  const question = screen.getByRole('textbox', { name: 'Какой вопрос разбирает статья?' });
+  fireEvent.change(question, { target: { value: 'Свой вопрос' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить разметку' }));
+  expect(await screen.findByText('Новый текст')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Оставить мой выбор для правки' }),
+  ).not.toBeInTheDocument();
+  expect(question).toHaveValue('Свой вопрос');
+  editor.rerender(<DocumentCatalogEditor {...props} sourceVersion="new" />);
+  expect(
+    screen.queryByRole('button', { name: 'Оставить мой выбор для правки' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+  expect(question).toHaveValue('Свой вопрос');
+  fireEvent.click(screen.getByRole('button', { name: 'Заменить мой выбор сохранённым' }));
+  expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled();
 });
