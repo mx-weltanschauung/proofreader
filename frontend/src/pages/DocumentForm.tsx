@@ -68,7 +68,18 @@ export const DocumentForm: React.FC = () => {
     void loadDocument();
   }, [isEdit, nickname, slug]);
 
+  const edits = useRef({ title: 0, markdown: 0 });
+  const changeTitle = (value: string) => {
+    edits.current.title++;
+    setTitle(value);
+  };
+  const changeMarkdown = (value: string) => {
+    edits.current.markdown++;
+    setMarkdownContent(value);
+  };
+
   const handleSubmit = async () => {
+    if (isSaving || isReviewActionPending) return;
     if (!title.trim()) {
       setFailure({ key: 'form.needTitle' });
       return;
@@ -81,6 +92,7 @@ export const DocumentForm: React.FC = () => {
     try {
       if (isEdit && slug) {
         const wasQueued = doc?.review_status === 'на_рассмотрении';
+        const submittedEdits = { ...edits.current };
         const response = await documentsApi.update(
           { nickname, slug },
           {
@@ -88,9 +100,11 @@ export const DocumentForm: React.FC = () => {
             markdown_content: markdownContent,
           },
         );
+        const titleEdited = edits.current.title !== submittedEdits.title;
+        const markdownEdited = edits.current.markdown !== submittedEdits.markdown;
         setDoc(response.data);
-        setTitle(response.data.title);
-        setMarkdownContent(response.data.markdown_content);
+        if (!titleEdited) setTitle(response.data.title);
+        if (!markdownEdited) setMarkdownContent(response.data.markdown_content);
         toast.success(t('form.draftSaved'));
         // Update() на сервере молча откатывает «на_рассмотрении» в
         // «черновик» при любой правке тела — интерфейс обязан сказать об
@@ -102,7 +116,7 @@ export const DocumentForm: React.FC = () => {
           setNotice('form.changed');
           return;
         }
-        if (editorial) return;
+        if (editorial || titleEdited || markdownEdited) return;
         navigate(documentPath(response.data));
       } else {
         const response = await documentsApi.create({
@@ -124,7 +138,7 @@ export const DocumentForm: React.FC = () => {
   };
 
   const handleSubmitForReview = async () => {
-    if (!slug || (editorial && (textDirty || catalogDirty))) return;
+    if (!slug || isSaving || (editorial && (textDirty || catalogDirty))) return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
@@ -194,9 +208,9 @@ export const DocumentForm: React.FC = () => {
     if (textarea) {
       const start = textarea.selectionStart ?? markdownContent.length;
       const end = textarea.selectionEnd ?? start;
-      setMarkdownContent(markdownContent.slice(0, start) + tag + markdownContent.slice(end));
+      changeMarkdown(markdownContent.slice(0, start) + tag + markdownContent.slice(end));
     } else {
-      setMarkdownContent(markdownContent + tag);
+      changeMarkdown(markdownContent + tag);
     }
     setShowCutPicker(false);
   };
@@ -283,7 +297,9 @@ export const DocumentForm: React.FC = () => {
             <button
               type="button"
               className="submit-button"
-              disabled={isReviewActionPending || (editorial && (textDirty || catalogDirty))}
+              disabled={
+                isSaving || isReviewActionPending || (editorial && (textDirty || catalogDirty))
+              }
               onClick={() => void handleSubmitForReview()}
             >
               {isReviewActionPending
@@ -317,7 +333,7 @@ export const DocumentForm: React.FC = () => {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={textDirty}
+              disabled={textDirty || isSaving}
               onClick={() => setCatalogOpen(true)}
             >
               {t('catalog.markup')}
@@ -348,7 +364,7 @@ export const DocumentForm: React.FC = () => {
             type="text"
             id="title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => changeTitle(e.target.value)}
             required
             placeholder={t('form.titleExample')}
             className="title-input"
@@ -382,7 +398,7 @@ export const DocumentForm: React.FC = () => {
               previewDocumentCuts
               textareaLabel={t('form.markdown')}
               initialContent={markdownContent}
-              onChange={setMarkdownContent}
+              onChange={changeMarkdown}
               onSubmit={handleSubmit}
             />
           </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -254,3 +254,62 @@ it('показывает редактору разметку и сохраняе
   expect(documentCatalogApi.saveEdition).toHaveBeenCalledWith(7, 'draft', expect.anything());
   expect(documentsApi.submit).not.toHaveBeenCalled();
 });
+
+it.each([
+  { name: 'заглавие', titleChanged: true, markdownChanged: false },
+  { name: 'Markdown', titleChanged: false, markdownChanged: true },
+  { name: 'оба поля', titleChanged: true, markdownChanged: true },
+])(
+  'сохраняет новые правки в форме при задержанном ответе ($name)',
+  async ({ titleChanged, markdownChanged }) => {
+    useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+    const initial = doc({ author_nickname: '', text_version: 'initial' });
+    const saved = {
+      ...initial,
+      title: 'Отправленное заглавие',
+      markdown_content: 'Отправленный текст',
+      text_version: 'saved',
+    };
+    const newer = {
+      ...saved,
+      title: titleChanged ? 'Новое заглавие' : saved.title,
+      markdown_content: markdownChanged ? 'Новый текст' : saved.markdown_content,
+      text_version: 'newer',
+    };
+    vi.mocked(documentsApi.get).mockReturnValue(ok(initial));
+    let finishSave!: (value: AxiosResponse<Document>) => void;
+    vi.mocked(documentsApi.update)
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+      )
+      .mockReturnValueOnce(ok(newer));
+    renderEdit('/documents/razbor-o-chernyshevskom/edit');
+
+    const title = await screen.findByDisplayValue(initial.title);
+    const markdown = screen.getByRole('textbox', { name: 'Текст статьи (Markdown)' });
+    fireEvent.change(title, { target: { value: saved.title } });
+    fireEvent.change(markdown, { target: { value: saved.markdown_content } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    if (titleChanged) fireEvent.change(title, { target: { value: newer.title } });
+    if (markdownChanged) fireEvent.change(markdown, { target: { value: newer.markdown_content } });
+    finishSave(await ok(saved));
+
+    const save = await screen.findByRole('button', { name: 'Сохранить' });
+    expect(title).toHaveValue(newer.title);
+    expect(markdown).toHaveValue(newer.markdown_content);
+    expect(screen.getByText('Сначала сохраните текст статьи')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /разделы и\sпонятия/i })).toBeDisabled();
+
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Опубликовать' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: /разделы и\sпонятия/i })).toBeEnabled();
+    expect(documentsApi.update).toHaveBeenLastCalledWith(
+      { nickname: undefined, slug: initial.slug },
+      { title: newer.title, markdown_content: newer.markdown_content },
+    );
+  },
+);
