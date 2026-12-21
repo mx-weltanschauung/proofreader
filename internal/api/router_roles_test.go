@@ -47,6 +47,12 @@ const (
 // router.go (public/authRequired/staff/reader/admin), а не по догадке о
 // смысле маршрута.
 var routeAccess = map[string]access{
+	"GET /api/document-catalog/sections":                                                      accessStaff,
+	"POST /api/document-catalog/sections":                                                     accessStaff,
+	"PUT /api/document-catalog/sections/{id}":                                                 accessStaff,
+	"GET /api/document-catalog/concepts":                                                      accessStaff,
+	"POST /api/document-catalog/concepts":                                                     accessStaff,
+	"PUT /api/document-catalog/concepts/{id}":                                                 accessStaff,
 	"GET /api/help-requests/{id:[0-9]+}/case":                                                 accessPublic,
 	"POST /api/help-requests/{id:[0-9]+}/case":                                                accessReader,
 	"PUT /api/help-requests/{id:[0-9]+}/case/follow":                                          accessReader,

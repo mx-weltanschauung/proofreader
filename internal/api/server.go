@@ -191,6 +191,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// остальными обработчиками разбора выше: снятие с публикации и удаление
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
+	documentCatalog := &DocumentCatalogHandler{repo: repository.NewDocumentCatalogRepository(pool), renderer: markdownRenderer}
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
@@ -297,6 +298,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
+		WithDocumentCatalog(documentCatalog).
 		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters).WithDocuments(documentHandler)).
 		WithHelp(&HelpHandler{
 			store: repository.NewHelpRepository(pool), documents: documentRepo,

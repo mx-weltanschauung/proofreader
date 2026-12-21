@@ -31,18 +31,19 @@ type Router struct {
 	// и ничего не пишет, серверные каналы молчат: так собран роутер в тестах.
 	statsHandler *StatsHandler
 	// metrics — здоровье; nil — без метрик (тесты).
-	metrics               *metrics.Metrics
-	authHandler           *AuthHandler
-	workHandler           *WorkHandler
-	pageHandler           *PageHandler
-	chapterHandler        *ChapterHandler
-	documentHandler       *DocumentHandler
-	documentCutHandler    *DocumentCutHandler
-	documentReviewHandler *DocumentReviewHandler
-	userHandler           *UserHandler
-	exportHandler         *ExportHandler
-	editionHandler        *EditionHandler
-	shelfHandler          *ShelfHandler
+	metrics                *metrics.Metrics
+	authHandler            *AuthHandler
+	workHandler            *WorkHandler
+	pageHandler            *PageHandler
+	chapterHandler         *ChapterHandler
+	documentCatalogHandler *DocumentCatalogHandler
+	documentHandler        *DocumentHandler
+	documentCutHandler     *DocumentCutHandler
+	documentReviewHandler  *DocumentReviewHandler
+	userHandler            *UserHandler
+	exportHandler          *ExportHandler
+	editionHandler         *EditionHandler
+	shelfHandler           *ShelfHandler
 	// nil — маршруты зарегистрированы, вызов паникует (тесты роутера ловят это
 	// serveWithRecover), как у озвучки.
 	highlightHandler      *HighlightHandler
@@ -74,6 +75,11 @@ type Router struct {
 	siteHandler *SiteHandler
 	// staticArchiveHandler — вся читальня одним архивом (/help#offline).
 	staticArchiveHandler *StaticArchiveHandler
+}
+
+func (rt *Router) WithDocumentCatalog(h *DocumentCatalogHandler) *Router {
+	rt.documentCatalogHandler = h
+	return rt
 }
 
 func (rt *Router) WithTranslations(h *TranslationHandler) *Router {
@@ -747,6 +753,14 @@ func (rt *Router) Setup() *mux.Router {
 	// цена названа и закрыта списком reservedDocumentSlugs (document_slug.go):
 	// читательский разбор со слагом «view» недостижим, поэтому такой слаг не
 	// выдаётся вовсе. Тот же приём и тот же порядок у подборок ниже.
+	if catalog := rt.documentCatalogHandler; catalog != nil {
+		staff.HandleFunc("/document-catalog/sections", catalog.Sections).Methods("GET")
+		staff.HandleFunc("/document-catalog/sections", catalog.SaveSection).Methods("POST")
+		staff.HandleFunc("/document-catalog/sections/{id}", catalog.SaveSection).Methods("PUT")
+		staff.HandleFunc("/document-catalog/concepts", catalog.Concepts).Methods("GET")
+		staff.HandleFunc("/document-catalog/concepts", catalog.SaveConcept).Methods("POST")
+		staff.HandleFunc("/document-catalog/concepts/{id}", catalog.SaveConcept).Methods("PUT")
+	}
 	public.HandleFunc("/documents", rt.documentHandler.List).Methods("GET")
 	public.HandleFunc("/documents/{slug}/view", rt.documentHandler.View).Methods("GET")
 	public.HandleFunc("/documents/{slug}/view/download", rt.documentHandler.Download).Methods("GET")
