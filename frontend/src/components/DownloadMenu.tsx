@@ -24,15 +24,17 @@ const PROOFREADING_FORMAT = 'proofreading';
 const REMEMBERED_FORMAT = 'download-format';
 
 interface DownloadMenuProps {
+  formats?: readonly (typeof FORMATS)[number]['id'][];
   electronic?: boolean;
-  /** Путь маршрута скачивания без параметра format. */
+  /** Адрес скачивания без параметра format. */
   href: string;
   label?: string;
   risHref?: string;
   /** Есть звук — отдельный пункт, плейлист .m3u. Запоминание формата на него
    *  не распространяется: следующее «Скачать» — снова книга. */
   audio?: boolean;
-  /** Закрытый том отдаётся только сотруднику: качаем с токеном и сохраняем сами. */
+  proofreading?: boolean;
+  /** Скачиваем с токеном, когда от зрителя зависит содержимое файла. */
   withToken?: boolean;
 }
 
@@ -48,9 +50,11 @@ function readRememberedFormat(): string | null {
 export function DownloadMenu({
   href,
   label,
+  formats,
   electronic = false,
   risHref,
   audio = false,
+  proofreading = true,
   withToken = false,
 }: DownloadMenuProps) {
   const { t, i18n } = useTranslation();
@@ -131,6 +135,12 @@ export function DownloadMenu({
     void downloadPrepared(url, name, format);
   };
 
+  const formatURL = (format: string) =>
+    `${API_BASE_URL}${href}${href.includes('?') ? '&' : '?'}format=${format}`;
+  const availableFormats = FORMATS.filter(
+    ({ id }) => (!formats || formats.includes(id)) && (!electronic || id !== 'md-printed-pages'),
+  );
+
   return (
     <div className="download-menu" ref={root}>
       <button
@@ -164,43 +174,40 @@ export function DownloadMenu({
 
       {open && (
         <ul className="download-menu__list" role="menu" ref={list}>
-          {FORMATS.filter((format) => !electronic || format.id !== 'md-printed-pages').map(
-            (format) => {
-              const isLast = format.id === lastFormat;
-              return (
-                <li key={format.id}>
-                  <a
-                    role="menuitem"
-                    className={
-                      isLast
-                        ? 'download-menu__item download-menu__item--last-used'
-                        : 'download-menu__item'
-                    }
-                    aria-current={isLast ? 'true' : undefined}
-                    href={`${API_BASE_URL}${href}?format=${format.id}`}
-                    download
-                    onClick={(e) => {
-                      onItemClick(
-                        e,
-                        `${API_BASE_URL}${href}?format=${format.id}`,
-                        `book.${format.id === 'md-printed-pages' ? 'md' : format.id}`,
-                        format.id,
-                      );
-                      remember(format.id);
-                    }}
-                  >
-                    <span className="download-menu__name">
-                      {format.id === 'md-printed-pages'
-                        ? t('download.printedMarkdown')
-                        : format.name}
-                    </span>
-                    <span className="download-menu__hint">{t(`download.${format.id}`)}</span>
-                  </a>
-                </li>
-              );
-            },
-          )}
-          {staff && (
+          {availableFormats.map((format) => {
+            const isLast = format.id === lastFormat;
+            const url = formatURL(format.id);
+            return (
+              <li key={format.id}>
+                <a
+                  role="menuitem"
+                  className={
+                    isLast
+                      ? 'download-menu__item download-menu__item--last-used'
+                      : 'download-menu__item'
+                  }
+                  aria-current={isLast ? 'true' : undefined}
+                  href={url}
+                  download
+                  onClick={(e) => {
+                    onItemClick(
+                      e,
+                      url,
+                      `book.${format.id === 'md-printed-pages' ? 'md' : format.id}`,
+                      format.id,
+                    );
+                    remember(format.id);
+                  }}
+                >
+                  <span className="download-menu__name">
+                    {format.id === 'md-printed-pages' ? t('download.printedMarkdown') : format.name}
+                  </span>
+                  <span className="download-menu__hint">{t(`download.${format.id}`)}</span>
+                </a>
+              </li>
+            );
+          })}
+          {staff && proofreading && (
             <li>
               <button
                 role="menuitem"
@@ -209,7 +216,7 @@ export function DownloadMenu({
                 onClick={() => {
                   setOpen(false);
                   void downloadPrepared(
-                    `${API_BASE_URL}${href}?format=${PROOFREADING_FORMAT}`,
+                    formatURL(PROOFREADING_FORMAT),
                     'proofreading.zip',
                     PROOFREADING_FORMAT,
                   );
@@ -241,10 +248,10 @@ export function DownloadMenu({
               <a
                 role="menuitem"
                 className="download-menu__item"
-                href={`${API_BASE_URL}${href}?format=m3u`}
+                href={formatURL('m3u')}
                 download
                 onClick={(e) => {
-                  onItemClick(e, `${API_BASE_URL}${href}?format=m3u`, 'playlist.m3u', 'm3u');
+                  onItemClick(e, formatURL('m3u'), 'playlist.m3u', 'm3u');
                   setOpen(false);
                 }}
               >

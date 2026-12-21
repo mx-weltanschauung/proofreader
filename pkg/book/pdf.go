@@ -539,6 +539,7 @@ type pdfPage struct {
 	Electronic bool
 	Printed    int
 	Markdown   string
+	HTML       string
 	Source     string
 }
 
@@ -572,7 +573,11 @@ func planPDF(b *Book) pdfPlan {
 				if page.Electronic {
 					label = s.Title
 				}
-				plan.pages = append(plan.pages, pdfPage{Electronic: page.Electronic, Printed: page.Printed, Markdown: markdown, Source: label})
+				planned := pdfPage{Electronic: page.Electronic, Printed: page.Printed, Markdown: markdown, Source: label}
+				if page.UseHTMLForPDF {
+					planned.HTML = page.HTML
+				}
+				plan.pages = append(plan.pages, planned)
 			}
 		}
 		if len(plan.pages) == start {
@@ -812,7 +817,11 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 	var moved []movedNotes
 	all := make([][]contentBlock, len(plan.pages))
 	for i, page := range plan.pages {
-		parsed, err := blocksFrom(renderer.RenderWithNotes("", page.Printed, page.Markdown))
+		fragment := page.HTML
+		if fragment == "" {
+			fragment = renderer.RenderWithNotes("", page.Printed, page.Markdown)
+		}
+		parsed, err := blocksFrom(fragment)
 		if err != nil {
 			return fmt.Errorf("полоса %d: %w", i+1, err)
 		}

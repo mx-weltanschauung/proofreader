@@ -252,6 +252,10 @@ func (h *DownloadHandler) serve(
 		return
 	}
 
+	writeBookDownload(w, writer, asciiBase, b)
+}
+
+func writeBookDownload(w http.ResponseWriter, writer book.Writer, asciiBase string, b *book.Book) {
 	w.Header().Set("Content-Type", writer.ContentType())
 	w.Header().Set("Content-Disposition",
 		book.ContentDisposition(asciiBase, b.Meta.Title, writer.Ext()))

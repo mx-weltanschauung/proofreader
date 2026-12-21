@@ -9,6 +9,7 @@ import { DocumentView } from './DocumentView';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 
 vi.mock('../services/api', () => ({
+  API_BASE_URL: '',
   documentsApi: {
     view: vi.fn(),
     cut: vi.fn(),
@@ -277,6 +278,18 @@ describe('DocumentView — пометка происхождения', () => {
 
     expect(await screen.findByText('Статья редакции')).toBeInTheDocument();
   });
+});
+
+it('скачивает выбранную публикацию по адресу статьи читателя', async () => {
+  renderViewWith({ author_nickname: 'чтец' }, '/documents/чтец/razbor?edition=published');
+  await userEvent.click(await screen.findByRole('button', { name: 'Скачать' }));
+
+  const menu = within(screen.getByRole('menu'));
+  expect(menu.getAllByRole('menuitem')).toHaveLength(4);
+  expect(menu.getByRole('menuitem', { name: /EPUB/ })).toHaveAttribute(
+    'href',
+    '/api/documents/чтец/razbor/view/download?edition=published&format=epub',
+  );
 });
 
 // M7. На странице просмотра состояния не было вовсе: автор видел свой

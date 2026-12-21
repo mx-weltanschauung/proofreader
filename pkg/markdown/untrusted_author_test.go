@@ -64,7 +64,7 @@ func TestForUntrustedAuthorKeepsHarmlessMarkup(t *testing.T) {
 	for _, want := range []string{
 		"<em>курсив</em>", "<strong>жирный</strong>",
 		`href="https://example.org"`, "mailto:a@example.org",
-		"<h1", "<blockquote>", "<table>", "<td", "тело сноски",
+		"<h1", "<blockquote>", "<table>", "<td", "тело сноски", `href="#fn:1"`,
 		// Картинка выброшена, а текст ВОКРУГ неё — нет: подавление снимает
 		// подресурс, а не абзац, в котором он стоял.
 		"Текст до", "текст после.",

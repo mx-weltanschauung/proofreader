@@ -25,10 +25,11 @@ type DocumentHandler struct {
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):
 	// удаление разбора — тот же случай, что снятие с публикации, только без
 	// возврата назад. nil означает «кэшей нет», как и у DocumentReviewHandler.
-	cache    *ServingCache
-	closed   ClosedStore
-	spans    ClosedSpansStore
-	chapters cutChapterStore
+	cache         *ServingCache
+	closed        ClosedStore
+	spans         ClosedSpansStore
+	chapters      cutChapterStore
+	publicBaseURL string
 }
 
 // WithClosed подключает хранилище закрытых работ: вклейки закрытых работ

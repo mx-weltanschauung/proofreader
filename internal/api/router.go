@@ -749,8 +749,10 @@ func (rt *Router) Setup() *mux.Router {
 	// выдаётся вовсе. Тот же приём и тот же порядок у подборок ниже.
 	public.HandleFunc("/documents", rt.documentHandler.List).Methods("GET")
 	public.HandleFunc("/documents/{slug}/view", rt.documentHandler.View).Methods("GET")
+	public.HandleFunc("/documents/{slug}/view/download", rt.documentHandler.Download).Methods("GET")
 	public.HandleFunc("/documents/{slug}/cuts/{cutId}", rt.documentCutHandler.Full).Methods("GET")
 	public.HandleFunc("/documents/{nickname}/{slug}/view", rt.documentHandler.View).Methods("GET")
+	public.HandleFunc("/documents/{nickname}/{slug}/view/download", rt.documentHandler.Download).Methods("GET")
 	public.HandleFunc("/documents/{nickname}/{slug}/cuts/{cutId}", rt.documentCutHandler.Full).Methods("GET")
 	public.HandleFunc("/documents/{slug}", rt.documentHandler.Get).Methods("GET")
 	public.HandleFunc("/documents/{nickname}/{slug}", rt.documentHandler.Get).Methods("GET")

@@ -332,9 +332,28 @@ func (r *Renderer) renderPageNoteSet(scope string, page PageContent) (string, No
 func (r *Renderer) render(markdownText string) string {
 	p := newParser(r.extensions)
 	doc := p.Parse([]byte(hoistHTMLBlockNoteRefs(markdownText)))
+	opts := r.rendererOpts
+	if opts.Flags&html.Safelink != 0 && opts.Flags&html.SkipLinks == 0 {
+		decorate := opts.RenderNodeHook
+		prefix := opts.FootnoteAnchorPrefix
+		opts.RenderNodeHook = func(w io.Writer, node ast.Node, entering bool) (ast.WalkStatus, bool) {
+			// У сноски Destination хранит имя, а не URL. Safelink отбрасывает
+			// его до того, как FootnoteRef успевает сделать локальный якорь.
+			if link, ok := node.(*ast.Link); ok && link.NoteID != 0 {
+				if entering {
+					_, _ = io.WriteString(w, html.FootnoteRef(prefix, link))
+				}
+				return ast.GoToNext, true
+			}
+			if decorate != nil {
+				return decorate(w, node, entering)
+			}
+			return ast.GoToNext, false
+		}
+	}
 	// A fresh html.Renderer per call, not a shared one — see the Renderer
 	// doc comment: gomarkdown's heading-id de-dup counter never resets.
-	hr := html.NewRenderer(r.rendererOpts)
+	hr := html.NewRenderer(opts)
 	output := stripNoteRefCarriers(string(markdown.Render(doc, hr)))
 	return rewriteFootnoteMarkers(linkNoteCrossRefs(output))
 }
