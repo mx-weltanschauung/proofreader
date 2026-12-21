@@ -33,6 +33,7 @@ const DEFAULT_HTML =
 
 interface DocumentViewFixtureOpts {
   edition?: 'draft' | 'published';
+  catalog?: Awaited<ReturnType<typeof documentsApi.view>>['data']['catalog'];
   html_content?: string;
   cut?: ReturnType<typeof vi.fn>;
   author_nickname?: string;
@@ -50,6 +51,7 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
       ok({
         id: 5,
         edition: opts.edition,
+        catalog: opts.catalog,
         slug: 'razbor',
         title: 'Разбор',
         owner_id: opts.owner_id ?? null,
@@ -663,4 +665,49 @@ describe('DocumentView — оглавление', () => {
     expect(screen.getByText('≈ 1 мин чтения')).toBeInTheDocument();
     expect(container.querySelector('[data-document-block="author-1"]')).toBe(block);
   });
+});
+
+it('ведёт к единственному авторскому заголовку и сохраняет остальные параметры', async () => {
+  renderViewWith(
+    {
+      edition: 'published',
+      html_content: '<p>Введение</p><h2>Один ответ</h2><p>Текст</p>',
+      catalog: {
+        sections: [],
+        concepts: [
+          {
+            slug: 'example',
+            title: 'Пример',
+            is_primary: true,
+            question: 'Что произошло?',
+            heading_id: 'section-Один-ответ',
+          },
+          {
+            slug: 'missing',
+            title: 'Без заголовка',
+            is_primary: false,
+            question: 'Где вопрос?',
+            heading_id: 'section-Удалённый',
+          },
+        ],
+      },
+    },
+    '/documents/razbor?edition=published&context=test',
+  );
+  expect(await screen.findByRole('link', { name: 'Пример' })).toHaveAttribute(
+    'href',
+    '/documents?concept=example',
+  );
+  const answer = screen.getByRole('link', { name: /читать с\sэтого места/i });
+  expect(answer).toHaveAttribute(
+    'href',
+    '/documents/razbor?edition=published&context=test#section-%D0%9E%D0%B4%D0%B8%D0%BD-%D0%BE%D1%82%D0%B2%D0%B5%D1%82',
+  );
+  expect(screen.getAllByRole('link', { name: /читать с\sэтого места/i })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Оглавление' })).not.toBeInTheDocument();
+  fireEvent.click(answer);
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Один ответ' })).toHaveFocus());
+  answer.focus();
+  fireEvent.click(answer);
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Один ответ' })).toHaveFocus());
 });

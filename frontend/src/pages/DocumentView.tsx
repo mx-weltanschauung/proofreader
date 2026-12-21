@@ -1,11 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useState, useRef } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { documentsApi } from '../services/api';
 import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
-import { documentEditPath, documentPath } from '../utils/documentPaths';
+import {
+  documentCatalogPath,
+  documentEditPath,
+  documentPath,
+  documentSectionHash,
+} from '../utils/documentPaths';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { DocumentToc } from '../components/DocumentToc';
 import { DownloadMenu } from '../components/DownloadMenu';
@@ -57,6 +62,7 @@ export const DocumentView: React.FC = () => {
   const { t, i18n } = useTranslation('articles');
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, token } = useAuth();
   const [query] = useSearchParams();
   const [catalogKey, setCatalogKey] = useState<string>();
@@ -245,6 +251,10 @@ export const DocumentView: React.FC = () => {
 
   const editable = canEditDocument(user, document);
 
+  const answerParams = new URLSearchParams(query);
+  if (document.edition) answerParams.set('edition', document.edition);
+  const answerPath = pathname + (answerParams.size ? `?${answerParams}` : '');
+
   return (
     <div className="document-view-container">
       {readingPercent !== null && <ReadingProgressBar percent={readingPercent} />}
@@ -360,6 +370,36 @@ export const DocumentView: React.FC = () => {
             )}
           </div>
         </header>
+
+        {Boolean(document.catalog?.concepts.length) && (
+          <details className="document-view-concepts" open>
+            <summary>{t('catalog.conceptsInArticle')}</summary>
+            <dl>
+              {document.catalog?.concepts.map((concept) => {
+                const hasHeading = sections.some(({ id }) => id === concept.heading_id);
+                return (
+                  <div key={concept.slug}>
+                    <dt>
+                      <Link to={documentCatalogPath({ concept: concept.slug })}>
+                        {concept.is_primary ? <strong>{concept.title}</strong> : concept.title}
+                      </Link>
+                    </dt>
+                    {(concept.question || hasHeading) && (
+                      <dd>
+                        {concept.question && <p>{concept.question}</p>}
+                        {hasHeading && (
+                          <Link to={answerPath + documentSectionHash(concept.heading_id)}>
+                            {t('catalog.readAnswer')}
+                          </Link>
+                        )}
+                      </dd>
+                    )}
+                  </div>
+                );
+              })}
+            </dl>
+          </details>
+        )}
 
         <div
           ref={contentRef}

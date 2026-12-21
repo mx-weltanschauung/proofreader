@@ -11,6 +11,7 @@ import {
   type DocumentSectionNode,
 } from '../utils/documentSections';
 import { scrollBehavior } from '../utils/motion';
+import { documentSectionHash } from '../utils/documentPaths';
 import { isPlainClick } from '../utils/plainClick';
 import './ChapterTocDrawer.css';
 
@@ -19,10 +20,6 @@ interface DocumentTocProps {
   activeId?: string;
   readingTimeReady: boolean;
   contentRef: RefObject<HTMLDivElement>;
-}
-
-function sectionHash(section: DocumentSection): string {
-  return `#${encodeURIComponent(section.id)}`;
 }
 
 function jump(section: DocumentSection): void {
@@ -104,7 +101,7 @@ export function DocumentToc({
   const items = (nodes: DocumentSectionNode[]) =>
     nodes.map((section) => {
       const current = section.id === activeId;
-      const fragment = sectionHash(section);
+      const fragment = documentSectionHash(section.id);
       const href = pathname + search + fragment;
       return (
         <li key={section.id} className={`ctoc-row${current ? ' is-active' : ''}`}>

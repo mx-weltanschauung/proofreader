@@ -178,5 +178,6 @@
   "catalog.readAnswer": "Читать с этого места",
   "catalog.more": "Ещё {{count}}",
   "catalog.fewer": "Свернуть понятия",
-  "catalog.pages": "Страницы каталога"
+  "catalog.pages": "Страницы каталога",
+  "catalog.conceptsInArticle": "Понятия в статье"
 }

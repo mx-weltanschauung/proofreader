@@ -178,5 +178,6 @@
   "catalog.readAnswer": "Read from here",
   "catalog.more": "{{count}} more",
   "catalog.fewer": "Show fewer concepts",
-  "catalog.pages": "Catalog pages"
+  "catalog.pages": "Catalog pages",
+  "catalog.conceptsInArticle": "Concepts in this article"
 }
