@@ -108,3 +108,136 @@ func TestDocumentCatalogEditionAccessAndValidation(t *testing.T) {
 	request("PUT", "?edition=published", body, 200)
 	request("PUT", "?edition=published", body, 409)
 }
+
+func TestDocumentCatalogPublication(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, authService, _ := closedSweepRouter(t, pool)
+	editor, err := authService.GenerateToken(&models.User{ID: 1, Role: models.RoleEditor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO documents(id,slug,title,markdown_content) VALUES (10,'article','Article','## Answer');
+  INSERT INTO document_concepts(id,slug,title,title_key) VALUES (10,'concept','Concept','concept')`)
+	request := func(method, path, body string, want int) string {
+		t.Helper()
+		result := sweepSend(t, router, method, "/api"+path, editor, body)
+		if result.code != want {
+			t.Fatalf("%s %s: %d != %d: %s", method, path, result.code, want, result.text)
+		}
+		return result.text
+	}
+	const draft = "/document-catalog/documents/10?edition=draft"
+	const published = "/document-catalog/documents/10?edition=published"
+	const submit = "/documents/article/submit"
+	version := func(path string) models.CatalogVersion {
+		var version models.CatalogVersion
+		if err := json.Unmarshal([]byte(request("GET", path, "", 200)), &version); err != nil {
+			t.Fatal(err)
+		}
+		return version
+	}
+	encode := func(v any) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	initial := version(draft)
+	update := models.CatalogEditionUpdate{CatalogVersion: initial, SectionIDs: []int64{}, Concepts: []models.CatalogAssignment{{ConceptID: 10, Question: "Example question", HeadingID: "section-Answer"}}}
+	request("PUT", draft, encode(update), 200)
+	request("POST", submit, encode(map[string]any{"expected_catalog": initial}), 409)
+	request("POST", submit, encode(map[string]any{"expected_catalog": version(draft)}), 200)
+	if !strings.Contains(request("GET", published, "", 200), "Example question") {
+		t.Fatal("draft links were not published")
+	}
+	exec(`UPDATE documents SET markdown_content='## Renamed' WHERE id=10`)
+	request("POST", submit, "", 200)
+	if response := request("GET", published, "", 200); strings.Contains(response, "section-Answer") || !strings.Contains(response, "Example question") {
+		t.Fatal(response)
+	}
+	update.CatalogVersion = version(draft)
+	update.Concepts = []models.CatalogAssignment{}
+	request("PUT", draft, encode(update), 200)
+	exec(`UPDATE documents SET markdown_content='## Changed again' WHERE id=10`)
+	request("POST", submit, "", 409)
+	if !strings.Contains(request("GET", published, "", 200), "Example question") {
+		t.Fatal("stale clear changed published links")
+	}
+	update.CatalogVersion = version(draft)
+	request("PUT", draft, encode(update), 200)
+	request("POST", submit, "", 200)
+	if response := request("GET", published, "", 200); !strings.Contains(response, `"concepts":[]`) {
+		t.Fatal(response)
+	}
+	request("POST", "/documents/article/unpublish", "", 200)
+	request("GET", published, "", 410)
+	request("POST", submit, "", 200)
+	if response := request("GET", published, "", 200); !strings.Contains(response, `"concepts":[]`) {
+		t.Fatal(response)
+	}
+}
+
+func TestDocumentCatalogReviewRoundTrip(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, authService, _ := closedSweepRouter(t, pool)
+	editor, err := authService.GenerateToken(&models.User{ID: 1, Role: models.RoleEditor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(t.Context(), `INSERT INTO documents(id,slug,title,markdown_content,author_nickname,review_status,
+ published_title,published_markdown,was_published,published_at,publication_revision)
+ VALUES (10,'article','Draft','## New answer','author','на_рассмотрении','Published','## Answer',true,now(),1);
+ INSERT INTO document_concepts(id,slug,title,title_key) VALUES (10,'concept','Concept','concept')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const draft = "/api/document-catalog/documents/10?edition=draft"
+	const published = "/api/document-catalog/documents/10?edition=published"
+	const address = "/api/documents/author/article"
+	request := func(method, path, body string, want int) string {
+		t.Helper()
+		result := sweepSend(t, router, method, path, editor, body)
+		if result.code != want {
+			t.Fatalf("%s %s: %d != %d: %s", method, path, result.code, want, result.text)
+		}
+		return result.text
+	}
+	var update models.CatalogEditionUpdate
+	body := request("GET", draft, "", 200)
+	if err := json.Unmarshal([]byte(body), &update); err != nil {
+		t.Fatal(err)
+	}
+	update.SectionIDs = []int64{}
+	update.Concepts = []models.CatalogAssignment{{ConceptID: 10, Question: "Prepared draft question", HeadingID: "section-New-answer"}}
+	encoded, err := json.Marshal(update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { results <- sweepSend(t, router, "PUT", draft, editor, string(encoded)).code }()
+	}
+	a, b := <-results, <-results
+	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
+		t.Fatalf("concurrent saves: %d and %d", a, b)
+	}
+	request("POST", address+"/reject", `{"reason":"не_по_теме"}`, 200)
+	request("GET", draft, "", 404)
+	if got := request("GET", published, "", 200); strings.Contains(got, "Prepared draft question") {
+		t.Fatal(got)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE documents SET review_status='на_рассмотрении',reject_reason=NULL WHERE id=10`); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", address+"/approve", "", 200)
+	if got := request("GET", published, "", 200); !strings.Contains(got, "Prepared draft question") {
+		t.Fatal(got)
+	}
+}

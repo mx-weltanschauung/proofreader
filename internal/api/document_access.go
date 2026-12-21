@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
@@ -120,6 +119,5 @@ func documentReadingRequest(r *http.Request, d *models.Document) (*http.Request,
 }
 
 func documentEditionVersion(d *models.Document, edition string) string {
-	return pageHash(strconv.FormatInt(d.ID, 10) + "\n" + edition + "\n" +
-		strconv.FormatInt(d.PublicationRevision, 10) + "\n" + d.Title + "\n" + d.MarkdownContent)
+	return models.DocumentEditionVersion(d, edition)
 }

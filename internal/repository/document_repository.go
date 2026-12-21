@@ -31,8 +31,9 @@ var ErrDocumentNotPublished = errors.New("document not published")
 
 // DocumentRepository handles document data access
 type DocumentRepository struct {
-	pool           *pgxpool.Pool
-	anchorSnapshot DocumentSnapshotBuilder
+	pool            *pgxpool.Pool
+	anchorSnapshot  DocumentSnapshotBuilder
+	catalogHeadings CatalogHeadings
 }
 
 // NewDocumentRepository creates a new document repository
@@ -42,6 +43,10 @@ func NewDocumentRepository(pool *pgxpool.Pool) *DocumentRepository {
 
 func (r *DocumentRepository) WithAnchorSnapshot(build DocumentSnapshotBuilder) {
 	r.anchorSnapshot = build
+}
+
+func (r *DocumentRepository) WithCatalogHeadings(build CatalogHeadings) {
+	r.catalogHeadings = build
 }
 
 // documentColumns — единый список колонок разбора: пять выборок ниже читают
@@ -340,7 +345,7 @@ func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cu
 // тратит (условие id <> $3). Предел защищает очередь от наплыва новых
 // разборов.
 func (r *DocumentRepository) SubmitWithinLimit(
-	ctx context.Context, id int64, ipHash string, limit int, since time.Time,
+	ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.CatalogVersion,
 ) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -364,6 +369,20 @@ func (r *DocumentRepository) SubmitWithinLimit(
 	}
 	if count >= limit {
 		return false, nil
+	}
+
+	if len(expected) != 0 {
+		doc, err := lockedAnnotationDocument(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		state, err := loadCatalogState(ctx, tx, id, true)
+		if err != nil {
+			return false, err
+		}
+		if doc.ReviewStatus == models.DocumentPending || !expectedCatalogMatches(expected, doc, state) {
+			return false, ErrCatalogConflict
+		}
 	}
 
 	result, err := tx.Exec(ctx, `
@@ -414,7 +433,7 @@ func (r *DocumentRepository) documentExists(ctx context.Context, id int64) (bool
 // кто и есть модератор, а не модерация чужого поданного разбора, и требовать
 // от него «на_рассмотрении» значило бы ломать уже отгруженную фичу
 // (TestStaffSubmitPublishesImmediately отправляет ЧЕРНОВИК).
-func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool) error {
+func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool, expected []models.CatalogVersion) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -430,6 +449,10 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 	if requirePending && old.ReviewStatus != models.DocumentPending {
 		return ErrDocumentNotPending
 	}
+	if err := publishCatalog(ctx, tx, old, expected, r.catalogHeadings); err != nil {
+		return err
+	}
+
 	query := `
 		UPDATE documents
 		SET published_title = title,
@@ -461,8 +484,8 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 // Approve переносит черновик в показываемую редакцию и публикует его —
 // реальная модерация чужого поданного разбора. Строка обязана быть СЕЙЧАС
 // «на_рассмотрении»; см. approve.
-func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64) error {
-	return r.approve(ctx, id, moderatorID, true)
+func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error {
+	return r.approve(ctx, id, moderatorID, true, expected)
 }
 
 // PublishOwn публикует разбор сразу, минуя очередь и без проверки состояния —
@@ -470,8 +493,8 @@ func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64)
 // разбор из ЧЕРНОВИКА: он и есть модератор, ждать самого себя незачем
 // (DocumentReviewHandler.Submit). Модерации чужого это не заменяет — только
 // Approve несёт guard «на_рассмотрении».
-func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64) error {
-	return r.approve(ctx, id, moderatorID, false)
+func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error {
+	return r.approve(ctx, id, moderatorID, false, expected)
 }
 
 // Reject оставляет показываемую редакцию как была: отказ касается правки, а

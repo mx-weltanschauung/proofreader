@@ -70,6 +70,14 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var expected []models.CatalogVersion
+	if isStaffClaims(claims) {
+		expected, ok = expectedDocumentCatalog(w, r)
+		if !ok {
+			return
+		}
+	}
+
 	ctx := context.Background()
 
 	// Сотруднический разбор (подписи нет, править вправе весь персонал)
@@ -78,7 +86,11 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	// чужого поданного), а тут черновик публикует сам себе тот, кто и есть
 	// модератор — ждать очереди не от кого.
 	if document.AuthorNickname == "" && isStaffClaims(claims) {
-		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID); err != nil {
+		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID, expected...); err != nil {
+			if errors.Is(err, repository.ErrCatalogConflict) {
+				catalogError(w, err)
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "Не удалось опубликовать статью")
 			return
 		}
@@ -92,8 +104,12 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	}
 	ipHash := hashIP(clientIP(r, h.trustProxy), h.jwtSecret)
 	submitted, err := h.documents.SubmitWithinLimit(
-		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour))
+		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour), expected...)
 	if err != nil {
+		if errors.Is(err, repository.ErrCatalogConflict) {
+			catalogError(w, err)
+			return
+		}
 		log.Printf("submit document: %v", err)
 		writeError(w, http.StatusInternalServerError, "Не удалось отправить статью на проверку")
 		return
@@ -140,9 +156,18 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 		writeError(w, status, msg)
 		return
 	}
+	expected, ok := expectedDocumentCatalog(w, r)
+	if !ok {
+		return
+	}
+
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	ctx := context.Background()
-	if err := h.documents.Approve(ctx, document.ID, claims.UserID); err != nil {
+	if err := h.documents.Approve(ctx, document.ID, claims.UserID, expected...); err != nil {
+		if errors.Is(err, repository.ErrCatalogConflict) {
+			catalogError(w, err)
+			return
+		}
 		if errors.Is(err, repository.ErrDocumentNotPending) {
 			writeError(w, http.StatusConflict, "Статья уже рассмотрена")
 			return

@@ -3,7 +3,9 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"proofreader/internal/middleware"
@@ -53,6 +55,8 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	response := catalogEditionResponse{Edition: edition}
+	var oldHeadings []models.CatalogHeading
+	var remap bool
 	links, published, state, err := h.repo.CatalogEdition(r.Context(), id, edition, update,
 		func(doc *models.Document, state models.CatalogState) error {
 			viewer := claims
@@ -81,6 +85,15 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 			if err != nil {
 				return err
 			}
+			remap = edition == documentEditionDraft && update == nil && state.DraftTextVersion == nil &&
+				(doc.PublishedTitle != doc.Title || doc.PublishedMarkdown != doc.MarkdownContent)
+			if remap {
+				oldHeadings, err = documentHeadings(h.renderer, doc.PublishedTitle, doc.PublishedMarkdown)
+				if err != nil {
+					return err
+				}
+			}
+
 			if update != nil && !validCatalogHeadings(response.Headings, update.Concepts) {
 				return repository.ErrCatalogLinkInvalid
 			}
@@ -95,6 +108,17 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 		catalogError(w, err)
 		return
 	}
+	if remap {
+		links.Concepts = slices.Clone(links.Concepts)
+		for i := range links.Concepts {
+			concept := &links.Concepts[i]
+			if concept.HeadingID != "" && !models.CatalogHeadingPreserved(concept.HeadingID, oldHeadings, response.Headings) {
+				concept.HeadingID = ""
+				concept.NeedsHeading = true
+			}
+		}
+	}
+
 	response.CatalogEditionLinks = links
 	response.PublishedVersion = &state.PublishedVersion
 	if edition == documentEditionDraft {
@@ -144,4 +168,22 @@ func validCatalogHeadings(headings []models.CatalogHeading, concepts []models.Ca
 		}
 	}
 	return true
+}
+
+func expectedDocumentCatalog(w http.ResponseWriter, r *http.Request) ([]models.CatalogVersion, bool) {
+	var request struct {
+		Expected *models.CatalogVersion `json:"expected_catalog"`
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&request)
+	if errors.Is(err, io.EOF) {
+		return nil, true
+	}
+	if err != nil {
+		writeError(w, 400, "Проверьте данные запроса")
+		return nil, false
+	}
+	if request.Expected == nil {
+		return nil, true
+	}
+	return []models.CatalogVersion{*request.Expected}, true
 }

@@ -14,6 +14,7 @@ import (
 	"proofreader/internal/config"
 	"proofreader/internal/mcp"
 	"proofreader/internal/metrics"
+	"proofreader/internal/models"
 	"proofreader/internal/opds"
 	"proofreader/internal/pagecache"
 	"proofreader/internal/repository"
@@ -196,6 +197,9 @@ func NewServer(d ServerDeps) *mux.Router {
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)
+	documentRepo.WithCatalogHeadings(func(title, body string) ([]models.CatalogHeading, error) {
+		return documentHeadings(markdownRenderer, title, body)
+	})
 	// Модерация разбора: отправка автором, очередь редактору, приём и отказ.
 	// jwtSecret и trustProxy — рельс предела частоты, тот же, что у подборок.
 	documentReviewHandler := NewDocumentReviewHandler(

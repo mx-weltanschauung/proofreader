@@ -1,5 +1,11 @@
 package models
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
+)
+
 const (
 	DocumentEditionPublished = "published"
 	DocumentEditionDraft     = "draft"
@@ -42,6 +48,7 @@ type CatalogHeading struct {
 }
 
 type CatalogConceptAssignment struct {
+	NeedsHeading bool `json:"needs_heading,omitempty"`
 	CatalogConcept
 	CatalogAssignment
 }
@@ -69,4 +76,36 @@ type CatalogEditionUpdate struct {
 	SectionIDs   []int64               `json:"section_ids"`
 	Concepts     []CatalogAssignment   `json:"concepts"`
 	ReviewStatus *DocumentReviewStatus `json:"review_status,omitempty"`
+}
+
+// DocumentEditionVersion identifies the title and text of the selected edition.
+func DocumentEditionVersion(d *Document, edition string) string {
+	sum := sha256.Sum256([]byte(strconv.FormatInt(d.ID, 10) + "\n" + edition + "\n" +
+		strconv.FormatInt(d.PublicationRevision, 10) + "\n" + d.Title + "\n" + d.MarkdownContent))
+	return hex.EncodeToString(sum[:])
+}
+
+// CatalogHeadingPreserved requires the same heading to occur once in each
+// edition. Duplicate headings can be assigned explicitly by an editor.
+func CatalogHeadingPreserved(id string, before, after []CatalogHeading) bool {
+	var title string
+	for _, h := range before {
+		if h.ID == id {
+			title = h.Title
+			break
+		}
+	}
+	return title != "" && uniqueCatalogHeading(before, id, title) && uniqueCatalogHeading(after, id, title)
+}
+
+func uniqueCatalogHeading(headings []CatalogHeading, id, title string) bool {
+	count := 0
+	sameID := false
+	for _, h := range headings {
+		if h.Title == title {
+			count++
+			sameID = sameID || h.ID == id
+		}
+	}
+	return count == 1 && sameID
 }
