@@ -90,7 +90,7 @@
 /* color-literal-allowed:start — значения цветовых токенов тем. */
 /* Light Theme - Wikipedia-inspired, modernized */
 [data-theme='light'] {
-  --color-bg-primary: #f8f9fa;
+  --color-bg-primary: #fcfaf5;
   --color-bg-secondary: #ffffff;
   --color-bg-tertiary: #eaecf0;
   --color-text-primary: #202122;
@@ -101,9 +101,9 @@
   --color-link-hover: #0b4ba8;
   --color-border: #a2a9b1;
   --color-border-light: #c8ccd1;
-  --color-header-bg: #f8f9fa;
+  --color-header-bg: var(--color-bg-primary);
   --color-header-border: #a2a9b1;
-  --color-footer-bg: #f8f9fa;
+  --color-footer-bg: var(--color-bg-primary);
   --color-footer-text: #54595d;
   --color-card-bg: #ffffff;
   --color-card-border: #a2a9b1;

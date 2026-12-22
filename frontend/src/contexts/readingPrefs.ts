@@ -33,7 +33,7 @@ export const FONT_SIZE_MIN = 15;
 export const FONT_SIZE_MAX = 24;
 
 export const DEFAULT_PREFS: ReadingPrefs = {
-  theme: 'sepia',
+  theme: 'light',
   fontFamily: 'literata',
   fontSize: 18,
   lineHeight: 'normal',
