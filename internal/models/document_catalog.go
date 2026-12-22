@@ -35,10 +35,11 @@ type CatalogConcept struct {
 }
 
 type CatalogAssignment struct {
-	ConceptID int64  `json:"concept_id"`
-	IsPrimary bool   `json:"is_primary"`
-	Question  string `json:"question"`
-	HeadingID string `json:"heading_id"`
+	ConceptID        int64  `json:"concept_id"`
+	IsPrimary        bool   `json:"is_primary"`
+	Question         string `json:"question"`
+	HeadingID        string `json:"heading_id"`
+	HeadingWasUnique bool   `json:"-"`
 }
 
 type CatalogState struct {
@@ -95,26 +96,23 @@ func DocumentEditionVersion(d *Document, edition string) string {
 // CatalogHeadingPreserved requires the same heading to occur once in each
 // edition. Duplicate headings can be assigned explicitly by an editor.
 func CatalogHeadingPreserved(id string, before, after []CatalogHeading) bool {
-	var title string
-	for _, h := range before {
-		if h.ID == id {
-			title = h.Title
-			break
-		}
-	}
-	return title != "" && uniqueCatalogHeading(before, id, title) && uniqueCatalogHeading(after, id, title)
+	return CatalogHeadingUnique(id, before) && CatalogHeadingUnique(id, after)
 }
 
-func uniqueCatalogHeading(headings []CatalogHeading, id, title string) bool {
-	count := 0
-	sameID := false
-	for _, h := range headings {
-		if h.Title == title {
-			count++
-			sameID = sameID || h.ID == id
+// CatalogHeadingUnique reports whether id identifies a heading whose title occurs once.
+func CatalogHeadingUnique(id string, headings []CatalogHeading) bool {
+	for _, selected := range headings {
+		if selected.ID != id {
+			continue
 		}
+		for _, other := range headings {
+			if other.ID != id && other.Title == selected.Title {
+				return false
+			}
+		}
+		return true
 	}
-	return count == 1 && sameID
+	return false
 }
 
 type CatalogFacet struct {

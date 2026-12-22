@@ -213,7 +213,7 @@ func loadCatalogLinks(ctx context.Context, db documentCutDB, id int64, edition s
 	if err != nil {
 		return links, err
 	}
-	rows, err = db.Query(ctx, `SELECT c.id,c.slug,c.title,a.is_primary,a.question,a.heading_id
+	rows, err = db.Query(ctx, `SELECT c.id,c.slug,c.title,a.is_primary,a.question,a.heading_id,a.heading_was_unique
  FROM document_concepts c JOIN document_concept_assignments a ON a.concept_id=c.id
  WHERE a.document_id=$1 AND a.edition=$2 ORDER BY a.position,a.concept_id`, id, edition)
 	if err != nil {
@@ -221,7 +221,7 @@ func loadCatalogLinks(ctx context.Context, db documentCutDB, id int64, edition s
 	}
 	links.Concepts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.CatalogConceptAssignment, error) {
 		var concept models.CatalogConceptAssignment
-		err := row.Scan(&concept.ID, &concept.Slug, &concept.Title, &concept.IsPrimary, &concept.Question, &concept.HeadingID)
+		err := row.Scan(&concept.ID, &concept.Slug, &concept.Title, &concept.IsPrimary, &concept.Question, &concept.HeadingID, &concept.HeadingWasUnique)
 		concept.ConceptID = concept.ID
 		return concept, err
 	})
@@ -241,8 +241,8 @@ func replaceCatalogEdition(ctx context.Context, tx pgx.Tx, id int64, edition str
 		batch.Queue(`INSERT INTO document_section_memberships(document_id,edition,section_id) VALUES ($1,$2,$3)`, id, edition, section)
 	}
 	for position, concept := range concepts {
-		batch.Queue(`INSERT INTO document_concept_assignments(document_id,edition,concept_id,is_primary,position,question,heading_id)
-   VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, edition, concept.ConceptID, concept.IsPrimary, position, concept.Question, concept.HeadingID)
+		batch.Queue(`INSERT INTO document_concept_assignments(document_id,edition,concept_id,is_primary,position,question,heading_id,heading_was_unique)
+   VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, edition, concept.ConceptID, concept.IsPrimary, position, concept.Question, concept.HeadingID, concept.HeadingWasUnique)
 	}
 	err := tx.SendBatch(ctx, &batch).Close()
 	var pgErr *pgconn.PgError

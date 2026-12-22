@@ -25,6 +25,8 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
+const headingNeedsReview = 'needs-review';
+
 function headingLabel(heading: CatalogHeading, index: number, headings: CatalogHeading[]) {
   const repeats = headings.filter((other) => other.title === heading.title);
   if (repeats.length === 1) return heading.title;
@@ -409,11 +411,16 @@ export function DocumentCatalogEditor({
                     <label>
                       {t('catalog.answer')}
                       <select
-                        value={concept.heading_id}
+                        value={concept.needs_heading ? headingNeedsReview : concept.heading_id}
                         onChange={(event) =>
                           patch({ heading_id: event.target.value, needs_heading: false })
                         }
                       >
+                        {concept.needs_heading && (
+                          <option disabled value={headingNeedsReview}>
+                            {t('catalog.chooseHeading')}
+                          </option>
+                        )}
                         {missing && (
                           <option value={concept.heading_id}>{t('catalog.headingMissing')}</option>
                         )}
@@ -441,8 +448,9 @@ export function DocumentCatalogEditor({
             disabled={
               !canSave ||
               concepts.some(
-                ({ heading_id }) =>
-                  heading_id && !basis.headings.some(({ id }) => id === heading_id),
+                ({ heading_id, needs_heading }) =>
+                  needs_heading ||
+                  (heading_id && !basis.headings.some(({ id }) => id === heading_id)),
               )
             }
             onClick={() => void save()}

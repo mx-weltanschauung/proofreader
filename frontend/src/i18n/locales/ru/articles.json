@@ -149,6 +149,7 @@
   "catalog.remove": "Убрать",
   "catalog.question": "Какой вопрос разбирает статья?",
   "catalog.answer": "Где начинается ответ?",
+  "catalog.chooseHeading": "Выберите место",
   "catalog.noHeading": "Без привязки",
   "catalog.headingMissing": "Выберите место заново или снимите привязку",
   "catalog.save": "Сохранить разметку",

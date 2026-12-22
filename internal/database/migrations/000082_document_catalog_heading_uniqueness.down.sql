@@ -1,0 +1,1 @@
+ALTER TABLE document_concept_assignments DROP COLUMN heading_was_unique;

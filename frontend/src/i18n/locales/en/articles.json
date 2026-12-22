@@ -149,6 +149,7 @@
   "catalog.remove": "Remove",
   "catalog.question": "What question does the article address?",
   "catalog.answer": "Where does the answer begin?",
+  "catalog.chooseHeading": "Choose a heading",
   "catalog.noHeading": "No heading",
   "catalog.headingMissing": "Choose the heading again or clear the link",
   "catalog.save": "Save classification",

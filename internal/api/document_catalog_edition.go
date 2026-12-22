@@ -56,7 +56,7 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	response := catalogEditionResponse{Edition: edition}
 	var oldHeadings []models.CatalogHeading
-	var remap bool
+	var inheritedFromPublication, draftTextChanged bool
 	links, published, state, err := h.repo.CatalogEdition(r.Context(), id, edition, update,
 		func(doc *models.Document, state models.CatalogState) error {
 			viewer := claims
@@ -85,17 +85,28 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 			if err != nil {
 				return err
 			}
-			remap = edition == documentEditionDraft && update == nil && state.DraftTextVersion == nil &&
+			inheritedFromPublication = edition == documentEditionDraft && update == nil && state.DraftTextVersion == nil &&
 				(doc.PublishedTitle != doc.Title || doc.PublishedMarkdown != doc.MarkdownContent)
-			if remap {
+			if inheritedFromPublication {
 				oldHeadings, err = documentHeadings(h.renderer, doc.PublishedTitle, doc.PublishedMarkdown)
 				if err != nil {
 					return err
 				}
 			}
 
-			if update != nil && !validCatalogHeadings(response.Headings, update.Concepts) {
-				return repository.ErrCatalogLinkInvalid
+			draftTextChanged = edition == documentEditionDraft && update == nil &&
+				state.DraftTextVersion != nil && *state.DraftTextVersion != response.TextVersion
+
+			if update != nil {
+				if !validCatalogHeadings(response.Headings, update.Concepts) {
+					return repository.ErrCatalogLinkInvalid
+				}
+				if edition == documentEditionDraft {
+					for i := range update.Concepts {
+						assignment := &update.Concepts[i]
+						assignment.HeadingWasUnique = models.CatalogHeadingUnique(assignment.HeadingID, response.Headings)
+					}
+				}
 			}
 			return nil
 		})
@@ -108,11 +119,18 @@ func (h *DocumentCatalogHandler) Edition(w http.ResponseWriter, r *http.Request)
 		catalogError(w, err)
 		return
 	}
-	if remap {
+	if inheritedFromPublication || draftTextChanged {
 		links.Concepts = slices.Clone(links.Concepts)
 		for i := range links.Concepts {
 			concept := &links.Concepts[i]
-			if concept.HeadingID != "" && !models.CatalogHeadingPreserved(concept.HeadingID, oldHeadings, response.Headings) {
+			if concept.HeadingID == "" {
+				continue
+			}
+			wasUnique := concept.HeadingWasUnique
+			if inheritedFromPublication {
+				wasUnique = models.CatalogHeadingUnique(concept.HeadingID, oldHeadings)
+			}
+			if !wasUnique || !models.CatalogHeadingUnique(concept.HeadingID, response.Headings) {
 				concept.HeadingID = ""
 				concept.NeedsHeading = true
 			}

@@ -123,3 +123,54 @@ it('при конфликте другой редакции блокирует �
   fireEvent.click(screen.getByRole('button', { name: 'Заменить мой выбор сохранённым' }));
   expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled();
 });
+
+it('просит явно выбрать новый заголовок или сохранить понятие без привязки', async () => {
+  const suggested = {
+    ...version,
+    needs_review: true,
+    concepts: [
+      {
+        ...term,
+        concept_id: term.id,
+        is_primary: false,
+        question: 'Сохранённый вопрос',
+        heading_id: '',
+        needs_heading: true,
+      },
+    ],
+    headings: [...version.headings, { id: 'section-Ответ--2', title: 'Ответ', level: 2 }],
+  };
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(response(suggested));
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(response([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(response([term]));
+  vi.mocked(documentCatalogApi.saveEdition)
+    .mockReset()
+    .mockReturnValue(
+      response({ ...suggested, concepts: [{ ...suggested.concepts[0], needs_heading: false }] }),
+    );
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
+  const save = await screen.findByRole('button', { name: 'Сохранить разметку' });
+  expect(save).toBeDisabled();
+  const select = screen.getByLabelText('Где начинается ответ?');
+  expect(screen.getByRole('option', { name: /Ответ \(2\/2/ })).toHaveValue('section-Ответ--2');
+  fireEvent.change(select, { target: { value: 'section-Ответ--2' } });
+  expect(save).toBeEnabled();
+  fireEvent.change(select, { target: { value: '' } });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(documentCatalogApi.saveEdition).toHaveBeenCalledWith(
+      7,
+      'draft',
+      expect.objectContaining({
+        concepts: [expect.objectContaining({ heading_id: '', question: 'Сохранённый вопрос' })],
+      }),
+    ),
+  );
+});
