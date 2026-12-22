@@ -37,19 +37,43 @@ function headingLabel(heading: CatalogHeading, index: number, headings: CatalogH
 }
 
 function SavedLinks({ links }: { links: CatalogLinks }) {
+  const { t } = useTranslation('articles');
+  if (links.sections.length === 0 && links.concepts.length === 0) {
+    return <p>{t('catalog.emptyMarkup')}</p>;
+  }
   return (
-    <ul>
-      {links.sections.map((section) => (
-        <li key={`section-${section.id}`}>{section.title}</li>
-      ))}
-      {links.concepts.map(({ id, title, question, heading_id }) => (
-        <li key={id}>
-          {title}
-          {question && ` · ${question}`}
-          {heading_id && ` · ${heading_id}`}
-        </li>
-      ))}
-    </ul>
+    <>
+      <h4>{t('catalog.sections')}</h4>
+      {links.sections.length ? (
+        <ul aria-label={t('catalog.sections')}>
+          {links.sections.map(({ id, title }) => (
+            <li key={id}>{title}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t('catalog.noSelectedSections')}</p>
+      )}
+      <h4>{t('catalog.concepts')}</h4>
+      {links.concepts.length ? (
+        <ol aria-label={t('catalog.concepts')}>
+          {links.concepts.map(({ id, title, question, heading_id, is_primary }) => (
+            <li key={id}>
+              <span>{title}</span>
+              {is_primary && (
+                <>
+                  {' '}
+                  · <strong>{t('catalog.primaryConcept')}</strong>
+                </>
+              )}
+              {question && <div>{question}</div>}
+              <div>{heading_id ? <code>{heading_id}</code> : t('catalog.noHeading')}</div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p>{t('catalog.noSelectedConcepts')}</p>
+      )}
+    </>
   );
 }
 
@@ -232,6 +256,12 @@ export function DocumentCatalogEditor({
       {basis && (
         <>
           {basis.needs_review && <p role="status">{t('catalog.reviewNeeded')}</p>}
+          {basis.needs_review && basis.published && !latest && (
+            <details open>
+              <summary>{t('catalog.publishedMarkup')}</summary>
+              <SavedLinks links={basis.published} />
+            </details>
+          )}
           {latest && (
             <div className="document-catalog-conflict">
               <h3>{t('catalog.currentMarkup')}</h3>

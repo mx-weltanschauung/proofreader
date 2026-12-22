@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AxiosResponse } from 'axios';
 import { expect, it, vi } from 'vitest';
 import { DocumentCatalogEditor } from './DocumentCatalogEditor';
@@ -170,6 +170,112 @@ it('просит явно выбрать новый заголовок или с
       'draft',
       expect.objectContaining({
         concepts: [expect.objectContaining({ heading_id: '', question: 'Сохранённый вопрос' })],
+      }),
+    ),
+  );
+});
+
+it('сразу показывает опубликованные разделы и порядок понятий в устаревшем черновике', async () => {
+  const working = {
+    ...term,
+    concept_id: term.id,
+    is_primary: false,
+    question: 'Рабочий вопрос',
+    heading_id: '',
+  };
+  const published = {
+    sections: [{ id: 1, title: 'Опубликованный раздел', slug: 'public-section', position: 0 }],
+    concepts: [
+      {
+        ...working,
+        is_primary: true,
+        question: 'Опубликованный вопрос',
+        heading_id: 'section-Ответ',
+      },
+      { ...working, id: 6, concept_id: 6, slug: 'second', title: 'Другое понятие', question: '' },
+    ],
+  };
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    response({
+      ...version,
+      needs_review: true,
+      concepts: [working],
+      published,
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(response(published.sections));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(response([]));
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
+  const comparison = within((await screen.findByText('Разметка публикации')).closest('details')!);
+  expect(comparison.getByText('Опубликованный раздел')).toBeVisible();
+  const ordered = comparison.getByRole('list', { name: 'Понятия' });
+  expect(ordered.tagName).toBe('OL');
+  const [first, second] = within(ordered).getAllByRole('listitem');
+  expect(first).toHaveTextContent('Пример');
+  expect(first).toHaveTextContent('Главное понятие');
+  expect(first).toHaveTextContent('Опубликованный вопрос');
+  expect(first).toHaveTextContent('section-Ответ');
+  expect(second).toHaveTextContent('Другое понятие');
+  expect(second).toHaveTextContent('Без привязки');
+  expect(screen.getByLabelText('Какой вопрос разбирает статья?')).toHaveValue('Рабочий вопрос');
+});
+
+it('показывает явно пустую опубликованную разметку и сохраняет ввод после повторного конфликта', async () => {
+  const existing = {
+    ...term,
+    concept_id: term.id,
+    is_primary: false,
+    question: 'Сохранённый вопрос',
+    heading_id: '',
+  };
+  const stale = {
+    ...version,
+    needs_review: true,
+    concepts: [existing],
+    published: { sections: [], concepts: [] },
+  };
+  const newer = { ...stale, published_version: 1 };
+  vi.mocked(documentCatalogApi.edition)
+    .mockReset()
+    .mockReturnValueOnce(response(stale))
+    .mockReturnValue(response(newer));
+  vi.mocked(documentCatalogApi.saveEdition)
+    .mockReset()
+    .mockRejectedValueOnce({ response: { status: 409 } })
+    .mockReturnValue(response({ ...newer, needs_review: false }));
+  render(
+    <DocumentCatalogEditor
+      id={7}
+      edition="draft"
+      sourceVersion={version.text_version}
+      onCancel={() => {}}
+    />,
+  );
+  const comparison = within((await screen.findByText('Разметка публикации')).closest('details')!);
+  expect(comparison.getByText('Нет выбранных разделов и понятий')).toBeVisible();
+  const question = screen.getByLabelText('Какой вопрос разбирает статья?');
+  const save = screen.getByRole('button', { name: 'Сохранить разметку' });
+  fireEvent.change(question, { target: { value: 'Свой вопрос' } });
+  fireEvent.click(save);
+  const keep = await screen.findByRole('button', { name: 'Оставить мой выбор для правки' });
+  expect(save).toBeDisabled();
+  expect(question).toHaveValue('Свой вопрос');
+  fireEvent.click(keep);
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(documentCatalogApi.saveEdition).toHaveBeenLastCalledWith(
+      7,
+      'draft',
+      expect.objectContaining({
+        published_version: 1,
+        concepts: [expect.objectContaining({ question: 'Свой вопрос' })],
       }),
     ),
   );
