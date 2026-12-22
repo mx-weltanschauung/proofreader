@@ -204,7 +204,7 @@
    exactly this marked block before scanning for literal colours, so
    nothing else here is exempt. */
 .rs-choices--swatch .rs-choice[data-value='light'] {
-  background: #f8f9fa;
+  background: #fcfaf5;
   color: #202122;
 }
 .rs-choices--swatch .rs-choice[data-value='sepia'] {
@@ -229,7 +229,7 @@
   border-color: #000;
 }
 .rs-choices--swatch .rs-choice[data-value='auto'] {
-  background: linear-gradient(135deg, #f8f9fa 0 50%, #1a1a1a 50% 100%);
+  background: linear-gradient(135deg, #fcfaf5 0 50%, #1a1a1a 50% 100%);
   color: var(--color-text-primary);
   grid-column: span 2;
 }

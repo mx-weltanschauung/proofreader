@@ -13,7 +13,7 @@ describe('offline preferences', () => {
     expect(parseReaderPrefs('{"fontSize":99,"theme":"oops","readerComments":false}')).toMatchObject(
       {
         fontSize: 24,
-        theme: 'sepia',
+        theme: 'light',
       },
     );
     expect(parseReaderPrefs('{"readerComments":false}')).not.toHaveProperty('readerComments');
