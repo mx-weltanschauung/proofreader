@@ -164,18 +164,31 @@ export function useAnnotationNavigation(
       }
       completed.current = { intent: selected, layoutVersion };
       if (!retarget && selected.focus) card.focus({ preventScroll: true });
-      const first =
+      const first = () =>
         place?.first instanceof Range && !globalThis.CSS?.highlights
           ? place.readRanges?.()[0]
           : place?.first;
       const behavior = scrollBehavior();
+      const quote = selected.destination === 'quote';
       scrolling.current?.abort();
-      const moved = scrollToAnnotation(card, first, selected.destination === 'quote', behavior);
-      if (layoutVersion === undefined || behavior !== 'smooth' || !moved) return;
+      const destination = scrollToAnnotation(card, first(), quote, behavior);
+      if (behavior !== 'smooth' || destination === undefined) return;
       const flight = new AbortController();
       scrolling.current = flight;
       const stop = () => flight.abort();
-      window.addEventListener('scrollend', stop, { signal: flight.signal });
+      window.addEventListener(
+        'scrollend',
+        () => {
+          stop();
+          const max = (document.scrollingElement?.scrollHeight ?? 0) - window.innerHeight;
+          const reached = Math.min(destination, Math.max(0, max));
+          // Шапка может сжаться по дороге. Если читатель прервал переход,
+          // оставляем страницу там, куда он прокрутил.
+          if (card.isConnected && Math.abs(window.scrollY - reached) <= 2)
+            scrollToAnnotation(card, first(), quote, 'instant', true);
+        },
+        { signal: flight.signal },
+      );
       // Ограничиваем ожидание, если браузер не пришлёт scrollend.
       const timeout = window.setTimeout(stop, 2000);
       flight.signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true });

@@ -101,7 +101,8 @@ export function scrollToAnnotation(
   first: Element | Range | undefined,
   quote: boolean,
   behavior: ScrollBehavior,
-): boolean {
+  onlyIfObscured = false,
+): number | undefined {
   const top = Math.max(
     0,
     ...Array.from(
@@ -126,20 +127,23 @@ export function scrollToAnnotation(
   const line = first?.getClientRects?.()[0];
   const anchor = quote && line ? line : cardBox;
   if (!anchor.height) {
-    (quote && first instanceof Element ? first : card).scrollIntoView({
-      block: 'start',
-      behavior,
-    });
-    return true;
+    if (!onlyIfObscured)
+      (quote && first instanceof Element ? first : card).scrollIntoView({
+        block: 'start',
+        behavior,
+      });
+    return;
   }
+  const anchorEnd = quote && line ? line.bottom : cardStart;
+  if (onlyIfObscured && anchor.top >= top && anchorEnd <= bottom) return;
   const bothStart = line ? Math.min(line.top, cardBox.top) : cardBox.top;
   const bothEnd = line ? Math.max(line.bottom, cardStart) : cardStart;
   const both = line && bothEnd - bothStart <= bottom - top - 24;
   const start = both ? bothStart : anchor.top;
-  const end = both ? bothEnd : quote && line ? line.bottom : cardStart;
+  const end = both ? bothEnd : anchorEnd;
   const inset = Math.min(12, Math.max(0, (bottom - top - (end - start)) / 2));
   const destination = Math.max(0, window.scrollY + start - top - inset);
   const moved = Math.abs(destination - window.scrollY) > 1;
-  window.scrollTo({ top: destination, behavior });
-  return moved;
+  if (!onlyIfObscured || moved) window.scrollTo({ top: destination, behavior });
+  return moved ? destination : undefined;
 }
