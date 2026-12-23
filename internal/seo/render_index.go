@@ -345,7 +345,7 @@ func (s *Source) Home(ctx context.Context) (*Doc, error) {
 `)
 	// Mastodon проверяет обратную ссылку в HTML главной без JavaScript.
 	if s.MastodonURL != "" {
-		fmt.Fprintf(&body, `<footer><a rel="me" href="%s">Mastodon</a></footer>`+"\n", Esc(s.MastodonURL))
+		fmt.Fprintf(&body, `<footer><a href="%s" target="_blank" rel="me noopener noreferrer">Mastodon</a></footer>`+"\n", Esc(s.MastodonURL))
 	}
 
 	return &Doc{
