@@ -606,6 +606,7 @@
   "comment.volumeCount": "Volume comments ({{count, number}})",
   "comment.addChapter": "Comment on this chapter",
   "comment.addVolume": "Comment on this volume",
+  "error.document.draftConflict": "The article changed. Reload the page and review your changes",
   "error.comment.conflict": "The comment has changed or already been reviewed. Refresh the list",
   "error.comment.rate_limit": "Too many comments. Try again later",
   "error.comment.banned": "The editorial team has blocked you from commenting",

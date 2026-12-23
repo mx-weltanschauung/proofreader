@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"math"
 	"net/http"
@@ -50,6 +51,41 @@ func (h *DocumentReviewHandler) load(w http.ResponseWriter, r *http.Request) (*m
 	return loadDocumentByKey(w, r, h.documents)
 }
 
+func writeDocumentDraftConflict(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, repository.ErrDocumentDraftChanged) {
+		return false
+	}
+	writeCodedError(w, http.StatusConflict, "Статья изменилась. Обновите страницу и сверьте правку.",
+		"document.draft_conflict", nil)
+	return true
+}
+
+type documentDraftRequest struct {
+	DraftRevision *int64 `json:"draft_revision"`
+}
+
+func readDocumentDraftRequest(w http.ResponseWriter, r *http.Request, d *models.Document) ([]int64, bool) {
+	var req documentDraftRequest
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "Некорректное тело запроса")
+			return nil, false
+		}
+	}
+	return documentExpectedDraft(w, req.DraftRevision, d)
+}
+
+func documentExpectedDraft(w http.ResponseWriter, revision *int64, d *models.Document) ([]int64, bool) {
+	if revision == nil {
+		if d.DraftRevision != nil {
+			writeDocumentDraftConflict(w, repository.ErrDocumentDraftChanged)
+			return nil, false
+		}
+		return nil, true
+	}
+	return []int64{*revision}, true
+}
+
 // Submit отправляет черновик на рассмотрение.
 //
 // Сотрудник своим же разбором в очередь не идёт: он и есть модератор, и ждать
@@ -70,6 +106,11 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	expected, valid := readDocumentDraftRequest(w, r, document)
+	if !valid {
+		return
+	}
+
 	ctx := context.Background()
 
 	// Сотруднический разбор (подписи нет, править вправе весь персонал)
@@ -78,7 +119,10 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	// чужого поданного), а тут черновик публикует сам себе тот, кто и есть
 	// модератор — ждать очереди не от кого.
 	if document.AuthorNickname == "" && isStaffClaims(claims) {
-		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID); err != nil {
+		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID, expected...); err != nil {
+			if writeDocumentDraftConflict(w, err) {
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "Не удалось опубликовать статью")
 			return
 		}
@@ -92,8 +136,11 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	}
 	ipHash := hashIP(clientIP(r, h.trustProxy), h.jwtSecret)
 	submitted, err := h.documents.SubmitWithinLimit(
-		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour))
+		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour), expected...)
 	if err != nil {
+		if writeDocumentDraftConflict(w, err) {
+			return
+		}
 		log.Printf("submit document: %v", err)
 		writeError(w, http.StatusInternalServerError, "Не удалось отправить статью на проверку")
 		return
@@ -140,9 +187,16 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 		writeError(w, status, msg)
 		return
 	}
+	expected, valid := readDocumentDraftRequest(w, r, document)
+	if !valid {
+		return
+	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	ctx := context.Background()
-	if err := h.documents.Approve(ctx, document.ID, claims.UserID); err != nil {
+	if err := h.documents.Approve(ctx, document.ID, claims.UserID, expected...); err != nil {
+		if writeDocumentDraftConflict(w, err) {
+			return
+		}
 		if errors.Is(err, repository.ErrDocumentNotPending) {
 			writeError(w, http.StatusConflict, "Статья уже рассмотрена")
 			return
@@ -150,7 +204,7 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "Не удалось одобрить статью")
 		return
 	}
-	h.respondWithOwnDecision(w, ctx, document.ID)
+	h.respondWithOwnDecision(w, ctx, document)
 }
 
 // rejectRequest — тело отказа. Причина из ЗАКРЫТОГО списка: ответить
@@ -158,6 +212,7 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 // переписку в один конец (тот же довод, что у отказа предложению правки).
 type rejectRequest struct {
 	Reason models.DocumentRejectReason `json:"reason"`
+	documentDraftRequest
 }
 
 // Reject — зеркало Approve, тот же двухуровневый guard и то же основание
@@ -184,7 +239,11 @@ func (h *DocumentReviewHandler) Reject(w http.ResponseWriter, r *http.Request) {
 	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	ctx := context.Background()
-	if err := h.documents.Reject(ctx, document.ID, claims.UserID, req.Reason); err != nil {
+	expected, valid := documentExpectedDraft(w, req.DraftRevision, document)
+	if !valid {
+		return
+	}
+	if err := h.documents.Reject(ctx, document.ID, claims.UserID, req.Reason, expected...); err != nil {
 		if errors.Is(err, repository.ErrDocumentNotPending) {
 			writeError(w, http.StatusConflict, "Статья уже рассмотрена")
 			return
@@ -192,7 +251,7 @@ func (h *DocumentReviewHandler) Reject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Не удалось отклонить статью")
 		return
 	}
-	h.respondWithOwnDecision(w, ctx, document.ID)
+	h.respondWithOwnDecision(w, ctx, document)
 }
 
 // documentReviewGuard — уровень обработчика двухуровневого guard'а
@@ -321,11 +380,15 @@ func (h *DocumentReviewHandler) respondWith(w http.ResponseWriter, ctx context.C
 // действующий (автор при отправке; сотрудник на чужом черновике при снятии)
 // не обязательно имеет право видеть черновик целиком, и это разное решение
 // — трогать его эта правка не должна.
-func (h *DocumentReviewHandler) respondWithOwnDecision(w http.ResponseWriter, ctx context.Context, id int64) {
-	document, err := h.documents.GetByID(ctx, id)
+func (h *DocumentReviewHandler) respondWithOwnDecision(w http.ResponseWriter, ctx context.Context, reviewed *models.Document) {
+	document, err := h.documents.GetByID(ctx, reviewed.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось перечитать статью")
 		return
+	}
+	if reviewed.DraftRevision != nil && document.DraftRevision != nil &&
+		*document.DraftRevision != *reviewed.DraftRevision+1 {
+		document = documentForViewer(nil, document)
 	}
 	writeJSON(w, document)
 }

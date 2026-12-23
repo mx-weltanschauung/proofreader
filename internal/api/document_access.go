@@ -97,6 +97,12 @@ func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document
 	shown.ModeratorID = nil
 	shown.ReviewedAt = nil
 	shown.SubmittedAt = nil
+	shown.DraftRevision = nil
+	shown.CreateNewVersion = nil
+	shown.DraftChangeNote = nil
+	if shown.PublishedAt == nil {
+		shown.VersionNo = 0
+	}
 	return &shown
 }
 
@@ -110,8 +116,7 @@ func documentReadingRequest(r *http.Request, d *models.Document) (*http.Request,
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	requested := r.URL.Query().Get("edition")
 	if requested == documentEditionPublished {
-		ctx := context.WithValue(r.Context(), middleware.UserContextKey, (*auth.Claims)(nil))
-		return r.WithContext(ctx), nil, documentEditionPublished
+		return publicDocumentRequest(r), nil, documentEditionPublished
 	}
 	if mayReadDraft(claims, d) {
 		return r, claims, documentEditionDraft
@@ -122,4 +127,9 @@ func documentReadingRequest(r *http.Request, d *models.Document) (*http.Request,
 func documentEditionVersion(d *models.Document, edition string) string {
 	return pageHash(strconv.FormatInt(d.ID, 10) + "\n" + edition + "\n" +
 		strconv.FormatInt(d.PublicationRevision, 10) + "\n" + d.Title + "\n" + d.MarkdownContent)
+}
+
+func publicDocumentRequest(r *http.Request) *http.Request {
+	ctx := context.WithValue(r.Context(), middleware.UserContextKey, (*auth.Claims)(nil))
+	return r.WithContext(ctx)
 }

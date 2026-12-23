@@ -83,3 +83,8 @@
 .error-state {
   color: var(--color-error-ink);
 }
+
+.document-review-change-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -201,6 +201,8 @@ func (r *DocumentCutRepository) DeleteUnreferenced(ctx context.Context, document
 	if _, err := r.pool.Exec(ctx, `
 		DELETE FROM document_cuts
 		WHERE document_id = $1 AND NOT (id = ANY($2))
+		  AND NOT EXISTS (SELECT 1 FROM document_publication_cuts p
+		      WHERE p.document_id = document_cuts.document_id AND p.cut_id = document_cuts.id)
 	`, documentID, keep); err != nil {
 		return fmt.Errorf("failed to prune cuts of document %d: %w", documentID, err)
 	}

@@ -626,6 +626,7 @@
   "comment.volumeCount": "Комментарии к тому ({{count, number}})",
   "comment.addChapter": "Комментарий к главе",
   "comment.addVolume": "Комментарий к тому",
+  "error.document.draftConflict": "Статья изменилась. Обновите страницу и сверьте правку",
   "error.comment.conflict": "Комментарий изменился или уже рассмотрен. Обновите список",
   "error.comment.rate_limit": "Слишком много комментариев. Попробуйте позже",
   "error.comment.banned": "Редакция запретила вам комментировать",

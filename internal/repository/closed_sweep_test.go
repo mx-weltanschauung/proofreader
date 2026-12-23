@@ -390,6 +390,16 @@ func seedClosedSweep(t *testing.T, pool *pgxpool.Pool, authService *auth.Service
 	}
 	body(staffDoc, f.cuts[0], f.cuts[1], f.ch.cuts[0], f.ch.cuts[1])
 	body(readerDoc, f.cuts[2], f.cuts[3])
+	for _, id := range []int64{staffDoc, readerDoc} {
+		exec(`UPDATE documents SET version_no=2, history_from_version=1, publication_revision=2 WHERE id=$1`, id)
+		exec(`INSERT INTO document_publications
+			(document_id,version_no,publication_revision,first_published_at,published_at,title,markdown_content)
+			SELECT d.id,v,v,d.published_at,d.published_at,d.published_title,d.published_markdown
+			FROM documents d CROSS JOIN generate_series(1,2) v WHERE d.id=$1`, id)
+		exec(`INSERT INTO document_publication_cuts (document_id,version_no,cut_id)
+			SELECT p.document_id,p.version_no,c.id FROM document_publications p
+			JOIN document_cuts c ON c.document_id=p.document_id WHERE p.document_id=$1`, id)
+	}
 
 	// Избранное открытого собрания указывает на главу закрытого тома.
 	exec(`INSERT INTO edition_highlights (edition_id, chapter_id, position, label) VALUES ($1, $2, 1, $3)`,
@@ -744,6 +754,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"documents/{slug}":                  {"razbor"},
 		"document-annotations/{documentId}": ids(f.documents...),
 		"documents/{nickname}":              {f.readerNick},
+		"versions/{revision}":               {"1"},
 		"cuts/{cutId}":                      ids(append(append([]int64{}, f.cuts...), f.ch.cuts...)...),
 		"collections/{slug}":                {"podborka"},
 		"collections/{nickname}":            {f.readerNick},
@@ -783,10 +794,13 @@ func closedSweepQueries(f *closedSweep) map[string][]string {
 		"/api/collections/{nickname}/{slug}/download":    downloads,
 		"/api/documents/{slug}/view/download":            articleDownloads,
 		"/api/documents/{nickname}/{slug}/view/download": articleDownloads,
-		"/api/works/{id}/audio":                          {"", "format=m3u"},
-		"/api/works/{workId}/reading":                    {"", "from=1&count=50", "before=4&count=4"},
-		"/api/works/{workId}/note-scans":                 {"from=1&to=4"},
-		"/api/readers":                                   {"q=" + f.readerNick},
+		"/api/documents/{slug}/view/compare":             {"from=1&to=2"},
+		"/api/documents/{nickname}/{slug}/view/compare":  {"from=1&to=2"},
+
+		"/api/works/{id}/audio":          {"", "format=m3u"},
+		"/api/works/{workId}/reading":    {"", "from=1&count=50", "before=4&count=4"},
+		"/api/works/{workId}/note-scans": {"from=1&to=4"},
+		"/api/readers":                   {"q=" + f.readerNick},
 	}
 }
 
@@ -1215,6 +1229,30 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		t.Fatalf("открытая глава: %d %s", res.code, res.text)
 	}
 	checkClosedChapter(t, router, f, cache, pool)
+	for _, actor := range []string{"", f.readerTok, f.editorTok, f.adminTok} {
+		for _, path := range []string{"/api/documents/razbor", "/api/documents/" + f.readerNick + "/razbor"} {
+			history := sweepDo(t, router, path+"/view/versions/1?edition=draft", actor)
+			if history.code != 200 || strings.Contains(history.text, closedMarker) ||
+				strings.Contains(history.text, chapterMarker) || !strings.Contains(history.text, "Вклейка недоступна") {
+				t.Fatalf("история раскрыла закрытый источник: %+v", history)
+			}
+			comparison := sweepDo(t, router, path+"/view/compare?from=1&to=2", actor)
+			if comparison.code != 200 || strings.Contains(comparison.text, closedMarker) ||
+				strings.Contains(comparison.text, chapterMarker) || strings.Contains(comparison.text, "work_id") {
+				t.Fatalf("сравнение раскрыло закрытый источник: %+v", comparison)
+			}
+		}
+		historical := sweepDo(t, router, "/api/documents/razbor/view/versions/1", actor)
+		var rendered struct{ Version string }
+		if err := json.Unmarshal([]byte(historical.text), &rendered); err != nil || rendered.Version == "" {
+			t.Fatalf("ожидалась контрольная версия: %+v, %v", historical, err)
+		}
+		result := sweepDo(t, router, fmt.Sprintf("/api/documents/razbor/cuts/%d?revision=1&occurrence=1&version=%s",
+			f.cuts[0], rendered.Version), actor)
+		if result.code != 404 || strings.Contains(result.text, closedMarker) {
+			t.Fatalf("догрузка исторической вклейки раскрыла закрытый источник: %+v", result)
+		}
+	}
 
 	// Сотрудник видит закрытое — и заодно прогревает кэш главы, который
 	// анониму обязан не достаться.

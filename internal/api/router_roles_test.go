@@ -320,14 +320,20 @@ var routeAccess = map[string]access{
 	"GET /api/documents/{slug}":                                 accessPublic,
 	"GET /api/documents/{slug}/view":                            accessPublic,
 	"GET /api/documents/{slug}/view/download":                   accessPublic,
+	"GET /api/documents/{slug}/view/versions":                   accessPublic,
+	"GET /api/documents/{slug}/view/versions/{revision}":        accessPublic,
+	"GET /api/documents/{slug}/view/compare":                    accessPublic,
 	"GET /api/documents/{slug}/cuts/{cutId}":                    accessPublic,
 	// Второй, более длинный вид адреса — /documents/{ник}/{слаг}, для
 	// читательских разборов. Тот же строй, что у подборок выше: двойник
 	// существует только на уровне маршрута, обработчик и роль те же.
-	"GET /api/documents/{nickname}/{slug}":               accessPublic,
-	"GET /api/documents/{nickname}/{slug}/view":          accessPublic,
-	"GET /api/documents/{nickname}/{slug}/view/download": accessPublic,
-	"GET /api/documents/{nickname}/{slug}/cuts/{cutId}":  accessPublic,
+	"GET /api/documents/{nickname}/{slug}":                          accessPublic,
+	"GET /api/documents/{nickname}/{slug}/view":                     accessPublic,
+	"GET /api/documents/{nickname}/{slug}/view/download":            accessPublic,
+	"GET /api/documents/{nickname}/{slug}/view/versions":            accessPublic,
+	"GET /api/documents/{nickname}/{slug}/view/versions/{revision}": accessPublic,
+	"GET /api/documents/{nickname}/{slug}/view/compare":             accessPublic,
+	"GET /api/documents/{nickname}/{slug}/cuts/{cutId}":             accessPublic,
 	// Своё у читателя: mayEditDocument внутри обработчика различает по
 	// нику-снимку, а не по роли — подроутер reader, не staff.
 	"POST /api/documents":                                  accessReader,

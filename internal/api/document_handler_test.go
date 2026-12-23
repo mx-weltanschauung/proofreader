@@ -257,7 +257,7 @@ func (f *fakeDocumentStore) ListForReview(_ context.Context) ([]*models.Document
 // оканчивающейся на "not found", — «разбора не существует». Путать их
 // нельзя: молчаливый true на несуществующем id утверждал бы автору, что
 // правка отправлена на рассмотрение, хотя в очереди её нет.
-func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHash string, _ int, _ time.Time) (bool, error) {
+func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHash string, _ int, _ time.Time, _ ...int64) (bool, error) {
 	f.submitted = true
 	if f.submitErr != nil {
 		return false, f.submitErr
@@ -289,7 +289,7 @@ func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHas
 // ErrDocumentNotPublished — зеркало атомарного guard'а в WHERE настоящего
 // SQL. Без этого фейк снова был бы добрее репозитория и прятал бы гонку двух
 // модераторов от тестов обработчика.
-func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64) error {
+func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64, _ ...int64) error {
 	if f.approveErr != nil {
 		return f.approveErr
 	}
@@ -309,7 +309,7 @@ func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64) er
 // в показываемую редакцию, что и Approve, но БЕЗ проверки review_status —
 // сотрудник публикует прямо из черновика, минуя очередь (см.
 // repository.DocumentRepository.PublishOwn).
-func (f *fakeDocumentStore) PublishOwn(_ context.Context, id, moderatorID int64) error {
+func (f *fakeDocumentStore) PublishOwn(_ context.Context, id, moderatorID int64, _ ...int64) error {
 	if f.approveErr != nil {
 		return f.approveErr
 	}
@@ -336,7 +336,7 @@ func (f *fakeDocumentStore) publish(d *models.Document, moderatorID int64) {
 	d.ReviewedAt = &now
 }
 
-func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, reason models.DocumentRejectReason) error {
+func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, reason models.DocumentRejectReason, _ ...int64) error {
 	if f.rejectErr != nil {
 		return f.rejectErr
 	}

@@ -681,6 +681,10 @@ export interface Document {
   /** Не null — разбор на людях. */
   published_at: string | null;
   /** Был опубликован хоть раз: по нему снятое отличается от небывшего. */
+  draft_revision?: number;
+  create_new_version?: boolean;
+  change_note?: string;
+  version_no?: number;
   was_published: boolean;
   /** Сервер всегда шлёт это поле (без `omitempty`), но гасит его до `''`
    *  постороннему — кухня модерации наружу не едет. Не опционально: поле
