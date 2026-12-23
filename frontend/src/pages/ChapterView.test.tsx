@@ -2193,7 +2193,7 @@ it('показывает в журнальной статье только до�
     expect(await screen.findByText('Пометка сотрудника')).toBeVisible();
     expect(screen.queryByText('Соседняя глава')).toBeNull();
     expect(screen.queryByText('Целый том')).toBeNull();
-    const button = screen.getByRole('button', { name: 'К первой записи' });
+    const button = screen.getByRole('button', { name: /^К\s+первой записи$/ });
     expect(button).toHaveTextContent('1');
     fireEvent.click(button);
     expect(view.container.querySelector('mark.is-annotation-active')).toHaveTextContent(
@@ -2201,7 +2201,7 @@ it('показывает в журнальной статье только до�
     );
     expect(notesRequest).toHaveBeenCalledOnce();
     act(() => useAuth.setState({ user: null }));
-    expect(screen.queryByRole('group', { name: 'Комментарии и заметки' })).toBeNull();
+    expect(screen.queryByRole('group', { name: /^Комментарии и\s+заметки$/ })).toBeNull();
     expect(screen.queryByText('Пометка сотрудника')).toBeNull();
   } finally {
     view.unmount();

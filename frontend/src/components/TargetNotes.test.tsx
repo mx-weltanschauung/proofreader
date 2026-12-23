@@ -99,7 +99,7 @@ describe('TargetNotes', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByText('вторая к главе')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'К предыдущей записи' }));
+    fireEvent.click(screen.getByRole('button', { name: /^К\s+предыдущей записи$/ }));
     const item = (await screen.findByText('вторая к главе')).closest('li');
     expect(item).toHaveAttribute('data-annotation-active');
     expect(item).toHaveTextContent('К главе');

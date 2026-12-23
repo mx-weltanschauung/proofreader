@@ -318,7 +318,7 @@ it('показывает карточку по нажатию на цитату,
     const mark = root.querySelector('mark.margin-hit')!;
     fireEvent.click(mark);
     expect(mark).toHaveClass('is-annotation-active');
-    expect(screen.getByRole('button', { name: 'К цитате' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^К\s+цитате$/ })).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'мысль' }));
     expect(screen.getByRole('textbox')).toHaveValue('мысль');

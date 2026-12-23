@@ -682,18 +682,20 @@ describe('Навигация по записям в опубликованной
   it('после раскрытия размечает ровно цитату и умеет снова показать карточку', async () => {
     const cut = vi.fn().mockResolvedValue({ data: { html: full } });
     const view = renderViewWith({ html_content: hidden, cut, annotations: true });
-    const controls = within(await screen.findByRole('group', { name: 'Комментарии и заметки' }));
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
     expect(cut).not.toHaveBeenCalled();
-    fireEvent.click(controls.getByRole('button', { name: 'К следующей записи' }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
     await waitFor(() => {
       const pieces = [...view.container.querySelectorAll('mark.document-annotation-active')];
       expect(pieces.map((piece) => piece.textContent).join('')).toBe('точной цитаты');
     });
     expect(cut).toHaveBeenCalledOnce();
     expect(screen.getByText('Заметка о вклейке').closest('.document-annotation-host')).toBeTruthy();
-    fireEvent.click(controls.getByRole('button', { name: 'К карточке' }));
-    expect(controls.getByRole('button', { name: 'К цитате' })).toBeVisible();
-    fireEvent.click(controls.getByRole('button', { name: 'К следующей записи' }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+карточке$/ }));
+    expect(controls.getByRole('button', { name: /^К\s+цитате$/ })).toBeVisible();
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
     expect(screen.getByText(/К статье$/, { selector: '.annotation-card-label' })).toBeVisible();
     expect(view.container.querySelector('mark.document-annotation-active')).toBeNull();
   });
@@ -704,13 +706,15 @@ describe('Навигация по записям в опубликованной
       .mockRejectedValueOnce(new Error('Ошибка загрузки'))
       .mockResolvedValueOnce({ data: { html: full } });
     renderViewWith({ html_content: hidden, cut, annotations: true });
-    const controls = within(await screen.findByRole('group', { name: 'Комментарии и заметки' }));
-    fireEvent.click(controls.getByRole('button', { name: 'К следующей записи' }));
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
     await waitFor(() => expect(document.querySelector('.document-cut-expand-error')).toBeVisible());
     expect(screen.getByText('Заметка о вклейке')).toBeVisible();
     expect(cut).toHaveBeenCalledOnce();
-    fireEvent.click(controls.getByRole('button', { name: 'К карточке' }));
-    fireEvent.click(controls.getByRole('button', { name: 'К цитате' }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+карточке$/ }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+цитате$/ }));
     await waitFor(() =>
       expect(document.querySelector('mark.document-annotation-active')).toBeVisible(),
     );
@@ -729,10 +733,12 @@ describe('Навигация по записям в опубликованной
       { html_content: hidden, cut, annotations: true },
       '/documents/razbor?edition=published#note-7',
     );
-    const controls = within(await screen.findByRole('group', { name: 'Комментарии и заметки' }));
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
     await waitFor(() => expect(cut).toHaveBeenCalledOnce());
     expect(view.container.querySelector('#note-7')).toHaveAttribute('data-annotation-active');
-    fireEvent.click(controls.getByRole('button', { name: 'К следующей записи' }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
     await act(async () => finish({ data: { html: full } }));
     expect(view.container.querySelector('#note-8')).toHaveAttribute('data-annotation-active');
     expect(view.container.querySelector('mark.document-annotation-active')).toBeNull();

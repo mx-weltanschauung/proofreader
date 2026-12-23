@@ -64,7 +64,7 @@ describe('ScrollDock', () => {
       next: vi.fn(),
       activate,
     });
-    expect(screen.getByRole('group', { name: 'Комментарии и заметки' })).toBeVisible();
+    expect(screen.getByRole('group', { name: /^Комментарии и\s+заметки$/ })).toBeVisible();
     const [button] = screen.getAllByRole('button');
     expect(button).toHaveTextContent('1');
     await userEvent.click(button);
@@ -83,7 +83,7 @@ describe('ScrollDock', () => {
       next: vi.fn(),
       activate: vi.fn(),
     });
-    const button = screen.getByRole('button', { name: 'К предыдущей записи' });
+    const button = screen.getByRole('button', { name: /^К\s+предыдущей записи$/ });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(button);
     expect(previous).not.toHaveBeenCalled();

@@ -138,8 +138,8 @@ describe('Ветки комментариев', () => {
       </MemoryRouter>,
     );
     try {
-      const dock = within(screen.getByRole('group', { name: 'Комментарии и заметки' }));
-      fireEvent.click(dock.getByRole('button', { name: 'К следующей записи' }));
+      const dock = within(screen.getByRole('group', { name: /^Комментарии и\s+заметки$/ }));
+      fireEvent.click(dock.getByRole('button', { name: /^К\s+следующей записи$/ }));
       const branch = view.container.querySelector<HTMLElement>(
         '[data-annotation-key="comment:1"]',
       )!;
@@ -149,8 +149,8 @@ describe('Ветки комментариев', () => {
       fireEvent.click(within(branch).getByRole('button', { name: 'Ответить' }));
       const editor = await within(branch).findByRole('textbox');
       fireEvent.change(editor, { target: { value: 'Сохранить эту мысль' } });
-      fireEvent.click(dock.getByRole('button', { name: 'К следующей записи' }));
-      fireEvent.click(dock.getByRole('button', { name: 'К предыдущей записи' }));
+      fireEvent.click(dock.getByRole('button', { name: /^К\s+следующей записи$/ }));
+      fireEvent.click(dock.getByRole('button', { name: /^К\s+предыдущей записи$/ }));
       expect(editor).toHaveValue('Сохранить эту мысль');
     } finally {
       view.unmount();

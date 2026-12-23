@@ -43,7 +43,7 @@ afterEach(() => vi.restoreAllMocks());
 it('порядковый номер меняется, выбор по виду и id сохраняется до удаления', async () => {
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
   const { rerender } = render(view('chapter-1', [note, comment]));
-  fireEvent.click(screen.getByRole('button', { name: 'К предыдущей записи' }));
+  fireEvent.click(screen.getByRole('button', { name: /^К\s+предыдущей записи$/ }));
   expect(screen.getByText('Ветка')).toHaveAttribute('data-selected', 'true');
   await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
 
@@ -70,7 +70,7 @@ it('смена главы отменяет отложенный переход �
   });
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
   const { rerender } = render(view('chapter-1', [note]));
-  fireEvent.click(screen.getByRole('button', { name: 'К первой записи' }));
+  fireEvent.click(screen.getByRole('button', { name: /^К\s+первой записи$/ }));
   rerender(view('chapter-2', [note]));
   act(() => frames.forEach((frame) => frame(0)));
   expect(scroll).not.toHaveBeenCalled();
