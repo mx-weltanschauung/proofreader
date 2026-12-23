@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
+import { useAnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { annotationEntry } from '../utils/annotationNavigation';
+import { ScrollDock } from './ScrollDock';
 import { TargetNotes } from './TargetNotes';
 import { marginNotesApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -67,6 +71,38 @@ describe('TargetNotes', () => {
     expect(screen.getByText('к главе 10')).toBeInTheDocument();
     expect(screen.queryByText('к главе 11')).toBeNull();
     expect(screen.queryByText('к тому')).toBeNull();
+  });
+
+  it('из панели открывает список и выделяет нужную строку', async () => {
+    const items = [NOTES[0], note({ id: 8, body: 'вторая к главе' })];
+    const entries = items.map((item) => annotationEntry(item));
+    function ChapterNotes() {
+      const navigation = useAnnotationNavigation('chapter', entries);
+      return (
+        <>
+          <TargetNotes
+            workId={7}
+            chapterId={10}
+            notes={items}
+            navigation={navigation}
+            {...handlers()}
+          />
+          <ScrollDock />
+        </>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <ScrollDockProvider>
+          <ChapterNotes />
+        </ScrollDockProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('вторая к главе')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'К предыдущей записи' }));
+    const item = (await screen.findByText('вторая к главе')).closest('li');
+    expect(item).toHaveAttribute('data-annotation-active');
+    expect(item).toHaveTextContent('К главе');
   });
 
   it('у тома показывает только заметки к тому', async () => {

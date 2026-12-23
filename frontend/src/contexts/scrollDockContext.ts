@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 
 /** Дополнительная кнопка в блоке навигации. */
 export interface DockAction {
@@ -15,12 +15,26 @@ export interface DockAction {
   href?: string;
 }
 
+export interface DockAnnotations {
+  total: number;
+  index: number;
+  kind?: 'note' | 'comment' | 'proofreading';
+  destination: 'first' | 'quote' | 'card';
+  previous(): void;
+  next(): void;
+  activate(): void;
+}
+
 interface ScrollDockValue {
+  annotations: DockAnnotations | null;
+  setAnnotations: (annotations: DockAnnotations | null) => void;
   action: DockAction | null;
   setAction: (action: DockAction | null) => void;
 }
 
 export const ScrollDockContext = createContext<ScrollDockValue>({
+  annotations: null,
+  setAnnotations: () => {},
   action: null,
   setAction: () => {},
 });
@@ -70,4 +84,12 @@ export function useScrollDockAction(action: DockAction | null): void {
     });
     return () => setAction(null);
   }, [label, href, setAction]);
+}
+
+export function useScrollDockAnnotations(annotations: DockAnnotations | null): void {
+  const { setAnnotations } = useScrollDock();
+  useLayoutEffect(() => {
+    setAnnotations(annotations);
+  }, [annotations, setAnnotations]);
+  useLayoutEffect(() => () => setAnnotations(null), [setAnnotations]);
 }

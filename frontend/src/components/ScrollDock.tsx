@@ -31,7 +31,7 @@ function jumpToTop(): void {
 
 export const ScrollDock: React.FC = () => {
   const { t } = useTranslation();
-  const { action } = useScrollDock();
+  const { action, annotations } = useScrollDock();
   const [visible, setVisible] = useState(false);
   // Элемент подглавы бывает и кнопкой, и ссылкой (см. ниже), поэтому реф
   // хранится через callback: один тип на оба варианта.
@@ -57,64 +57,123 @@ export const ScrollDock: React.FC = () => {
     };
   }, []);
 
-  if (!visible) return null;
+  if (!visible && !annotations) return null;
 
   return (
     <div className="scroll-dock">
-      {/* Подпись — только название подглавы, иначе она не влезет; доступное
+      {annotations && (
+        <div className="scroll-dock-annotations" role="group" aria-label={t('annotationNav.group')}>
+          {annotations.total > 1 && (
+            <button
+              type="button"
+              className="scroll-dock-button"
+              aria-label={t('annotationNav.previous')}
+              aria-disabled={annotations.index === 0}
+              onClick={() => {
+                if (annotations.index !== 0) annotations.previous();
+              }}
+            >
+              <span aria-hidden="true">↑</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="scroll-dock-button"
+            aria-label={t(`annotationNav.${annotations.destination}`)}
+            title={t(`annotationNav.${annotations.destination}`)}
+            onClick={annotations.activate}
+          >
+            <span className="scroll-dock-discussion-icon" aria-hidden="true" />
+            <span aria-hidden="true">
+              {annotations.index < 0 || annotations.total === 1
+                ? annotations.total
+                : t('annotationNav.position', {
+                    index: annotations.index + 1,
+                    total: annotations.total,
+                  })}
+            </span>
+          </button>
+          {annotations.total > 1 && (
+            <button
+              type="button"
+              className="scroll-dock-button"
+              aria-label={t('annotationNav.next')}
+              aria-disabled={annotations.index === annotations.total - 1}
+              onClick={() => {
+                if (annotations.index < annotations.total - 1) annotations.next();
+              }}
+            >
+              <span aria-hidden="true">↓</span>
+            </button>
+          )}
+          <span className="visually-hidden" aria-live="polite">
+            {annotations.kind &&
+              t('annotationNav.announcement', {
+                kind: t(`annotationNav.${annotations.kind}`),
+                index: annotations.index + 1,
+                total: annotations.total,
+              })}
+          </span>
+        </div>
+      )}
+      {visible && (
+        <>
+          {/* Подпись — только название подглавы, иначе она не влезет; доступное
           имя объясняет, куда ведёт. Ссылка вместо кнопки, когда у места есть
           адрес: читателю нужно уметь на него сослаться, а не только прыгнуть.
           Обычный клик всё равно уходит в onActivate — он умеет прокрутку и
           отступной путь; модификаторы оставлены браузеру. */}
-      {action &&
-        (action.href !== undefined ? (
-          <a
-            ref={setChapterRef}
-            href={action.href}
-            className="scroll-dock-button scroll-dock-chapter"
-            aria-label={t('scroll.chapterStart', { title: action.label })}
-            onClick={(event) => {
-              if (!isPlainClick(event)) return;
-              event.preventDefault();
-              action.onActivate();
-            }}
-          >
-            <span aria-hidden="true" className="scroll-dock-arrow">
-              ↑
-            </span>
-            <span className="scroll-dock-label">{action.label}</span>
-          </a>
-        ) : (
+          {action &&
+            (action.href !== undefined ? (
+              <a
+                ref={setChapterRef}
+                href={action.href}
+                className="scroll-dock-button scroll-dock-chapter"
+                aria-label={t('scroll.chapterStart', { title: action.label })}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  action.onActivate();
+                }}
+              >
+                <span aria-hidden="true" className="scroll-dock-arrow">
+                  ↑
+                </span>
+                <span className="scroll-dock-label">{action.label}</span>
+              </a>
+            ) : (
+              <button
+                ref={setChapterRef}
+                type="button"
+                className="scroll-dock-button scroll-dock-chapter"
+                aria-label={t('scroll.chapterStart', { title: action.label })}
+                onClick={action.onActivate}
+              >
+                <span aria-hidden="true" className="scroll-dock-arrow">
+                  ↑
+                </span>
+                <span className="scroll-dock-label">{action.label}</span>
+              </button>
+            ))}
+          {action && <FeatureHint id="scroll-dock-chapter" anchorRef={chapterRef} />}
           <button
-            ref={setChapterRef}
             type="button"
-            className="scroll-dock-button scroll-dock-chapter"
-            aria-label={t('scroll.chapterStart', { title: action.label })}
-            onClick={action.onActivate}
+            className="scroll-dock-button scroll-dock-top"
+            // Явное имя, а не имя-из-содержимого: на узких экранах подпись именно
+            // этой кнопки скрыта через display:none (подпись подглавы остаётся,
+            // см. ScrollDock.css), а содержимое display:none-элемента не
+            // участвует в accessible name — без aria-label кнопка осталась бы
+            // безымянной для скринридера.
+            aria-label={t('scroll.top')}
+            onClick={jumpToTop}
           >
             <span aria-hidden="true" className="scroll-dock-arrow">
-              ↑
+              ⇈
             </span>
-            <span className="scroll-dock-label">{action.label}</span>
+            <span className="scroll-dock-label">{t('scroll.top')}</span>
           </button>
-        ))}
-      {action && <FeatureHint id="scroll-dock-chapter" anchorRef={chapterRef} />}
-      <button
-        type="button"
-        className="scroll-dock-button scroll-dock-top"
-        // Явное имя, а не имя-из-содержимого: на узких экранах подпись именно
-        // этой кнопки скрыта через display:none (подпись подглавы остаётся,
-        // см. ScrollDock.css), а содержимое display:none-элемента не
-        // участвует в accessible name — без aria-label кнопка осталась бы
-        // безымянной для скринридера.
-        aria-label={t('scroll.top')}
-        onClick={jumpToTop}
-      >
-        <span aria-hidden="true" className="scroll-dock-arrow">
-          ⇈
-        </span>
-        <span className="scroll-dock-label">{t('scroll.top')}</span>
-      </button>
+        </>
+      )}
     </div>
   );
 };

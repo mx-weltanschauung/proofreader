@@ -3,8 +3,18 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import type { MarginNote } from '../types';
 import { marginNotesApi } from '../services/api';
-import { markQuotes, type MarkRequest } from '../utils/quoteMatch';
+import { markQuotes, type MarkRequest, type MarkedQuote } from '../utils/quoteMatch';
 import { apiErrorMessage } from '../utils/apiError';
+import {
+  annotationCardProps,
+  annotationEntry,
+  chapterQuote,
+  isAnnotationClick,
+  type AnnotationKey,
+  type AnnotationPosition,
+} from '../utils/annotationNavigation';
+import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { AnnotationLabel } from './AnnotationNavigation';
 import { MarginNoteEditor } from './MarginNoteEditor';
 import './MarginNotes.css';
 
@@ -73,6 +83,9 @@ export interface MarginNotesProps {
   onDelete(id: number): void;
   renderCard?(note: MarginNote): React.ReactNode;
   scrollToId?: number;
+  navigation?: AnnotationNavigation;
+  navigationChapterId?: number;
+  entryFor?(note: MarginNote): ReturnType<typeof annotationEntry>;
 }
 
 /** Класс подсветки цитат заметок; его же снимает слой перед новым проходом. */
@@ -181,6 +194,7 @@ interface Placed {
   found: boolean;
   anchor: Element;
   slot: Slot | null;
+  quote?: MarkedQuote;
 }
 
 /** Порядок по месту в документе — сверху вниз, как читатель их встречает. */
@@ -221,6 +235,9 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
   onDelete,
   renderCard,
   scrollToId,
+  navigation,
+  navigationChapterId,
+  entryFor = annotationEntry,
 }) => {
   const { t } = useTranslation();
   const layerRef = useRef<HTMLDivElement>(null);
@@ -238,6 +255,10 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
   const hostPool = useRef(new Map<Element, HostSet>());
 
   const pagesKey = pageNumbers.join(',');
+  const navigable = navigation !== undefined;
+  const report = navigation?.report;
+  const active = navigation?.active;
+  const choose = navigation?.choose;
 
   useEffect(() => {
     // Проход откладывается до конца текущей отрисовки: эффекты потребителя
@@ -253,6 +274,8 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
 
       const visible = new Set(pageNumbers);
       const own = notes.filter((n) => {
+        if (navigable && navigationChapterId !== undefined)
+          return chapterQuote(n, navigationChapterId, visible);
         const page = pageOfNote(n);
         return n.target === 'quote' && page !== null && visible.has(page);
       });
@@ -269,13 +292,14 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
             endPage: n.end_page ?? n.snapshot_end_page ?? pageOfNote(n) ?? undefined,
           },
           pageNumber: pageOfNote(n)!,
+          snapshot: n.quote_text,
         }));
       // Подсветка — украшение чтения, а не его условие: если вёрстка полосы
       // окажется такой, что обернуть кусок нельзя, заметки встают в начало
       // своих полос, а текст главы остаётся читаемым.
-      let anchors = new Map<number, HTMLElement>();
+      let anchors = new Map<number, MarkedQuote>();
       try {
-        anchors = markQuotes(root, reqs, HIT);
+        anchors = markQuotes(root, reqs, HIT, navigable);
       } catch (err) {
         console.error('margin notes: подсветка не удалась', err);
         unwrapHits(root);
@@ -283,14 +307,21 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
 
       const next: Placed[] = [];
       for (const n of own) {
-        const mark = anchors.get(n.id);
+        const quote = anchors.get(n.id);
+        const mark = quote?.marks[0];
         const start = pageStart(root, pageOfNote(n)!);
         const startSlot = start ? slotAtStart(start) : null;
         if (mark) {
           // Метка вне текста полосы (в блоке сносок полосы потока, вне
           // .page-html-content) места под абзацем не даёт — карточка тогда
           // встаёт в начало своей полосы, а не пропадает.
-          next.push({ note: n, found: true, anchor: mark, slot: slotUnder(mark) ?? startSlot });
+          next.push({
+            note: n,
+            found: true,
+            anchor: mark,
+            slot: slotUnder(mark) ?? startSlot,
+            quote,
+          });
           continue;
         }
         if (start) next.push({ note: n, found: false, anchor: start, slot: startSlot });
@@ -329,6 +360,17 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
       setMode(wide ? 'wide' : 'narrow');
       setPlaced(next);
       setHosts(nextHosts);
+      if (report) {
+        const positions = new Map<AnnotationKey, AnnotationPosition>();
+        for (const p of next) {
+          const { quote, note } = p;
+          positions.set(entryFor(note).key, {
+            order: [pageOfNote(note)!, quote?.from ?? -1, quote?.to ?? -1],
+            first: quote?.marks[0],
+          });
+        }
+        report('chapter', positions);
+      }
     });
     return () => {
       cancelled = true;
@@ -336,7 +378,17 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
     // deps потребителя — признак новой вёрстки, разворачивается в список
     // (тот же приём, что у useQuoteHighlight).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contentRef, notes, pagesKey, rerun, ...deps]);
+  }, [
+    contentRef,
+    notes,
+    pagesKey,
+    rerun,
+    navigable,
+    navigationChapterId,
+    report,
+    entryFor,
+    ...deps, // eslint-disable-line react-hooks/exhaustive-deps
+  ]);
 
   // Хосты снимаются вместе со слоем: иначе карточки остались бы в тексте
   // полосы после ухода с экрана, где слой больше не рисуется.
@@ -420,6 +472,14 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
     };
   }, [mode, layout, contentRef, placed]);
 
+  useLayoutEffect(() => {
+    const marks = active
+      ? placed.find((p) => entryFor(p.note).key === active)?.quote?.marks
+      : undefined;
+    marks?.forEach((mark) => mark.classList.add('is-annotation-active'));
+    return () => marks?.forEach((mark) => mark.classList.remove('is-annotation-active'));
+  }, [active, placed, entryFor]);
+
   // Нажатие на подсветку раскрывает заметку. Выделение текста мышью тоже
   // кончается щелчком — его не трогаем, читатель выделял, а не открывал.
   useEffect(() => {
@@ -429,7 +489,20 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
       const mark = (e.target as Element | null)?.closest?.(`mark.${HIT}`);
       if (!(mark instanceof HTMLElement) || !root.contains(mark)) return;
       if (window.getSelection()?.isCollapsed === false) return;
-      const id = Number((mark.dataset.noteIds ?? '').split(' ')[0]);
+      const ids = (mark.dataset.noteIds ?? '').split(' ').map(Number);
+      if (choose) {
+        if (isAnnotationClick(e)) {
+          choose(
+            ids.flatMap((id) => {
+              const note = notes.find((item) => item.id === id);
+              return note ? [entryFor(note).key] : [];
+            }),
+            mark,
+          );
+        }
+        return;
+      }
+      const id = ids[0];
       if (!Number.isInteger(id)) return;
       const note = notes.find((n) => n.id === id);
       if (note?.kind !== 'proofreading' || note.can_edit_body) setEditing(id);
@@ -437,7 +510,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
     };
     root.addEventListener('click', onClick);
     return () => root.removeEventListener('click', onClick);
-  }, [contentRef, notes]);
+  }, [contentRef, notes, choose, entryFor]);
 
   const card = (p: Placed) => {
     // Раскладка пересчитывается отложенно; текст и видимость всегда из
@@ -458,7 +531,9 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
         }}
         className={`margin-note-card${open ? ' is-open' : ''}${p.found ? '' : ' is-lost'}`}
         data-note-id={note.id}
+        {...annotationCardProps(navigation, entryFor(note).key)}
       >
+        <AnnotationLabel navigation={navigation} entry={entryFor(note)} />
         {!p.found && (
           <>
             <div className="margin-note-missing">{t('marginNote.missing')}</div>
@@ -517,6 +592,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
   return (
     <div ref={layerRef} className="margin-note-layer">
       {mode === 'wide' && placed.map(card)}
+      {mode === 'narrow' && placed.filter((p) => !hosts.has(p.note.id)).map(card)}
       {Array.from(byHost, ([host, list]) =>
         createPortal(list.map(card), host, host.dataset.hostKey),
       )}

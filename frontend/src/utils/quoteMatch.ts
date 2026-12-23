@@ -343,6 +343,7 @@ function findSpan(
   span: QuoteSpan,
   pageNumber?: number,
   pageIndex?: Map<number, number[]>,
+  annotation?: { snapshot?: string },
 ): FoundSpan | null {
   const q = normalizeQuote(span.start);
   if (q === '') return null;
@@ -372,6 +373,7 @@ function findSpan(
   const hits = contiguousOccurrences(text, indices, q);
   if (hits.length === 0) return null;
   const more = hits.length > 1;
+  if (annotation && more) return null;
 
   // Дальше — плоские координаты: вхождение начала непрерывно (проверено
   // выше), поэтому его знаки в плоском тексте лежат подряд от indices[first].
@@ -380,20 +382,37 @@ function findSpan(
 
   const end = normalizeQuote(span.end ?? '');
   let endMissing = false;
+  const snapshot = annotation?.snapshot ?? '';
+  const full = Array.from(snapshot).length < 1000 ? normalizeQuote(snapshot) : '';
   if (end !== '') {
-    // Вперёд ОТ НАЧАЛА пролёта, а не от его конца: якорь конца короткой
-    // цитаты законно перекрывается с ключом начала («Если до» / «до 6 лет»),
-    // и поиск от конца начала такой якорь бы потерял.
-    let at = flat.text.indexOf(end, from);
-    while (
-      at >= 0 &&
-      span.endPage !== undefined &&
-      (flat.pages[at] !== span.endPage || flat.pages[at + end.length - 1] !== span.endPage)
-    ) {
-      at = flat.text.indexOf(end, at + 1);
+    // Ключи начала и конца короткой цитаты могут перекрываться.
+    const ends: number[] = [];
+    for (let at = flat.text.indexOf(end, from); at >= 0; at = flat.text.indexOf(end, at + 1)) {
+      const last = at + end.length - 1;
+      if (span.endPage !== undefined && flat.pages[at] !== span.endPage) {
+        continue;
+      }
+      if (span.endPage !== undefined && flat.pages[last] !== span.endPage) continue;
+      if (!annotation) {
+        ends.push(last + 1);
+        break;
+      }
+      if (last < to - 1) continue;
+      ends.push(last + 1);
+      if (full && last + 1 === from + full.length && flat.text.startsWith(full, from)) {
+        return { from, to: last + 1, more, endMissing };
+      }
+      if (!full && ends.length > 1) break;
     }
-    if (at < 0) endMissing = true;
-    else to = Math.max(to, at + end.length);
+    if (annotation && ends.length !== 1) return null;
+    if (ends.length === 0) endMissing = true;
+    else to = Math.max(to, ends[0]);
+  } else if (snapshot) {
+    // Старые записи могли сохраниться без ключа конца. Полный снимок
+    // годится как граница, а обрезанный показывает только начало.
+    if (!full || full.length < q.length || !flat.text.startsWith(full, from)) return null;
+    to = from + full.length;
+    if (span.endPage !== undefined && flat.pages[to - 1] !== span.endPage) return null;
   }
   return { from, to, more, endMissing };
 }
@@ -435,23 +454,23 @@ export interface MarkRequest {
   id: number;
   span: QuoteSpan;
   pageNumber: number;
+  snapshot?: string;
 }
 
-/**
- * Пакетная подсветка заметок на полях: ОДИН flattenText на все заметки.
- * Пролёты ищутся тем же правилом, что в markQuote; перекрывающиеся и
- * соседние сливаются в один <mark data-note-ids="3 7">. Оборачивание идёт
- * с конца документа к началу, поэтому плоские координаты и смещения в узлах
- * более ранних пролётов остаются верными (разрезается только хвост узла).
- * Возвращает метку у начала каждой найденной цитаты, чтобы карточка
- * встала у своего абзаца даже в общей подсветке нескольких заметок.
- */
+export interface MarkedQuote {
+  from: number;
+  to: number;
+  marks: HTMLElement[];
+}
+
+/** Один проход по тексту. У каждого участка свой набор пересекающих его цитат. */
 export function markQuotes(
   root: HTMLElement,
   reqs: MarkRequest[],
   className: string,
-): Map<number, HTMLElement> {
-  const anchors = new Map<number, HTMLElement>();
+  strict = true,
+): Map<number, MarkedQuote> {
+  const anchors = new Map<number, MarkedQuote>();
   if (reqs.length === 0) return anchors;
 
   const flat = flattenText(root);
@@ -464,31 +483,26 @@ export function markQuotes(
     else pageIndex.set(p, [i]);
   }
 
-  const spans: { from: number; to: number; id: number }[] = [];
+  const edges: { at: number; id: number; start: boolean }[] = [];
   for (const r of reqs) {
-    const sp = findSpan(flat, r.span, r.pageNumber, pageIndex);
-    if (!sp) continue;
-    spans.push({ from: sp.from, to: sp.to, id: r.id });
+    const span = findSpan(flat, r.span, r.pageNumber, pageIndex, strict ? r : undefined);
+    if (!span) continue;
+    anchors.set(r.id, { from: span.from, to: span.to, marks: [] });
+    edges.push({ at: span.from, id: r.id, start: true }, { at: span.to, id: r.id, start: false });
   }
-
-  spans.sort((a, b) => a.from - b.from || a.to - b.to);
-  const merged: { from: number; to: number; spans: typeof spans }[] = [];
-  for (const s of spans) {
-    const last = merged[merged.length - 1];
-    if (last && s.from <= last.to) {
-      last.to = Math.max(last.to, s.to);
-      last.spans.push(s);
-    } else merged.push({ from: s.from, to: s.to, spans: [s] });
-  }
-
-  for (let i = merged.length - 1; i >= 0; i--) {
-    const range = merged[i];
-    const ids = range.spans.map((s) => s.id).sort((a, b) => a - b);
-    const marks = wrapRange(flat, range.from, range.to, className, ids);
-    for (const span of range.spans) {
-      const anchor = marks.get(flat.nodes[span.from]);
-      if (anchor) anchors.set(span.id, anchor);
+  edges.sort((a, b) => b.at - a.at);
+  const active = new Set<number>();
+  let right = edges[0]?.at ?? 0;
+  for (const { at, id, start } of edges) {
+    if (active.size && at < right) {
+      const ids = [...active].sort((a, b) => a - b);
+      const marks = [...wrapRange(flat, at, right, className, ids).values()];
+      for (const key of ids) anchors.get(key)?.marks.push(...marks);
     }
+    if (start) active.delete(id);
+    else active.add(id);
+    right = at;
   }
+  for (const quote of anchors.values()) quote.marks.reverse();
   return anchors;
 }

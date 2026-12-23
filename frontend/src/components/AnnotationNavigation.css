@@ -1,0 +1,53 @@
+[data-annotation-active] {
+  outline: 2px solid var(--color-success-ink);
+  outline-offset: -2px;
+}
+
+.annotation-card-label {
+  color: var(--color-text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.annotation-chooser {
+  box-sizing: border-box;
+  width: min(100% - 2rem, 26rem);
+  max-height: 80vh;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  background: var(--color-card-bg);
+  color: var(--color-text-primary);
+  padding: 1rem;
+}
+
+.annotation-chooser::backdrop {
+  background: var(--color-scrim);
+}
+
+.annotation-chooser-heading {
+  font-weight: 600;
+}
+
+.annotation-chooser .btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  text-align: start;
+  white-space: normal;
+}
+
+.annotation-chooser-preview {
+  display: block;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chapter-view-container.has-annotation-navigation,
+.document-view-container.has-annotation-navigation {
+  padding-bottom: calc(10rem + var(--player-bar-height, 0px));
+}

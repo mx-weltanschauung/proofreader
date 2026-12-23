@@ -5,6 +5,10 @@ import { CommentedMarginNotes, ReaderCommentCard, TargetComments } from './Reade
 import { useAuth } from '../hooks/useAuth';
 import { readerCommentsApi } from '../services/api';
 import type { ReaderComment } from '../types';
+import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
+import { useAnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { annotationEntry } from '../utils/annotationNavigation';
+import { ScrollDock } from './ScrollDock';
 import { DEFAULT_PREFS } from '../contexts/readingPrefs';
 import { ReadingPreferencesContext } from '../contexts/readingPrefsContext';
 
@@ -97,6 +101,60 @@ describe('Ветки комментариев', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useAuth.setState({ user: null, isAuthenticated: false });
+  });
+
+  it('стрелки считают ветки по одному разу, не открывают ответы и сохраняют их черновик', async () => {
+    useAuth.setState({ user: { id: 3, role: 'reader' } as never });
+    const first = { ...root, target: 'chapter' as const, chapter_id: 10 };
+    const second = { ...first, id: 18, body: 'Вторая ветка' };
+    const state = { comments: [first, second, reply], replace: vi.fn(), drop: vi.fn() };
+    const entries = [first, second].map((item) => annotationEntry(item, true));
+    const thread = vi.spyOn(readerCommentsApi, 'thread').mockResolvedValue({
+      data: {
+        root: first,
+        replies: [reply],
+      },
+    } as never);
+    const markRead = vi.spyOn(readerCommentsApi, 'markThreadRead').mockResolvedValue({} as never);
+    function Reader() {
+      const navigation = useAnnotationNavigation('chapter', entries);
+      return (
+        <>
+          <TargetComments
+            workId={7}
+            chapterId={10}
+            readerComments={state}
+            navigation={navigation}
+          />
+          <ScrollDock />
+        </>
+      );
+    }
+    const view = render(
+      <MemoryRouter>
+        <ScrollDockProvider>
+          <Reader />
+        </ScrollDockProvider>
+      </MemoryRouter>,
+    );
+    try {
+      const dock = within(screen.getByRole('group', { name: 'Комментарии и заметки' }));
+      fireEvent.click(dock.getByRole('button', { name: 'К следующей записи' }));
+      const branch = view.container.querySelector<HTMLElement>(
+        '[data-annotation-key="comment:1"]',
+      )!;
+      expect(branch).toHaveTextContent('1 из 2');
+      expect(thread).not.toHaveBeenCalled();
+      expect(markRead).not.toHaveBeenCalled();
+      fireEvent.click(within(branch).getByRole('button', { name: 'Ответить' }));
+      const editor = await within(branch).findByRole('textbox');
+      fireEvent.change(editor, { target: { value: 'Сохранить эту мысль' } });
+      fireEvent.click(dock.getByRole('button', { name: 'К следующей записи' }));
+      fireEvent.click(dock.getByRole('button', { name: 'К предыдущей записи' }));
+      expect(editor).toHaveValue('Сохранить эту мысль');
+    } finally {
+      view.unmount();
+    }
   });
 
   it('свёрнутая ветка показывает одобренный ответ после обновления списка тома', async () => {
@@ -334,8 +392,9 @@ describe('Ветки комментариев', () => {
         'Второй абзац.',
       );
       await waitFor(() => expect(scroll).toHaveBeenCalled());
-      expect(scroll.mock.contexts[0]).toHaveTextContent('Второй абзац.');
-      expect(rootEl.querySelector('p mark.margin-hit')).toHaveAttribute('data-note-ids', '-3 -1');
+      expect(scroll.mock.contexts[0]).toHaveTextContent('Второй');
+      expect(scroll.mock.contexts[0]).toHaveAttribute('data-note-ids', '-3 -1');
+      expect(rootEl.querySelector('p mark.margin-hit')).toHaveAttribute('data-note-ids', '-3');
     } finally {
       unmount();
       rootEl.remove();

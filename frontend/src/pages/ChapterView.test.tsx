@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -11,6 +11,7 @@ import {
   cacheApi,
   closuresApi,
   readerCommentsApi,
+  marginNotesApi,
   proofreadAPI,
 } from '../services/api';
 import { catalogApi } from '../services/catalog';
@@ -46,6 +47,8 @@ vi.mock('../hooks/useVisiblePage', () => ({
   useVisiblePage: (enabled: boolean, sectionsKey: unknown) => visiblePageMock(enabled, sectionsKey),
 }));
 
+import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
+import { ScrollDock } from '../components/ScrollDock';
 import { ChapterView } from './ChapterView';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
 
@@ -858,9 +861,6 @@ describe('ChapterView свёртка цепочки предков', () => {
     expect(screen.getByRole('link', { name: 'Уровень 3' })).toBeInTheDocument();
   });
 });
-
-import { ScrollDock } from '../components/ScrollDock';
-import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
 
 // Подглавы приходят из дерева тома: ChapterView берёт детей открытой главы
 // через findChapterById по ответу chaptersApi.list. SUB_ONE — длиной ровно в
@@ -2148,4 +2148,64 @@ describe('ChapterView reading time', () => {
     expect(screen.queryByText(/мин чтения/)).toBeNull();
     expect(screen.queryByText(/Ещё|Текст прочитан/)).toBeNull();
   });
+});
+
+it('показывает в журнальной статье только доступные записи этой главы и очищает панель при выходе', async () => {
+  useAuth.setState({ user: { id: 22, role: 'editor' } as User });
+  vi.spyOn(worksApi, 'get').mockImplementation(() => ok(WORK));
+  vi.spyOn(chaptersApi, 'get').mockImplementation(() => ok({ ...CHAPTER, article_kind: 'статья' }));
+  vi.spyOn(chaptersApi, 'list').mockImplementation(() => ok([] as Chapter[]));
+  vi.spyOn(chaptersApi, 'listPages').mockImplementation(() =>
+    ok({ pages: PAGES, footnotes_html: '' }),
+  );
+  const common = {
+    work_id: 3,
+    chapter_id: 127,
+    target: 'quote',
+    start_page: 245,
+    end_page: 245,
+    quote_key: 'Так',
+    quote_tail: 'писал',
+    quote_text: 'Так писал',
+    body: 'Пометка сотрудника',
+  };
+  const notesRequest = vi.spyOn(marginNotesApi, 'ofWork').mockResolvedValue({
+    data: [
+      { ...common, id: 1, kind: 'proofreading', can_edit_body: false },
+      { ...common, id: 2, chapter_id: 128, body: 'Соседняя глава' },
+      { ...common, id: 3, target: 'work', body: 'Целый том' },
+    ],
+  } as never);
+  vi.spyOn(readerCommentsApi, 'ofWork').mockImplementation(() => ok([]));
+  const view = render(
+    <MemoryRouter initialEntries={['/works/3/chapters/127']}>
+      <ReadingPreferencesProvider>
+        <ScrollDockProvider>
+          <Routes>
+            <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
+          </Routes>
+          <ScrollDock />
+        </ScrollDockProvider>
+      </ReadingPreferencesProvider>
+    </MemoryRouter>,
+  );
+  try {
+    expect(await screen.findByText('Пометка сотрудника')).toBeVisible();
+    expect(screen.queryByText('Соседняя глава')).toBeNull();
+    expect(screen.queryByText('Целый том')).toBeNull();
+    const button = screen.getByRole('button', { name: 'К первой записи' });
+    expect(button).toHaveTextContent('1');
+    fireEvent.click(button);
+    expect(view.container.querySelector('mark.is-annotation-active')).toHaveTextContent(
+      'Так писал',
+    );
+    expect(notesRequest).toHaveBeenCalledOnce();
+    act(() => useAuth.setState({ user: null }));
+    expect(screen.queryByRole('group', { name: 'Комментарии и заметки' })).toBeNull();
+    expect(screen.queryByText('Пометка сотрудника')).toBeNull();
+  } finally {
+    view.unmount();
+    useAuth.setState({ user: null });
+    vi.restoreAllMocks();
+  }
 });

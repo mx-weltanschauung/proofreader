@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
+import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
+import { useAnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { annotationEntry } from '../utils/annotationNavigation';
+import { ScrollDock } from './ScrollDock';
 import { MarginNotes } from './MarginNotes';
 import { marginNotesApi } from '../services/api';
 import type { MarginNote } from '../types';
@@ -277,4 +281,49 @@ describe('MarginNotes', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
     expect(remove).not.toHaveBeenCalled();
   });
+});
+
+it('показывает карточку по нажатию на цитату, правка открывается с карточки', async () => {
+  const root = surface();
+  const notes = [note({ quote_key: 'пятой полосы.' })];
+  const entries = notes.map((item) => annotationEntry(item));
+  const contentRef = { current: root };
+  function Reader() {
+    const navigation = useAnnotationNavigation('chapter', entries);
+    return (
+      <>
+        <MarginNotes
+          contentRef={contentRef}
+          notes={notes}
+          pageNumbers={[5, 6]}
+          deps={[]}
+          navigation={navigation}
+          navigationChapterId={10}
+          onChange={vi.fn()}
+          onDelete={vi.fn()}
+        />
+        <ScrollDock />
+      </>
+    );
+  }
+  const view = render(
+    <MemoryRouter>
+      <ScrollDockProvider>
+        <Reader />
+      </ScrollDockProvider>
+    </MemoryRouter>,
+  );
+  try {
+    await waitFor(() => expect(root.querySelector('mark.margin-hit')).not.toBeNull());
+    const mark = root.querySelector('mark.margin-hit')!;
+    fireEvent.click(mark);
+    expect(mark).toHaveClass('is-annotation-active');
+    expect(screen.getByRole('button', { name: 'К цитате' })).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'мысль' }));
+    expect(screen.getByRole('textbox')).toHaveValue('мысль');
+  } finally {
+    view.unmount();
+    root.remove();
+  }
 });
