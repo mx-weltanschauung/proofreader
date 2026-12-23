@@ -167,6 +167,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		ConceptBooks: NewConceptBookSource(tokenlessIndex, viewPages, viewChapters, cfg.Server.PublicBaseURL),
 		Catalog:      seoRepo,
 		Renderer:     markdownRenderer,
+		MastodonURL:  cfg.Site.MastodonURL,
 		// Тот же адрес, что печатает титульный лист выгрузок: два источника
 		// адреса в одной программе разошлись бы, и canonical начал бы
 		// противоречить скачанному файлу.

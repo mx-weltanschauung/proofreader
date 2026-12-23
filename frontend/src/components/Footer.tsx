@@ -10,7 +10,7 @@ export const Footer: React.FC = () => {
   const location = useLocation();
   // Имя, описание и ссылки подвала — свойство экземпляра (GET /api/site):
   // пустая ссылка — нет строки, а не ссылка в никуда.
-  const { siteName, siteDescription, supportUrl, channelUrl, ageRating } = useSite();
+  const { siteName, siteDescription, supportUrl, channelUrl, mastodonUrl, ageRating } = useSite();
   const age = /^(\d+)\+$/.exec(ageRating)?.[1];
   const ageLabel = age ? t('footer.age', { age }) : ageRating;
   const hasLegal = useLegal().status === 'ready';
@@ -53,6 +53,11 @@ export const Footer: React.FC = () => {
           {channelUrl && (
             <a href={channelUrl} target="_blank" rel="noopener noreferrer">
               {/t\.me\//.test(channelUrl) ? t('footer.telegram') : t('footer.news')}
+            </a>
+          )}
+          {mastodonUrl && (
+            <a rel="me" href={mastodonUrl}>
+              Mastodon
             </a>
           )}
           <Link to={feedbackHref}>{t('footer.feedback')}</Link>

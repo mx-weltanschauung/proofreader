@@ -183,6 +183,7 @@ type Source struct {
 	ConceptBooks ConceptBookSource
 	Catalog      CatalogSource
 	Renderer     *markdown.Renderer
+	MastodonURL  string
 	// BaseURL — адрес читальни снаружи, из cfg.Server.PublicBaseURL. Тот же,
 	// что печатает титульный лист выгрузок: два источника адреса в одной
 	// программе разошлись бы, и canonical начал бы противоречить файлу.
