@@ -721,7 +721,7 @@ describe('Навигация по записям в опубликованной
     expect(cut).toHaveBeenCalledTimes(2);
   });
 
-  it('запоздалое раскрытие не перехватывает выбор; глубокая ссылка выделяет карточку', async () => {
+  it('при запоздалом раскрытии пересчитывает координату выбранной записи', async () => {
     let finish!: (value: { data: { html: string } }) => void;
     const cut = vi.fn(
       () =>
@@ -738,9 +738,19 @@ describe('Навигация по записям в опубликованной
     );
     await waitFor(() => expect(cut).toHaveBeenCalledOnce());
     expect(view.container.querySelector('#note-7')).toHaveAttribute('data-annotation-active');
+    const card = view.container.querySelector('#note-8')!;
+    const bounds = vi
+      .spyOn(card, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(10, 600, 300, 60));
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith({ top: 588, behavior: 'smooth' }));
+
+    bounds.mockReturnValue(new DOMRect(10, 5800, 300, 60));
     await act(async () => finish({ data: { html: full } }));
-    expect(view.container.querySelector('#note-8')).toHaveAttribute('data-annotation-active');
+    await waitFor(() => expect(scroll).toHaveBeenLastCalledWith({ top: 5788, behavior: 'smooth' }));
+    expect(card).toHaveAttribute('data-annotation-active');
     expect(view.container.querySelector('mark.document-annotation-active')).toBeNull();
+    scroll.mockRestore();
   });
 });

@@ -119,3 +119,13 @@
   background: inherit;
   transform: skewY(-32deg);
 }
+
+/* В низком окне шапки уходят вместе с текстом, чтобы над проигрывателем
+   оставалось место для начала цитаты и карточки. */
+@media (max-height: 420px) {
+  body:has(.player-bar):has(.has-annotation-navigation) .site-header,
+  body:has(.player-bar) .has-annotation-navigation .chapter-view-header,
+  body:has(.player-bar) .has-annotation-navigation .document-view-header.is-sticky {
+    position: static;
+  }
+}

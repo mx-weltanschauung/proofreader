@@ -13,6 +13,7 @@ export function useSearchHighlight(
   terms: string[],
   scrollToFirst: boolean,
   deps: unknown[],
+  skipInitialScroll?: () => boolean,
 ): void {
   const key = terms.join(' ');
   const scrolled = useRef(false);
@@ -42,10 +43,11 @@ export function useSearchHighlight(
     }
     if (found > 0 && scrollToFirst && !scrolled.current) {
       scrolled.current = true;
+      if (skipInitialScroll?.()) return;
       root
         .querySelector('mark.search-hit')
         ?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containerRef, key, scrollToFirst, ...deps]);
+  }, [containerRef, key, scrollToFirst, skipInitialScroll, ...deps]);
 }

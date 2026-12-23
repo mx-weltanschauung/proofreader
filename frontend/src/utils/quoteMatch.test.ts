@@ -316,6 +316,27 @@ describe('markQuotes', () => {
     expect(matches.get(3)?.marks[0]).toHaveTextContent('начало конец конец');
   });
 
+  it('отклоняет чужой конец, даже когда его ключ встретился один раз', () => {
+    const el = root(
+      '<p data-page="5">Вопрос о труде.</p><p data-page="5">Здесь рассказывается о цене товара.</p>',
+    );
+    const matches = markQuotes(
+      el,
+      [
+        {
+          id: 8,
+          span: { start: 'Вопрос', end: 'цене', endPage: 5 },
+          snapshot: 'Вопрос о цене',
+          pageNumber: 5,
+        },
+      ],
+      cls,
+    );
+
+    expect(matches.size).toBe(0);
+    expect(el.querySelector('mark')).toBeNull();
+  });
+
   it('обрезанный снимок не укорачивает цитату с известным концом', () => {
     const prefix = 'Начало ' + 'слово '.repeat(200);
     const el = root(`<p data-page="5">${prefix}Заключение. Дальше.</p>`);

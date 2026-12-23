@@ -65,6 +65,34 @@ describe('useMarginNotes', () => {
     });
     expect(result.current.notes.map((n) => n.id)).toEqual([77]);
   });
+  it('принимает возврат из комментария для открытой редакции статьи', async () => {
+    asReader();
+    const list = deferredList();
+    vi.spyOn(marginNotesApi, 'ofDocument').mockReturnValue(list.promise);
+    const { result } = renderHook(() => useMarginNotes(null, { id: 5, revision: 3 }));
+
+    act(() => {
+      for (const revision of [3, 4]) {
+        const returned: MarginNote = {
+          ...note(revision),
+          target: 'document',
+          document_anchor: {
+            id: revision,
+            document_id: 5,
+            publication_revision: revision,
+            state: 'attached',
+          },
+        };
+        window.dispatchEvent(
+          new CustomEvent('margin-note-created', { detail: { note: returned, userId: 3 } }),
+        );
+      }
+    });
+    expect(result.current.notes.map((n) => n.id)).toEqual([3]);
+    await act(async () => list.resolve([]));
+    expect(result.current.notes.map((n) => n.id)).toEqual([3]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });

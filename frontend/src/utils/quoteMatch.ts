@@ -404,7 +404,8 @@ function findSpan(
       }
       if (!full && ends.length > 1) break;
     }
-    if (annotation && ends.length !== 1) return null;
+    // Полный снимок должен подтвердить границы, даже если конец найден один раз.
+    if (annotation && (full || ends.length !== 1)) return null;
     if (ends.length === 0) endMissing = true;
     else to = Math.max(to, ends[0]);
   } else if (snapshot) {
