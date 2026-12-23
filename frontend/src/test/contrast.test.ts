@@ -231,6 +231,22 @@ describe('контрасты цветовых токенов', () => {
     expect(failures, failures.join('\n')).toEqual([]);
   });
 
+  it.each(THEMES)('тема %s: линии цитат и рамка карточки различимы', (name) => {
+    const pairs = [
+      ['--color-warning-ink', '--color-bg-primary'],
+      ['--color-info-ink', '--color-bg-primary'],
+      ['--color-success-ink', '--color-bg-primary'],
+      ['--color-success-ink', '--color-bg-secondary'],
+      ['--color-success-ink', '--color-warning-tint'],
+    ];
+    for (const [line, background] of pairs) {
+      expect(
+        contrast(resolve(themes[name], line)!, resolve(themes[name], background)!),
+        line,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   /*
    * Чернила узора машинной вычитки — --color-success, а промежутки узора
    * открывают дорожку --color-bg-tertiary. Значимый графический объект

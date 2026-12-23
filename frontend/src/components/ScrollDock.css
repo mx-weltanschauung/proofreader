@@ -64,7 +64,7 @@
    а название подглавы остаётся, укороченное по ширине экрана. */
 @media (max-width: 640px) {
   .scroll-dock {
-    bottom: 1rem;
+    bottom: calc(1rem + var(--player-bar-height, 0px));
     inset-inline-end: 1rem;
   }
 
@@ -79,4 +79,43 @@
   .scroll-dock-button {
     padding: 0.7rem 0.8rem;
   }
+}
+
+.scroll-dock-annotations {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.scroll-dock-annotations .scroll-dock-button {
+  min-width: 44px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll-dock-annotations [aria-disabled='true'] {
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+.scroll-dock-discussion-icon {
+  position: relative;
+  box-sizing: border-box;
+  width: 0.9rem;
+  height: 0.7rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.2rem;
+}
+
+.scroll-dock-discussion-icon::after {
+  content: '';
+  position: absolute;
+  bottom: -0.22rem;
+  inset-inline-start: 0.12rem;
+  width: 0.23rem;
+  height: 0.23rem;
+  border-style: solid;
+  border-color: currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  background: inherit;
+  transform: skewY(-32deg);
 }

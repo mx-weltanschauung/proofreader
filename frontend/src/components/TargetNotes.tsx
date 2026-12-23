@@ -6,12 +6,16 @@ import type { MarginNote } from '../types';
 import { MarginNoteEditor } from './MarginNoteEditor';
 import { TargetComments } from './ReaderComments';
 import type { ReaderCommentsState } from '../hooks/useReaderComments';
+import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { annotationCardProps, annotationEntry } from '../utils/annotationNavigation';
+import { AnnotationLabel } from './AnnotationNavigation';
 import './MarginNotes.css';
 import './TargetNotes.css';
 
 export interface TargetNotesProps {
   readerComments?: ReaderCommentsState;
   threadId?: number | null;
+  navigation?: AnnotationNavigation;
   workId: number;
   /** Есть — заметки к этой главе; нет — к тому целиком. */
   chapterId?: number;
@@ -35,14 +39,13 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
   onCreated,
   onChange,
   onDelete,
+  navigation,
 }) => {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-
-  if (!user) return null;
 
   const ofChapter = chapterId !== undefined;
   // Заметка к главе, которую снесли (перестройка глав тома), к главе больше
@@ -54,6 +57,15 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
       ? n.target === 'chapter' && n.chapter_id === chapterId
       : n.target === 'work' || lostChapter(n),
   );
+  const reveal = navigation?.reveal;
+  const revealHere = mine.some((note) => annotationEntry(note).key === reveal?.key);
+  const [lastReveal, setLastReveal] = useState<typeof reveal>();
+  if (revealHere && lastReveal !== reveal) {
+    setLastReveal(reveal);
+    setOpen(true);
+  }
+
+  if (!user) return null;
   const addLabel = ofChapter ? t('targetNotes.addChapter') : t('targetNotes.addWork');
 
   const addEditor = (
@@ -108,7 +120,12 @@ const TargetNotesInner: React.FC<TargetNotesProps> = ({
         <div className="target-notes-body">
           <ul className="target-notes-list">
             {mine.map((n) => (
-              <li key={n.id} className="target-notes-item">
+              <li
+                key={n.id}
+                className="target-notes-item"
+                {...annotationCardProps(navigation, annotationEntry(n).key)}
+              >
+                <AnnotationLabel navigation={navigation} entry={annotationEntry(n)} />
                 {editingId === n.id ? (
                   <MarginNoteEditor
                     noteId={n.id}
@@ -168,6 +185,7 @@ export const TargetNotes: React.FC<TargetNotesProps> = (props) => (
       chapterId={props.chapterId}
       readerComments={props.readerComments}
       threadId={props.threadId}
+      navigation={props.navigation}
     />
   </>
 );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentSelectionRange, readDocumentSelection } from './documentSelection';
+import { documentSelectionRanges, readDocumentSelection } from './documentSelection';
 
 describe('выделение в статье', () => {
   it('считает кодовые точки emoji и пропускает указатель сноски', () => {
@@ -17,7 +17,10 @@ describe('выделение в статье', () => {
     const result = readDocumentSelection(root, selection);
     const expected = { block: 'author-1', start: 2, end: 11, text: 'выбранный' };
     expect(result).toEqual({ selection: expected });
-    expect(documentSelectionRange(block, expected)?.toString()).toBe('выбран2ный');
+    expect(documentSelectionRanges(block, expected).map((range) => range.toString())).toEqual([
+      'выбран',
+      'ный',
+    ]);
     selection.removeAllRanges();
     root.remove();
   });

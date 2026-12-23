@@ -243,22 +243,95 @@ describe('markQuotes', () => {
     ]);
   });
 
-  it('перекрывающиеся пролёты сливаются в один mark с обоими id', () => {
-    const el = root('<p data-page="5">раз два три четыре пять</p>');
+  it('пересечение делит текст по действующим на каждом участке id', () => {
+    const el = root('<p data-page="5">один два три</p>');
     const before = el.textContent;
-    markQuotes(
+    const matches = markQuotes(
       el,
       [
-        { id: 1, span: { start: 'раз', end: 'три' }, pageNumber: 5 },
-        { id: 2, span: { start: 'два', end: 'четыре' }, pageNumber: 5 },
+        { id: 1, span: { start: 'один', end: 'два' }, pageNumber: 5 },
+        { id: 2, span: { start: 'два', end: 'три' }, pageNumber: 5 },
       ],
       cls,
     );
-    const marks = [...el.querySelectorAll(`mark.${cls}`)] as HTMLElement[];
-    expect(marks).toHaveLength(1);
-    expect(marks[0].textContent).toBe('раз два три четыре');
-    expect(marks[0].dataset.noteIds).toBe('1 2');
+    expect(
+      Array.from(el.querySelectorAll<HTMLElement>('mark'), (m) => [
+        m.textContent,
+        m.dataset.noteIds,
+      ]),
+    ).toEqual([
+      ['один ', '1'],
+      ['два', '1 2'],
+      [' три', '2'],
+    ]);
+    expect(matches.get(2)?.marks[0]).toHaveTextContent('два');
+    expect(
+      matches
+        .get(2)
+        ?.marks.map((m) => m.textContent)
+        .join(''),
+    ).toBe('два три');
     expect(el.textContent).toBe(before);
+  });
+
+  it('соседние и вложенные цитаты через курсив сохраняют границы, одинаковые делят метку', () => {
+    const el = root('<p data-page="5">А<i>БВ</i>Г</p>');
+    const matches = markQuotes(
+      el,
+      [
+        { id: 1, span: { start: 'А', end: 'В' }, pageNumber: 5 },
+        { id: 2, span: { start: 'БВ' }, pageNumber: 5 },
+        { id: 3, span: { start: 'БВ' }, pageNumber: 5 },
+        { id: 4, span: { start: 'Г' }, pageNumber: 5 },
+      ],
+      cls,
+    );
+    expect(
+      matches
+        .get(1)
+        ?.marks.map((m) => m.textContent)
+        .join(''),
+    ).toBe('АБВ');
+    expect(el.querySelector('i mark')).toHaveAttribute('data-note-ids', '1 2 3');
+    expect(matches.get(4)?.marks[0]).toHaveAttribute('data-note-ids', '4');
+  });
+
+  it('пропускает неоднозначное начало и потерянный конец, снимок отличает повторившийся конец', () => {
+    const el = root('<p data-page="5">начало конец конец; дубль дубль</p>');
+    const matches = markQuotes(
+      el,
+      [
+        { id: 1, span: { start: 'дубль' }, pageNumber: 5 },
+        { id: 2, span: { start: 'начало', end: 'пропал' }, pageNumber: 5 },
+        {
+          id: 3,
+          span: { start: 'начало', end: 'конец' },
+          snapshot: 'начало конец конец',
+          pageNumber: 5,
+        },
+      ],
+      cls,
+    );
+    expect([...matches.keys()]).toEqual([3]);
+    expect(matches.get(3)?.marks[0]).toHaveTextContent('начало конец конец');
+  });
+
+  it('обрезанный снимок не укорачивает цитату с известным концом', () => {
+    const prefix = 'Начало ' + 'слово '.repeat(200);
+    const el = root(`<p data-page="5">${prefix}Заключение. Дальше.</p>`);
+    const match = markQuotes(
+      el,
+      [
+        {
+          id: 8,
+          span: { start: 'Начало', end: 'Заключение.', endPage: 5 },
+          snapshot: prefix.slice(0, 1000),
+          pageNumber: 5,
+        },
+      ],
+      cls,
+    );
+    expect(match.get(8)?.marks[0].textContent).toBe(prefix + 'Заключение.');
   });
 
   it('цитата через шов полос подсвечивается целиком', () => {

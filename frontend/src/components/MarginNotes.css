@@ -240,3 +240,26 @@ mark.margin-hit:hover {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+mark.margin-hit.is-annotation-active {
+  background-color: var(--color-success-tint);
+  color: var(--color-success-ink);
+  text-decoration-color: var(--color-success-ink);
+  text-decoration-thickness: 3px;
+}
+
+mark.margin-hit.is-annotation-active::selection {
+  color: HighlightText;
+  background-color: Highlight;
+}
+
+/* Адрес и поиск продолжают обозначать свои участки поверх заливки заметки. */
+mark.quote-hit mark.margin-hit.is-annotation-active,
+mark.margin-hit.is-annotation-active mark.quote-hit {
+  border-block-end: 1px dashed var(--color-info-ink);
+}
+
+mark.search-hit mark.margin-hit.is-annotation-active,
+mark.margin-hit.is-annotation-active mark.search-hit {
+  border-block-start: 1px solid var(--color-warning-ink);
+}

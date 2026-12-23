@@ -1,51 +1,81 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { DocumentAnchor } from '../types';
-import { documentSelectionRange } from '../utils/documentSelection';
-import { jumpToAnchor } from '../utils/anchorNav';
+import type { MarginNote } from '../types';
+import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { clearDocumentAnnotationMarks } from '../hooks/useDocumentAnnotationHighlights';
+import { documentSelectionRanges } from '../utils/documentSelection';
+import {
+  annotationEntry,
+  type AnnotationKey,
+  type AnnotationPosition,
+} from '../utils/annotationNavigation';
 import './DocumentAnchorCards.css';
 
-interface AnchoredRecord {
-  id: number;
-  document_anchor?: DocumentAnchor;
+interface Placement extends AnnotationPosition {
+  slot?: HTMLElement;
 }
 
-interface Placement {
-  id: number;
-  host: HTMLElement;
+function DocumentCard({ slot, children }: { slot?: HTMLElement; children: ReactNode }) {
+  const [host] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'margin-note-host document-annotation-host';
+    return element;
+  });
+  const fallback = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (slot) slot.after(host);
+    else fallback.current?.append(host);
+    return () => host.remove();
+  }, [host, slot]);
+  return (
+    <>
+      {!slot && <div ref={fallback} className="document-annotation-fallback" />}
+      {createPortal(children, host)}
+    </>
+  );
 }
 
-export function DocumentAnchorCards<T extends AnchoredRecord>({
+export function DocumentAnchorCards<T extends MarginNote>({
   contentRef,
   records,
   domVersion,
-  deepLink,
   highlight,
+  navigation,
   renderCard,
 }: {
   contentRef: RefObject<HTMLElement>;
   records: T[];
   domVersion: number;
-  deepLink?: { id: number; anchor: string };
   highlight: 'document-note' | 'document-comment';
-  renderCard(record: T): ReactNode;
+  navigation: AnnotationNavigation;
+  renderCard(record: T, placement?: AnnotationPosition): ReactNode;
 }) {
-  const [placements, setPlacements] = useState<Placement[]>([]);
-  const activeHosts = useRef(new Map<number, HTMLElement>());
-  const landed = useRef<string>();
-  const requested = useRef<HTMLElement>();
+  const [placements, setPlacements] = useState(new Map<AnnotationKey, Placement>());
+  const isComment = highlight === 'document-comment';
+  const report = navigation.report;
 
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
-    const blocks = new Map(
-      Array.from(
-        root.querySelectorAll<HTMLElement>('[data-document-block]'),
-        (block) => [block.dataset.documentBlock, block] as const,
-      ),
-    );
-    const hosts: Placement[] = [];
-    const ranges: Range[] = [];
+    clearDocumentAnnotationMarks(root);
+    const blocks = new Map<string, { block?: HTMLElement; trimmed?: HTMLElement; index: number }>();
+    for (const element of root.querySelectorAll<HTMLElement>(
+      '[data-document-block], .document-cut--trimmed',
+    )) {
+      if (element.matches('.document-cut--trimmed')) {
+        const key = `cut-${element.dataset.cutOccurrence}`;
+        if (!blocks.has(key)) blocks.set(key, { trimmed: element, index: blocks.size });
+      } else {
+        const key = element.dataset.documentBlock!;
+        blocks.set(key, {
+          ...blocks.get(key),
+          block: element,
+          index: blocks.get(key)?.index ?? blocks.size,
+        });
+      }
+    }
+
+    const next = new Map<AnnotationKey, Placement>();
     for (const record of records) {
       const anchor = record.document_anchor;
       if (
@@ -56,78 +86,58 @@ export function DocumentAnchorCards<T extends AnchoredRecord>({
         !anchor.text
       )
         continue;
-      const block = blocks.get(anchor.block);
-      if (!block) continue;
-      const range = documentSelectionRange(block, {
+      const location = blocks.get(anchor.block);
+      if (!location) continue;
+      const order: Placement['order'] = [location.index, anchor.start, anchor.end];
+      const { block } = location;
+      const selection = {
         block: anchor.block,
         start: anchor.start,
         end: anchor.end,
         text: anchor.text,
-      });
-      if (!range) {
-        const trimmed = block.closest<HTMLElement>('.document-cut--trimmed');
-        if (trimmed && record.id === deepLink?.id && requested.current !== trimmed) {
-          requested.current = trimmed;
-          trimmed.querySelector<HTMLButtonElement>('.document-cut-expand')?.click();
-        }
+      };
+      const readRanges = () =>
+        block?.isConnected ? documentSelectionRanges(block, selection) : [];
+      const ranges = readRanges();
+      const last = ranges[ranges.length - 1];
+      if (!last || !block) {
+        const trimmed = location.trimmed ?? block?.closest('.document-cut--trimmed');
+        const expand = trimmed?.querySelector<HTMLButtonElement>('.document-cut-expand');
+        if (expand) next.set(annotationEntry(record, isComment).key, { order, expand });
         continue;
       }
-      ranges.push(range);
-      const current = activeHosts.current.get(record.id);
-      const host = current ?? document.createElement('div');
-      host.className = 'margin-note-host document-annotation-host';
-      const paragraph = range.endContainer.parentElement?.closest('p, li, blockquote');
-      if (!current || !root.contains(host)) {
-        (paragraph && block.contains(paragraph) ? paragraph : block).after(host);
-      }
-      hosts.push({ id: record.id, host });
+      const paragraph = last.endContainer.parentElement?.closest<HTMLElement>(
+        'p, blockquote, ul, ol, table',
+      );
+      next.set(annotationEntry(record, isComment).key, {
+        order,
+        block,
+        ranges,
+        readRanges,
+        first: ranges[0],
+        slot: paragraph && block.contains(paragraph) ? paragraph : block,
+      });
     }
     const highlights = globalThis.CSS?.highlights;
-    if (highlights && typeof Highlight === 'function') {
-      highlights.set(highlight, new Highlight(...ranges));
-    }
-    const next = new Map(hosts.map(({ id, host }) => [id, host]));
-    for (const [id, host] of activeHosts.current) {
-      if (!next.has(id)) host.remove();
-    }
-    activeHosts.current = next;
-    setPlacements(hosts);
-  }, [contentRef, records, domVersion, deepLink?.id, highlight]);
+    if (highlights && typeof Highlight === 'function')
+      highlights.set(
+        highlight,
+        new Highlight(...Array.from(next.values()).flatMap(({ ranges }) => ranges ?? [])),
+      );
+    setPlacements(next);
+    report(isComment ? 'comment' : 'note', next);
+    return () => {
+      highlights?.delete(highlight);
+    };
+  }, [contentRef, records, domVersion, highlight, isComment, report]);
 
-  useLayoutEffect(
-    () => () => {
-      for (const host of activeHosts.current.values()) host.remove();
-      activeHosts.current.clear();
-      globalThis.CSS?.highlights?.delete(highlight);
-    },
-    [highlight],
-  );
-
-  const anchorId = deepLink?.anchor;
-  const deepId = deepLink?.id;
-  useLayoutEffect(() => {
-    if (!anchorId || landed.current === anchorId) return;
-    const record = records.find((item) => item.id === deepId);
-    if (!record) return;
-    const node = document.getElementById(anchorId);
-    // Вклейка может доехать асинхронно. Дождаться портала у текста, пока
-    // запрошенная копия раскрывается.
-    if (
-      node &&
-      requested.current?.isConnected &&
-      !requested.current.querySelector('.document-cut-expand-error') &&
-      record.document_anchor?.block
-    )
-      return;
-    const expectedHost = deepId === undefined ? undefined : activeHosts.current.get(deepId);
-    if (expectedHost && (!node || !expectedHost.contains(node))) return;
-    if (jumpToAnchor(anchorId)) landed.current = anchorId;
-  }, [anchorId, deepId, placements, records, domVersion]);
-
-  const placed = new Map(placements.map(({ id, host }) => [id, host]));
   return records.map((record) => {
-    const card = renderCard(record);
-    const host = placed.get(record.id);
-    return host ? createPortal(card, host, record.id) : <div key={record.id}>{card}</div>;
+    const key = annotationEntry(record, isComment).key;
+    const placement = placements.get(key);
+    return (
+      <DocumentCard key={key} slot={placement?.slot}>
+        {renderCard(record, placement)}
+      </DocumentCard>
+    );
   });
 }

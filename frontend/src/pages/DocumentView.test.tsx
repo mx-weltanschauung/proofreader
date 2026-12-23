@@ -1,15 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi } from '../services/api';
+import { documentsApi, marginNotesApi, readerCommentsApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
+import { ScrollDock } from '../components/ScrollDock';
 import { DocumentView } from './DocumentView';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 
 vi.mock('../services/api', () => ({
   API_BASE_URL: '',
+  marginNotesApi: { ofDocument: vi.fn() },
+  readerCommentsApi: { ofDocument: vi.fn(), thread: vi.fn() },
   documentsApi: {
     view: vi.fn(),
     cut: vi.fn(),
@@ -33,6 +37,7 @@ const DEFAULT_HTML =
 interface DocumentViewFixtureOpts {
   html_content?: string;
   cut?: ReturnType<typeof vi.fn>;
+  annotations?: boolean;
   author_nickname?: string;
   owner_id?: number | null;
   review_status?: string;
@@ -55,6 +60,9 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
         created_at: '2026-09-19T00:00:00Z',
         updated_at: '2026-09-19T00:00:00Z',
         html_content: opts.html_content ?? DEFAULT_HTML,
+        ...(opts.annotations
+          ? { edition: 'published', render_token: 'test', publication_revision: 3 }
+          : {}),
         review_status: opts.review_status ?? '',
         was_published: opts.was_published ?? false,
         has_unpublished_changes: opts.has_unpublished_changes ?? false,
@@ -66,10 +74,13 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
   }
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/documents/:slug" element={<DocumentView />} />
-        <Route path="/documents/:nickname/:slug" element={<DocumentView />} />
-      </Routes>
+      <ScrollDockProvider>
+        <Routes>
+          <Route path="/documents/:slug" element={<DocumentView />} />
+          <Route path="/documents/:nickname/:slug" element={<DocumentView />} />
+        </Routes>
+        <ScrollDock />
+      </ScrollDockProvider>
       <HistoryButtons />
     </MemoryRouter>,
   );
@@ -631,5 +642,105 @@ describe('DocumentView — оглавление', () => {
     expect(links.map((link) => link.textContent)).toEqual(['Начало', 'Точный ответ']);
     expect(screen.getByText('≈ 1 мин чтения')).toBeInTheDocument();
     expect(container.querySelector('[data-document-block="author-1"]')).toBe(block);
+  });
+});
+
+describe('Навигация по записям в опубликованной статье', () => {
+  const hidden =
+    '<div class="document-cut document-cut--trimmed" data-cut-id="1" data-cut-occurrence="1">' +
+    '<div class="document-cut-body" data-document-block="cut-1"><p>Начало</p></div>' +
+    '<div class="document-cut-actions"><button class="document-cut-expand" data-cut-id="1">Развернуть</button></div></div>';
+  const full =
+    '<div class="document-cut" data-cut-id="1"><div class="document-cut-body" data-document-block="cut-1">' +
+    '<p>Начало <em>точной</em> цитаты.</p></div></div>';
+  const anchored = {
+    id: 7,
+    target: 'document_quote',
+    body: 'Заметка о вклейке',
+    document_anchor: {
+      state: 'attached',
+      document_id: 5,
+      publication_revision: 3,
+      block: 'cut-1',
+      start: 7,
+      end: 20,
+      text: 'точной цитаты',
+    },
+  };
+  const general = {
+    id: 8,
+    target: 'document',
+    body: 'Заметка о статье',
+    document_anchor: { state: 'attached', document_id: 5, publication_revision: 3 },
+  };
+  beforeEach(() => {
+    useAuth.setState({ user: { id: 12, role: 'reader' } as never, token: 'test' });
+    vi.mocked(marginNotesApi.ofDocument).mockResolvedValue({ data: [anchored, general] } as never);
+    vi.mocked(readerCommentsApi.ofDocument).mockResolvedValue({ data: [] } as never);
+  });
+
+  it('после раскрытия размечает ровно цитату и умеет снова показать карточку', async () => {
+    const cut = vi.fn().mockResolvedValue({ data: { html: full } });
+    const view = renderViewWith({ html_content: hidden, cut, annotations: true });
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
+    expect(cut).not.toHaveBeenCalled();
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
+    await waitFor(() => {
+      const pieces = [...view.container.querySelectorAll('mark.document-annotation-active')];
+      expect(pieces.map((piece) => piece.textContent).join('')).toBe('точной цитаты');
+    });
+    expect(cut).toHaveBeenCalledOnce();
+    expect(screen.getByText('Заметка о вклейке').closest('.document-annotation-host')).toBeTruthy();
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+карточке$/ }));
+    expect(controls.getByRole('button', { name: /^К\s+цитате$/ })).toBeVisible();
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
+    expect(screen.getByText(/К статье$/, { selector: '.annotation-card-label' })).toBeVisible();
+    expect(view.container.querySelector('mark.document-annotation-active')).toBeNull();
+  });
+
+  it('при ошибке оставляет карточку доступной и повторяет раскрытие по запросу', async () => {
+    const cut = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Ошибка загрузки'))
+      .mockResolvedValueOnce({ data: { html: full } });
+    renderViewWith({ html_content: hidden, cut, annotations: true });
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
+    await waitFor(() => expect(document.querySelector('.document-cut-expand-error')).toBeVisible());
+    expect(screen.getByText('Заметка о вклейке')).toBeVisible();
+    expect(cut).toHaveBeenCalledOnce();
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+карточке$/ }));
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+цитате$/ }));
+    await waitFor(() =>
+      expect(document.querySelector('mark.document-annotation-active')).toBeVisible(),
+    );
+    expect(cut).toHaveBeenCalledTimes(2);
+  });
+
+  it('запоздалое раскрытие не перехватывает выбор; глубокая ссылка выделяет карточку', async () => {
+    let finish!: (value: { data: { html: string } }) => void;
+    const cut = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = renderViewWith(
+      { html_content: hidden, cut, annotations: true },
+      '/documents/razbor?edition=published#note-7',
+    );
+    const controls = within(
+      await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
+    );
+    await waitFor(() => expect(cut).toHaveBeenCalledOnce());
+    expect(view.container.querySelector('#note-7')).toHaveAttribute('data-annotation-active');
+    fireEvent.click(controls.getByRole('button', { name: /^К\s+следующей записи$/ }));
+    await act(async () => finish({ data: { html: full } }));
+    expect(view.container.querySelector('#note-8')).toHaveAttribute('data-annotation-active');
+    expect(view.container.querySelector('mark.document-annotation-active')).toBeNull();
   });
 });
