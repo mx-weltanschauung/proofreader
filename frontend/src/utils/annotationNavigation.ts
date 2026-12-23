@@ -135,7 +135,8 @@ export function scrollToAnnotation(
     return;
   }
   const anchorEnd = quote && line ? line.bottom : cardStart;
-  if (onlyIfObscured && anchor.top >= top && anchorEnd <= bottom) return;
+  const visibleFrom = quote && line ? (line.top + line.bottom) / 2 : anchor.top;
+  if (onlyIfObscured && visibleFrom >= top && anchorEnd <= bottom) return;
   const bothStart = line ? Math.min(line.top, cardBox.top) : cardBox.top;
   const bothEnd = line ? Math.max(line.bottom, cardStart) : cardStart;
   const both = line && bothEnd - bothStart <= bottom - top - 24;
