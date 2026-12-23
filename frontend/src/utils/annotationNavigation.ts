@@ -34,6 +34,14 @@ export function annotationEntry(
   };
 }
 
+/** Предел доступного имени карточки, знаков: текст заметки бывает в 10 000. */
+const LABEL_MAX = 120;
+
+export function annotationPreview(body: string): string {
+  const chars = Array.from(body.replace(/\s+/g, ' ').trim());
+  return chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join('')}…` : chars.join('');
+}
+
 export function chapterQuote(record: MarginNote, chapterId: number, pages: ReadonlySet<number>) {
   const page = record.start_page ?? record.snapshot_start_page;
   return (

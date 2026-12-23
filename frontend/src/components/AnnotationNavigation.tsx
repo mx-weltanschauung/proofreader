@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
-import type { AnnotationEntry } from '../utils/annotationNavigation';
+import { annotationPreview, type AnnotationEntry } from '../utils/annotationNavigation';
 import './AnnotationNavigation.css';
 
 export function AnnotationLabel({
@@ -73,7 +73,9 @@ export function AnnotationChooser({ navigation }: { navigation: AnnotationNaviga
               total: navigation.items.length,
             })}
           </span>
-          {item.body && <span className="annotation-chooser-preview">{item.body}</span>}
+          {item.body && (
+            <span className="annotation-chooser-preview">{annotationPreview(item.body)}</span>
+          )}
         </button>
       ))}
       <button type="button" className="btn btn-ghost" onClick={navigation.closeChoices}>

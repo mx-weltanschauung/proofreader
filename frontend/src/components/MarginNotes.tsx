@@ -8,6 +8,7 @@ import { apiErrorMessage } from '../utils/apiError';
 import {
   annotationCardProps,
   annotationEntry,
+  annotationPreview,
   chapterQuote,
   isAnnotationClick,
   type AnnotationKey,
@@ -113,14 +114,6 @@ type Mode = 'wide' | 'narrow';
 /** Полоса заметки: живая, а у пропавшей — снимок номера. */
 function pageOfNote(n: MarginNote): number | null {
   return n.start_page ?? n.snapshot_start_page;
-}
-
-/** Предел доступного имени карточки, знаков: текст заметки бывает в 10 000. */
-const LABEL_MAX = 120;
-
-function shortLabel(body: string): string {
-  const chars = Array.from(body.replace(/\s+/g, ' ').trim());
-  return chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join('')}…` : chars.join('');
 }
 
 /**
@@ -564,7 +557,7 @@ export const MarginNotes: React.FC<MarginNotesProps> = ({
               type="button"
               className="margin-note-open"
               title={t('marginNote.edit')}
-              aria-label={shortLabel(note.body)}
+              aria-label={annotationPreview(note.body)}
               onClick={() => setEditing(note.id)}
             >
               {note.body}
