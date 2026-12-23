@@ -59,7 +59,7 @@ func (r *DocumentRepository) ReadPublications(
 	if err != nil {
 		return nil, nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	doc := &models.Document{AuthorNickname: nickname, Slug: slug}
 	err = tx.QueryRow(ctx, `
 		SELECT id, published_at, was_published, version_no, history_from_version
