@@ -13,6 +13,7 @@ import {
   readerCommentsApi,
   marginNotesApi,
   proofreadAPI,
+  searchApi,
 } from '../services/api';
 import { catalogApi } from '../services/catalog';
 import { compositionsApi } from '../services/compositions';
@@ -1218,9 +1219,12 @@ describe('где открывается соседняя глава', () => {
     return render(
       <MemoryRouter initialEntries={[entry]}>
         <ReadingPreferencesProvider>
-          <Routes>
-            <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
-          </Routes>
+          <ScrollDockProvider>
+            <ScrollDock />
+            <Routes>
+              <Route path="/works/:workId/chapters/:chapterId" element={<ChapterView />} />
+            </Routes>
+          </ScrollDockProvider>
         </ReadingPreferencesProvider>
       </MemoryRouter>,
     );
@@ -1228,7 +1232,7 @@ describe('где открывается соседняя глава', () => {
 
   // Ответы по главе Б держатся на затворе: окно «адрес уже от Б, текст ещё от
   // А» иначе живёт один тик, а именно в нём и происходит всё интересное.
-  function gateChapterB() {
+  function gateChapterB(pages = PAGES_B) {
     const gate = deferred();
     vi.spyOn(chaptersApi, 'list').mockImplementation(() => ok(TREE_WITH_SIBLING));
     vi.spyOn(chaptersApi, 'get').mockImplementation(async (_workId: number, id: number) => {
@@ -1239,7 +1243,7 @@ describe('где открывается соседняя глава', () => {
       async (_workId: number, chapterId: number) => {
         if (chapterId === CHAPTER_B.id) await gate.promise;
         return ok({
-          pages: chapterId === CHAPTER_B.id ? PAGES_B : PAGES_SUB,
+          pages: chapterId === CHAPTER_B.id ? pages : PAGES_SUB,
           footnotes_html: '',
         });
       },
@@ -1285,6 +1289,101 @@ describe('где открывается соседняя глава', () => {
       ok({ pages: PAGES_SUB, footnotes_html: '' }),
     );
     vi.spyOn(chaptersApi, 'list').mockImplementation(() => ok(TREE_WITH_SIBLING));
+  });
+
+  it('до загрузки соседней главы сохраняет разметку записей прежней главы', async () => {
+    const gate = gateChapterB([PAGES[2]]);
+    const records = [CHAPTER.id, CHAPTER_B.id].map((id) => ({
+      id,
+      target: 'quote',
+      chapter_id: id,
+      start_page: 247,
+      end_page: 247,
+      quote_key: 'Наутро',
+      quote_tail: '',
+      quote_text: 'Наутро',
+      body: `Запись к главе ${id}`,
+    }));
+    vi.spyOn(readerCommentsApi, 'ofWork').mockResolvedValue({ data: records } as never);
+    const { container } = renderAt('/works/3/chapters/127');
+    await screen.findByText('Запись к главе 127');
+
+    await openChapterB();
+    expect(screen.getByText('Запись к главе 127')).toBeVisible();
+    expect(screen.queryByText(`Запись к главе ${CHAPTER_B.id}`)).toBeNull();
+    expect(container.querySelector('.margin-hit')).toHaveAttribute('data-note-ids', '-127');
+
+    await letChapterBArrive(gate);
+    expect(await screen.findByText(`Запись к главе ${CHAPTER_B.id}`)).toBeVisible();
+    expect(screen.queryByText('Запись к главе 127')).toBeNull();
+  });
+
+  it('поздний ответ поиска подсвечивает слова после перехода к записи', async () => {
+    const gate = deferred();
+    vi.spyOn(chaptersApi, 'listPages').mockImplementation(() =>
+      ok({
+        pages: [{ page_number: 245, html: '<p>Трава.</p><p>Здесь цитата.</p>', blank: false }],
+        footnotes_html: '',
+      }),
+    );
+    vi.spyOn(searchApi, 'terms').mockImplementation(async () => {
+      await gate.promise;
+      return ok({ query: 'трава', terms: ['трав'] });
+    });
+    vi.spyOn(readerCommentsApi, 'ofWork').mockResolvedValue({
+      data: [
+        {
+          id: 3,
+          target: 'quote',
+          chapter_id: 127,
+          start_page: 245,
+          end_page: 245,
+          quote_key: 'Здесь цитата.',
+          quote_text: 'Здесь цитата.',
+          body: 'Запись к цитате',
+        },
+      ],
+    } as never);
+    const moved = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { container } = renderAt('/works/3/chapters/127?q=трава');
+    fireEvent.click(await screen.findByRole('button', { name: /^К\s+первой записи$/ }));
+    await waitFor(() => expect(moved).toHaveBeenCalledOnce());
+    await act(async () => gate.resolve());
+
+    expect(container.querySelector('mark.search-hit')).toHaveTextContent('Трава');
+    expect(container.querySelector('[data-annotation-active]')).toHaveTextContent(
+      'Запись к цитате',
+    );
+    expect(moved).toHaveBeenCalledOnce();
+    moved.mockRestore();
+  });
+
+  it('при входе по ссылке на ветку ждёт ветку без восстановления позиции', async () => {
+    localStorage.setItem(storageKey(3, 127), '1200');
+    const gate = deferred();
+    const root = {
+      id: 3,
+      target: 'chapter',
+      chapter_id: 127,
+      work_id: 3,
+      body: 'Запрошенный комментарий',
+    };
+    vi.spyOn(readerCommentsApi, 'ofWork').mockImplementation(() => ok([]));
+    vi.spyOn(readerCommentsApi, 'thread').mockImplementation(async () => {
+      await gate.promise;
+      return ok({ root, replies: [] } as never);
+    });
+    const moved = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderAt('/works/3/chapters/127?thread=3');
+    await screen.findByRole('link', { name: 'Страница 245' });
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(moved).not.toHaveBeenCalled();
+
+    await act(async () => gate.resolve());
+    expect(await screen.findByText('Запрошенный комментарий')).toBeVisible();
+    await waitFor(() => expect(moved).toHaveBeenCalledOnce());
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    moved.mockRestore();
   });
 
   it('открывает главу, которую читатель ещё не открывал, сверху', async () => {

@@ -12,6 +12,11 @@ export interface MarginNotesState {
 
 const EMPTY: MarginNote[] = [];
 
+function belongsToPublication(note: MarginNote, id: number, revision: number | undefined) {
+  const anchor = note.document_anchor;
+  return anchor?.document_id === id && anchor.publication_revision === revision;
+}
+
 interface State {
   key: string | null;
   notes: MarginNote[];
@@ -69,8 +74,7 @@ export function useMarginNotes(
               : items.filter(
                   (item) =>
                     item.document_anchor?.state === 'unavailable' ||
-                    (item.document_anchor?.document_id === articleId &&
-                      item.document_anchor.publication_revision === revision),
+                    belongsToPublication(item, articleId, revision),
                 );
           // Заметка, записанная, пока список ещё ехал, в ответе может не
           // оказаться (запрос ушёл раньше записи): ответ ложится под неё, а не
@@ -150,14 +154,14 @@ export function useMarginNotes(
   useEffect(() => {
     const created = (event: Event) => {
       const detail = (event as CustomEvent<{ note: MarginNote; userId: number | null }>).detail;
-      if (detail?.userId !== userId) return;
-      if (workId !== null && detail?.note.work_id === workId) add(detail.note);
-      if (articleId !== undefined && detail?.note.document_anchor?.document_id === articleId)
+      if (userId === null || detail?.userId !== userId) return;
+      if (workId !== null && detail.note.work_id === workId) add(detail.note);
+      if (articleId !== undefined && belongsToPublication(detail.note, articleId, revision))
         add(detail.note);
     };
     window.addEventListener('margin-note-created', created);
     return () => window.removeEventListener('margin-note-created', created);
-  }, [userId, workId, articleId, add]);
+  }, [userId, workId, articleId, revision, add]);
 
   return useMemo(() => ({ notes, add, replace, drop }), [notes, add, replace, drop]);
 }

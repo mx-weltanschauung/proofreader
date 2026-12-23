@@ -310,7 +310,13 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   }, []);
 
   usePageSeams(contentRef, [pages], markPlace);
-  useSearchHighlight(contentRef, highlightTerms, true, [pages, footnotesHtml]);
+  useSearchHighlight(
+    contentRef,
+    highlightTerms,
+    quoteReady,
+    [pages, footnotesHtml],
+    annotationNavigation?.hasNavigated,
+  );
 
   const { hash, key, pathname } = useLocation();
   const anchorPage = pageNumberFromHash(hash);

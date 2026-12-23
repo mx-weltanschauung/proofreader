@@ -50,6 +50,7 @@ export function DocumentAnnotations(props: DocumentAnnotationProps) {
     `article:${id}:${revision}`,
     entries,
     threadId ? `comment:${threadId}` : noteIdFromHash(hash),
+    domVersion,
   );
   useDocumentAnnotationHighlights(contentRef, navigation);
   const hasEntries = navigation.items.length > 0;

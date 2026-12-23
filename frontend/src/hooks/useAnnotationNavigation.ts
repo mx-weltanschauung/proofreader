@@ -4,6 +4,7 @@ import { useAuth } from './useAuth';
 import { ReadingPreferencesContext } from '../contexts/readingPrefsContext';
 import { useScrollDockAnnotations } from '../contexts/scrollDockContext';
 import { cancelAnchorJump } from '../utils/anchorNav';
+import { scrollBehavior } from '../utils/motion';
 import {
   annotationCard,
   scrollToAnnotation,
@@ -31,6 +32,7 @@ export function useAnnotationNavigation(
   scope: string | null,
   entries: AnnotationEntry[],
   deepLink?: AnnotationKey,
+  layoutVersion?: number,
 ) {
   const { pathname, key: locationKey } = useLocation();
   const { user, token } = useAuth();
@@ -99,10 +101,12 @@ export function useAnnotationNavigation(
   const requested = selection?.scope === session ? selection.intent : undefined;
   const index = items.findIndex((entry) => entry.key === requested?.key);
   const selected = index < 0 ? undefined : requested;
-  const completed = useRef<Intent>();
+  const completed = useRef<{ intent: Intent; layoutVersion?: number }>();
+  const scrolling = useRef<AbortController>();
   const attempted = useRef<Intent>();
   const handledLink = useRef<string>();
   const link = JSON.stringify([scope, pathname, locationKey]);
+  const hasNavigated = useCallback(() => handledLink.current === link, [link]);
 
   if (selection && !selected) setSelection(undefined);
   if (preview && preview.scope !== session) setPreview(undefined);
@@ -130,8 +134,19 @@ export function useAnnotationNavigation(
   }, [deepLink, link, items, go]);
 
   const place = selected && places.get(selected.key);
+  useLayoutEffect(() => () => scrolling.current?.abort(), [selected]);
+
   useLayoutEffect(() => {
-    if (!selected || completed.current === selected) return;
+    if (!selected) return;
+    const previous = completed.current;
+    const retarget = previous?.intent === selected;
+    // Раскрытие вклейки меняет координаты уже назначенной цели.
+    // После завершения прокрутки положение удерживает сам браузер.
+    if (
+      retarget &&
+      (previous.layoutVersion === layoutVersion || scrolling.current?.signal.aborted !== false)
+    )
+      return;
     const frame = requestAnimationFrame(() => {
       const card = annotationCard(selected.key);
       if (!card || card.closest('details:not([open])')) return;
@@ -147,16 +162,26 @@ export function useAnnotationNavigation(
           if (expand.disabled) return;
         }
       }
-      completed.current = selected;
-      if (selected.focus) card.focus({ preventScroll: true });
+      completed.current = { intent: selected, layoutVersion };
+      if (!retarget && selected.focus) card.focus({ preventScroll: true });
       const first =
         place?.first instanceof Range && !globalThis.CSS?.highlights
           ? place.readRanges?.()[0]
           : place?.first;
-      scrollToAnnotation(card, first, selected.destination === 'quote');
+      const behavior = scrollBehavior();
+      scrolling.current?.abort();
+      const moved = scrollToAnnotation(card, first, selected.destination === 'quote', behavior);
+      if (layoutVersion === undefined || behavior !== 'smooth' || !moved) return;
+      const flight = new AbortController();
+      scrolling.current = flight;
+      const stop = () => flight.abort();
+      window.addEventListener('scrollend', stop, { signal: flight.signal });
+      // Ограничиваем ожидание, если браузер не пришлёт scrollend.
+      const timeout = window.setTimeout(stop, 2000);
+      flight.signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [selected, place, items]);
+  }, [selected, place, items, layoutVersion]);
 
   const hasQuote = !!(place?.first || place?.expand);
   const nextDestination = selected?.destination === 'quote' || !hasQuote ? 'card' : 'quote';
@@ -210,6 +235,7 @@ export function useAnnotationNavigation(
     chooser?.scope === session ? items.filter((item) => chooser.keys.includes(item.key)) : [];
   return {
     selected: selected?.key,
+    hasNavigated,
     reveal: selected,
     active,
     report,

@@ -538,6 +538,7 @@ export const ChapterView: React.FC = () => {
     workTitle: work?.title,
     chapterTitle: chapter?.title,
     pageNumber: visiblePage,
+    skipRestore: threadId !== null,
     // Признак «на экране именно та глава, что в адресе», а не просто «текст
     // есть»: ChapterView не размонтируется между главами, isLoading назад в
     // true не возвращается, и один круг до сервера в DOM висят полосы главы,
@@ -665,7 +666,7 @@ export const ChapterView: React.FC = () => {
         marginNotes={marginNotes}
         noteChapterId={chapter.id}
         readerComments={readerComments}
-        annotationNavigation={annotationsReady ? annotationNavigation : undefined}
+        annotationNavigation={annotationNavigation}
         pageJump={{
           currentLabel:
             visiblePage !== null ? (printedFolio(visiblePage, work) ?? String(visiblePage)) : null,
@@ -742,7 +743,7 @@ export const ChapterView: React.FC = () => {
             {workId != null && chapterId != null && (
               <ChapterEvents workId={workId} chapterId={chapterId} />
             )}
-            {workId != null && chapterId != null && (
+            {annotationsReady && workId != null && chapterId != null && (
               <TargetNotes
                 readerComments={readerComments}
                 navigation={annotationNavigation}
