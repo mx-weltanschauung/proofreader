@@ -56,7 +56,7 @@ export const Footer: React.FC = () => {
             </a>
           )}
           {mastodonUrl && (
-            <a rel="me" href={mastodonUrl}>
+            <a href={mastodonUrl} target="_blank" rel="me noopener noreferrer">
               Mastodon
             </a>
           )}

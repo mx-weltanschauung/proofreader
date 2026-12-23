@@ -112,7 +112,8 @@ describe('подвал', () => {
     expect(channel).toHaveAttribute('rel', 'noopener noreferrer');
     const mastodon = screen.getByRole('link', { name: 'Mastodon' });
     expect(mastodon).toHaveAttribute('href', MASTODON_URL);
-    expect(mastodon).toHaveAttribute('rel', 'me');
+    expect(mastodon).toHaveAttribute('target', '_blank');
+    expect(mastodon).toHaveAttribute('rel', 'me noopener noreferrer');
     expect(screen.getByRole('link', { name: 'Написать нам' })).toHaveAttribute(
       'href',
       expect.stringMatching(/^\/feedback/),

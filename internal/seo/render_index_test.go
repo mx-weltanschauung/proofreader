@@ -597,12 +597,12 @@ func TestHomeMastodonLink(t *testing.T) {
 		}
 		page := Render(doc)
 		if url == "" {
-			if strings.Contains(page, `rel="me"`) {
+			if strings.Contains(page, `>Mastodon</a>`) {
 				t.Error("главная содержит ссылку Mastodon без настройки")
 			}
 			continue
 		}
-		if !strings.Contains(page, `<a rel="me" href="`+url+`">Mastodon</a>`) {
+		if !strings.Contains(page, `<a href="`+url+`" target="_blank" rel="me noopener noreferrer">Mastodon</a>`) {
 			t.Errorf("главная не содержит обратной ссылки на %s", url)
 		}
 	}
