@@ -6,6 +6,7 @@ import { resetSiteForTests } from '../services/site';
 
 const TELEGRAM_URL = 'https://t.me/example_channel';
 const BOOSTY_URL = 'https://example.org/donate';
+const MASTODON_URL = 'https://example.org/@reader';
 
 function mockInstance(siteJSON: object, hasPages: boolean) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -23,6 +24,7 @@ const FULL_SITE = {
   site_description: 'Тестовое собрание.',
   support_url: BOOSTY_URL,
   channel_url: TELEGRAM_URL,
+  mastodon_url: MASTODON_URL,
   age_rating: '18+',
 };
 
@@ -55,6 +57,7 @@ describe('подвал пустого экземпляра', () => {
     expect(await screen.findByRole('heading', { name: 'Читальня' })).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText(/Телеграм-канал|Канал новостей/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Mastodon' })).toBeNull();
     expect(screen.queryByText('Поддержать читальню')).toBeNull();
     expect(screen.queryByText('Правовая информация')).toBeNull();
     expect(screen.queryByText('Что нового')).toBeNull();
@@ -102,11 +105,14 @@ describe('подвал', () => {
     );
   });
 
-  it('даёт контакты: канал и форму', async () => {
+  it('даёт ссылки на канал, Mastodon и форму обратной связи', async () => {
     await renderFooter();
     const channel = screen.getByRole('link', { name: /телеграм/i });
     expect(channel).toHaveAttribute('href', TELEGRAM_URL);
     expect(channel).toHaveAttribute('rel', 'noopener noreferrer');
+    const mastodon = screen.getByRole('link', { name: 'Mastodon' });
+    expect(mastodon).toHaveAttribute('href', MASTODON_URL);
+    expect(mastodon).toHaveAttribute('rel', 'me');
     expect(screen.getByRole('link', { name: 'Написать нам' })).toHaveAttribute(
       'href',
       expect.stringMatching(/^\/feedback/),

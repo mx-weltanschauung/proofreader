@@ -28,12 +28,11 @@ type Config struct {
 type SiteConfig struct {
 	Name        string
 	Description string
-	// SupportURL, ChannelURL — ссылки «Поддержать» и на канал новостей в
-	// подвале; AgeRating — знак возрастной маркировки («18+»). Пусто — не
-	// показывать.
-	SupportURL string
-	ChannelURL string
-	AgeRating  string
+	// Ссылки подвала и знак возрастной маркировки. Пустое значение скрывает элемент.
+	SupportURL  string
+	ChannelURL  string
+	MastodonURL string
+	AgeRating   string
 	// Tagline — короткая подпись под именем в шапке; пусто — подписи нет.
 	Tagline string
 	// MonitoringURL — необязательный путь к отдельной панели метрик.
@@ -216,6 +215,7 @@ func Load() (*Config, error) {
 			Description:       getEnv("SITE_DESCRIPTION", "Библиотека книг, вычитанных по сканам постранично."),
 			SupportURL:        getEnv("SITE_SUPPORT_URL", ""),
 			ChannelURL:        getEnv("SITE_CHANNEL_URL", ""),
+			MastodonURL:       getEnv("SITE_MASTODON_URL", ""),
 			AgeRating:         getEnv("SITE_AGE_RATING", ""),
 			Tagline:           getEnv("SITE_TAGLINE", ""),
 			MonitoringURL:     getEnv("SITE_MONITORING_URL", ""),

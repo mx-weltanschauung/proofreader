@@ -125,13 +125,14 @@ SITE_NAME=Тестовая
 SITE_DESCRIPTION=о собрании
 SITE_SUPPORT_URL=https://example.org/give
 SITE_CHANNEL_URL=https://example.org/news
+SITE_MASTODON_URL=https://example.org/@reader
 SITE_AGE_RATING=18+
 SITE_TAGLINE=собрания
 SITE_MONITORING_URL=/monitoring/vmui/
 RESERVED_NICKNAMES=a,b
 ENV
     json="$(prod config --format json)"
-    for var in SITE_NAME SITE_DESCRIPTION SITE_SUPPORT_URL SITE_CHANNEL_URL SITE_AGE_RATING SITE_TAGLINE SITE_MONITORING_URL RESERVED_NICKNAMES; do
+    for var in SITE_NAME SITE_DESCRIPTION SITE_SUPPORT_URL SITE_CHANNEL_URL SITE_MASTODON_URL SITE_AGE_RATING SITE_TAGLINE SITE_MONITORING_URL RESERVED_NICKNAMES; do
       [[ -n "$(jq -r --arg v "$var" '.services.backend.environment[$v] // empty' <<<"$json")" ]] ||
         fail "$mode: $var не доходит до backend"
     done
@@ -140,6 +141,8 @@ ENV
   json="$(docker compose --project-directory "$TMPROOT" -f "$TMPROOT/docker-compose.yml" config --format json)"
   [[ "$(jq -r '.services.backend.environment.SITE_NAME // empty' <<<"$json")" == "Тестовая" ]] ||
     fail "локальный compose: SITE_NAME не доходит до backend"
+  [[ "$(jq -r '.services.backend.environment.SITE_MASTODON_URL // empty' <<<"$json")" == "https://example.org/@reader" ]] ||
+    fail "локальный compose: SITE_MASTODON_URL не доходит до backend"
 }
 
 # Имена образов: без переменных — те же, что Compose давал сам при имени
