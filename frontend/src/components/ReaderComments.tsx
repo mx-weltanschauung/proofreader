@@ -1,5 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { annotationCardProps, annotationEntry } from '../utils/annotationNavigation';
+import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { AnnotationLabel } from './AnnotationNavigation';
 import type { CommentRevision, ReaderComment } from '../types';
 import { readerCommentsApi } from '../services/api';
 import { readerImpersonation } from '../services/session';
@@ -395,6 +398,10 @@ export function ThreadedComment({
   );
 }
 
+function marginEntry(note: MarginNotesProps['notes'][number]) {
+  return annotationEntry(note, note.id < 0);
+}
+
 /** Единая раскладка исключает наложение независимых слоёв заметок и комментариев. */
 export function CommentedMarginNotes({
   workId,
@@ -405,6 +412,7 @@ export function CommentedMarginNotes({
   workId: number;
   readerComments?: ReaderCommentsState;
   threadId?: number | null;
+  navigation?: AnnotationNavigation;
 }) {
   const own = useReaderComments(readerComments ? null : workId, threadId);
   const state = readerComments ?? own;
@@ -413,7 +421,9 @@ export function CommentedMarginNotes({
   const combined = useMemo(
     () => [
       ...props.notes,
-      ...state.comments.filter((c) => c.target === 'quote').map((c) => ({ ...c, id: -c.id })),
+      ...state.comments
+        .filter((c) => c.target === 'quote' && !c.thread_id)
+        .map((c) => ({ ...c, id: -c.id })),
     ],
     [props.notes, state.comments],
   );
@@ -421,7 +431,10 @@ export function CommentedMarginNotes({
     <MarginNotes
       {...props}
       notes={combined}
-      scrollToId={requestedRoot?.target === 'quote' ? -requestedRoot.id : undefined}
+      entryFor={marginEntry}
+      scrollToId={
+        !props.navigation && requestedRoot?.target === 'quote' ? -requestedRoot.id : undefined
+      }
       renderCard={(n) => {
         if (n.id >= 0) return undefined;
         const c = state.comments.find((x) => x.id === -n.id);
@@ -438,9 +451,16 @@ interface TargetCommentsProps {
   chapterId?: number;
   readerComments?: ReaderCommentsState;
   threadId?: number | null;
+  navigation?: AnnotationNavigation;
 }
 
-function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: TargetCommentsProps) {
+function TargetCommentsInner({
+  workId,
+  chapterId,
+  readerComments,
+  threadId,
+  navigation,
+}: TargetCommentsProps) {
   const { t } = useTranslation();
   const own = useReaderComments(readerComments ? null : workId, threadId);
   const state = readerComments ?? own;
@@ -448,17 +468,27 @@ function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: Ta
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const targetRef = useRef<HTMLDivElement>(null);
-  const items = state.comments.filter((c) =>
-    chapterId !== undefined
-      ? c.target === 'chapter' && c.chapter_id === chapterId
-      : c.target === 'work' || (c.target === 'chapter' && c.chapter_id === null),
+  const items = state.comments.filter(
+    (c) =>
+      !c.thread_id &&
+      (chapterId !== undefined
+        ? c.target === 'chapter' && c.chapter_id === chapterId
+        : c.target === 'work' || (c.target === 'chapter' && c.chapter_id === null)),
   );
   const linked = items.find((c) => c.id === state.requestedThread?.root.id)?.id;
   const open = expanded ?? linked !== undefined;
+  const reveal = navigation?.reveal;
+  const revealHere = items.some((item) => annotationEntry(item, true).key === reveal?.key);
+  const [lastReveal, setLastReveal] = useState<typeof reveal>();
+  if (revealHere && lastReveal !== reveal) {
+    setLastReveal(reveal);
+    setExpanded(true);
+  }
+  const navigable = navigation !== undefined;
   useEffect(() => {
-    if (linked === undefined) return;
+    if (navigable || linked === undefined) return;
     targetRef.current?.scrollIntoView({ block: 'start' });
-  }, [linked]);
+  }, [linked, navigable]);
   if (!user && items.length === 0) return null;
   return (
     <div className="target-comments" ref={targetRef}>
@@ -474,9 +504,15 @@ function TargetCommentsInner({ workId, chapterId, readerComments, threadId }: Ta
               count: items.length,
             })}
           </summary>
-          {items.map((c) => (
-            <ThreadedComment key={c.id} comment={c} state={state} visible={open} />
-          ))}
+          {items.map((c) => {
+            const entry = annotationEntry(c, true);
+            return (
+              <div key={c.id} {...annotationCardProps(navigation, entry.key)}>
+                <AnnotationLabel navigation={navigation} entry={entry} />
+                <ThreadedComment comment={c} state={state} visible={open} />
+              </div>
+            );
+          })}
         </details>
       )}
       {!readerImpersonation && user && !adding && (

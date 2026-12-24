@@ -194,6 +194,7 @@ interface ProgressOptions {
   chapterTitle?: string;
   pageNumber?: number | null;
   ready?: boolean;
+  skipRestore?: boolean;
   /**
    * Вести ли главу в списке недавно читанного (RECENT_KEY).
    * По умолчанию true — ради ChapterView и всех нынешних потребителей.
@@ -217,6 +218,7 @@ export function useReadingProgress(options: ProgressOptions): number {
     chapterTitle,
     pageNumber,
     ready,
+    skipRestore,
     trackLastRead = true,
   } = options;
   const [progress, setProgress] = useState(0);
@@ -237,10 +239,10 @@ export function useReadingProgress(options: ProgressOptions): number {
   // ровно с той полосы, ради которой ссылку прислали.
   useLayoutEffect(() => {
     if (!ready || workId == null || chapterId == null) return;
-    if (hash) return;
+    if (hash || skipRestore) return;
     const saved = localStorage.getItem(storageKey(workId, chapterId));
     window.scrollTo(0, saved ? parseInt(saved, 10) || 0 : 0);
-  }, [workId, chapterId, ready, hash]);
+  }, [workId, chapterId, ready, hash, skipRestore]);
 
   useEffect(() => {
     if (!ready || workId == null || chapterId == null) return;

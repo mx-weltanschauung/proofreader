@@ -22,6 +22,7 @@ type siteResponse struct {
 	SiteDescription string `json:"site_description"`
 	SupportURL      string `json:"support_url"`
 	ChannelURL      string `json:"channel_url"`
+	MastodonURL     string `json:"mastodon_url"`
 	AgeRating       string `json:"age_rating"`
 	SiteTagline     string `json:"site_tagline"`
 	MonitoringURL   string `json:"monitoring_url"`
@@ -40,6 +41,7 @@ func (h *SiteHandler) Get(w http.ResponseWriter, r *http.Request) {
 		SiteDescription: site.Description,
 		SupportURL:      site.SupportURL,
 		ChannelURL:      site.ChannelURL,
+		MastodonURL:     site.MastodonURL,
 		AgeRating:       site.AgeRating,
 		SiteTagline:     site.Tagline,
 		MonitoringURL:   site.MonitoringURL,

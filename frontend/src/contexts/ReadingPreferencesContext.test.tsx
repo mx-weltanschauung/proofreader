@@ -38,7 +38,7 @@ describe('ReadingPreferencesProvider', () => {
   it('writes every default preference to the root element', () => {
     renderProbe();
     const root = document.documentElement;
-    expect(root.getAttribute('data-theme')).toBe('sepia');
+    expect(root.getAttribute('data-theme')).toBe('light');
     expect(root.getAttribute('data-reading-font')).toBe('literata');
     expect(root.getAttribute('data-reading-line')).toBe('normal');
     expect(root.getAttribute('data-reading-measure')).toBe('normal');
@@ -67,9 +67,13 @@ describe('ReadingPreferencesProvider', () => {
   });
 
   it('restores persisted preferences on mount', () => {
-    localStorage.setItem('reading-prefs', JSON.stringify({ ...DEFAULT_PREFS, fontSize: 21 }));
+    localStorage.setItem(
+      'reading-prefs',
+      JSON.stringify({ ...DEFAULT_PREFS, theme: 'sepia', fontSize: 21 }),
+    );
     renderProbe();
     expect(screen.getByTestId('size')).toHaveTextContent('21');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('sepia');
   });
 
   it('reset returns every preference to its default', async () => {
@@ -78,7 +82,7 @@ describe('ReadingPreferencesProvider', () => {
     await userEvent.click(screen.getByText('theme'));
     await userEvent.click(screen.getByText('reset'));
     expect(document.documentElement.getAttribute('data-reading-align')).toBe('left');
-    expect(document.documentElement.getAttribute('data-theme')).toBe('sepia');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
   it('resolves the auto theme against the OS preference', () => {

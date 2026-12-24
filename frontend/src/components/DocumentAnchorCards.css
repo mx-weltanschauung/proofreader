@@ -2,6 +2,12 @@
   margin-block: 0.75rem;
 }
 
+.document-annotation-fallback > .document-annotation-host {
+  display: block;
+  margin: 0;
+  user-select: auto;
+}
+
 .document-annotation-card {
   background: var(--color-bg-secondary);
   padding: 0.75rem;
@@ -41,19 +47,44 @@
 }
 
 ::highlight(document-note) {
-  background-color: var(--color-warning-tint);
+  text-decoration: underline 1px var(--color-warning-ink);
 }
 
 ::highlight(document-comment) {
-  background-color: var(--color-info-tint);
+  text-decoration: underline 1px var(--color-info-ink);
 }
 
-@media (min-width: 1200px) {
-  .document-annotation-host {
+::highlight(document-annotation-active) {
+  background-color: var(--color-success-tint);
+  color: var(--color-success-ink);
+  text-decoration: underline 3px var(--color-success-ink);
+}
+
+mark.document-annotation-active {
+  background-color: var(--color-success-tint);
+  color: var(--color-success-ink);
+  text-decoration: underline 3px var(--color-success-ink);
+}
+
+mark.document-annotation-active::selection {
+  color: HighlightText;
+  background-color: Highlight;
+}
+
+@media (min-width: 1440px) {
+  [data-reading-measure]:not([data-reading-measure='full'])
+    .document-html-content
+    .document-annotation-host {
+    --document-annotation-width: min(17rem, (100vw - var(--reading-measure)) / 2 - 2rem);
     clear: right;
     float: right;
-    width: min(17rem, 19vw);
-    margin-right: calc(-1 * min(18rem, 20vw));
+    width: var(--document-annotation-width);
+    margin-right: calc(-1 * var(--document-annotation-width) - 1rem);
     margin-block: 0;
   }
+}
+
+.document-notes,
+.document-discussion {
+  clear: right;
 }

@@ -587,6 +587,27 @@ func TestHomeUsesSiteNameAndDescription(t *testing.T) {
 	}
 }
 
+func TestHomeMastodonLink(t *testing.T) {
+	s := indexSource()
+	for _, url := range []string{"", "https://example.org/@reader"} {
+		s.MastodonURL = url
+		doc, err := s.Home(context.Background())
+		if err != nil {
+			t.Fatalf("Home: %v", err)
+		}
+		page := Render(doc)
+		if url == "" {
+			if strings.Contains(page, `>Mastodon</a>`) {
+				t.Error("главная содержит ссылку Mastodon без настройки")
+			}
+			continue
+		}
+		if !strings.Contains(page, `<a href="`+url+`" target="_blank" rel="me noopener noreferrer">Mastodon</a>`) {
+			t.Errorf("главная не содержит обратной ссылки на %s", url)
+		}
+	}
+}
+
 func TestHomeLinksEditions(t *testing.T) {
 	doc, err := indexSource().Home(context.Background())
 	if err != nil {

@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ScrollDock } from './ScrollDock';
-import { ScrollDockContext, type DockAction } from '../contexts/scrollDockContext';
+import {
+  ScrollDockContext,
+  type DockAction,
+  type DockAnnotations,
+} from '../contexts/scrollDockContext';
 
 function scrollTo(y: number) {
   act(() => {
@@ -11,9 +15,11 @@ function scrollTo(y: number) {
   });
 }
 
-function setup(action: DockAction | null = null) {
+function setup(action: DockAction | null = null, annotations: DockAnnotations | null = null) {
   return render(
-    <ScrollDockContext.Provider value={{ action, setAction: () => {} }}>
+    <ScrollDockContext.Provider
+      value={{ action, setAction: () => {}, annotations, setAnnotations: () => {} }}
+    >
       <ScrollDock />
     </ScrollDockContext.Provider>,
   );
@@ -46,6 +52,43 @@ describe('ScrollDock', () => {
     setup();
     scrollTo(800);
     expect(screen.queryByRole('button', { name: 'Наверх' })).not.toBeInTheDocument();
+  });
+
+  it('показывает одну запись на первом экране без стрелок', async () => {
+    const activate = vi.fn();
+    setup(null, {
+      total: 1,
+      index: -1,
+      destination: 'first',
+      previous: vi.fn(),
+      next: vi.fn(),
+      activate,
+    });
+    expect(screen.getByRole('group', { name: /^Комментарии и\s+заметки$/ })).toBeVisible();
+    const [button] = screen.getAllByRole('button');
+    expect(button).toHaveTextContent('1');
+    await userEvent.click(button);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(button).toHaveFocus();
+  });
+
+  it('крайняя стрелка остаётся в фокусе и не запускает переход', async () => {
+    const previous = vi.fn();
+    setup(null, {
+      total: 2,
+      index: 0,
+      kind: 'note',
+      destination: 'card',
+      previous,
+      next: vi.fn(),
+      activate: vi.fn(),
+    });
+    const button = screen.getByRole('button', { name: /^К\s+предыдущей записи$/ });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button);
+    expect(previous).not.toHaveBeenCalled();
+    expect(button).toHaveFocus();
+    expect(screen.getByText('Заметка, 1 из 2')).toHaveAttribute('aria-live', 'polite');
   });
 
   it('показывает «Наверх» после порога', () => {

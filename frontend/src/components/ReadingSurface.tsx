@@ -32,6 +32,7 @@ import { useReadingPrefs } from '../contexts/readingPrefsContext';
 import { pagePath } from '../utils/paths';
 import { CiteButton, type CitationContext } from './CiteButton';
 import { PageJump, type PageJumpProps } from './PageJump';
+import type { AnnotationNavigation } from '../hooks/useAnnotationNavigation';
 import { CommentedMarginNotes } from './ReaderComments';
 import { NoteButton } from './NoteButton';
 import { useMarginNotes, type MarginNotesState } from '../hooks/useMarginNotes';
@@ -145,6 +146,7 @@ export interface ReadingSurfaceProps {
   marginNotes?: MarginNotesState;
   /** Общий с блоком комментариев к главе список: один запрос на экран. */
   readerComments?: ReaderCommentsState;
+  annotationNavigation?: AnnotationNavigation;
 }
 
 /**
@@ -185,6 +187,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   pageJump,
   marginNotes,
   readerComments,
+  annotationNavigation,
 }) => {
   const { t, i18n } = useTranslation();
   const textLanguage = corpusLanguageTag(language);
@@ -232,7 +235,12 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     // An open note popover gets the first Escape - it should close before
     // reading mode does, so a keyboard user doesn't lose both at once.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !getActivePopover()) setImmersive(false);
+      if (
+        e.key === 'Escape' &&
+        !getActivePopover() &&
+        !document.querySelector('.annotation-chooser[open]')
+      )
+        setImmersive(false);
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -302,7 +310,13 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   }, []);
 
   usePageSeams(contentRef, [pages], markPlace);
-  useSearchHighlight(contentRef, highlightTerms, true, [pages, footnotesHtml]);
+  useSearchHighlight(
+    contentRef,
+    highlightTerms,
+    quoteReady,
+    [pages, footnotesHtml],
+    annotationNavigation?.hasNavigated,
+  );
 
   const { hash, key, pathname } = useLocation();
   const anchorPage = pageNumberFromHash(hash);
@@ -361,7 +375,9 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   useSeamLanguage(contentRef, stitched, pageLabel, i18n.language);
   const percent = new Intl.NumberFormat(i18n.language, { style: 'percent' });
   return (
-    <div className="chapter-view-container">
+    <div
+      className={`chapter-view-container${annotationNavigation?.items.length ? ' has-annotation-navigation' : ''}`}
+    >
       <div ref={sentinelRef} className="chapter-view-sentinel" aria-hidden="true" />
       <div ref={panelRef} className={`chapter-view-header ${condensed ? 'is-condensed' : ''}`}>
         <div className="chapter-view-crumbs">{crumbs?.(condensed)}</div>
@@ -499,6 +515,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           <CommentedMarginNotes
             workId={work.id}
             readerComments={readerComments}
+            navigation={annotationNavigation}
+            navigationChapterId={noteChapterId}
             contentRef={contentRef}
             notes={notes.notes}
             pageNumbers={pageNumbers}

@@ -63,6 +63,9 @@ import { ChapterEvents } from '../components/ChapterEvents';
 import { ReadLaterButton } from '../components/ReadLaterButton';
 import { HelpContext } from '../components/help/HelpContext';
 import { TargetNotes } from '../components/TargetNotes';
+import { useAnnotationNavigation } from '../hooks/useAnnotationNavigation';
+import { annotationEntry, chapterQuote, noteIdFromHash } from '../utils/annotationNavigation';
+import { AnnotationChooser } from '../components/AnnotationNavigation';
 import { useMarginNotes } from '../hooks/useMarginNotes';
 import { useReaderComments } from '../hooks/useReaderComments';
 import { commentThreadId } from '../utils/marginNoteHref';
@@ -321,6 +324,31 @@ export const ChapterView: React.FC = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const annotationEntries = useMemo(() => {
+    if (chapterId === null) return [];
+    const pages = new Set(pagesWithHtml.map((page) => page.page_number));
+    const atChapter = (record: { target: string; chapter_id: number | null }) =>
+      record.target === 'chapter' && record.chapter_id === chapterId;
+    return [
+      ...marginNotes.notes
+        .filter((note) => atChapter(note) || chapterQuote(note, chapterId, pages))
+        .map((note) => annotationEntry(note)),
+      ...readerComments.comments
+        .filter(
+          (comment) =>
+            !comment.thread_id && (atChapter(comment) || chapterQuote(comment, chapterId, pages)),
+        )
+        .map((comment) => annotationEntry(comment, true)),
+    ];
+  }, [chapterId, pagesWithHtml, marginNotes.notes, readerComments.comments]);
+  const annotationsReady =
+    !isLoading && !failure && chapter?.id === chapterId && work?.id === workId;
+  const linkedThread = readerComments.requestedThread?.root.id;
+  const annotationNavigation = useAnnotationNavigation(
+    annotationsReady ? `chapter:${workId}:${chapterId}` : null,
+    annotationEntries,
+    linkedThread ? `comment:${linkedThread}` : noteIdFromHash(location.hash),
+  );
   const [openingRun, setOpeningRun] = useState(false);
   async function openRun() {
     if (workId == null || chapterId == null) return;
@@ -510,6 +538,7 @@ export const ChapterView: React.FC = () => {
     workTitle: work?.title,
     chapterTitle: chapter?.title,
     pageNumber: visiblePage,
+    skipRestore: threadId !== null,
     // Признак «на экране именно та глава, что в адресе», а не просто «текст
     // есть»: ChapterView не размонтируется между главами, isLoading назад в
     // true не возвращается, и один круг до сервера в DOM висят полосы главы,
@@ -626,6 +655,7 @@ export const ChapterView: React.FC = () => {
   return (
     <>
       <ReadingProgressBar percent={progress} />
+      <AnnotationChooser navigation={annotationNavigation} />
       <ReadingSurface
         pages={pagesWithHtml}
         footnotesHtml={footnotesHtml}
@@ -636,6 +666,7 @@ export const ChapterView: React.FC = () => {
         marginNotes={marginNotes}
         noteChapterId={chapter.id}
         readerComments={readerComments}
+        annotationNavigation={annotationNavigation}
         pageJump={{
           currentLabel:
             visiblePage !== null ? (printedFolio(visiblePage, work) ?? String(visiblePage)) : null,
@@ -712,9 +743,10 @@ export const ChapterView: React.FC = () => {
             {workId != null && chapterId != null && (
               <ChapterEvents workId={workId} chapterId={chapterId} />
             )}
-            {workId != null && chapterId != null && (
+            {annotationsReady && workId != null && chapterId != null && (
               <TargetNotes
                 readerComments={readerComments}
+                navigation={annotationNavigation}
                 threadId={threadId}
                 workId={workId}
                 chapterId={chapterId}

@@ -127,7 +127,12 @@ export const DocumentView: React.FC = () => {
     const pending = new WeakSet<HTMLElement>();
     let active = true;
 
-    const expand = async (wrapper: HTMLElement, button: HTMLButtonElement, cutId: number) => {
+    const expand = async (
+      wrapper: HTMLElement,
+      button: HTMLButtonElement,
+      cutId: number,
+      fromAnnotation = false,
+    ) => {
       pending.add(wrapper);
       button.disabled = true;
       button.textContent = i18n.t('common:loading.route');
@@ -151,7 +156,8 @@ export const DocumentView: React.FC = () => {
         const expanded = previous ? previous.nextElementSibling : parent?.firstElementChild;
         if (expanded instanceof HTMLElement) {
           const offset = expanded.getBoundingClientRect().top - top;
-          if (Math.abs(offset) > 2) window.scrollBy({ top: offset, behavior: 'instant' });
+          if (!fromAnnotation && Math.abs(offset) > 2)
+            window.scrollBy({ top: offset, behavior: 'instant' });
           if (restoreFocus) {
             expanded.tabIndex = -1;
             expanded.focus({ preventScroll: true });
@@ -172,6 +178,7 @@ export const DocumentView: React.FC = () => {
         }
         cutErrors.current.set(notice, err);
         notice.textContent = message;
+        setDomVersion((v) => v + 1);
       } finally {
         pending.delete(wrapper);
       }
@@ -207,10 +214,19 @@ export const DocumentView: React.FC = () => {
       if (!button || !wrapper || !cutId || pending.has(wrapper)) return;
       void expand(wrapper, button, cutId);
     };
+    const expandAnnotation = (event: Event) => {
+      const button = event.target;
+      if (!(button instanceof HTMLButtonElement) || !button.matches('.document-cut-expand')) return;
+      const wrapper = button.closest<HTMLElement>('.document-cut--trimmed');
+      const cutId = Number(button.dataset.cutId);
+      if (wrapper && cutId && !pending.has(wrapper)) void expand(wrapper, button, cutId, true);
+    };
+    container.addEventListener('annotation-expand', expandAnnotation);
     container.addEventListener('click', onClick);
     return () => {
       active = false;
       container.removeEventListener('click', onClick);
+      container.removeEventListener('annotation-expand', expandAnnotation);
     };
   }, [nickname, slug, document, edition, i18n]);
 

@@ -18,6 +18,7 @@ export interface SiteInfo {
   siteDescription: string;
   supportUrl: string;
   channelUrl: string;
+  mastodonUrl: string;
   ageRating: string;
   /** Подпись под именем в шапке; пусто — подписи нет. */
   siteTagline: string;
@@ -29,6 +30,7 @@ export const DEFAULT_SITE: SiteInfo = {
   siteDescription: 'Книги, вычитанные по сканам постранично.',
   supportUrl: '',
   channelUrl: '',
+  mastodonUrl: '',
   ageRating: '',
   siteTagline: '',
   monitoringUrl: '',
@@ -84,6 +86,7 @@ function loadSite(): void {
           siteDescription: d.site_description || DEFAULT_SITE.siteDescription,
           supportUrl: d.support_url || '',
           channelUrl: d.channel_url || '',
+          mastodonUrl: d.mastodon_url || '',
           ageRating: d.age_rating || '',
           siteTagline: d.site_tagline || '',
           monitoringUrl: d.monitoring_url || '',

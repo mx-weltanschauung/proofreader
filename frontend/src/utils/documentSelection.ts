@@ -97,24 +97,32 @@ export function readDocumentSelection(
   };
 }
 
-export function documentSelectionRange(
-  block: HTMLElement,
-  selection: DocumentSelection,
-): Range | null {
+function selectionPoints(block: HTMLElement, selection: DocumentSelection): TextPoint[] {
   const map = documentTextMap(block);
-  const first = map[selection.start];
-  const last = map[selection.end - 1];
-  if (!first || !last || selection.end <= selection.start) return null;
+  const points = map.slice(selection.start, selection.end);
   if (
-    map
-      .slice(selection.start, selection.end)
-      .map((p) => p.char)
-      .join('') !== selection.text
-  ) {
-    return null;
+    !map[selection.start] ||
+    !map[selection.end - 1] ||
+    selection.end <= selection.start ||
+    points.map((point) => point.char).join('') !== selection.text
+  )
+    return [];
+  return points;
+}
+
+/** Порции внутри текстовых узлов сохраняют исключения карты даже в середине цитаты. */
+export function documentSelectionRanges(block: HTMLElement, selection: DocumentSelection): Range[] {
+  const parts: Range[] = [];
+  for (const point of selectionPoints(block, selection)) {
+    const current = parts[parts.length - 1];
+    if (current?.endContainer === point.node) {
+      current.setEnd(point.node, point.end);
+    } else {
+      const part = document.createRange();
+      part.setStart(point.node, point.start);
+      part.setEnd(point.node, point.end);
+      parts.push(part);
+    }
   }
-  const range = document.createRange();
-  range.setStart(first.node, first.start);
-  range.setEnd(last.node, last.end);
-  return range;
+  return parts;
 }

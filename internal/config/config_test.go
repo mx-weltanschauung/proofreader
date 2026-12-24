@@ -28,6 +28,7 @@ func TestLoadSiteFromEnv(t *testing.T) {
 	t.Setenv("SITE_NAME", "Тестовая")
 	t.Setenv("SITE_SUPPORT_URL", "https://example.org/give")
 	t.Setenv("SITE_CHANNEL_URL", "https://example.org/news")
+	t.Setenv("SITE_MASTODON_URL", "https://example.org/@reader")
 	t.Setenv("SITE_AGE_RATING", "18+")
 	cfg, err := Load()
 	if err != nil {
@@ -38,6 +39,9 @@ func TestLoadSiteFromEnv(t *testing.T) {
 	}
 	if cfg.Site.Name != "Тестовая" {
 		t.Fatalf("%+v", cfg.Site)
+	}
+	if cfg.Site.MastodonURL != "https://example.org/@reader" {
+		t.Errorf("MastodonURL = %q", cfg.Site.MastodonURL)
 	}
 }
 
