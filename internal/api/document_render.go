@@ -341,8 +341,8 @@ func maskCutPlaceholders(body, nonce string) (masked string, ids []int64) {
 // а <div> внутри <p> закрывает абзац по правилам разбора HTML и рвёт вёрстку.
 // Группы вокруг необязательны — если парсер абзаца не поставил, они просто не
 // находят совпадения и ничего лишнего не съедают.
-func cutSlotPattern(token string) *regexp.Regexp {
-	return regexp.MustCompile(`(?s)(?:<p>\s*)?` + regexp.QuoteMeta(token) + `(?:\s*</p>)?`)
+func cutSlotPattern(nonce string) *regexp.Regexp {
+	return regexp.MustCompile(`(?:<p>\s*)?cutslot` + regexp.QuoteMeta(nonce) + `x([0-9]+)z(?:\s*</p>)?`)
 }
 
 // cutPlaceholderIDs отдаёт id вклеек в порядке их появления в теле — тех,
@@ -376,6 +376,7 @@ type cutPresentation struct {
 type cutAssemblyOptions struct {
 	publicationCutIDs   *[]int64
 	archive             bool
+	fullCuts            bool
 	chapters            cutChapterStore
 	annotationSources   map[int64]models.DocumentAnchorSource
 	annotationRangeOpen func(context.Context, int64, int, int) (bool, error)
@@ -390,32 +391,40 @@ func assembleDocument(
 	cutPages map[int64][]*models.Page,
 	presentation map[int64]cutPresentation,
 	unavailable map[int64]bool,
-	archive bool,
+	options cutAssemblyOptions,
 ) string {
 	byID := map[int64]*models.DocumentCut{}
 	for _, c := range cuts {
 		byID[c.ID] = c
 	}
 
-	out, authorNotes, nonce, ids := renderDocumentAuthor(r, body, archive)
-	for i, id := range ids {
-		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
-		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], archive)
+	html, authorNotes, nonce, ids := renderDocumentAuthor(r, body, options.archive)
+	var out strings.Builder
+	end := 0
+	if len(ids) > 0 {
+		for _, match := range cutSlotPattern(nonce).FindAllStringSubmatchIndex(html, -1) {
+			i, err := strconv.Atoi(html[match[2]:match[3]])
+			if err != nil || i >= len(ids) {
+				continue
+			}
+			out.WriteString(html[end:match[0]])
+			id := ids[i]
+			if cut := byID[id]; cut != nil {
+				out.WriteString(renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], options.archive, !options.archive && !options.fullCuts))
+			} else {
+				out.WriteString(`<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`)
+			}
+			end = match[1]
 		}
-		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
-		// пропускает проверка (задача 9), но рендер обязан не молчать.
-		//
-		// ReplaceAllLiteralString, а не ReplaceAllString: в блоке вклейки
-		// живёт корпусный текст, и `$1` в нём иначе истолковался бы ссылкой
-		// на группу и съел бы кусок вёрстки.
-		out = cutSlotPattern(cutSlotToken(nonce, i)).ReplaceAllLiteralString(out, block)
 	}
+	out.WriteString(html[end:])
 
 	if notes := markdown.RenderNotesWith(authorNotes, markdown.NotesOptions{}); notes != "" {
-		out += `<section class="document-author-notes"><h2>Примечания автора</h2>` + notes + `</section>`
+		out.WriteString(`<section class="document-author-notes"><h2>Примечания автора</h2>`)
+		out.WriteString(notes)
+		out.WriteString(`</section>`)
 	}
-	return out
+	return out.String()
 }
 
 func renderDocumentAuthor(r *markdown.Renderer, body string, archive bool) (string, markdown.NoteSet, string, []int64) {
@@ -449,7 +458,7 @@ func renderDocumentAuthor(r *markdown.Renderer, body string, archive bool) (stri
 // unavailable — вклейка стоит на закрытой работе. Проверка ПЕРВАЯ, раньше
 // битой и отвязавшейся: обе печатают снимок подписи источника, а подпись
 // закрытой работы наружу не идёт ни в каком состоянии.
-func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, presentation cutPresentation, unavailable, archive bool) string {
+func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, presentation cutPresentation, unavailable, archive, trim bool) string {
 	if unavailable {
 		return fmt.Sprintf(
 			`<p class="document-cut document-cut--unavailable" data-cut-id="%d">Вклейка недоступна.</p>`,
@@ -476,7 +485,7 @@ func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 	if source.Href == "" {
 		source = firstCutPage(cut, pages)
 	}
-	return renderDocumentCut(r, cut, pages, ordinal, presentation.work, source, !archive, archive)
+	return renderDocumentCut(r, cut, pages, ordinal, presentation.work, source, trim, archive)
 }
 
 // cutTouchesClosed — есть ли среди полос вклейки закрытая главой. Сбой чтения
@@ -607,10 +616,10 @@ func assembleDocumentFor(
 	}
 
 	if options.fullHTML != nil {
-		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, true)
+		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, cutAssemblyOptions{archive: true})
 	}
 
-	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options.archive), len(referencedCuts), nil
+	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options), len(referencedCuts), nil
 }
 
 // cutOrdinal отдаёт порядковый номер вклейки id в теле разбора — ту же

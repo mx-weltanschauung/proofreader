@@ -2,11 +2,12 @@ import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TranslationScope } from './i18n/TranslationScope';
 import { routeNamespaces } from './i18n/routeNamespaces';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { Dashboard } from './pages/Dashboard';
 import { RequireRole } from './components/ProtectedRoute';
+import { isSharedDocumentPath } from './utils/sharedDocumentPath';
 import { Layout } from './components/Layout';
 import { PageViewBeacon } from './components/PageViewBeacon';
 import { ReadingPreferencesProvider } from './contexts/ReadingPreferencesContext';
@@ -96,6 +97,9 @@ const DocumentForm = lazy(() =>
 );
 const DocumentView = lazy(() =>
   import('./pages/DocumentView').then((m) => ({ default: m.DocumentView })),
+);
+const SharedDocument = lazy(() =>
+  import('./pages/SharedDocument').then((m) => ({ default: m.SharedDocument })),
 );
 const DocumentReviewQueue = lazy(() =>
   import('./pages/DocumentReviewQueue').then((m) => ({ default: m.DocumentReviewQueue })),
@@ -260,6 +264,22 @@ function HelpRequestRoutes() {
   );
 }
 
+function ReadingLayout({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  if (isSharedDocumentPath(pathname)) {
+    return (
+      <main className="main-content">
+        <Suspense fallback={<RouteFallback />}>
+          <TranslationScope namespace="articles">
+            <SharedDocument />
+          </TranslationScope>
+        </Suspense>
+      </main>
+    );
+  }
+  return <Layout>{children}</Layout>;
+}
+
 function App() {
   const { t } = useTranslation();
   const { isLoading } = useAuth();
@@ -291,7 +311,7 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <PageViewBeacon />
-          <Layout>
+          <ReadingLayout>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route
@@ -990,7 +1010,7 @@ function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
-          </Layout>
+          </ReadingLayout>
         </BrowserRouter>
       </QueryClientProvider>
     </ReadingPreferencesProvider>

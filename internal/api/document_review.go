@@ -327,19 +327,21 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusConflict, "Статья не опубликована")
 		return
 	}
-	var expected []int64
+	var revision *int64
 	if mayEdit {
-		var valid bool
-		expected, valid = readDocumentDraftRequest(w, r, document)
-		if !valid {
+		expected, ok := readDocumentDraftRequest(w, r, document)
+		if !ok {
 			return
+		}
+		if len(expected) > 0 {
+			revision = &expected[0]
 		}
 	}
-	ctx := context.Background()
-	if err := h.documents.Unpublish(ctx, document.ID, expected...); err != nil {
-		if writeDocumentDraftConflict(w, err) {
-			return
-		}
+	saved, err := h.documents.UnpublishDraft(r.Context(), document.ID, revision)
+	if writeDocumentDraftConflict(w, err) {
+		return
+	}
+	if err != nil {
 		if errors.Is(err, repository.ErrDocumentNotPublished) {
 			writeError(w, http.StatusConflict, "Статья не опубликована")
 			return
@@ -352,7 +354,7 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 	// Сброс тотальный (см. ServingCache.DropCrawler) и не возвращает ошибку —
 	// запись уже прошла, отвечать отказом про неё было бы неверно.
 	h.cache.DropCrawler()
-	h.respondWith(w, ctx, claims, document.ID)
+	writeJSON(w, documentForViewer(claims, saved))
 }
 
 // Mine — «моё» автора: черновики, поданное, одобренное и отклонённое с

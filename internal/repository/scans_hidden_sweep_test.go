@@ -77,6 +77,16 @@ func TestScansHiddenSweep(t *testing.T) {
 	if err := documents.PublishOwn(ctx, article.ID, 1); err != nil {
 		t.Fatal(err)
 	}
+	for _, edition := range []string{"draft", "published"} {
+		link := createTestShare(t, router, documents, article.ID, admin, edition, 0)
+		for _, token := range []string{"", editor, admin} {
+			result := readTestShare(t, router, link.Key, token)
+			if result.code != 200 || !strings.Contains(result.text, quoted) ||
+				strings.Contains(result.text, "secret.png") || strings.Contains(result.text, "secret.pdf") {
+				t.Fatalf("приватная статья со скрытым сканом: %+v", result)
+			}
+		}
+	}
 	view := sweepDo(t, router, "/api/documents/scan-article/view?edition=published", "")
 	var version struct {
 		Revision int64  `json:"publication_revision"`

@@ -754,6 +754,7 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"documents/{slug}":                  {"razbor"},
 		"documents/{id}":                    ids(f.documents...),
 		"document-annotations/{documentId}": ids(f.documents...),
+		"document-links/{documentId}":       ids(f.documents...),
 		"documents/{nickname}":              {f.readerNick},
 		"versions/{revision}":               {"1"},
 		"cuts/{cutId}":                      ids(append(append([]int64{}, f.cuts...), f.ch.cuts...)...),
@@ -963,10 +964,12 @@ func expandRoute(t *testing.T, tpl string, vars map[string][]string, direct map[
 }
 
 type sweepResponse struct {
-	code         int
-	text         string // тело (разжатое) и заголовки, по которым уходят адреса
-	loc          string
-	cacheControl string
+	code           int
+	text           string // тело (разжатое) и заголовки, по которым уходят адреса
+	loc            string
+	cacheControl   string
+	referrerPolicy string
+	robotsTag      string
 }
 
 func sweepDo(t *testing.T, h http.Handler, path, token string) sweepResponse {
@@ -1033,7 +1036,9 @@ func sweepSend(t *testing.T, h http.Handler, method, path, token, body string) s
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	return sweepResponse{code: rec.Code, text: rec.Body.String(), loc: rec.Header().Get("Location")}
+	return sweepResponse{code: rec.Code, text: rec.Body.String(), loc: rec.Header().Get("Location"),
+		cacheControl: rec.Header().Get("Cache-Control"), referrerPolicy: rec.Header().Get("Referrer-Policy"),
+		robotsTag: rec.Header().Get("X-Robots-Tag")}
 }
 
 func sweepFollow(t *testing.T, h http.Handler, path, token string) sweepResponse {
@@ -1536,6 +1541,16 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 	vol := "/api/works/" + itoa(c.work)
 	chPages := func(id int64) string { return vol + "/chapters/" + itoa(id) + "/pages" }
 	const sharedText = "Конец речи соседки"
+	for _, edition := range []string{"draft", "published"} {
+		link := createTestShare(t, router, repository.NewDocumentRepository(pool), f.documents[0], f.adminTok, edition, 0)
+		for _, token := range []string{"", f.readerTok, f.editorTok, f.adminTok} {
+			res := readTestShare(t, router, link.Key, token)
+			if res.code != 200 || !strings.Contains(res.text, "Вклейка недоступна") ||
+				strings.Contains(res.text, sharedText) || leakIn(f, res.text) != "" {
+				t.Fatalf("приватная статья с закрытой вклейкой: %+v", res)
+			}
+		}
+	}
 	type want struct {
 		code       int
 		has, hasNo []string

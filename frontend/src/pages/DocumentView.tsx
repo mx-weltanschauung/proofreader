@@ -18,27 +18,23 @@ import {
 import type { DocumentHistoryState } from '../utils/documentPaths';
 import { DocumentHistory, HistoryUnavailable } from './DocumentHistory';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
+import { DocumentBody } from '../components/DocumentBody';
+import { DocumentShare } from '../components/DocumentShare';
 import { DocumentToc } from '../components/DocumentToc';
 import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
 import { useDocumentSections } from '../hooks/useDocumentSections';
-import { useKatex } from '../hooks/useKatex';
 import { readingTimeLabels } from '../utils/readingTime';
 import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
 import type { PublicCatalogLinks } from '../types';
-import 'katex/dist/katex.min.css';
 import './DocumentView.css';
-// Стиль вклеек подключён здесь, а не в отдельном ленивом чанке: DocumentView
-// уже грузится лениво (см. App.tsx), и стиль обязан приехать в том же чанке,
-// что и разметка, которую он красит — иначе он до неё не доедет (память
-// проекта: ленивые маршруты режут CSS).
-import '../components/documentCut.css';
 
 interface DocumentViewData {
   id: number;
   edition?: 'published' | 'draft';
+  draft_revision?: number;
   publication_revision?: number;
   version?: string;
   render_token?: string;
@@ -200,7 +196,6 @@ function DocumentReading({
   }, [nickname, slug, edition, revision, requestKey, catalogRefresh]);
 
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
-  useKatex(contentRef, [document, domVersion]);
   const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
   const { totalReadingTime, remainingReadingTime } = readingTimeLabels(time, {
     locale: i18n.language,
@@ -338,21 +333,6 @@ function DocumentReading({
         notice.textContent = t('history.liveQuotes');
       }
     }
-    root.querySelectorAll<HTMLButtonElement>('.document-cut-expand').forEach((button) => {
-      button.textContent = t(button.disabled ? 'common:loading.route' : 'cut.expand');
-    });
-    for (const [selector, key] of [
-      ['.document-cut-new-tab', 'cut.newTab'],
-      ['.document-cut--unavailable', 'cut.unavailable'],
-      ['.document-cut--broken:not([data-cut-id])', 'cut.missing'],
-    ]) {
-      root.querySelectorAll<HTMLElement>(selector).forEach((node) => {
-        node.textContent = t(key);
-      });
-    }
-    root.querySelectorAll<HTMLElement>('.document-cut-expand-error').forEach((notice) => {
-      notice.textContent = apiErrorMessage(cutErrors.current.get(notice), t('cut.expandFailed'));
-    });
   }, [document, domVersion, t]);
 
   useLayoutEffect(() => {
@@ -443,13 +423,15 @@ function DocumentReading({
                 withToken={Boolean(token) && edition !== 'published'}
               />
             )}
-            {/* Только опубликованный: неопубликованный разбор получатель
-              ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
-            {document.published_at && (
-              <ShareButton
-                title={t('shareTitle', { title: document.title })}
-                path={revision ? documentVersionPath(document, revision) : documentPath(document)}
-              />
+            {editable && (!document.was_published || document.published_at) ? (
+              <DocumentShare key={`${document.id}:${document.edition}`} article={document} />
+            ) : (
+              document.published_at && (
+                <ShareButton
+                  title={t('links.publicTitle')}
+                  path={revision ? documentVersionPath(document, revision) : documentPath(document)}
+                />
+              )
             )}
             {!revision &&
               canEdit(user) &&
@@ -620,10 +602,11 @@ function DocumentReading({
           </details>
         )}
 
-        <div
-          ref={contentRef}
-          className="document-html-content"
-          dangerouslySetInnerHTML={{ __html: document.html_content || '' }}
+        <DocumentBody
+          article={document}
+          contentRef={contentRef}
+          domVersion={domVersion}
+          cutErrors={cutErrors}
         />
         {document.edition === 'published' &&
           document.render_token &&

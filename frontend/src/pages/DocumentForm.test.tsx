@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentCatalogApi, documentsApi } from '../services/api';
+import { authApi, documentCatalogApi, documentsApi, documentLinksApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { ReadingPreferencesProvider } from '../contexts/ReadingPreferencesContext';
 import type { Document } from '../types';
@@ -15,6 +15,12 @@ vi.mock('../services/api', () => ({
     sections: vi.fn(),
     concepts: vi.fn(),
     saveEdition: vi.fn(),
+  },
+  authApi: { me: vi.fn() },
+  documentLinksApi: {
+    list: vi.fn(async () => ({ data: [] })),
+    create: vi.fn(),
+    saveDraft: vi.fn(),
   },
   documentsApi: {
     get: vi.fn(),
@@ -66,6 +72,10 @@ function renderEdit(path = '/documents/чтец/razbor-o-chernyshevskom/edit') {
 
 describe('DocumentForm — состояние и отправка на проверку', () => {
   beforeEach(() => {
+    localStorage.setItem('token', 't');
+    vi.mocked(authApi.me).mockReset();
+    vi.mocked(documentLinksApi.create).mockReset();
+    vi.mocked(documentLinksApi.saveDraft).mockReset();
     vi.mocked(documentsApi.get).mockReset();
     vi.mocked(documentsApi.update).mockReset();
     vi.mocked(documentsApi.create).mockReset();
@@ -113,10 +123,15 @@ describe('DocumentForm — состояние и отправка на пров�
 
     await userEvent.click(await screen.findByRole('button', { name: /отправить на проверку/i }));
 
-    expect(documentsApi.submit).toHaveBeenCalledWith({
-      nickname: 'чтец',
-      slug: 'razbor-o-chernyshevskom',
-    });
+    expect(documentsApi.submit).toHaveBeenCalledWith(
+      {
+        nickname: 'чтец',
+        slug: 'razbor-o-chernyshevskom',
+      },
+      undefined,
+      undefined,
+      't',
+    );
   });
 
   it('показывает отказ по пределу частоты, а не запасную фразу', async () => {
@@ -143,10 +158,14 @@ describe('DocumentForm — состояние и отправка на пров�
 
     await userEvent.click(await screen.findByRole('button', { name: /снять с публикации/i }));
 
-    expect(documentsApi.unpublish).toHaveBeenCalledWith({
-      nickname: 'чтец',
-      slug: 'razbor-o-chernyshevskom',
-    });
+    expect(documentsApi.unpublish).toHaveBeenCalledWith(
+      {
+        nickname: 'чтец',
+        slug: 'razbor-o-chernyshevskom',
+      },
+      undefined,
+      't',
+    );
     expect(await screen.findByText(/снята с публикации/i)).toBeInTheDocument();
   });
 
@@ -176,7 +195,7 @@ describe('DocumentForm — состояние и отправка на пров�
       const save = screen.getByRole('button', { name: 'Сохранить' });
       const unpublish = screen.getByRole('button', { name: /снять с публикации/i });
       await user.click(trySave ? save : unpublish);
-      await screen.findByText(/ваши правки остались/i);
+      await screen.findByRole('heading', { name: 'Черновик изменился' });
       await user.click(unpublish);
       await user.click(save);
       expect(documentsApi.unpublish).toHaveBeenCalledTimes(trySave ? 0 : 1);
@@ -185,15 +204,15 @@ describe('DocumentForm — состояние и отправка на пров�
         expect(documentsApi.unpublish).toHaveBeenCalledWith(
           { nickname: 'чтец', slug: start.slug },
           4,
+          't',
         );
       expect(body).toHaveValue('Мой ввод');
       expect(note).toHaveValue('Моё сообщение');
 
-      await user.click(screen.getByRole('button', { name: /сверить с\s+сохранённым/i }));
       expect(await screen.findByText('Текст из второй вкладки')).toBeInTheDocument();
-      expect(screen.getByText('Второй редактор')).toBeInTheDocument();
+      expect(screen.getByText(/Второй редактор/)).toBeInTheDocument();
       expect(save).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Продолжить правку' }));
+      await user.click(screen.getByRole('button', { name: 'Оставить мой ввод' }));
       expect(screen.getByDisplayValue(latest.title)).toBeInTheDocument();
       expect(body).toHaveValue('Мой ввод');
       expect(note).toHaveValue('Моё сообщение');
@@ -208,6 +227,7 @@ describe('DocumentForm — состояние и отправка на пров�
           create_new_version: true,
           change_note: 'Моё сообщение',
         },
+        't',
       );
     },
   );
@@ -264,6 +284,7 @@ describe('DocumentForm — состояние и отправка на пров�
         expect(documentsApi.unpublish).toHaveBeenCalledWith(
           { nickname: 'чтец', slug: start.slug },
           5,
+          't',
         );
       }
       await screen.findByText(/снята с публикации/i);
@@ -319,7 +340,70 @@ describe('DocumentForm — состояние и отправка на пров�
     expect(documentsApi.update).toHaveBeenCalledWith(
       { nickname: 'чтец', slug: 'razbor-o-chernyshevskom' },
       expect.objectContaining({ draft_revision: 0 }),
+      't',
     );
+  });
+
+  it('сохраняет ввод при 401 и блокирует повтор из другой учётной записи', async () => {
+    vi.mocked(documentsApi.get).mockReturnValue(ok(doc({ draft_revision: 0 })));
+    vi.mocked(documentsApi.update).mockRejectedValue({ response: { status: 401 } });
+    renderEdit();
+    const title = await screen.findByRole('textbox', { name: /Заглавие/ });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Мой ввод');
+    const save = screen.getByRole('button', { name: 'Сохранить' });
+    await userEvent.click(save);
+    expect(await screen.findByRole('link', { name: /Войти в\s+новой вкладке/ })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    expect(title).toHaveValue('Мой ввод');
+
+    const author = useAuth.getState().user!;
+    localStorage.setItem('token', 'other');
+    vi.mocked(authApi.me).mockReturnValue(ok({ ...author, id: 2 }));
+    await userEvent.click(save);
+    expect(documentsApi.update).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/учётной записи, в которой начали правку/i)).toBeInTheDocument();
+
+    localStorage.setItem('token', 'restored');
+    vi.mocked(authApi.me).mockReturnValue(ok(author));
+    await userEvent.click(save);
+    expect(documentsApi.update).toHaveBeenLastCalledWith(
+      { nickname: 'чтец', slug: 'razbor-o-chernyshevskom' },
+      expect.objectContaining({ title: 'Мой ввод', draft_revision: 0 }),
+      'restored',
+    );
+  });
+
+  it('сверяет свежий черновик после конфликта снятия и сохраняет локальный ввод', async () => {
+    const published = doc({ published_at: '2026-09-18T00:00:00Z', draft_revision: 3 });
+    vi.mocked(documentsApi.get)
+      .mockReturnValueOnce(ok(published))
+      .mockReturnValue(
+        ok({
+          ...published,
+          title: 'Новый серверный заголовок',
+          draft_revision: 4,
+        }),
+      );
+    vi.mocked(documentsApi.unpublish).mockRejectedValue({ response: { status: 409 } });
+    renderEdit();
+    const title = await screen.findByRole('textbox', { name: /Заглавие/ });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Мой ввод');
+    await userEvent.click(screen.getByRole('button', { name: /снять с публикации/i }));
+    expect(await screen.findByRole('heading', { name: 'Черновик изменился' })).toBeInTheDocument();
+    expect(title).toHaveValue('Мой ввод');
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+    expect(documentsApi.unpublish).toHaveBeenCalledWith(
+      { nickname: 'чтец', slug: 'razbor-o-chernyshevskom' },
+      3,
+      't',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Оставить мой ввод' }));
+    expect(title).toHaveValue('Мой ввод');
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled();
   });
 
   // M10. Серверные пути к чужому разбору закрыты давно (mayEditDocument), но
@@ -384,7 +468,12 @@ describe('DocumentForm — состояние и отправка на пров�
 });
 
 it('показывает редактору разметку и сохраняет её отдельно от публикации', async () => {
-  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  localStorage.setItem('token', 't');
+  useAuth.setState({
+    user: { id: 1, email: '', role: 'editor' },
+    token: 't',
+    isAuthenticated: true,
+  });
   vi.mocked(documentsApi.get).mockReturnValue(
     ok(doc({ author_nickname: '', text_version: 'saved' })),
   );
@@ -418,7 +507,12 @@ it.each([
 ])(
   'сохраняет новые правки в форме при задержанном ответе ($name)',
   async ({ titleChanged, markdownChanged }) => {
-    useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+    localStorage.setItem('token', 't');
+    useAuth.setState({
+      user: { id: 1, email: '', role: 'editor' },
+      token: 't',
+      isAuthenticated: true,
+    });
     const initial = doc({ author_nickname: '', text_version: 'initial', draft_revision: 0 });
     const saved = {
       ...initial,
@@ -474,12 +568,18 @@ it.each([
         create_new_version: true,
         change_note: '',
       },
+      't',
     );
   },
 );
 
 it('блокирует разметку черновика, если форма показывает предыдущую редакцию', async () => {
-  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  localStorage.setItem('token', 't');
+  useAuth.setState({
+    user: { id: 1, email: '', role: 'editor' },
+    token: 't',
+    isAuthenticated: true,
+  });
   const old = doc({ author_nickname: '', text_version: 'old' });
   vi.mocked(documentsApi.get)
     .mockReset()

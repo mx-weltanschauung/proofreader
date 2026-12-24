@@ -72,6 +72,30 @@ describe('401-перехватчик', () => {
     expect(window.location.href).toBe('/login?next=%2Fworks%2F6%3Ftab%3Dinfo');
   });
 
+  it.each(['/shared/article', '/shared/article/'])(
+    'поздний 401 сохраняет приватный адрес и сеанс на %s',
+    async (path) => {
+      window.location.pathname = path;
+      window.location.href = path + '#key=fixture';
+      localStorage.setItem('token', 'session');
+      await rejectWith401();
+      expect(window.location.href).toBe(path + '#key=fixture');
+      expect(localStorage.getItem('token')).toBe('session');
+    },
+  );
+
+  it('поздний 401 от запроса со старым токеном сохраняет новый сеанс', async () => {
+    localStorage.setItem('token', 'new-session');
+    await expect(
+      get401Handler()({
+        config: { sessionTokenAtDispatch: 'old-session' },
+        response: { status: 401 },
+      }),
+    ).rejects.toBeDefined();
+    expect(window.location.href).toBe('');
+    expect(localStorage.getItem('token')).toBe('new-session');
+  });
+
   it('не трогает адрес, если уже на /login — иначе петля редиректов', async () => {
     window.location.pathname = '/login';
     window.location.search = '';

@@ -36,10 +36,10 @@ func TestDocumentCatalogIndexMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migrateTo(81)
+	migrateTo(82)
 	exec(`INSERT INTO document_concepts(id,slug,title,title_key) VALUES (10,'term','Term','term');
  INSERT INTO index_concepts(id,slug,title,sort_key,title_key) VALUES (20,'index','Index','index','index')`)
-	migrateTo(82)
+	migrateTo(83)
 	exec("INSERT INTO document_concept_index_links VALUES (10,20)")
 	exec("DELETE FROM index_concepts WHERE id=20")
 	var count int
@@ -48,12 +48,12 @@ func TestDocumentCatalogIndexMigration(t *testing.T) {
 	}
 	exec(`INSERT INTO index_concepts(id,slug,title,sort_key,title_key) VALUES (20,'index','Index','index','index');
  INSERT INTO document_concept_index_links VALUES (10,20)`)
-	migrateTo(81)
+	migrateTo(82)
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM document_concepts WHERE id=10").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("article concepts: %d %v", count, err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM index_concepts WHERE id=20").Scan(&count); err != nil || count != 1 {
 		t.Fatalf("index concepts: %d %v", count, err)
 	}
-	migrateTo(82)
+	migrateTo(83)
 }

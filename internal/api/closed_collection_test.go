@@ -244,7 +244,7 @@ func TestDocumentCutOfClosedWorkUnavailable(t *testing.T) {
 	for _, status := range []string{models.CutStatusOK, models.CutStatusStale} {
 		cut.Status = status
 		html := assembleDocument(markdown.NewRenderer(), `<cut id="7">`,
-			[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, nil, map[int64]bool{7: true}, false)
+			[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, nil, map[int64]bool{7: true}, cutAssemblyOptions{})
 		want := `<p class="document-cut document-cut--unavailable" data-cut-id="7">Вклейка недоступна.</p>`
 		if !strings.Contains(html, want) || strings.Contains(html, "Секретный источник") {
 			t.Fatalf("статус %s: вклейка закрытой работы: %s", status, html)

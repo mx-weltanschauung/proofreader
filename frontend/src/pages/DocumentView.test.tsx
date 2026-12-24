@@ -16,6 +16,7 @@ import { DocumentView } from './DocumentView';
 import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 
 vi.mock('../services/api', () => ({
+  documentLinksApi: { list: vi.fn(async () => ({ data: [] })), create: vi.fn() },
   API_BASE_URL: '',
   documentCatalogApi: { edition: vi.fn(), sections: vi.fn(), concepts: vi.fn() },
   marginNotesApi: { ofDocument: vi.fn() },
@@ -457,7 +458,7 @@ describe('DocumentView — Поделиться', () => {
     renderViewForNavigation({ author_nickname: 'ivan' }, '/documents/ivan/razbor');
     await screen.findByRole('heading', { level: 1, name: 'Разбор' });
     const data = await shareFrom(share);
-    expect(data.title).toBe('Разбор — статья');
+    expect(data.title).toBe('Статья в читальне');
     expect(data.url).toBe(`${window.location.origin}/documents/ivan/razbor`);
   });
 

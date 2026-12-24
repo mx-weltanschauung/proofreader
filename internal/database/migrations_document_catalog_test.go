@@ -37,7 +37,7 @@ func TestDocumentCatalogMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migrateTo(80)
+	migrateTo(81)
 	exec(`INSERT INTO documents
         (id, title, markdown_content, slug, published_title, published_markdown,
          published_at, was_published, publication_revision, version_no, history_from_version)
@@ -49,9 +49,9 @@ func TestDocumentCatalogMigration(t *testing.T) {
         SELECT id, version_no, publication_revision, published_at, published_at,
                published_title, published_markdown, 'Existing history'
         FROM documents WHERE id = 10`)
+	migrateTo(82)
 	migrateTo(81)
-	migrateTo(80)
-	migrateTo(81)
+	migrateTo(82)
 	var note string
 	if err := pool.QueryRow(ctx, `SELECT change_note FROM document_publications
 		WHERE document_id = 10 AND version_no = 1`).Scan(&note); err != nil || note != "Existing history" {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { isSharedDocumentPath } from '../utils/sharedDocumentPath';
 import { externalReferrer, sendHit } from '../services/hit';
 
 // Один маячок на смену пути: смена ?from= в потоке чтения — не новый
@@ -11,7 +12,7 @@ export const PageViewBeacon: React.FC = () => {
   useEffect(() => {
     const ref = first.current ? externalReferrer() : '';
     first.current = false;
-    sendHit(pathname, ref);
+    if (!isSharedDocumentPath(pathname)) sendHit(pathname, ref);
   }, [pathname]);
   return null;
 };

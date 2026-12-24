@@ -99,13 +99,13 @@ func TestAssembleOpensCorpusLinksInNewTab(t *testing.T) {
 	const source = "[Источник](/works/1/chapters/2?quote=начало&to=конец#chapter-page-4)"
 	const body = source + " [Полоса](/p/edition/1/203). См. примечание[^1].\n\n[^1]: " + source
 	r := markdown.NewRenderer()
-	got := assembleDocument(r, body, nil, nil, nil, nil, false)
+	got := assembleDocument(r, body, nil, nil, nil, nil, cutAssemblyOptions{})
 	if strings.Count(got, `<a target="_blank" rel="noopener noreferrer" href="/works/1/chapters/2?quote=`) != 2 ||
 		!strings.Contains(got, `<a target="_blank" rel="noopener noreferrer" href="/p/edition/1/203">Полоса</a>`) ||
 		!strings.Contains(got, `<a class="fn-back" href="#fnref:a-0-1">1</a>`) {
 		t.Fatalf("ссылки на корпус должны открываться в новой вкладке: %s", got)
 	}
-	if archive := assembleDocument(r, source, nil, nil, nil, nil, true); strings.Contains(archive, `target=`) {
+	if archive := assembleDocument(r, source, nil, nil, nil, nil, cutAssemblyOptions{archive: true}); strings.Contains(archive, `target=`) {
 		t.Fatalf("в статической копии ссылки должны открываться в текущей вкладке: %s", archive)
 	}
 }
@@ -135,7 +135,7 @@ func TestAssembleKeepsAuthorNotesApartFromCorpus(t *testing.T) {
 	html := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{7: pages},
-		nil, nil, false)
+		nil, nil, cutAssemblyOptions{})
 
 	// Плейсхолдер не должен пережить сборку ни в открытой форме, ни висячим
 	// закрывающим тегом, ни пустым <p></p> на его месте (Ruling из контекста
@@ -180,7 +180,7 @@ func TestAssembleShowsStaleCutWithoutText(t *testing.T) {
 	}
 	pages := []*models.Page{cutPage(10, 4, "совершенно другой текст полосы")}
 	html := assembleDocument(markdown.NewRenderer(), "<cut id=\"7\">",
-		[]*models.DocumentCut{cut}, map[int64][]*models.Page{7: pages}, nil, nil, false)
+		[]*models.DocumentCut{cut}, map[int64][]*models.Page{7: pages}, nil, nil, cutAssemblyOptions{})
 
 	if strings.Contains(html, "другой текст") {
 		t.Fatalf("отвязавшаяся вклейка показала текст по уехавшим смещениям: %s", html)
@@ -272,7 +272,7 @@ func TestAssembleShowsBrokenCutWithoutLink(t *testing.T) {
 		Status: models.CutStatusOK, SourceTitle: "Ленин. Что делать? // ПСС, т. 6, с. 236",
 	}
 	html := assembleDocument(markdown.NewRenderer(), "<cut id=\"7\">",
-		[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, nil, nil, false)
+		[]*models.DocumentCut{cut}, map[int64][]*models.Page{}, nil, nil, cutAssemblyOptions{})
 
 	if !strings.Contains(html, "document-cut--broken") || !strings.Contains(html, "Что делать?") {
 		t.Fatalf("битая вклейка не показана снимком: %s", html)
@@ -320,7 +320,7 @@ func TestAssembleGivesEachCutItsOwnFootnoteNamespace(t *testing.T) {
 	html := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut1, cut2},
 		map[int64][]*models.Page{1: pages1, 2: pages2},
-		nil, nil, false)
+		nil, nil, cutAssemblyOptions{})
 
 	fnrefRe := regexp.MustCompile(`id="fnref:([^"]+)"`)
 	matches := fnrefRe.FindAllStringSubmatch(html, -1)
