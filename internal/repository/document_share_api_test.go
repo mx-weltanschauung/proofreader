@@ -88,9 +88,21 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	}
 	articlePath := "/api/documents/avtor/new-article"
 	linkPath := shareLinksPath(doc.ID)
-	review := func(action, token, body string) {
+	review := func(action, token string, reason ...models.DocumentRejectReason) {
 		t.Helper()
-		if result := sweepSend(t, router, "POST", articlePath+"/"+action, token, body); result.code != 200 {
+		current, err := docs.GetByID(ctx, doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		input := map[string]any{"draft_revision": current.DraftRevision}
+		if len(reason) > 0 {
+			input["reason"] = reason[0]
+		}
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result := sweepSend(t, router, "POST", articlePath+"/"+action, token, string(body)); result.code != 200 {
 			t.Fatalf("%s: %+v", action, result)
 		}
 	}
@@ -151,7 +163,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		t.Fatalf("хранение ключа: %v", err)
 	}
 
-	review("submit", owner, "")
+	review("submit", owner)
 	assertOrdinary(staff, "", 200, doc.Title)
 	assertRead(draft, doc.Title, doc.MarkdownContent, "")
 	for _, token := range []string{other, staff} {
@@ -166,11 +178,16 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 			}
 		}
 	}
-	review("reject", staff, `{"reason":"не_по_теме"}`)
+	review("reject", staff, "не_по_теме")
 	assertRead(draft, doc.Title, doc.MarkdownContent, "")
-	review("submit", owner, "")
-	review("approve", staff, "")
+	review("submit", owner)
+	review("approve", staff)
 	assertInvalid(draft)
+	historyPath := articlePath + "/view/versions"
+	history := sweepDo(t, router, historyPath, "")
+	if history.code != 200 {
+		t.Fatalf("история публикаций: %+v", history)
+	}
 	published := createTestShare(t, router, doc.ID, owner, "published", 0)
 	pubTitle, pubText := doc.Title, doc.MarkdownContent
 	doc.Title, doc.MarkdownContent = "Новое заглавие черновика", "Новый текст черновика"
@@ -211,6 +228,9 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	}
 	assertInvalid(replacement)
 	assertRead(published, pubTitle, pubText, doc.MarkdownContent)
+	if current := sweepDo(t, router, historyPath, ""); current != history {
+		t.Fatalf("ссылки изменили историю публикаций: %+v", current)
+	}
 
 	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
 	if _, err := pool.Exec(ctx, "UPDATE document_share_links SET expires_at = now() WHERE id = $1", draft.ID); err != nil {
@@ -219,12 +239,12 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	assertInvalid(draft)
 	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
 
-	review("submit", owner, "")
-	review("approve", staff, "")
+	review("submit", owner)
+	review("approve", staff)
 	assertInvalid(draft)
 	assertRead(published, doc.Title, doc.MarkdownContent, pubText)
 	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
-	review("unpublish", staff, "")
+	review("unpublish", staff)
 	assertInvalid(draft)
 	assertInvalid(published)
 	assertOrdinary("", "", 410, "")
@@ -233,8 +253,8 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 			t.Fatalf("поделиться снятой статьёй: %+v", res)
 		}
 	}
-	review("submit", owner, "")
-	review("approve", staff, "")
+	review("submit", owner)
+	review("approve", staff)
 	assertInvalid(draft)
 	assertInvalid(published)
 
