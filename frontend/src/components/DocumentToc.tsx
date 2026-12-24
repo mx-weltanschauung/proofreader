@@ -11,6 +11,7 @@ import {
   type DocumentSectionNode,
 } from '../utils/documentSections';
 import { scrollBehavior } from '../utils/motion';
+import { documentSectionHash } from '../utils/documentPaths';
 import { isPlainClick } from '../utils/plainClick';
 import './ChapterTocDrawer.css';
 
@@ -20,10 +21,6 @@ interface DocumentTocProps {
   readingTimeReady: boolean;
   contentRef: RefObject<HTMLDivElement>;
   preserveFragment?: boolean;
-}
-
-function sectionHash(section: DocumentSection): string {
-  return `#${encodeURIComponent(section.id)}`;
 }
 
 function jump(section: DocumentSection): void {
@@ -87,17 +84,23 @@ export function DocumentToc({
 
     // Длительность чтения может перенести кнопки на второй ряд, а загрузка
     // шрифта — изменить ширину колонки и положение заголовков.
+    // У прямой ссылки место задаёт заголовок. Восстановление пиксельной
+    // позиции этой записи истории может сработать позже загрузки статьи.
+    window.history.scrollRestoration = 'manual';
     let cancelled = false;
-    let frame = requestAnimationFrame(() => {
-      const fonts = document.fonts;
-      if (fonts?.status !== 'loading') {
-        jump(target);
-        return;
+    let frame = 0;
+    const queueJump = () => {
+      if (!cancelled) {
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => jump(target));
+        });
       }
-      void fonts.ready.then(() => {
-        if (!cancelled) frame = requestAnimationFrame(() => jump(target));
-      });
-    });
+    };
+    if (document.fonts?.status === 'loading') {
+      void document.fonts.ready.then(queueJump);
+    } else {
+      queueJump();
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
@@ -109,7 +112,7 @@ export function DocumentToc({
   const items = (nodes: DocumentSectionNode[]) =>
     nodes.map((section) => {
       const current = section.id === activeId;
-      const fragment = sectionHash(section);
+      const fragment = documentSectionHash(section.id);
       const href = pathname + search + fragment;
       return (
         <li key={section.id} className={`ctoc-row${current ? ' is-active' : ''}`}>

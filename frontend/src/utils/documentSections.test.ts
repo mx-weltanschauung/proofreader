@@ -59,3 +59,20 @@ describe('Оглавление статьи', () => {
     ).toEqual(ids);
   });
 });
+
+it('совпадает с серверными идентификаторами для разметки статей', () => {
+  const sections = collect(`<h1>Заглавие</h1>
+   <h2>Два&nbsp;<em>слова</em><sup class="footnote-ref">2</sup></h2>
+   <h4>Два <a href="/reference">слова</a></h4>
+   <h5>Два-слова~</h5>
+   <blockquote><h2>Цитата</h2></blockquote>
+   <div class="document-cut"><h2>Вклейка</h2></div>
+   <h5>и&#774;</h5>`);
+  expect(sections.map(({ id, level }) => [id, level])).toEqual([
+    ['section-Два-слова', 2],
+    ['section-Два-слова--2', 4],
+    ['section-Два~hслова~~', 5],
+    ['section-й', 5],
+  ]);
+  expect(collect('<h2>Один</h2>').map(({ id }) => id)).toEqual(['section-Один']);
+});

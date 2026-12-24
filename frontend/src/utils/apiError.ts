@@ -18,8 +18,10 @@ export function apiErrorStatus(err: unknown): number | undefined {
 }
 
 export function apiErrorCode(err: unknown): string | undefined {
-  const data = responseOf(err)?.data as { code?: unknown } | undefined;
-  return typeof data?.code === 'string' ? data.code : undefined;
+  const data = responseOf(err)?.data;
+  if (typeof data !== 'object' || data === null) return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
 }
 
 export function searchTooShortMessage(min: number): string {

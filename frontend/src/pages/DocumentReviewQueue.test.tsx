@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi } from '../services/api';
+import { documentCatalogApi, documentsApi } from '../services/api';
 import type { Document } from '../types';
 import { DocumentReviewQueue } from './DocumentReviewQueue';
 
 vi.mock('../services/api', () => ({
+  documentCatalogApi: { edition: vi.fn(), sections: vi.fn(), concepts: vi.fn() },
   documentsApi: {
     review: vi.fn(),
     approve: vi.fn(),
@@ -22,6 +23,8 @@ function ok<T>(data: T): Promise<AxiosResponse<T>> {
 function doc(over: Partial<Document>): Document {
   return {
     id: 1,
+    text_version: 'version',
+    draft_revision: 3,
     slug: 'pro-lenina',
     title: 'Про Ленина',
     markdown_content: 'текст',
@@ -53,6 +56,22 @@ describe('DocumentReviewQueue', () => {
       .mockReset()
       .mockReturnValue(ok([doc({})]));
     vi.mocked(documentsApi.approve).mockReset();
+    vi.mocked(documentCatalogApi.edition).mockReturnValue(
+      ok({
+        edition: 'draft',
+        text_version: 'version',
+        publication_revision: 0,
+        published_version: 0,
+        draft_version: 0,
+        review_status: 'на_рассмотрении',
+        title: 'Про Ленина',
+        sections: [],
+        concepts: [],
+        headings: [],
+      }),
+    );
+    vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+    vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
     vi.mocked(documentsApi.reject).mockReset();
   });
 
@@ -73,10 +92,58 @@ describe('DocumentReviewQueue', () => {
     renderQueue();
 
     await userEvent.click(await screen.findByRole('button', { name: /принять/i }));
-    expect(vi.mocked(documentsApi.approve)).toHaveBeenCalledWith({
-      nickname: 'чтец',
-      slug: 'pro-lenina',
-    });
+    expect(vi.mocked(documentsApi.approve)).toHaveBeenCalledWith(
+      {
+        nickname: 'чтец',
+        slug: 'pro-lenina',
+      },
+      3,
+      { text_version: 'version', publication_revision: 0, published_version: 0, draft_version: 0 },
+    );
+  });
+
+  it('просит перечитать статью при конфликте решения', async () => {
+    vi.mocked(documentsApi.approve).mockRejectedValue({ response: { status: 409 } });
+    renderQueue();
+    await userEvent.click(await screen.findByRole('button', { name: /принять/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/черновик изменился/i);
+    expect(screen.getByRole('button', { name: 'Обновить очередь' })).toBeInTheDocument();
+  });
+
+  it('блокирует разметку, если в очереди показана прежняя редакция', async () => {
+    vi.mocked(documentCatalogApi.edition).mockReturnValue(
+      ok({
+        edition: 'draft',
+        title: 'Новая статья',
+        text_version: 'new',
+        publication_revision: 0,
+        draft_version: 0,
+        published_version: 0,
+        sections: [],
+        concepts: [],
+        headings: [],
+      }),
+    );
+    renderQueue();
+    await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));
+    expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+    vi.mocked(documentsApi.review).mockReturnValue(
+      ok([doc({ text_version: 'new', title: 'Новая статья' })]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Загрузить актуальный текст' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
+    );
+  });
+
+  it('открывает рабочую разметку и отменяет её без публикации', async () => {
+    renderQueue();
+    await userEvent.click(await screen.findByRole('button', { name: /разделы и\sпонятия/i }));
+    expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeEnabled();
+    expect(documentCatalogApi.edition).toHaveBeenCalledWith(1, 'draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Закрыть разметку' }));
+    expect(screen.queryByRole('button', { name: 'Сохранить разметку' })).not.toBeInTheDocument();
+    expect(documentsApi.approve).not.toHaveBeenCalled();
   });
 
   it('не отклоняет без причины', async () => {
@@ -94,6 +161,7 @@ describe('DocumentReviewQueue', () => {
     expect(vi.mocked(documentsApi.reject)).toHaveBeenCalledWith(
       { nickname: 'чтец', slug: 'pro-lenina' },
       'не_по_теме',
+      3,
     );
   });
 

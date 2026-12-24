@@ -554,7 +554,7 @@ func TestDraftShareAndUnpublishRequireTheViewedRevision(t *testing.T) {
 	if view := sweepDo(t, router, viewPath, staff); view.code != 200 || !strings.Contains(view.text, `"draft_revision":0`) {
 		t.Fatal(view)
 	}
-	if err := docs.PublishOwn(ctx, doc.ID, 1, 0); err != nil {
+	if err := docs.PublishOwn(ctx, doc.ID, 1, models.DocumentReviewVersion{DraftRevision: doc.DraftRevision}); err != nil {
 		t.Fatal(err)
 	}
 	for _, request := range []struct{ path, body string }{

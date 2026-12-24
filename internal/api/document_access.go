@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
@@ -85,7 +84,9 @@ func documentVisibleTo(claims *auth.Claims, d *models.Document) (status int, mes
 // читателям, испортить её нельзя.
 func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document {
 	if mayReadDraft(claims, d) {
-		return d
+		shown := *d
+		shown.TextVersion = documentEditionVersion(d, documentEditionDraft)
+		return &shown
 	}
 	shown := *d
 	shown.Title = d.PublishedTitle
@@ -125,8 +126,7 @@ func documentReadingRequest(r *http.Request, d *models.Document) (*http.Request,
 }
 
 func documentEditionVersion(d *models.Document, edition string) string {
-	return pageHash(strconv.FormatInt(d.ID, 10) + "\n" + edition + "\n" +
-		strconv.FormatInt(d.PublicationRevision, 10) + "\n" + d.Title + "\n" + d.MarkdownContent)
+	return models.DocumentEditionVersion(d, edition)
 }
 
 func publicDocumentRequest(r *http.Request) *http.Request {

@@ -34,6 +34,14 @@ describe('CSS hygiene', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('переносит кнопки и подсказку правки статьи при тесной ширине', () => {
+    const css = readFileSync(join(SRC, 'pages', 'DocumentForm.css'), 'utf8');
+    const actions = css.match(/\.document-form-review-actions\s*\{[^}]*\}/)?.[0];
+    const hint = css.match(/\.document-form-review-actions p\s*\{[^}]*\}/)?.[0];
+    expect(actions).toMatch(/flex-wrap:\s*wrap\s*;/);
+    expect(hint).toMatch(/flex-basis:\s*100%\s*;/);
+  });
+
   // The reading-preferences pipeline is entirely custom-property plumbing
   // (readingPrefs -> ReadingPreferencesContext -> data- attributes -> CSS
   // custom properties -> page stylesheets). A var(--reading-x) with no

@@ -88,6 +88,16 @@ jobs:
         run: |
           PGPASSWORD=proofreader createdb -h localhost -U proofreader proofreader_publications_migration
           go test ./internal/database -run '^TestDocumentPublicationsMigration$' -count=1 -v
+      - name: Миграции каталога статей поверх истории публикаций
+        env:
+          PROOFREADER_MIGRATE_TEST: "1"
+        run: |
+          for test in TestDocumentCatalogMigration TestDocumentCatalogIndexMigration TestDocumentCatalogHeadingMigration; do
+            db="proofreader_${test,,}"
+            PGPASSWORD=proofreader createdb -h localhost -U proofreader "$db"
+            PROOFREADER_TEST_DB_URL="postgres://proofreader:proofreader@localhost:5432/$db?sslmode=disable" \
+              go test ./internal/database -run "^$test$" -count=1 -v
+          done
       - uses: actions/download-artifact@v4
         with:
           name: proofread-assist-ubuntu-24.04-X64

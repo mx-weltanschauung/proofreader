@@ -3,7 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { documentsApi, marginNotesApi, readerCommentsApi } from '../services/api';
+import {
+  documentCatalogApi,
+  documentsApi,
+  marginNotesApi,
+  readerCommentsApi,
+} from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { ScrollDockProvider } from '../contexts/ScrollDockProvider';
 import { ScrollDock } from '../components/ScrollDock';
@@ -13,6 +18,7 @@ import { shareFrom, stubShare, unstubShare } from '../test/shareStub';
 vi.mock('../services/api', () => ({
   documentLinksApi: { list: vi.fn(async () => ({ data: [] })), create: vi.fn() },
   API_BASE_URL: '',
+  documentCatalogApi: { edition: vi.fn(), sections: vi.fn(), concepts: vi.fn() },
   marginNotesApi: { ofDocument: vi.fn() },
   readerCommentsApi: { ofDocument: vi.fn(), thread: vi.fn() },
   documentsApi: {
@@ -36,6 +42,9 @@ const DEFAULT_HTML =
   '<a href="/works/1/pages/7">Читать в томе</a></p>';
 
 interface DocumentViewFixtureOpts {
+  edition?: 'draft' | 'published';
+  version?: string;
+  catalog?: Awaited<ReturnType<typeof documentsApi.view>>['data']['catalog'];
   html_content?: string;
   cut?: ReturnType<typeof vi.fn>;
   annotations?: boolean;
@@ -53,6 +62,9 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
     .mockReturnValue(
       ok({
         id: 5,
+        edition: opts.edition,
+        version: opts.version,
+        catalog: opts.catalog,
         slug: 'razbor',
         title: 'Разбор',
         owner_id: opts.owner_id ?? null,
@@ -147,6 +159,34 @@ function renderViewForNavigation(opts: DocumentViewFixtureOpts, initialPath: str
     </MemoryRouter>,
   );
 }
+
+it('позволяет редактору размечать публикацию читателя', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    ok({
+      edition: 'published',
+      title: 'Статья',
+      text_version: 'published',
+      publication_revision: 1,
+      published_version: 0,
+      sections: [],
+      concepts: [],
+      headings: [],
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  renderViewWith(
+    { edition: 'published', version: 'published', author_nickname: 'автор', owner_id: 2 },
+    '/documents/автор/razbor',
+  );
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Изменить разметку публикации' }),
+  );
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeInTheDocument();
+  expect(documentCatalogApi.edition).toHaveBeenCalledWith(5, 'published');
+  useAuth.setState({ user: null, isAuthenticated: false });
+});
 
 describe('DocumentView — вклейки', () => {
   const linkedCut = (id: number) => `
@@ -644,6 +684,89 @@ describe('DocumentView — оглавление', () => {
     expect(screen.getByText('≈ 1 мин чтения')).toBeInTheDocument();
     expect(container.querySelector('[data-document-block="author-1"]')).toBe(block);
   });
+});
+
+it('ведёт к единственному авторскому заголовку и сохраняет остальные параметры', async () => {
+  renderViewWith(
+    {
+      edition: 'published',
+      html_content: '<p>Введение</p><h2>Один ответ</h2><p>Текст</p>',
+      catalog: {
+        sections: [],
+        concepts: [
+          {
+            slug: 'example',
+            title: 'Пример',
+            is_primary: true,
+            question: 'Что произошло?',
+            heading_id: 'section-Один-ответ',
+          },
+          {
+            slug: 'missing',
+            title: 'Без заголовка',
+            is_primary: false,
+            question: 'Где вопрос?',
+            heading_id: 'section-Удалённый',
+          },
+        ],
+      },
+    },
+    '/documents/razbor?edition=published&context=test',
+  );
+  expect(await screen.findByRole('link', { name: 'Пример' })).toHaveAttribute(
+    'href',
+    '/documents?concept=example',
+  );
+  const answer = screen.getByRole('link', { name: /читать с\sэтого места/i });
+  expect(answer).toHaveAttribute(
+    'href',
+    '/documents/razbor?edition=published&context=test#section-%D0%9E%D0%B4%D0%B8%D0%BD-%D0%BE%D1%82%D0%B2%D0%B5%D1%82',
+  );
+  expect(screen.getAllByRole('link', { name: /читать с\sэтого места/i })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Оглавление' })).not.toBeInTheDocument();
+  fireEvent.click(answer);
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Один ответ' })).toHaveFocus());
+  answer.focus();
+  fireEvent.click(answer);
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Один ответ' })).toHaveFocus());
+});
+
+it('блокирует разметку новой публикации, пока показан прежний текст', async () => {
+  useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
+  vi.mocked(documentCatalogApi.edition).mockReturnValue(
+    ok({
+      edition: 'published',
+      title: 'Новая публикация',
+      text_version: 'new',
+      publication_revision: 2,
+      published_version: 0,
+      sections: [],
+      concepts: [],
+      headings: [],
+    }),
+  );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([]));
+  renderViewWith({ edition: 'published', version: 'old', html_content: '<p>Прежний текст</p>' });
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Изменить разметку публикации' }),
+  );
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeDisabled();
+  expect(screen.getByText('Прежний текст')).toBeInTheDocument();
+  const shown = vi.mocked(documentsApi.view).mock.results[0].value as ReturnType<
+    typeof documentsApi.view
+  >;
+  vi.mocked(documentsApi.view).mockImplementation(async () => {
+    const { data } = await shown;
+    return {
+      data: { ...data, version: 'new', html_content: '<p>Новый текст</p>' },
+    } as AxiosResponse<typeof data>;
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Загрузить актуальный текст' }));
+  expect(await screen.findByText('Новый текст')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
+  );
 });
 
 describe('Навигация по записям в опубликованной статье', () => {

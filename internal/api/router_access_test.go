@@ -22,7 +22,7 @@ import (
 // assert the auth/role boundary without a live handler.
 func newTestRouter(t *testing.T) *Router {
 	t.Helper()
-	return createTestRouter()
+	return createTestRouter().WithDocumentCatalog(&DocumentCatalogHandler{})
 }
 
 func TestSettingsRoutesRequireAdministrator(t *testing.T) {

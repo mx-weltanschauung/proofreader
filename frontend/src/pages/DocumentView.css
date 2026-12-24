@@ -286,6 +286,33 @@
   padding-inline-start: 0.875rem;
 }
 
+.document-view-concepts {
+  margin-block: 1rem 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.document-view-concepts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.document-view-concepts dl {
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.document-view-concepts dd {
+  margin-inline-start: 0;
+}
+
+.document-view-concepts p {
+  margin: 0.15rem 0;
+}
+
 .publication-history {
   overflow-wrap: anywhere;
 }
@@ -448,8 +475,31 @@
   display: block;
 }
 
-.publication-block-list::before {
-  content: '• ';
+.publication-diff-cells {
+  display: grid;
+  border-block-start: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.publication-diff-cells > span {
+  border-block-end: 1px solid var(--color-border);
+  border-inline-end: 1px solid var(--color-border);
+  min-height: 1.5em;
+  padding-inline: 0.4em;
+  overflow-wrap: anywhere;
+}
+
+.publication-diff-alternatives {
+  display: grid;
+  gap: 0.25em;
+}
+
+.publication-diff-alternatives > del + ins {
+  margin-inline-start: 0;
+}
+
+.publication-diff-list-item {
+  display: inline-block;
 }
 
 .publication-block-title,

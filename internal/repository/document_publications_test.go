@@ -190,7 +190,58 @@ func TestDocumentPublicationHistory(t *testing.T) {
 		t.Fatal("сохранённая пара изменилась после пятой версии")
 	}
 	get("/view/versions/5", "", 200)
-	live = send("POST", "/unpublish", owner, expected(*readTestDraft(t, repo, doc.ID)), 200)
+	latest, err := repo.GetByID(ctx, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft = save(*latest, "Новый заголовок", "Новый текст", true, "Второй редактор", 200)
+	send("POST", "/unpublish", owner, expected(*latest), 409)
+	send("POST", "/unpublish", owner, "", 409)
+	save(*latest, "Старый заголовок", "Старый текст", false, "", 409)
+	for _, body := range []string{
+		`{"title":"Старая форма","markdown_content":"Текст старого клиента"}`,
+		`{"title":"Старая форма","markdown_content":"Текст старого клиента","draft_revision":null}`,
+	} {
+		res := sweepSend(t, router, "PUT", base, owner, body)
+		if res.code != 409 || !strings.Contains(res.text, `"code":"document.draft_conflict"`) {
+			t.Fatalf("PUT без номера редакции: %d %s", res.code, res.text)
+		}
+	}
+	current, err := repo.GetByID(ctx, doc.ID)
+	if err != nil || current.PublishedAt == nil || current.Title != draft.Title ||
+		current.MarkdownContent != draft.MarkdownContent ||
+		*current.DraftRevision != *draft.DraftRevision ||
+		!*current.CreateNewVersion || current.DraftChangeNote == nil || *current.DraftChangeNote != "Второй редактор" {
+		t.Fatalf("конфликт изменил черновик: %+v, %v", current, err)
+	}
+	updated := send("PUT", "", owner, fmt.Sprintf(
+		`{"title":"Уточнённая форма","markdown_content":"Уточнённый текст","draft_revision":%d}`, *draft.DraftRevision), 200)
+	if updated.Title != "Уточнённая форма" || updated.MarkdownContent != "Уточнённый текст" ||
+		!*updated.CreateNewVersion || updated.DraftChangeNote == nil || *updated.DraftChangeNote != "Второй редактор" {
+		t.Fatalf("частичное обновление изменило параметры публикации: %+v", updated)
+	}
+	send("POST", "/submit", owner, "", 409)
+	cleared := save(updated, updated.Title, updated.MarkdownContent, true, "", 200)
+	if cleared.DraftChangeNote != nil {
+		t.Fatal("явная очистка сообщения должна его удалить")
+	}
+	correct := save(cleared, cleared.Title, cleared.MarkdownContent, false, "", 200)
+	updated = send("PUT", "", owner, fmt.Sprintf(
+		`{"title":"Уточнённая форма","markdown_content":"Ещё правка","draft_revision":%d}`, *correct.DraftRevision), 200)
+	if *updated.CreateNewVersion || *updated.DraftRevision != *correct.DraftRevision+1 {
+		t.Fatalf("частичное обновление изменило флажок исправления: %+v", updated)
+	}
+	// Сотруднику для снятия чужой статьи не требуется доступ к черновику.
+	removed := send("POST", "/unpublish", editor, "", 200)
+	if removed.DraftRevision != nil || removed.DraftChangeNote != nil ||
+		removed.CreateNewVersion != nil || removed.MarkdownContent == updated.MarkdownContent {
+		t.Fatalf("снятие по жалобе раскрыло черновик: %+v", removed)
+	}
+	current, err = repo.GetByID(ctx, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live = *current
 	for _, actor := range []string{"", owner, editor} {
 		get("/view/versions", actor, 410)
 		get("/view/versions/4", actor, 410)

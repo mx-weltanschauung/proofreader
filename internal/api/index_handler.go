@@ -37,14 +37,15 @@ const indexImportReadDeadline = 10 * time.Minute
 // against loaded volumes, the per-page backlink list, and the rendered text
 // stream behind a concept's references.
 type IndexHandler struct {
-	index     IndexStore
-	works     WorkStore
-	editions  EditionStore
-	pages     PageStore
-	chapters  ChapterTreeStore
-	fragments FragmentStore
-	renderer  *markdown.Renderer
-	closed    ClosedStore
+	documentCatalog *repository.DocumentCatalogRepository
+	index           IndexStore
+	works           WorkStore
+	editions        EditionStore
+	pages           PageStore
+	chapters        ChapterTreeStore
+	fragments       FragmentStore
+	renderer        *markdown.Renderer
+	closed          ClosedStore
 }
 
 // WithClosed подключает хранилище закрытых работ: понятие, статьи которого
@@ -395,13 +396,24 @@ func (h *IndexHandler) GetConcept(w http.ResponseWriter, r *http.Request) {
 
 	// Articles обнуляется на самом понятии: список уезжает отдельным полем
 	// ответа (articles ниже, с резолвом references/links каждой статьи).
+
+	documentConcepts := []models.CatalogFacet{}
+	if h.documentCatalog != nil {
+		documentConcepts, err = h.documentCatalog.IndexArticleConcepts(ctx, c.ID)
+		if err != nil {
+			catalogError(w, err)
+			return
+		}
+	}
+
 	c.Articles = nil
 
 	resp := struct {
 		*models.IndexConcept
-		Articles      []articleResponse         `json:"articles"`
-		IncomingLinks []repository.IncomingLink `json:"incoming_links"`
-	}{IndexConcept: c, Articles: articles, IncomingLinks: incoming}
+		Articles         []articleResponse         `json:"articles"`
+		IncomingLinks    []repository.IncomingLink `json:"incoming_links"`
+		DocumentConcepts []models.CatalogFacet     `json:"document_concepts"`
+	}{IndexConcept: c, Articles: articles, IncomingLinks: incoming, DocumentConcepts: documentConcepts}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)

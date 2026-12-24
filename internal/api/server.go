@@ -14,6 +14,7 @@ import (
 	"proofreader/internal/config"
 	"proofreader/internal/mcp"
 	"proofreader/internal/metrics"
+	"proofreader/internal/models"
 	"proofreader/internal/opds"
 	"proofreader/internal/pagecache"
 	"proofreader/internal/repository"
@@ -192,11 +193,17 @@ func NewServer(d ServerDeps) *mux.Router {
 	// остальными обработчиками разбора выше: снятие с публикации и удаление
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
+	documentCatalog := &DocumentCatalogHandler{repo: repository.NewDocumentCatalogRepository(pool), renderer: markdownRenderer}
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
+	documentHandler.catalog = documentCatalog.repo
+	indexHandler.documentCatalog = documentCatalog.repo
 	documentHandler.shares = documentRepo
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)
+	documentRepo.WithCatalogHeadings(func(title, body string) ([]models.CatalogHeading, error) {
+		return documentHeadings(markdownRenderer, title, body)
+	})
 	// Модерация разбора: отправка автором, очередь редактору, приём и отказ.
 	// jwtSecret и trustProxy — рельс предела частоты, тот же, что у подборок.
 	documentReviewHandler := NewDocumentReviewHandler(
@@ -299,6 +306,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithClosed(closedRepo).
 		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
+		WithDocumentCatalog(documentCatalog).
 		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters).WithDocuments(documentHandler)).
 		WithHelp(&HelpHandler{
 			store: repository.NewHelpRepository(pool), documents: documentRepo,

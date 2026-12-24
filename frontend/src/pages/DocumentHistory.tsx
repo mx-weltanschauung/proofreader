@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -37,20 +38,100 @@ interface CompareProps {
   historyState: DocumentHistoryState;
 }
 
+function textWithNoteMarkers({ text, format }: Pick<DocumentPublicationBlock, 'text' | 'format'>) {
+  const links = format?.filter((part) => part.tag === 'note-ref') ?? [];
+  if (!links.length) return text;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const bytes = encoder.encode(text);
+  let start = 0;
+  return (
+    <>
+      {links.map((link, index) => {
+        const offset = link.start ?? 0;
+        const preceding = decoder.decode(bytes.subarray(start, offset));
+        start = offset + (link.text?.length ?? 0);
+        return (
+          <span key={index}>
+            {preceding}
+            <sup>{link.text}</sup>
+          </span>
+        );
+      })}
+      {decoder.decode(bytes.subarray(start))}
+    </>
+  );
+}
+
 function DiffBlock({ row }: { row: PublicationDiffRow }) {
   const { t } = useTranslation('articles');
   const block = row.after ?? row.before;
   if (!block) return null;
   const text = (value: DocumentPublicationBlock) =>
-    value.kind === 'cut' ? t('history.quote') : value.text || t('history.separator');
+    value.kind === 'cut'
+      ? t('history.quote')
+      : value.text
+        ? textWithNoteMarkers(value)
+        : t('history.separator');
   const linkAddresses = (value?: DocumentPublicationBlock) =>
-    value?.format
-      ?.filter((part) => part.tag === 'a' && part.href)
-      .map((part) => part.href)
+    (value?.cells ?? (value ? [value] : []))
+      .flatMap(
+        (part) =>
+          part.format?.filter((item) => item.tag === 'a' && item.href).map((item) => item.href) ??
+          [],
+      )
       .join(' · ');
-  let content = <>{text(block)}</>;
-  if (row.inline) {
+  const blockContent = (value: DocumentPublicationBlock, content: ReactNode = text(value)) => {
+    if (value.cells?.length) {
+      const columns = value.cells.reduce((count, cell) => count + (cell.span ?? 1), 0);
+      return (
+        <span
+          className="publication-diff-cells"
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        >
+          {value.cells.map((cell, index) => (
+            <span key={index} style={cell.span ? { gridColumn: `span ${cell.span}` } : undefined}>
+              {textWithNoteMarkers(cell)}
+            </span>
+          ))}
+        </span>
+      );
+    }
+    const path = value.list_path;
+    if (path?.length) {
+      return (
+        <span
+          className="publication-diff-list-item"
+          style={{ paddingInlineStart: `min(${(path.length - 1) * 1.25}em, 35%)` }}
+        >
+          <span>{path[path.length - 1] === 'ol' ? `${value.ordinal ?? 0}.` : '•'}</span> {content}
+        </span>
+      );
+    }
+    return (
+      <>
+        {value.kind === 'note' && value.ordinal !== undefined && `[${value.ordinal}] `}
+        {content}
+      </>
+    );
+  };
+  let content = blockContent(block);
+  if (
+    row.before &&
+    row.after &&
+    (row.changes?.includes('structure') ||
+      row.changes?.includes('reference') ||
+      (block.cells?.length && row.changes?.includes('changed')))
+  ) {
     content = (
+      <span className="publication-diff-alternatives">
+        <del aria-label={t('history.before')}>{blockContent(row.before)}</del>
+        <ins aria-label={t('history.after')}>{blockContent(row.after)}</ins>
+      </span>
+    );
+  } else if (row.inline) {
+    content = blockContent(
+      block,
       <>
         {row.inline.map((part, i) =>
           part.added ? (
@@ -61,12 +142,12 @@ function DiffBlock({ row }: { row: PublicationDiffRow }) {
             <span key={i}>{part.value}</span>
           ),
         )}
-      </>
+      </>,
     );
   } else if (!row.before) {
-    if (row.changes) content = <ins>{text(block)}</ins>;
+    if (row.changes) content = <ins>{blockContent(block)}</ins>;
   } else if (!row.after) {
-    content = <del>{text(block)}</del>;
+    content = <del>{blockContent(block)}</del>;
   } else if (row.changes?.includes('cut')) {
     content = (
       <>
@@ -76,7 +157,7 @@ function DiffBlock({ row }: { row: PublicationDiffRow }) {
   } else if (row.before.text !== row.after.text) {
     content = (
       <>
-        <del>{text(row.before)}</del> <ins>{text(row.after)}</ins>
+        <del>{blockContent(row.before)}</del> <ins>{blockContent(row.after)}</ins>
       </>
     );
   }
@@ -84,6 +165,9 @@ function DiffBlock({ row }: { row: PublicationDiffRow }) {
   return (
     <Tag className={`publication-diff-body publication-block-${block.kind}`}>
       {content}
+      {row.changes?.includes('structure') && (
+        <span className="publication-diff-detail">{t('history.change.structure')}</span>
+      )}
       {row.changes?.includes('format') && (
         <span className="publication-diff-detail">{t('history.change.format')}</span>
       )}

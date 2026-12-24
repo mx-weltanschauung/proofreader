@@ -17,6 +17,7 @@ import (
 )
 
 type DocumentHandler struct {
+	catalog                    *repository.DocumentCatalogRepository
 	annotationCreationDisabled bool
 	documentRepo               DocumentStore
 	renderer                   *markdown.Renderer
@@ -240,9 +241,7 @@ func (h *DocumentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(document)
+	writeJSONStatus(w, http.StatusCreated, documentForViewer(claims, document))
 }
 
 func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -264,8 +263,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if document.DraftRevision != nil && req.DraftRevision == nil &&
-		(req.CreateNewVersion != nil || req.ChangeNote != nil) {
+	if req.DraftRevision == nil {
 		writeDocumentDraftConflict(w, repository.ErrDocumentDraftChanged)
 		return
 	}
@@ -300,7 +298,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Не удалось сохранить статью")
 			return
 		}
-		writeJSON(w, document)
+		writeJSON(w, documentForViewer(claims, document))
 		return
 	}
 
@@ -319,8 +317,7 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(document)
+	writeJSON(w, documentForViewer(claims, document))
 }
 
 func prepareDocumentDraft(w http.ResponseWriter, req UpdateDocumentRequest) (*models.Document, []int64, bool) {
@@ -555,6 +552,17 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		"review_status":           shown.ReviewStatus,
 		"was_published":           shown.WasPublished,
 		"has_unpublished_changes": unpublishedChanges,
+	}
+
+	if edition == documentEditionPublished && h.catalog != nil {
+		links, err := h.catalog.PublicLinks(r.Context(), shown.ID, shown.PublicationRevision)
+		if err != nil {
+			catalogError(w, err)
+			return
+		}
+		if links != nil {
+			response["catalog"] = links
+		}
 	}
 
 	if edition == documentEditionDraft {

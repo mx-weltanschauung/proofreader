@@ -86,6 +86,32 @@ func documentExpectedDraft(w http.ResponseWriter, revision *int64, d *models.Doc
 	return []int64{*revision}, true
 }
 
+func readDocumentReviewRequest(w http.ResponseWriter, r *http.Request, d *models.Document) ([]models.DocumentReviewVersion, bool) {
+	var req models.DocumentReviewVersion
+	if r.Body != nil {
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req)
+		if err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "Некорректное тело запроса")
+			return nil, false
+		}
+	}
+	if _, ok := documentExpectedDraft(w, req.DraftRevision, d); !ok {
+		return nil, false
+	}
+	if req.DraftRevision == nil && req.Catalog == nil {
+		return nil, true
+	}
+	return []models.DocumentReviewVersion{req}, true
+}
+
+func writeDocumentReviewConflict(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, repository.ErrCatalogConflict) {
+		catalogError(w, err)
+		return true
+	}
+	return writeDocumentDraftConflict(w, err)
+}
+
 // Submit отправляет черновик на рассмотрение.
 //
 // Сотрудник своим же разбором в очередь не идёт: он и есть модератор, и ждать
@@ -106,7 +132,7 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expected, valid := readDocumentDraftRequest(w, r, document)
+	expected, valid := readDocumentReviewRequest(w, r, document)
 	if !valid {
 		return
 	}
@@ -120,7 +146,7 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	// модератор — ждать очереди не от кого.
 	if document.AuthorNickname == "" && isStaffClaims(claims) {
 		if err := h.documents.PublishOwn(ctx, document.ID, claims.UserID, expected...); err != nil {
-			if writeDocumentDraftConflict(w, err) {
+			if writeDocumentReviewConflict(w, err) {
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "Не удалось опубликовать статью")
@@ -138,7 +164,7 @@ func (h *DocumentReviewHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	submitted, err := h.documents.SubmitWithinLimit(
 		ctx, document.ID, ipHash, limit, time.Now().Add(-24*time.Hour), expected...)
 	if err != nil {
-		if writeDocumentDraftConflict(w, err) {
+		if writeDocumentReviewConflict(w, err) {
 			return
 		}
 		log.Printf("submit document: %v", err)
@@ -165,6 +191,9 @@ func (h *DocumentReviewHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	if documents == nil {
 		documents = []*models.Document{}
 	}
+	for _, doc := range documents {
+		doc.TextVersion = documentEditionVersion(doc, documentEditionDraft)
+	}
 	writeJSON(w, documents)
 }
 
@@ -187,14 +216,14 @@ func (h *DocumentReviewHandler) Approve(w http.ResponseWriter, r *http.Request) 
 		writeError(w, status, msg)
 		return
 	}
-	expected, valid := readDocumentDraftRequest(w, r, document)
+	expected, valid := readDocumentReviewRequest(w, r, document)
 	if !valid {
 		return
 	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	ctx := context.Background()
 	if err := h.documents.Approve(ctx, document.ID, claims.UserID, expected...); err != nil {
-		if writeDocumentDraftConflict(w, err) {
+		if writeDocumentReviewConflict(w, err) {
 			return
 		}
 		if errors.Is(err, repository.ErrDocumentNotPending) {
@@ -285,7 +314,8 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 		return
 	}
 	claims, _ := middleware.GetUserFromContext(r.Context())
-	if !mayEditDocument(claims, document) && !isStaffClaims(claims) {
+	mayEdit := mayEditDocument(claims, document)
+	if !mayEdit && !isStaffClaims(claims) {
 		writeError(w, http.StatusForbidden, "Снять с публикации может автор или редакция")
 		return
 	}
@@ -298,7 +328,7 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var revision *int64
-	if mayEditDocument(claims, document) {
+	if mayEdit {
 		expected, ok := readDocumentDraftRequest(w, r, document)
 		if !ok {
 			return

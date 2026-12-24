@@ -398,20 +398,7 @@ func assembleDocument(
 		byID[c.ID] = c
 	}
 
-	// Плейсхолдеры снимаются ДО рендера: сам тег — сырой HTML, и подавление
-	// авторского HTML унесло бы его вместе с полезной нагрузкой.
-	nonce := cutSlotNonce(body)
-	masked, ids := maskCutPlaceholders(body, nonce)
-
-	authorRenderer := r.ForUntrustedAuthor()
-	if !options.archive {
-		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
-	}
-	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
-		{PageNumber: 0, Content: masked},
-	})
-
-	html := authorHTML[0]
+	html, authorNotes, nonce, ids := renderDocumentAuthor(r, body, options.archive)
 	var out strings.Builder
 	end := 0
 	if len(ids) > 0 {
@@ -438,6 +425,23 @@ func assembleDocument(
 		out.WriteString(`</section>`)
 	}
 	return out.String()
+}
+
+func renderDocumentAuthor(r *markdown.Renderer, body string, archive bool) (string, markdown.NoteSet, string, []int64) {
+	// Плейсхолдеры снимаются ДО рендера: сам тег — сырой HTML, и подавление
+	// авторского HTML унесло бы его вместе с полезной нагрузкой.
+	nonce := cutSlotNonce(body)
+	masked, ids := maskCutPlaceholders(body, nonce)
+
+	authorRenderer := r.ForUntrustedAuthor()
+	if !archive {
+		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
+	}
+	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
+		{PageNumber: 0, Content: masked},
+	})
+
+	return authorHTML[0], authorNotes, nonce, ids
 }
 
 // renderCutState печатает вклейку по её состоянию. Три состояния не должны

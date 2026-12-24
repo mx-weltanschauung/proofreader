@@ -4,6 +4,17 @@ import axios from 'axios';
 import { loginPathFor, joinPathFor } from '../utils/returnUrl';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
 import type {
+  CatalogConcept,
+  CatalogEdition,
+  CatalogEditionName,
+  CatalogEditionUpdate,
+  CatalogIndexTerm,
+  CatalogSection,
+  CatalogVersion,
+  PublicCatalogLinks,
+  PublicDocumentCatalog,
+} from '../types';
+import type {
   ReadLaterEntry,
   ReadLaterTarget,
   MarginNote,
@@ -454,11 +465,17 @@ export interface DocumentPublicationReading extends DocumentPublication {
   has_cuts: boolean;
 }
 
-export interface DocumentPublicationBlock {
-  kind: string;
+interface DocumentPublicationText {
   text: string;
-  cut?: string;
   format?: { tag: string; text?: string; href?: string; start?: number }[];
+}
+
+export interface DocumentPublicationBlock extends DocumentPublicationText {
+  kind: string;
+  cut?: string;
+  cells?: (DocumentPublicationText & { span?: number })[];
+  list_path?: ('ol' | 'ul')[];
+  ordinal?: number;
 }
 
 interface DocumentComparisonSide extends DocumentPublication {
@@ -469,8 +486,11 @@ export interface DocumentDraftInput {
   title: string;
   markdown_content: string;
   change_note?: string;
+}
+
+interface DocumentDraftUpdate extends DocumentDraftInput {
+  draft_revision: number;
   create_new_version?: boolean;
-  draft_revision?: number;
 }
 
 function documentApiPath(key: DocumentKey, suffix = ''): string {
@@ -495,7 +515,7 @@ export const documentLinksApi = {
       { edition, replace_id, draft_revision },
       { keepPageOn401: true, sessionToken },
     ),
-  saveDraft: (id: number, data: DocumentDraftInput, replace_id?: number, sessionToken?: string) =>
+  saveDraft: (id: number, data: DocumentDraftUpdate, replace_id?: number, sessionToken?: string) =>
     api.post<{ document: Document; link: CreatedDocumentLink }>(
       `/document-links/${id}/draft`,
       { ...data, replace_id },
@@ -516,7 +536,7 @@ export const documentsApi = {
   create: (data: DocumentDraftInput, sessionToken?: string) =>
     api.post<Document>('/documents', data, { keepPageOn401: true, sessionToken }),
 
-  update: (key: DocumentKey, data: DocumentDraftInput, sessionToken?: string) =>
+  update: (key: DocumentKey, data: DocumentDraftUpdate, sessionToken?: string) =>
     api.put<Document>(documentApiPath(key), data, { keepPageOn401: true, sessionToken }),
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
@@ -525,6 +545,7 @@ export const documentsApi = {
     api.get<{
       id: number;
       edition?: 'published' | 'draft';
+      catalog?: PublicCatalogLinks;
       draft_revision?: number;
       publication_revision?: number;
       version?: string;
@@ -609,10 +630,17 @@ export const documentsApi = {
   mine: () => api.get<Document[]>('/documents/mine'),
 
   /** Отправить черновик на проверку. У сотрудника публикует сразу. */
-  submit: (key: DocumentKey, draft_revision?: number, sessionToken?: string) =>
+  submit: (
+    key: DocumentKey,
+    draft_revision?: number,
+    expected_catalog?: CatalogVersion,
+    sessionToken?: string,
+  ) =>
     api.post<Document>(
       documentApiPath(key, '/submit'),
-      draft_revision === undefined ? undefined : { draft_revision },
+      draft_revision === undefined && !expected_catalog
+        ? undefined
+        : { draft_revision, expected_catalog },
       { keepPageOn401: true, sessionToken },
     ),
 
@@ -632,10 +660,12 @@ export const documentsApi = {
    *  — иначе модератор не увидел бы исхода собственного действия
    *  (`respondWithOwnDecision` на сервере, в отличие от `respondWith` у
    *  submit/unpublish). */
-  approve: (key: DocumentKey, draft_revision?: number) =>
+  approve: (key: DocumentKey, draft_revision?: number, expected_catalog?: CatalogVersion) =>
     api.post<Document>(
       documentApiPath(key, '/approve'),
-      draft_revision === undefined ? undefined : { draft_revision },
+      draft_revision === undefined && !expected_catalog
+        ? undefined
+        : { draft_revision, expected_catalog },
     ),
 
   reject: (key: DocumentKey, reason: DocumentRejectReason, draft_revision?: number) =>
@@ -645,6 +675,34 @@ export const documentsApi = {
 // Editions API — собрания сочинений и их тома
 // Тело POST/PUT /editions. volume_numbering необязателен: без него сервер
 // заводит печатную нумерацию, а при правке оставляет прежнюю.
+const catalogBase = '/document-catalog';
+
+export const documentCatalogApi = {
+  list: (params: { section?: string; concept?: string; offset?: string }) =>
+    api.get<PublicDocumentCatalog>(catalogBase, { params }),
+
+  sections: () => api.get<CatalogSection[]>(`${catalogBase}/sections`),
+  concepts: (q: string, offset = 0) =>
+    api.get<CatalogConcept[]>(`${catalogBase}/concepts`, { params: { q, offset } }),
+  saveSection: (data: { title: string; position: number }, id?: number) =>
+    id === undefined
+      ? api.post<CatalogSection>(`${catalogBase}/sections`, data)
+      : api.put<CatalogSection>(`${catalogBase}/sections/${id}`, data),
+  saveConcept: (data: { title: string }, id?: number) =>
+    id === undefined
+      ? api.post<CatalogConcept>(`${catalogBase}/concepts`, data)
+      : api.put<CatalogConcept>(`${catalogBase}/concepts/${id}`, data),
+  replaceIndexLinks: (id: number, index_concept_ids: number[]) =>
+    api.put<CatalogIndexTerm[]>(`${catalogBase}/concepts/${id}/index-links`, { index_concept_ids }),
+  edition: (id: number, edition: CatalogEditionName, sessionToken?: string) =>
+    api.get<CatalogEdition>(`${catalogBase}/documents/${id}`, {
+      params: { edition },
+      sessionToken,
+    }),
+  saveEdition: (id: number, edition: CatalogEditionName, data: CatalogEditionUpdate) =>
+    api.put<CatalogEdition>(`${catalogBase}/documents/${id}`, data, { params: { edition } }),
+};
+
 export interface EditionPayload {
   author_ids?: number[];
   title: string;

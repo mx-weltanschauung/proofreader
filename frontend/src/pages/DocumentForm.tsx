@@ -2,18 +2,20 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { authApi, documentLinksApi, documentsApi } from '../services/api';
+import { authApi, documentCatalogApi, documentLinksApi, documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { CutPicker } from '../components/CutPicker';
 import { apiErrorCode, apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { MarkdownDiff } from '../components/MarkdownDiff';
 import { readSessionToken } from '../services/session';
 import { DocumentShare } from '../components/DocumentShare';
-import { useAuth, canEditDocument } from '../hooks/useAuth';
+import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor, loginPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
-import type { Document } from '../types';
+import type { CatalogEdition, Document } from '../types';
+import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
+import { catalogVersion, sameCatalogVersion } from '../utils/catalogVersion';
 import './DocumentForm.css';
 
 export function DocumentForm() {
@@ -67,6 +69,14 @@ function DocumentEditor({
   // Полный документ с сервера — источник полей состояния (review_status,
   // published_at, reject_reason и т.д.), которых нет в title/markdownContent.
   const [doc, setDoc] = useState<Document | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogDirty, setCatalogDirty] = useState(false);
+  const [catalogBasis, setCatalogBasis] = useState<CatalogEdition>();
+  const editorial = canEdit(editor) && doc?.author_nickname === '';
+  const textDirty = Boolean(
+    doc && (doc.title !== title || doc.markdown_content !== markdownContent),
+  );
+
   const createsVersion = !doc?.published_at || createNewVersion;
   const noteLength = [...changeNote.trim()].length;
   const dirty = Boolean(
@@ -85,7 +95,18 @@ function DocumentEditor({
   const savedNickname = slug ? nickname : doc?.author_nickname;
   const isEdit = Boolean(savedSlug);
 
-  const [isReviewActionPending, setIsReviewActionPending] = useState(false);
+  const [pendingReviewAction, setPendingReviewAction] = useState<'submit' | 'unpublish'>();
+  const isReviewActionPending = pendingReviewAction !== undefined;
+  const [isReloadingSource, setIsReloadingSource] = useState(false);
+  const edits = useRef({ title: 0, markdown: 0 });
+  const changeTitle = (value: string) => {
+    edits.current.title++;
+    setTitle(value);
+  };
+  const changeMarkdown = (value: string) => {
+    edits.current.markdown++;
+    setMarkdownContent(value);
+  };
   // MarkdownEditor держит value в своём состоянии и не отдаёт наружу ref на
   // textarea, но сама обёртка вокруг него — наша: querySelector достаёт
   // внутренний <textarea> через границу компонента, без правки MarkdownEditor.tsx.
@@ -157,22 +178,68 @@ function DocumentEditor({
   const draftInput = () => ({
     title,
     markdown_content: markdownContent,
-    ...(doc?.draft_revision !== undefined && {
-      draft_revision: doc.draft_revision,
-      create_new_version: createsVersion,
-      ...(createsVersion && { change_note: changeNote.trim() }),
-    }),
-    ...(!doc && changeNote.trim() && { change_note: changeNote.trim() }),
+    ...(changeNote.trim() && { change_note: changeNote.trim() }),
   });
 
-  const acceptSavedDraft = (saved: Document) => {
+  const draftUpdate = (draft_revision: number) => ({
+    title,
+    markdown_content: markdownContent,
+    draft_revision,
+    create_new_version: createsVersion,
+    ...(createsVersion && { change_note: changeNote.trim() }),
+  });
+
+  const acceptSavedDraft = (saved: Document, submittedEdits: typeof edits.current) => {
     setDoc(saved);
-    setTitle(saved.title);
+    if (submittedEdits.title === edits.current.title) setTitle(saved.title);
+    if (submittedEdits.markdown === edits.current.markdown)
+      setMarkdownContent(saved.markdown_content);
     setCreateNewVersion(saved.create_new_version ?? true);
     setChangeNote(saved.change_note ?? '');
     toast.success(t('form.draftSaved'));
     if (doc?.review_status === 'на_рассмотрении' && saved.review_status !== 'на_рассмотрении') {
       setNotice('form.changed');
+    }
+  };
+
+  const reloadSource = async () => {
+    if (
+      !savedSlug ||
+      dirty ||
+      isSaving ||
+      isReloadingSource ||
+      isReviewActionPending ||
+      needsDraftCheck
+    )
+      return;
+    const requestedEdits = { ...edits.current };
+    setIsReloadingSource(true);
+    setFailure(undefined);
+    try {
+      const session = await getSession();
+      if (!session) return;
+      const { data } = await documentsApi.get(
+        { nickname: savedNickname, slug: savedSlug },
+        session,
+      );
+      if (
+        requestedEdits.title !== edits.current.title ||
+        requestedEdits.markdown !== edits.current.markdown
+      ) {
+        setLatest(data);
+        setNeedsDraftCheck(true);
+        return;
+      }
+      setDoc(data);
+      setTitle(data.title);
+      setMarkdownContent(data.markdown_content);
+      setCreateNewVersion(data.create_new_version ?? true);
+      setChangeNote(data.change_note ?? '');
+    } catch (cause) {
+      if (apiErrorStatus(cause) === 401) sessionExpired();
+      setFailure({ key: 'loadFailed', cause });
+    } finally {
+      setIsReloadingSource(false);
     }
   };
 
@@ -204,12 +271,13 @@ function DocumentEditor({
   const resolveDraft = (takeServer: boolean) => {
     if (!latest) return;
     setDoc(latest);
-    if (takeServer) {
-      setTitle(latest.title);
+    if (takeServer || title.trim() === doc?.title) setTitle(latest.title);
+    if (takeServer || markdownContent === doc?.markdown_content)
       setMarkdownContent(latest.markdown_content);
+    if (takeServer || createNewVersion === (doc?.create_new_version ?? true))
       setCreateNewVersion(latest.create_new_version ?? true);
+    if (takeServer || changeNote.trim() === (doc?.change_note ?? ''))
       setChangeNote(latest.change_note ?? '');
-    }
     setLatest(undefined);
     setNeedsDraftCheck(false);
     setFailure(undefined);
@@ -218,12 +286,14 @@ function DocumentEditor({
   const canSave =
     !needsDraftCheck &&
     !unknownCreation &&
+    !isReloadingSource &&
     Boolean(title.trim()) &&
     (!createsVersion || noteLength <= 300) &&
-    (!slug || !!doc);
+    (!savedSlug || doc?.draft_revision !== undefined);
 
   const saveDraft = async (sharingSession?: string) => {
     if (!canSave || actionInProgress.current) return;
+    const submittedEdits = { ...edits.current };
     actionInProgress.current = true;
     setFailure(undefined);
     setNotice('');
@@ -232,15 +302,17 @@ function DocumentEditor({
     try {
       session = sharingSession ?? (await getSession());
       if (!session) return;
-      const response = savedSlug
-        ? await documentsApi.update(
-            { nickname: savedNickname, slug: savedSlug },
-            draftInput(),
-            session,
-          )
-        : await documentsApi.create(draftInput(), session);
+      const revision = doc?.draft_revision;
+      const response =
+        savedSlug && revision !== undefined
+          ? await documentsApi.update(
+              { nickname: savedNickname, slug: savedSlug },
+              draftUpdate(revision),
+              session,
+            )
+          : await documentsApi.create(draftInput(), session);
       const saved = response.data;
-      acceptSavedDraft(saved);
+      acceptSavedDraft(saved, submittedEdits);
       if (!savedSlug && sharingSession) {
         const path = documentEditPath(saved);
         loadedPath.current = path;
@@ -271,14 +343,21 @@ function DocumentEditor({
   };
 
   const saveAndShare = async (replaceID: number | undefined, session: string) => {
-    if (!doc || !canSave || actionInProgress.current) throw new Error('Draft unavailable');
+    if (!doc || doc.draft_revision === undefined || !canSave || actionInProgress.current)
+      throw new Error('Draft unavailable');
     actionInProgress.current = true;
     setIsSaving(true);
     setFailure(undefined);
     setNotice('');
     try {
-      const { data } = await documentLinksApi.saveDraft(doc.id, draftInput(), replaceID, session);
-      acceptSavedDraft(data.document);
+      const submittedEdits = { ...edits.current };
+      const { data } = await documentLinksApi.saveDraft(
+        doc.id,
+        draftUpdate(doc.draft_revision),
+        replaceID,
+        session,
+      );
+      acceptSavedDraft(data.document, submittedEdits);
       return data.link;
     } finally {
       actionInProgress.current = false;
@@ -287,29 +366,59 @@ function DocumentEditor({
   };
 
   const handleSubmit = async () => {
+    const submittedEdits = { ...edits.current };
     const saved = await saveDraft();
+    if (!saved) return;
     if (
-      saved &&
-      !(doc?.review_status === 'на_рассмотрении' && saved.review_status !== 'на_рассмотрении')
-    ) {
-      navigate(documentPath(saved));
-    }
+      submittedEdits.title !== edits.current.title ||
+      submittedEdits.markdown !== edits.current.markdown ||
+      (doc?.review_status === 'на_рассмотрении' && saved.review_status !== 'на_рассмотрении')
+    )
+      return;
+    if (doc && editorial) return;
+    navigate(
+      canEdit(editor) && !saved.author_nickname ? documentEditPath(saved) : documentPath(saved),
+    );
   };
 
   const handleReviewAction = async (unpublish: boolean) => {
-    if (!savedSlug || !doc || (!unpublish && dirty) || needsDraftCheck || actionInProgress.current)
+    if (
+      !savedSlug ||
+      !doc ||
+      (!unpublish && (dirty || (editorial && catalogDirty))) ||
+      needsDraftCheck ||
+      isReloadingSource ||
+      actionInProgress.current
+    )
       return;
     actionInProgress.current = true;
     setFailure(undefined);
     setNotice('');
-    setIsReviewActionPending(true);
+    setPendingReviewAction(unpublish ? 'unpublish' : 'submit');
     let session: string | null = null;
     try {
       session = await getSession();
       if (!session) return;
       const key = { nickname: savedNickname, slug: savedSlug };
-      const action = unpublish ? documentsApi.unpublish : documentsApi.submit;
-      const { data: saved } = await action(key, doc.draft_revision, session);
+      let expectedCatalog;
+      if (!unpublish && editorial) {
+        const { data: current } = await documentCatalogApi.edition(doc.id, 'draft', session);
+        if (doc.text_version && current.text_version !== doc.text_version) {
+          setFailure({ key: 'catalog.draftChanged' });
+          return;
+        }
+        if (
+          current.needs_review ||
+          (catalogOpen && catalogBasis && !sameCatalogVersion(current, catalogBasis))
+        ) {
+          setFailure({ key: 'catalog.reviewNeeded' });
+          return;
+        }
+        expectedCatalog = catalogVersion(current);
+      }
+      const { data: saved } = await (unpublish
+        ? documentsApi.unpublish(key, doc.draft_revision, session)
+        : documentsApi.submit(key, doc.draft_revision, expectedCatalog, session));
       const published = !unpublish && saved.review_status !== 'на_рассмотрении';
       if (published) setPublicationSignal((n) => n + 1);
       if (
@@ -330,6 +439,8 @@ function DocumentEditor({
     } catch (cause) {
       if (apiErrorStatus(cause) === 401) {
         sessionExpired();
+      } else if (apiErrorCode(cause) === 'document_catalog_conflict') {
+        setFailure({ key: 'catalog.conflict' });
       } else {
         const key = unpublish
           ? 'form.unpublishFailed'
@@ -345,7 +456,7 @@ function DocumentEditor({
       }
     } finally {
       actionInProgress.current = false;
-      setIsReviewActionPending(false);
+      setPendingReviewAction(undefined);
     }
   };
 
@@ -360,9 +471,9 @@ function DocumentEditor({
     if (textarea) {
       const start = textarea.selectionStart ?? markdownContent.length;
       const end = textarea.selectionEnd ?? start;
-      setMarkdownContent(markdownContent.slice(0, start) + tag + markdownContent.slice(end));
+      changeMarkdown(markdownContent.slice(0, start) + tag + markdownContent.slice(end));
     } else {
-      setMarkdownContent(markdownContent + tag);
+      changeMarkdown(markdownContent + tag);
     }
     setShowCutPicker(false);
   };
@@ -420,7 +531,6 @@ function DocumentEditor({
 
   // Кнопка отправки на проверку не показывается, пока разбор уже стоит в
   // очереди — второй раз отправлять там нечего.
-  const editorial = doc?.author_nickname === '' && editor?.role !== 'reader';
   const showSubmitForReview = isEdit && doc && doc.review_status !== 'на_рассмотрении';
   const showUnpublish = isEdit && doc && !!doc.published_at;
 
@@ -512,10 +622,17 @@ function DocumentEditor({
             <button
               type="button"
               className="submit-button"
-              disabled={isReviewActionPending || isSaving || dirty || needsDraftCheck}
+              disabled={
+                isReviewActionPending ||
+                isSaving ||
+                isReloadingSource ||
+                dirty ||
+                needsDraftCheck ||
+                (editorial && catalogDirty)
+              }
               onClick={() => void handleReviewAction(false)}
             >
-              {isReviewActionPending
+              {pendingReviewAction === 'submit'
                 ? editorial
                   ? t('form.publishing')
                   : t('form.submitting')
@@ -526,32 +643,69 @@ function DocumentEditor({
                     : t('form.submit')}
             </button>
           )}
-          {showSubmitForReview && dirty && <p>{t('history.saveBeforeSubmit')}</p>}
           {showUnpublish && (
             <button
               type="button"
               className="cancel-button"
-              disabled={isReviewActionPending || isSaving || needsDraftCheck}
+              disabled={isReviewActionPending || isSaving || isReloadingSource || needsDraftCheck}
               onClick={() => void handleReviewAction(true)}
             >
-              {isReviewActionPending ? t('form.unpublishing') : t('form.unpublish')}
+              {pendingReviewAction === 'unpublish' ? t('form.unpublishing') : t('form.unpublish')}
             </button>
+          )}
+          {showSubmitForReview && dirty && !needsDraftCheck && (
+            <p>{t('history.saveBeforeSubmit')}</p>
+          )}
+        </div>
+      )}
+
+      {editorial && doc && (
+        <div>
+          {textDirty && <p>{t('catalog.saveText')}</p>}
+          {!catalogOpen && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={textDirty || isSaving}
+              onClick={() => setCatalogOpen(true)}
+            >
+              {t('catalog.markup')}
+            </button>
+          )}
+          {catalogOpen && (
+            <DocumentCatalogEditor
+              key={doc.id}
+              id={doc.id}
+              edition="draft"
+              disabled={
+                textDirty ||
+                isSaving ||
+                isReloadingSource ||
+                isReviewActionPending ||
+                needsDraftCheck
+              }
+              sourceVersion={doc.text_version}
+              onReloadSource={() => void reloadSource()}
+              onCancel={() => {
+                setCatalogOpen(false);
+                setCatalogBasis(undefined);
+              }}
+              onDirtyChange={setCatalogDirty}
+              onEditionChange={setCatalogBasis}
+            />
           )}
         </div>
       )}
 
       <div className="document-form">
-        <fieldset
-          className="document-publication-options"
-          disabled={isSaving || isReviewActionPending}
-        >
+        <fieldset className="document-publication-options" disabled={isReviewActionPending}>
           <div className="form-group">
             <label htmlFor="title">{t('form.title')}</label>
             <input
               type="text"
               id="title"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => changeTitle(e.target.value)}
               required
               placeholder={t('form.titleExample')}
               className="title-input"
@@ -585,7 +739,7 @@ function DocumentEditor({
                 previewDocumentCuts
                 textareaLabel={t('form.markdown')}
                 initialContent={markdownContent}
-                onChange={setMarkdownContent}
+                onChange={changeMarkdown}
                 onSubmit={handleSubmit}
               />
             </div>
@@ -593,7 +747,7 @@ function DocumentEditor({
         </fieldset>
         <fieldset
           className="document-publication-options"
-          disabled={isSaving || isReviewActionPending}
+          disabled={isSaving || isReloadingSource || isReviewActionPending}
         >
           {doc?.published_at && (
             <label>
@@ -647,6 +801,7 @@ function DocumentEditor({
               article={doc ?? undefined}
               disabled={
                 isSaving ||
+                isReloadingSource ||
                 isReviewActionPending ||
                 needsDraftCheck ||
                 unknownCreation ||

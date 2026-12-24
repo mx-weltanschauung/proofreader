@@ -3,7 +3,15 @@ import type { Change } from 'diff';
 import type { DocumentPublicationBlock } from '../services/api';
 import { boundedWordDiff } from './wordDiff';
 
-export type PublicationChange = 'added' | 'removed' | 'changed' | 'format' | 'link' | 'cut';
+export type PublicationChange =
+  | 'added'
+  | 'removed'
+  | 'changed'
+  | 'format'
+  | 'link'
+  | 'cut'
+  | 'structure'
+  | 'reference';
 
 export interface PublicationDiffRow {
   before?: DocumentPublicationBlock;
@@ -17,9 +25,23 @@ export interface PublicationDiff {
   limited: boolean;
 }
 
-const blockKey = (block: DocumentPublicationBlock) => JSON.stringify(block);
-const links = (block: DocumentPublicationBlock) =>
-  JSON.stringify(block.format?.filter((item) => item.tag === 'a').map((item) => item.href) ?? []);
+function blockKey(block: DocumentPublicationBlock): string {
+  if (block.kind !== 'list' || block.ordinal === undefined) return JSON.stringify(block);
+  return JSON.stringify({ ...block, ordinal: undefined });
+}
+
+const textForMatching = (block: DocumentPublicationBlock) =>
+  block.cells?.map((cell) => cell.text).join('\t') ?? block.text;
+
+function publicationLinks(block: DocumentPublicationBlock) {
+  return (block.cells ?? [block]).flatMap(
+    (part) => part.format?.filter((item) => item.tag === 'a').map((item) => item.href) ?? [],
+  );
+}
+
+function referencePositions(block: DocumentPublicationBlock) {
+  return block.format?.filter((part) => part.tag === 'note-ref') ?? [];
+}
 
 function tokens(text: string): Set<string> {
   const words = text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu);
@@ -33,7 +55,13 @@ function similarity(
   newWords: Set<string>,
 ): number {
   if (before.kind !== after.kind) return 0;
-  if (before.text === after.text || before.kind === 'title' || before.kind === 'cut') return 1;
+  if (before.kind === 'note') return before.ordinal === after.ordinal ? 1 : 0;
+  if (
+    textForMatching(before) === textForMatching(after) ||
+    before.kind === 'title' ||
+    before.kind === 'cut'
+  )
+    return 1;
   let shared = 0;
   for (const word of oldWords) if (newWords.has(word)) shared++;
   const score = (2 * shared) / Math.max(1, oldWords.size + newWords.size);
@@ -55,20 +83,33 @@ export function comparePublications(
     }
     const changes: PublicationChange[] = [];
     let inline: Change[] | undefined;
+    const linksChanged =
+      JSON.stringify(publicationLinks(old)) !== JSON.stringify(publicationLinks(next));
+    const referencesChanged =
+      JSON.stringify(referencePositions(old)) !== JSON.stringify(referencePositions(next));
+    const structureChanged = old.list_path?.join('/') !== next.list_path?.join('/');
+    if (structureChanged) changes.push('structure');
     if (old.kind === 'cut') {
       changes.push('cut');
+    } else if (old.cells || next.cells) {
+      const values = (block: DocumentPublicationBlock) =>
+        block.cells?.map((cell) => [cell.text, cell.span ?? 1]);
+      if (JSON.stringify(values(old)) !== JSON.stringify(values(next))) changes.push('changed');
+      else if (!linksChanged) changes.push('format');
+    } else if (referencesChanged) {
+      changes.push('reference');
     } else if (old.text !== next.text) {
       changes.push('changed');
       const length = old.text.length + next.text.length;
-      if (length <= 16_000 && wordBudget >= length) {
+      if (!structureChanged && length <= 16_000 && wordBudget >= length) {
         wordBudget -= length;
         inline = boundedWordDiff(old.text, next.text).parts;
       }
-      if (!inline) limited = true;
-    } else if (links(old) === links(next)) {
+      if (!inline && !structureChanged) limited = true;
+    } else if (!structureChanged && !linksChanged) {
       changes.push('format');
     }
-    if (links(old) !== links(next)) changes.push('link');
+    if (linksChanged) changes.push('link');
     rows.push({ before: old, after: next, changes, inline });
   }
 
@@ -85,8 +126,8 @@ export function comparePublications(
       next.forEach(insert);
       return;
     }
-    const beforeWords = old.map((block) => tokens(block.text));
-    const afterWords = next.map((block) => tokens(block.text));
+    const beforeWords = old.map((block) => tokens(textForMatching(block)));
+    const afterWords = next.map((block) => tokens(textForMatching(block)));
     const scores = old.map((block, i) =>
       next.map((other, j) => similarity(block, other, beforeWords[i], afterWords[j])),
     );

@@ -193,7 +193,7 @@ func TestScansHiddenSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch(article, article.MarkdownContent+"\n\n"+article.MarkdownContent, false)
-	if err := documents.PublishOwn(ctx, article.ID, 1, *article.DraftRevision); err != nil {
+	if err := documents.PublishOwn(ctx, article.ID, 1, models.DocumentReviewVersion{DraftRevision: article.DraftRevision}); err != nil {
 		t.Fatal(err)
 	}
 	corrected := render()
@@ -214,7 +214,7 @@ func TestScansHiddenSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch(article, "Без вклеек", true)
-	if err := documents.PublishOwn(ctx, article.ID, 1, *article.DraftRevision); err != nil {
+	if err := documents.PublishOwn(ctx, article.ID, 1, models.DocumentReviewVersion{DraftRevision: article.DraftRevision}); err != nil {
 		t.Fatal(err)
 	}
 	article, err = documents.GetByID(ctx, article.ID)

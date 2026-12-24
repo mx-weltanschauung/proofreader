@@ -33,8 +33,9 @@ var ErrDocumentNotPublished = errors.New("document not published")
 
 // DocumentRepository handles document data access
 type DocumentRepository struct {
-	pool           *pgxpool.Pool
-	anchorSnapshot DocumentSnapshotBuilder
+	pool            *pgxpool.Pool
+	anchorSnapshot  DocumentSnapshotBuilder
+	catalogHeadings CatalogHeadings
 }
 
 // NewDocumentRepository creates a new document repository
@@ -44,6 +45,10 @@ func NewDocumentRepository(pool *pgxpool.Pool) *DocumentRepository {
 
 func (r *DocumentRepository) WithAnchorSnapshot(build DocumentSnapshotBuilder) {
 	r.anchorSnapshot = build
+}
+
+func (r *DocumentRepository) WithCatalogHeadings(build CatalogHeadings) {
+	r.catalogHeadings = build
 }
 
 // documentColumns — единый список колонок разбора: пять выборок ниже читают
@@ -259,8 +264,10 @@ func updateDocumentDraft(ctx context.Context, db documentCutDB, document *models
 		    draft_revision = draft_revision + 1,
 		    create_new_version = published_at IS NULL OR COALESCE($6, create_new_version),
 		    draft_change_note = CASE
+		        WHEN published_at IS NOT NULL AND $6 IS FALSE THEN NULL
+		        WHEN $7::text IS NULL THEN draft_change_note
 		        WHEN published_at IS NOT NULL AND NOT COALESCE($6, create_new_version) THEN NULL
-		        WHEN $7::text IS NULL THEN draft_change_note ELSE NULLIF($7, '') END,
+		        ELSE NULLIF($7, '') END,
 		    review_status = CASE WHEN review_status = $4 THEN $5 ELSE review_status END,
 		    submitted_at = CASE WHEN review_status = $4 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $4 THEN '' ELSE submit_ip_hash END
@@ -376,7 +383,7 @@ func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cu
 // тратит (условие id <> $3). Предел защищает очередь от наплыва новых
 // разборов.
 func (r *DocumentRepository) SubmitWithinLimit(
-	ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...int64,
+	ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.DocumentReviewVersion,
 ) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -398,7 +405,7 @@ func (r *DocumentRepository) SubmitWithinLimit(
 	if err != nil {
 		return false, err
 	}
-	if len(expected) > 0 && (*current.DraftRevision != expected[0] || current.ReviewStatus == models.DocumentPending) {
+	if len(expected) > 0 && (!expected[0].MatchesDraft(current) || current.ReviewStatus == models.DocumentPending) {
 		return false, ErrDocumentDraftChanged
 	}
 
@@ -411,6 +418,16 @@ func (r *DocumentRepository) SubmitWithinLimit(
 	}
 	if count >= limit {
 		return false, nil
+	}
+
+	if len(expected) > 0 && expected[0].Catalog != nil {
+		state, err := loadCatalogState(ctx, tx, id, true)
+		if err != nil {
+			return false, err
+		}
+		if !expectedCatalogMatches(expected[0].Catalog, current, state) {
+			return false, ErrCatalogConflict
+		}
 	}
 
 	result, err := tx.Exec(ctx, `
@@ -453,7 +470,7 @@ func (r *DocumentRepository) documentExists(ctx context.Context, id int64) (bool
 
 // approve применяет сохранённый черновик под блокировкой статьи. Для
 // модерации нужна поданная заявка. Редакционная статья минует очередь.
-func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool, expected []int64) error {
+func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool, expected []models.DocumentReviewVersion) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -466,12 +483,20 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 	if err != nil {
 		return err
 	}
-	if len(expected) > 0 && *old.DraftRevision != expected[0] {
-		return ErrDocumentDraftChanged
+	var catalogVersion *models.CatalogVersion
+	if len(expected) > 0 {
+		if !expected[0].MatchesDraft(old) {
+			return ErrDocumentDraftChanged
+		}
+		catalogVersion = expected[0].Catalog
 	}
 	if requirePending && old.ReviewStatus != models.DocumentPending {
 		return ErrDocumentNotPending
 	}
+	if err := publishCatalog(ctx, tx, old, catalogVersion, r.catalogHeadings); err != nil {
+		return err
+	}
+
 	query := `
 		UPDATE documents
 		SET published_title = title,
@@ -509,7 +534,7 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 // Approve переносит черновик в показываемую редакцию и публикует его —
 // реальная модерация чужого поданного разбора. Строка обязана быть СЕЙЧАС
 // «на_рассмотрении»; см. approve.
-func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64, expected ...int64) error {
+func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error {
 	return r.approve(ctx, id, moderatorID, true, expected)
 }
 
@@ -518,7 +543,7 @@ func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64,
 // разбор из ЧЕРНОВИКА: он и есть модератор, ждать самого себя незачем
 // (DocumentReviewHandler.Submit). Модерации чужого это не заменяет — только
 // Approve несёт guard «на_рассмотрении».
-func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64, expected ...int64) error {
+func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error {
 	return r.approve(ctx, id, moderatorID, false, expected)
 }
 
@@ -579,8 +604,12 @@ func (r *DocumentRepository) Reject(
 // review_status (семантика Postgres — присваивания в одном UPDATE смотрят на
 // строку до правки), поэтому порядок веток не важен; тот же приём и та же
 // оговорка, что в Update выше.
-func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
-	_, err := r.UnpublishDraft(ctx, id, nil)
+func (r *DocumentRepository) Unpublish(ctx context.Context, id int64, expected ...int64) error {
+	var revision *int64
+	if len(expected) > 0 {
+		revision = &expected[0]
+	}
+	_, err := r.UnpublishDraft(ctx, id, revision)
 	return err
 }
 

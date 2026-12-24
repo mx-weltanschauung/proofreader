@@ -117,10 +117,11 @@ func (h *DocumentHandler) SaveDraftAndCreateShareLink(w http.ResponseWriter, r *
 		Draft: draft, CutIDs: ids, PublishedRefs: cutPlaceholderIDs,
 	})
 	if ok {
+		claims, _ := middleware.GetUserFromContext(r.Context())
 		writeJSON(w, struct {
 			Document *models.Document    `json:"document"`
 			Link     createdDocumentLink `json:"link"`
-		}{draft, link})
+		}{documentForViewer(claims, draft), link})
 	}
 }
 

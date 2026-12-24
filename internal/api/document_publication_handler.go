@@ -133,14 +133,13 @@ func (h *DocumentHandler) Compare(w http.ResponseWriter, r *http.Request) {
 		models.DocumentPublicationInfo
 		Blocks []publicationBlock `json:"blocks"`
 	}
-	var sides [2]side
-	for i, p := range found {
-		blocks, err := documentPublicationBlocks(h.renderer, p)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Не удалось сравнить версии")
-			return
-		}
-		sides[i] = side{p.DocumentPublicationInfo, blocks}
+	blocks, err := documentPublicationBlocks(h.renderer, found[0], found[1])
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось сравнить версии")
+		return
 	}
-	writeJSON(w, map[string]side{"from": sides[0], "to": sides[1]})
+	writeJSON(w, map[string]side{
+		"from": {found[0].DocumentPublicationInfo, blocks[0]},
+		"to":   {found[1].DocumentPublicationInfo, blocks[1]},
+	})
 }

@@ -390,6 +390,7 @@ type ActiveClosure struct {
 
 // Document represents a markdown document with embedded page content
 type Document struct {
+	TextVersion     string `json:"text_version,omitempty" db:"-"`
 	ID              int64  `json:"id" db:"id"`
 	Title           string `json:"title" db:"title"`
 	MarkdownContent string `json:"markdown_content" db:"markdown_content"`

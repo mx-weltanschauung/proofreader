@@ -59,7 +59,7 @@ func TestDocumentTitleIsValidatedOnTheServer(t *testing.T) {
 			{"длиннее потолка", longTitle},
 		} {
 			rr := doPutVars(t, h.Update, "/api/documents/чтец/razbor",
-				`{"title":`+jsonString(bad.title)+`,"markdown_content":"новое тело"}`,
+				`{"title":`+jsonString(bad.title)+`,"markdown_content":"новое тело","draft_revision":0}`,
 				map[string]string{"nickname": "чтец", "slug": "razbor"}, readerClaims(5, "чтец"))
 			if rr.Code != http.StatusBadRequest {
 				t.Errorf("%s заглавие прошло с кодом %d: %s", bad.name, rr.Code, rr.Body.String())

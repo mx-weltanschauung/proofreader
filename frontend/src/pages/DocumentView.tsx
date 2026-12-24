@@ -3,13 +3,15 @@ import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { documentsApi } from '../services/api';
 import type { DocumentPublication, DocumentPublicationReading } from '../services/api';
-import { useAuth, canEditDocument } from '../hooks/useAuth';
+import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel, publicationDate } from '../utils/documentLabels';
 import {
+  documentCatalogPath,
   documentComparisonPath,
   documentEditPath,
   documentPath,
+  documentSectionHash,
   documentVersionNumber,
   documentVersionPath,
 } from '../utils/documentPaths';
@@ -25,6 +27,8 @@ import { ReadingProgressBar } from '../components/ProgressTicks';
 import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
 import { useDocumentSections } from '../hooks/useDocumentSections';
 import { readingTimeLabels } from '../utils/readingTime';
+import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
+import type { PublicCatalogLinks } from '../types';
 import './DocumentView.css';
 
 interface DocumentViewData {
@@ -34,6 +38,7 @@ interface DocumentViewData {
   publication_revision?: number;
   version?: string;
   render_token?: string;
+  catalog?: PublicCatalogLinks;
   slug: string;
   title: string;
   html_content: string;
@@ -121,8 +126,11 @@ function DocumentReading({
   const { t, i18n } = useTranslation('articles');
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, token } = useAuth();
   const [query] = useSearchParams();
+  const [catalogKey, setCatalogKey] = useState<string>();
+  const [catalogRefresh, setCatalogRefresh] = useState(0);
   const location = useLocation();
   const historyState = (location.state ?? {}) as DocumentHistoryState;
   const path = documentPath({ slug: slug ?? '', author_nickname: nickname });
@@ -185,7 +193,7 @@ function DocumentReading({
         if (!controller.signal.aborted) setLoaded({ key: requestKey, failure: { cause: err } });
       });
     return () => controller.abort();
-  }, [nickname, slug, edition, revision, requestKey]);
+  }, [nickname, slug, edition, revision, requestKey, catalogRefresh]);
 
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
@@ -361,6 +369,10 @@ function DocumentReading({
   const versionLabel =
     p && t('history.versionFrom', { date: publicationDate(p.first_published_at, i18n.language) });
 
+  const answerParams = new URLSearchParams(query);
+  if (document.edition) answerParams.set('edition', document.edition);
+  const answerPath = pathname + (answerParams.size ? `?${answerParams}` : '');
+
   return (
     <div className="document-view-container">
       {readingPercent !== null && <ReadingProgressBar percent={readingPercent} />}
@@ -421,6 +433,18 @@ function DocumentReading({
                 />
               )
             )}
+            {!revision &&
+              canEdit(user) &&
+              document.edition === 'published' &&
+              document.published_at && (
+                <button
+                  type="button"
+                  className="edit-button"
+                  onClick={() => setCatalogKey(requestKey)}
+                >
+                  {t('catalog.editPublished')}
+                </button>
+              )}
             {editable && (
               <button onClick={() => navigate(documentEditPath(document))} className="edit-button">
                 {t('edit')}
@@ -453,6 +477,22 @@ function DocumentReading({
           </p>
         )}
 
+        {!revision &&
+          canEdit(user) &&
+          document.edition === 'published' &&
+          catalogKey === requestKey && (
+            <DocumentCatalogEditor
+              id={document.id}
+              edition="published"
+              sourceVersion={document.version}
+              onReloadSource={() => setCatalogRefresh((current) => current + 1)}
+              onCancel={() => setCatalogKey(undefined)}
+              onSaved={() => {
+                setCatalogKey(undefined);
+                setCatalogRefresh((current) => current + 1);
+              }}
+            />
+          )}
         {document.edition === 'draft' &&
           document.review_status === 'на_рассмотрении' &&
           document.create_new_version != null && (
@@ -531,6 +571,36 @@ function DocumentReading({
             <p className="publication-history-note">{p.change_note}</p>
           )}
         </header>
+
+        {Boolean(document.catalog?.concepts.length) && (
+          <details className="document-view-concepts" open>
+            <summary>{t('catalog.conceptsInArticle')}</summary>
+            <dl>
+              {document.catalog?.concepts.map((concept) => {
+                const hasHeading = sections.some(({ id }) => id === concept.heading_id);
+                return (
+                  <div key={concept.slug}>
+                    <dt>
+                      <Link to={documentCatalogPath({ concept: concept.slug })}>
+                        {concept.is_primary ? <strong>{concept.title}</strong> : concept.title}
+                      </Link>
+                    </dt>
+                    {(concept.question || hasHeading) && (
+                      <dd>
+                        {concept.question && <p>{concept.question}</p>}
+                        {hasHeading && (
+                          <Link to={answerPath + documentSectionHash(concept.heading_id)}>
+                            {t('catalog.readAnswer')}
+                          </Link>
+                        )}
+                      </dd>
+                    )}
+                  </div>
+                );
+              })}
+            </dl>
+          </details>
+        )}
 
         <DocumentBody
           article={document}

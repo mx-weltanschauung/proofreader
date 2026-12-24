@@ -229,5 +229,6 @@
   "concept.coverage_other": "{{count, number}} excerpts available out of {{addresses}}",
   "concept.ofAddresses_other": "{{count, number}} references",
   "concept.totalReferences_other": "{{count, number}} references total",
-  "concept.saveOnPage_other": "This will save {{count, number}} excerpts from this page."
+  "concept.saveOnPage_other": "This will save {{count, number}} excerpts from this page.",
+  "concept.documentConcepts": "Articles about this concept"
 }
