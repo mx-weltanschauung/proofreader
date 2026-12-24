@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/gorilla/mux"
+	"github.com/jackc/pgx/v5"
 
 	"proofreader/internal/models"
 	"proofreader/internal/repository"
@@ -19,7 +20,7 @@ func availableDocumentForAnnotations(w http.ResponseWriter, r *http.Request, doc
 	}
 	document, err := docs.documentRepo.GetByID(r.Context(), id)
 	switch {
-	case err != nil && !storageNotFound(err):
+	case err != nil && !errors.Is(err, pgx.ErrNoRows) && !storageNotFound(err):
 		writeError(w, http.StatusInternalServerError, "Не удалось прочитать статью")
 	case document == nil || document.PublishedAt == nil:
 		writeError(w, http.StatusNotFound, "Статья не найдена")

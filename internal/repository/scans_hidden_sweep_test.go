@@ -78,7 +78,7 @@ func TestScansHiddenSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, edition := range []string{"draft", "published"} {
-		link := createTestShare(t, router, article.ID, admin, edition, 0)
+		link := createTestShare(t, router, documents, article.ID, admin, edition, 0)
 		for _, token := range []string{"", editor, admin} {
 			result := readTestShare(t, router, link.Key, token)
 			if result.code != 200 || !strings.Contains(result.text, quoted) ||

@@ -264,38 +264,26 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Проверки ДО присвоения полей: ни заглавие, которого база не примет, ни
-	// тело, которое рендер не соберёт, не должны тронуть документ, даже если
-	// запись потом не дойдёт до репозитория.
-	title, titleMessage := validateDocumentTitle(req.Title)
-	if titleMessage != "" {
-		writeError(w, http.StatusBadRequest, titleMessage)
-		return
-	}
-
-	ids, message, status := validateCutPlaceholders(ctx, h.cuts, document.ID, req.MarkdownContent)
-	if message != "" {
-		writeError(w, status, message)
-		return
-	}
-
-	note, valid := documentChangeNote(req.ChangeNote)
-	if !valid {
-		writeError(w, http.StatusBadRequest, "Пояснение должно содержать до 300 знаков")
-		return
-	}
 	if document.DraftRevision != nil && req.DraftRevision == nil &&
 		(req.CreateNewVersion != nil || req.ChangeNote != nil) {
 		writeDocumentDraftConflict(w, repository.ErrDocumentDraftChanged)
 		return
 	}
-	if req.DraftRevision != nil {
-		document.DraftRevision = req.DraftRevision
+	draft, ids, ok := prepareDocumentDraft(w, req)
+	if !ok {
+		return
 	}
-	document.CreateNewVersion = req.CreateNewVersion
-	document.DraftChangeNote = note
-	document.Title = title
-	document.MarkdownContent = req.MarkdownContent
+	if message, status := validateDocumentCutIDs(ctx, h.cuts, document.ID, ids); message != "" {
+		writeError(w, status, message)
+		return
+	}
+	if draft.DraftRevision != nil {
+		document.DraftRevision = draft.DraftRevision
+	}
+	document.CreateNewVersion = draft.CreateNewVersion
+	document.DraftChangeNote = draft.DraftChangeNote
+	document.Title = draft.Title
+	document.MarkdownContent = draft.MarkdownContent
 
 	if store, ok := h.documentRepo.(interface {
 		UpdateWithCuts(context.Context, *models.Document, []int64, func(string) []int64) error
@@ -333,6 +321,28 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(document)
+}
+
+func prepareDocumentDraft(w http.ResponseWriter, req UpdateDocumentRequest) (*models.Document, []int64, bool) {
+	title, message := validateDocumentTitle(req.Title)
+	if message != "" {
+		writeError(w, http.StatusBadRequest, message)
+		return nil, nil, false
+	}
+	ids, message := documentDraftCutIDs(req.MarkdownContent)
+	if message != "" {
+		writeError(w, http.StatusBadRequest, message)
+		return nil, nil, false
+	}
+	note, valid := documentChangeNote(req.ChangeNote)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "Пояснение должно содержать до 300 знаков")
+		return nil, nil, false
+	}
+	return &models.Document{
+		Title: title, MarkdownContent: req.MarkdownContent, DraftRevision: req.DraftRevision,
+		CreateNewVersion: req.CreateNewVersion, DraftChangeNote: note,
+	}, ids, true
 }
 
 // uniqueIDs убирает повторы, сохраняя порядок первого появления: тело может
@@ -381,23 +391,30 @@ func documentCutKeepSet(d *models.Document, draftIDs []int64) []int64 {
 // уникальные id вклеек тела, прошедшие проверку; сборка мусора обязана
 // получить ИМЕННО их, а не пересчитывать заново.
 func validateCutPlaceholders(ctx context.Context, cuts DocumentCutStore, documentID int64, body string) (ids []int64, message string, status int) {
-	blockCount := len(cutPlaceholderBlocks(body))
-	anyCount := len(cutAnyTagRe.FindAllString(body, -1))
-	if blockCount != anyCount {
-		return nil, "Тег вклейки <cut id=\"…\"> должен стоять отдельной строкой, без другого текста рядом", http.StatusBadRequest
+	ids, message = documentDraftCutIDs(body)
+	if message != "" {
+		return nil, message, http.StatusBadRequest
 	}
+	message, status = validateDocumentCutIDs(ctx, cuts, documentID, ids)
+	return ids, message, status
+}
 
-	ids = uniqueIDs(cutPlaceholderIDs(body))
+func documentDraftCutIDs(body string) ([]int64, string) {
+	if len(cutPlaceholderBlocks(body)) != len(cutAnyTagRe.FindAllString(body, -1)) {
+		return nil, "Тег вклейки <cut id=\"…\"> должен стоять отдельной строкой, без другого текста рядом"
+	}
+	return uniqueIDs(cutPlaceholderIDs(body)), ""
+}
+
+func validateDocumentCutIDs(ctx context.Context, cuts DocumentCutStore, documentID int64, ids []int64) (string, int) {
 	known, err := cuts.ByIDs(ctx, documentID, ids)
 	if err != nil {
-		return nil, "Не удалось проверить вклейки статьи", http.StatusInternalServerError
+		return "Не удалось проверить вклейки статьи", http.StatusInternalServerError
 	}
-	// ByIDs сверяет document_id, поэтому чужая вклейка сюда не попадёт и счёт
-	// не сойдётся — это та же проверка, что и на несуществующую.
 	if len(known) != len(ids) {
-		return nil, "Статья ссылается на вклейку, которой нет", http.StatusBadRequest
+		return "Статья ссылается на вклейку, которой нет", http.StatusBadRequest
 	}
-	return ids, "", 0
+	return "", 0
 }
 
 // Delete снимает разбор. Маршрут сегодня стоит только за сотрудническим
@@ -541,6 +558,9 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if edition == documentEditionDraft {
+		if mayEditDocument(claims, document) && shown.DraftRevision != nil {
+			response["draft_revision"] = *shown.DraftRevision
+		}
 		response["create_new_version"] = shown.CreateNewVersion
 		response["change_note"] = shown.DraftChangeNote
 	}

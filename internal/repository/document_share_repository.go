@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,6 +12,7 @@ import (
 
 var (
 	ErrDocumentLinkConflict    = errors.New("document link changed")
+	ErrDocumentLinkForbidden   = errors.New("document link management forbidden")
 	ErrDocumentLinkUnavailable = errors.New("document edition unavailable for sharing")
 )
 
@@ -24,7 +26,20 @@ func (r *DocumentRepository) ListShareLinks(ctx context.Context, documentID int6
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[models.DocumentShareLink])
 }
 
-func (r *DocumentRepository) CreateShareLink(ctx context.Context, documentID int64, edition string, hash []byte, replaceID *int64) (models.DocumentShareLink, error) {
+type DocumentLinkInput struct {
+	Edition       string
+	Hash          []byte
+	ReplaceID     *int64
+	DraftRevision *int64
+	MayEdit       func(*models.Document) bool
+	Draft         *models.Document
+	CutIDs        []int64
+	PublishedRefs func(string) []int64
+}
+
+// CreateShareLink serializes link management, optional draft updates and
+// publication on the article row. Callers receive the saved draft only after commit.
+func (r *DocumentRepository) CreateShareLink(ctx context.Context, documentID int64, input DocumentLinkInput) (models.DocumentShareLink, error) {
 	var link models.DocumentShareLink
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -35,51 +50,85 @@ func (r *DocumentRepository) CreateShareLink(ctx context.Context, documentID int
 	if err != nil {
 		return link, err
 	}
-	if (doc.AuthorNickname != "" && doc.OwnerID == nil) ||
-		(doc.PublishedAt == nil && (doc.WasPublished || edition == models.DocumentEditionPublished)) {
+	if !input.MayEdit(doc) {
+		return link, ErrDocumentLinkForbidden
+	}
+	if input.Edition == models.DocumentEditionDraft &&
+		(input.DraftRevision == nil || *input.DraftRevision != *doc.DraftRevision) {
+		return link, ErrDocumentDraftChanged
+	}
+	if doc.PublishedAt == nil && (doc.WasPublished || input.Edition == models.DocumentEditionPublished) {
 		return link, ErrDocumentLinkUnavailable
 	}
 
-	// Заменить можно только ссылку, которую пользователь видел при подтверждении.
-	// Обычное создание освобождает место только после истечения срока.
-	result, err := tx.Exec(ctx, `
-		DELETE FROM document_share_links
-		WHERE document_id = $1 AND edition = $2
-		AND (($3::bigint IS NULL AND expires_at <= now()) OR (id = $3 AND expires_at > now()))`,
-		documentID, edition, replaceID)
-	if err != nil {
+	var now time.Time
+	if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 		return link, err
 	}
-	if replaceID != nil && result.RowsAffected() == 0 {
-		return link, ErrDocumentLinkConflict
+	var activeID int64
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM document_share_links
+		WHERE document_id = $1 AND edition = $2 AND expires_at > $3`,
+		documentID, input.Edition, now).Scan(&activeID)
+	switch {
+	case err == nil:
+		if input.ReplaceID == nil || *input.ReplaceID != activeID {
+			return link, ErrDocumentLinkConflict
+		}
+	case errors.Is(err, pgx.ErrNoRows):
+		if input.ReplaceID != nil {
+			return link, ErrDocumentLinkConflict
+		}
+	default:
+		return link, err
+	}
+
+	if input.Draft != nil {
+		if err := updateLockedDocumentWithCuts(ctx, tx, doc, input.Draft, input.CutIDs, input.PublishedRefs); err != nil {
+			return link, err
+		}
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM document_share_links WHERE document_id = $1 AND edition = $2",
+		documentID, input.Edition); err != nil {
+		return link, err
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO document_share_links (document_id, edition, token_hash)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (document_id, edition) DO NOTHING
-		RETURNING id, edition, expires_at`, documentID, edition, hash).
+		INSERT INTO document_share_links (document_id, edition, token_hash, created_at, expires_at)
+		VALUES ($1, $2, $3, $4, $4::timestamptz + interval '720 hours')
+		RETURNING id, edition, expires_at`, documentID, input.Edition, input.Hash, now).
 		Scan(&link.ID, &link.Edition, &link.ExpiresAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return link, ErrDocumentLinkConflict
-	}
 	if err != nil {
 		return link, err
 	}
-	return link, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return link, err
+	}
+	if input.Draft != nil {
+		*input.Draft = *doc
+	}
+	return link, nil
 }
 
-func (r *DocumentRepository) RevokeShareLink(ctx context.Context, documentID, linkID int64) error {
+func (r *DocumentRepository) RevokeShareLink(ctx context.Context, documentID, linkID int64, mayEdit func(*models.Document) bool) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := lockedAnnotationDocument(ctx, tx, documentID); err != nil {
+	doc, err := lockedAnnotationDocument(ctx, tx, documentID)
+	if err != nil {
+		return err
+	}
+	if !mayEdit(doc) {
+		return ErrDocumentLinkForbidden
+	}
+	var now time.Time
+	if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 		return err
 	}
 	result, err := tx.Exec(ctx, `
-		DELETE FROM document_share_links WHERE document_id = $1 AND id = $2 AND expires_at > now()`,
-		documentID, linkID)
+		DELETE FROM document_share_links WHERE document_id = $1 AND id = $2 AND expires_at > $3`,
+		documentID, linkID, now)
 	if err != nil {
 		return err
 	}

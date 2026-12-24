@@ -19,8 +19,6 @@ export interface SharedDocumentData {
   html_content: string;
 }
 
-export const sharedDocumentPath = '/shared/article';
-
 export async function readSharedDocument(
   key: string,
   signal: AbortSignal,

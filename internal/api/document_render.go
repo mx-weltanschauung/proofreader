@@ -341,8 +341,8 @@ func maskCutPlaceholders(body, nonce string) (masked string, ids []int64) {
 // а <div> внутри <p> закрывает абзац по правилам разбора HTML и рвёт вёрстку.
 // Группы вокруг необязательны — если парсер абзаца не поставил, они просто не
 // находят совпадения и ничего лишнего не съедают.
-func cutSlotPattern(token string) *regexp.Regexp {
-	return regexp.MustCompile(`(?s)(?:<p>\s*)?` + regexp.QuoteMeta(token) + `(?:\s*</p>)?`)
+func cutSlotPattern(nonce string) *regexp.Regexp {
+	return regexp.MustCompile(`(?:<p>\s*)?cutslot` + regexp.QuoteMeta(nonce) + `x([0-9]+)z(?:\s*</p>)?`)
 }
 
 // cutPlaceholderIDs отдаёт id вклеек в порядке их появления в теле — тех,
@@ -411,25 +411,33 @@ func assembleDocument(
 		{PageNumber: 0, Content: masked},
 	})
 
-	out := authorHTML[0]
-	for i, id := range ids {
-		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
-		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], options.archive, !options.archive && !options.fullCuts)
+	html := authorHTML[0]
+	var out strings.Builder
+	end := 0
+	if len(ids) > 0 {
+		for _, match := range cutSlotPattern(nonce).FindAllStringSubmatchIndex(html, -1) {
+			i, err := strconv.Atoi(html[match[2]:match[3]])
+			if err != nil || i >= len(ids) {
+				continue
+			}
+			out.WriteString(html[end:match[0]])
+			id := ids[i]
+			if cut := byID[id]; cut != nil {
+				out.WriteString(renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], options.archive, !options.archive && !options.fullCuts))
+			} else {
+				out.WriteString(`<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`)
+			}
+			end = match[1]
 		}
-		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
-		// пропускает проверка (задача 9), но рендер обязан не молчать.
-		//
-		// ReplaceAllLiteralString, а не ReplaceAllString: в блоке вклейки
-		// живёт корпусный текст, и `$1` в нём иначе истолковался бы ссылкой
-		// на группу и съел бы кусок вёрстки.
-		out = cutSlotPattern(cutSlotToken(nonce, i)).ReplaceAllLiteralString(out, block)
 	}
+	out.WriteString(html[end:])
 
 	if notes := markdown.RenderNotesWith(authorNotes, markdown.NotesOptions{}); notes != "" {
-		out += `<section class="document-author-notes"><h2>Примечания автора</h2>` + notes + `</section>`
+		out.WriteString(`<section class="document-author-notes"><h2>Примечания автора</h2>`)
+		out.WriteString(notes)
+		out.WriteString(`</section>`)
 	}
-	return out
+	return out.String()
 }
 
 // renderCutState печатает вклейку по её состоянию. Три состояния не должны

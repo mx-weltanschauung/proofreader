@@ -318,6 +318,7 @@ var routeAccess = map[string]access{
 	"POST /api/feedback":                                        accessPublic,
 	"POST /api/shared-document/view":                            accessPublic,
 	"GET /api/document-links/{documentId}":                      accessReader,
+	"POST /api/document-links/{documentId}/draft":               accessReader,
 	"POST /api/document-links/{documentId}":                     accessReader,
 	"DELETE /api/document-links/{documentId}/{linkId}":          accessReader,
 	"GET /api/documents":                                        accessPublic,

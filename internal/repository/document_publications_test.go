@@ -190,7 +190,7 @@ func TestDocumentPublicationHistory(t *testing.T) {
 		t.Fatal("сохранённая пара изменилась после пятой версии")
 	}
 	get("/view/versions/5", "", 200)
-	live = send("POST", "/unpublish", owner, "", 200)
+	live = send("POST", "/unpublish", owner, expected(*readTestDraft(t, repo, doc.ID)), 200)
 	for _, actor := range []string{"", owner, editor} {
 		get("/view/versions", actor, 410)
 		get("/view/versions/4", actor, 410)

@@ -30,6 +30,7 @@ import './DocumentView.css';
 interface DocumentViewData {
   id: number;
   edition?: 'published' | 'draft';
+  draft_revision?: number;
   publication_revision?: number;
   version?: string;
   render_token?: string;
@@ -411,7 +412,7 @@ function DocumentReading({
               />
             )}
             {editable && (!document.was_published || document.published_at) ? (
-              <DocumentShare key={document.id} article={document} />
+              <DocumentShare key={`${document.id}:${document.edition}`} article={document} />
             ) : (
               document.published_at && (
                 <ShareButton

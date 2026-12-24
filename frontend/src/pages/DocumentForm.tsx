@@ -2,28 +2,58 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { documentsApi } from '../services/api';
+import { authApi, documentLinksApi, documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { CutPicker } from '../components/CutPicker';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorCode, apiErrorMessage, apiErrorStatus } from '../utils/apiError';
+import { MarkdownDiff } from '../components/MarkdownDiff';
+import { readSessionToken } from '../services/session';
 import { DocumentShare } from '../components/DocumentShare';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
-import { joinPathFor } from '../utils/returnUrl';
+import { joinPathFor, loginPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
-import { documentPath } from '../utils/documentPaths';
+import { documentEditPath, documentPath } from '../utils/documentPaths';
 import type { Document } from '../types';
 import './DocumentForm.css';
 
 export function DocumentForm() {
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
-  return <DocumentEditor key={JSON.stringify([nickname, slug])} nickname={nickname} slug={slug} />;
+  const location = useLocation();
+  const [created, setCreated] = useState<{ path: string; editorKey: string }>();
+  const path = slug ? documentEditPath({ slug, author_nickname: nickname }) : undefined;
+  const key = path && created?.path === path ? created.editorKey : (path ?? location.key);
+  return (
+    <DocumentEditor
+      key={key}
+      nickname={nickname}
+      slug={slug}
+      onCreateForSharing={(savedPath) => setCreated({ path: savedPath, editorKey: key })}
+    />
+  );
 }
 
-function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }) {
+function DocumentEditor({
+  nickname,
+  slug,
+  onCreateForSharing,
+}: {
+  nickname?: string;
+  slug?: string;
+  onCreateForSharing: (path: string) => void;
+}) {
   const { t } = useTranslation('articles');
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, user } = useAuth();
+  const { user, token } = useAuth();
+  const [editor] = useState(user);
+  const verifiedSession = useRef(token);
+  const loadedPath = useRef<string>();
+  const actionInProgress = useRef(false);
+  const [sessionFailure, setSessionFailure] = useState<'expired' | 'differentAccount'>();
+  const [publicationSignal, setPublicationSignal] = useState(0);
+  const [latest, setLatest] = useState<Document>();
+  const [needsDraftCheck, setNeedsDraftCheck] = useState(false);
+  const [unknownCreation, setUnknownCreation] = useState(false);
   const [title, setTitle] = useState('');
   const [createNewVersion, setCreateNewVersion] = useState(true);
   const [changeNote, setChangeNote] = useState('');
@@ -63,66 +93,195 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
 
   useEffect(() => {
     if (!slug) return;
+    const path = documentEditPath({ slug, author_nickname: nickname });
+    if (loadedPath.current === path) return;
+    let active = true;
 
     const loadDocument = async () => {
       try {
         const response = await documentsApi.get({ nickname, slug });
+        if (!active) return;
+        loadedPath.current = path;
         setDoc(response.data);
         setTitle(response.data.title);
         setCreateNewVersion(response.data.create_new_version ?? true);
         setChangeNote(response.data.change_note ?? '');
         setMarkdownContent(response.data.markdown_content);
       } catch (err: unknown) {
-        setFailure({ cause: err, key: 'loadFailed' });
+        if (active) setFailure({ cause: err, key: 'loadFailed' });
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
     // поэтому промис здесь честно отбрасывается, а не проглатывается.
     void loadDocument();
+    return () => {
+      active = false;
+    };
   }, [nickname, slug]);
 
-  const saveDraft = async () => {
-    if (isSaving || isReviewActionPending || (createsVersion && noteLength > 300)) return;
-    if (!title.trim()) {
-      setFailure({ key: 'form.needTitle' });
-      return;
-    }
+  const sessionExpired = () => {
+    verifiedSession.current = null;
+    setSessionFailure('expired');
+  };
 
+  const getSession = async () => {
+    const currentToken = readSessionToken();
+    if (!editor || !currentToken) {
+      sessionExpired();
+      return null;
+    }
+    if (currentToken !== verifiedSession.current) {
+      try {
+        const { data: currentUser } = await authApi.me(currentToken);
+        if (
+          currentUser.id !== editor.id ||
+          currentUser.role !== editor.role ||
+          (doc && !canEditDocument(currentUser, doc))
+        ) {
+          setSessionFailure('differentAccount');
+          return null;
+        }
+      } catch {
+        sessionExpired();
+        return null;
+      }
+    }
+    verifiedSession.current = currentToken;
+    setSessionFailure(undefined);
+    return currentToken;
+  };
+
+  const draftInput = () => ({
+    title,
+    markdown_content: markdownContent,
+    ...(doc?.draft_revision !== undefined && {
+      draft_revision: doc.draft_revision,
+      create_new_version: createsVersion,
+      ...(createsVersion && { change_note: changeNote.trim() }),
+    }),
+    ...(!doc && changeNote.trim() && { change_note: changeNote.trim() }),
+  });
+
+  const acceptSavedDraft = (saved: Document) => {
+    setDoc(saved);
+    setTitle(saved.title);
+    setCreateNewVersion(saved.create_new_version ?? true);
+    setChangeNote(saved.change_note ?? '');
+    toast.success(t('form.draftSaved'));
+    if (doc?.review_status === 'на_рассмотрении' && saved.review_status !== 'на_рассмотрении') {
+      setNotice('form.changed');
+    }
+  };
+
+  const checkDraft = async (
+    session: string,
+    base: Pick<Document, 'id' | 'slug' | 'author_nickname' | 'draft_revision'>,
+  ) => {
+    setNeedsDraftCheck(true);
+    try {
+      const { data: current } = await documentsApi.get(
+        { slug: base.slug, nickname: base.author_nickname },
+        session,
+      );
+      if (!canEditDocument(editor, current) || current.id !== base.id) {
+        setFailure({ key: 'form.ownerOnly' });
+        return;
+      }
+      if (current.draft_revision !== base.draft_revision) {
+        setLatest(current);
+      } else {
+        setNeedsDraftCheck(false);
+      }
+    } catch (cause) {
+      if (apiErrorStatus(cause) === 401) sessionExpired();
+      setFailure({ cause, key: 'form.checkFailed' });
+    }
+  };
+
+  const resolveDraft = (takeServer: boolean) => {
+    if (!latest) return;
+    setDoc(latest);
+    if (takeServer) {
+      setTitle(latest.title);
+      setMarkdownContent(latest.markdown_content);
+      setCreateNewVersion(latest.create_new_version ?? true);
+      setChangeNote(latest.change_note ?? '');
+    }
+    setLatest(undefined);
+    setNeedsDraftCheck(false);
+    setFailure(undefined);
+  };
+
+  const canSave =
+    !needsDraftCheck &&
+    !unknownCreation &&
+    Boolean(title.trim()) &&
+    (!createsVersion || noteLength <= 300) &&
+    (!slug || !!doc);
+
+  const saveDraft = async (sharingSession?: string) => {
+    if (!canSave || actionInProgress.current) return;
+    actionInProgress.current = true;
     setFailure(undefined);
     setNotice('');
     setIsSaving(true);
-    const wasQueued = doc?.review_status === 'на_рассмотрении';
+    let session: string | null = null;
     try {
-      const payload = { title, markdown_content: markdownContent };
+      session = sharingSession ?? (await getSession());
+      if (!session) return;
       const response = savedSlug
         ? await documentsApi.update(
             { nickname: savedNickname, slug: savedSlug },
-            {
-              ...payload,
-              ...(doc?.draft_revision !== undefined && {
-                draft_revision: doc.draft_revision,
-                create_new_version: createsVersion,
-                ...(createsVersion && { change_note: changeNote.trim() }),
-              }),
-            },
+            draftInput(),
+            session,
           )
-        : await documentsApi.create({
-            ...payload,
-            ...(changeNote.trim() && { change_note: changeNote.trim() }),
-          });
-      setDoc(response.data);
-      setTitle((current) => (current === title ? response.data.title : current));
-      toast.success(t('form.draftSaved'));
-      if (wasQueued && response.data.review_status !== 'на_рассмотрении') {
-        setNotice('form.changed');
+        : await documentsApi.create(draftInput(), session);
+      const saved = response.data;
+      acceptSavedDraft(saved);
+      if (!savedSlug && sharingSession) {
+        const path = documentEditPath(saved);
+        loadedPath.current = path;
+        onCreateForSharing(path);
+        navigate(path, { replace: true });
       }
-      return response.data;
-    } catch (err: unknown) {
-      setFailure({ cause: err, key: isEdit ? 'form.saveFailed' : 'form.createFailed' });
+      return saved;
+    } catch (cause) {
+      const status = apiErrorStatus(cause);
+      if (status === 401) {
+        sessionExpired();
+      } else if (status === undefined || status >= 500) {
+        setFailure({ key: 'form.unknownSave' });
+        if (doc && session) await checkDraft(session, doc);
+        if (!savedSlug) setUnknownCreation(true);
+      } else {
+        setFailure(
+          apiErrorCode(cause) === 'document.draft_conflict'
+            ? { key: 'form.draftChanged' }
+            : { cause, key: isEdit ? 'form.saveFailed' : 'form.createFailed' },
+        );
+        if (doc && session && status === 409) await checkDraft(session, doc);
+      }
     } finally {
+      actionInProgress.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const saveAndShare = async (replaceID: number | undefined, session: string) => {
+    if (!doc || !canSave || actionInProgress.current) throw new Error('Draft unavailable');
+    actionInProgress.current = true;
+    setIsSaving(true);
+    setFailure(undefined);
+    setNotice('');
+    try {
+      const { data } = await documentLinksApi.saveDraft(doc.id, draftInput(), replaceID, session);
+      acceptSavedDraft(data.document);
+      return data.link;
+    } finally {
+      actionInProgress.current = false;
       setIsSaving(false);
     }
   };
@@ -137,49 +296,55 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
     }
   };
 
-  const handleSubmitForReview = async () => {
-    if (!savedSlug || dirty || isSaving || isReviewActionPending) return;
+  const handleReviewAction = async (unpublish: boolean) => {
+    if (!savedSlug || !doc || (!unpublish && dirty) || needsDraftCheck || actionInProgress.current)
+      return;
+    actionInProgress.current = true;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
+    let session: string | null = null;
     try {
+      session = await getSession();
+      if (!session) return;
       const key = { nickname: savedNickname, slug: savedSlug };
-      const response = await (doc?.draft_revision === undefined
-        ? documentsApi.submit(key)
-        : documentsApi.submit(key, doc.draft_revision));
-      setDoc(response.data);
-      if (response.data.review_status !== 'на_рассмотрении') {
-        setCreateNewVersion(true);
-        setChangeNote('');
+      const action = unpublish ? documentsApi.unpublish : documentsApi.submit;
+      const { data: saved } = await action(key, doc.draft_revision, session);
+      const published = !unpublish && saved.review_status !== 'на_рассмотрении';
+      if (published) setPublicationSignal((n) => n + 1);
+      if (
+        saved.title !== doc.title ||
+        saved.markdown_content !== doc.markdown_content ||
+        (doc.draft_revision !== undefined && saved.draft_revision !== doc.draft_revision + 1)
+      ) {
+        setNeedsDraftCheck(true);
+        setLatest(saved);
+        return;
       }
+      setDoc(saved);
+      if (unpublish || published) setCreateNewVersion(true);
+      if (published) setChangeNote('');
       toast.success(
-        response.data.review_status === 'на_рассмотрении'
-          ? t('form.submitted')
-          : t('form.published'),
+        t(unpublish ? 'form.unpublished' : published ? 'form.published' : 'form.submitted'),
       );
-    } catch (err: unknown) {
-      setFailure({ cause: err, key: editorial ? 'form.publishFailed' : 'form.submitFailed' });
+    } catch (cause) {
+      if (apiErrorStatus(cause) === 401) {
+        sessionExpired();
+      } else {
+        const key = unpublish
+          ? 'form.unpublishFailed'
+          : editorial
+            ? 'form.publishFailed'
+            : 'form.submitFailed';
+        setFailure(
+          apiErrorCode(cause) === 'document.draft_conflict'
+            ? { key: 'form.draftChanged' }
+            : { cause, key },
+        );
+        if (session && apiErrorStatus(cause) === 409) await checkDraft(session, doc);
+      }
     } finally {
-      setIsReviewActionPending(false);
-    }
-  };
-
-  const handleUnpublish = async () => {
-    if (!savedSlug) return;
-    setFailure(undefined);
-    setNotice('');
-    setIsReviewActionPending(true);
-    try {
-      const response = await documentsApi.unpublish({ nickname: savedNickname, slug: savedSlug });
-      // Полоса состояния (documentStateLabel) сама скажет «Разбор снят с
-      // публикации» для нового doc — отдельное уведомление тут было бы
-      // дублем тех же слов.
-      setDoc(response.data);
-      setCreateNewVersion(true);
-      toast.success(t('form.unpublished'));
-    } catch (err: unknown) {
-      setFailure({ cause: err, key: 'form.unpublishFailed' });
-    } finally {
+      actionInProgress.current = false;
       setIsReviewActionPending(false);
     }
   };
@@ -205,7 +370,7 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
   // Форма открыта любому вошедшему — mayEditDocument на сервере решает по
   // нику-снимку, не по роли (задача 11). Гостю показываем приглашение
   // записаться, тем же приёмом, что CollectionForm.tsx.
-  if (!isAuthenticated) {
+  if (!editor) {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
@@ -234,7 +399,7 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
   // вошедшему показывали и поле заглавия, и редактор, и подборщик вклеек, а
   // отказ прилетал уже по нажатии «Сохранить»: серверные пути были закрыты,
   // неверен был набор предложенных кнопок.
-  if (isEdit && doc && !canEditDocument(user, doc)) {
+  if (isEdit && doc && !canEditDocument(editor, doc)) {
     return (
       <div className="document-form-container">
         <Link to="/documents" className="back-link">
@@ -255,9 +420,25 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
 
   // Кнопка отправки на проверку не показывается, пока разбор уже стоит в
   // очереди — второй раз отправлять там нечего.
-  const editorial = doc?.author_nickname === '' && user?.role !== 'reader';
+  const editorial = doc?.author_nickname === '' && editor?.role !== 'reader';
   const showSubmitForReview = isEdit && doc && doc.review_status !== 'на_рассмотрении';
   const showUnpublish = isEdit && doc && !!doc.published_at;
+
+  const recovery = sessionFailure && (
+    <p role="status">
+      {t(`form.session.${sessionFailure}`)}{' '}
+      <Link
+        to={(editor.role === 'reader' ? joinPathFor : loginPathFor)(
+          location.pathname,
+          location.search,
+        )}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t('form.session.signInAgain')}
+      </Link>
+    </p>
+  );
 
   return (
     <div className="document-form-container">
@@ -277,7 +458,53 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
       )}
 
       {notice && <div className="document-form-notice">{t(notice)}</div>}
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message" role="alert">
+          {error}
+        </div>
+      )}
+      {recovery}
+      {unknownCreation && (
+        <Link to="/mine" target="_blank" rel="noopener noreferrer">
+          {t('form.checkMine')}
+        </Link>
+      )}
+      {needsDraftCheck && !latest && doc && (
+        <button
+          type="button"
+          disabled={isSaving || isReviewActionPending}
+          onClick={async () => {
+            const session = await getSession();
+            if (session) await checkDraft(session, doc);
+          }}
+        >
+          {t('form.checkDraft')}
+        </button>
+      )}
+      {latest && (
+        <section className="document-form-notice" aria-label={t('form.draftChanged')}>
+          <h2>{t('form.draftChanged')}</h2>
+          <p>{t('form.compareDrafts')}</p>
+          <MarkdownDiff before={latest.title} after={title} />
+          <MarkdownDiff before={latest.markdown_content} after={markdownContent} />
+          <p>
+            {t('form.serverVersion', {
+              version: t(
+                latest.create_new_version !== false
+                  ? 'form.publishNewVersion'
+                  : 'form.publishCorrection',
+              ),
+              note: latest.change_note || '—',
+            })}
+          </p>
+          <button type="button" onClick={() => resolveDraft(false)}>
+            {t('form.keepMyDraft')}
+          </button>
+          <button type="button" onClick={() => resolveDraft(true)}>
+            {t('form.takeServerDraft')}
+          </button>
+        </section>
+      )}
 
       {doc && (showSubmitForReview || showUnpublish) && (
         <div className="document-form-review-actions">
@@ -285,8 +512,8 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
             <button
               type="button"
               className="submit-button"
-              disabled={isReviewActionPending || isSaving || dirty}
-              onClick={() => void handleSubmitForReview()}
+              disabled={isReviewActionPending || isSaving || dirty || needsDraftCheck}
+              onClick={() => void handleReviewAction(false)}
             >
               {isReviewActionPending
                 ? editorial
@@ -304,8 +531,8 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
             <button
               type="button"
               className="cancel-button"
-              disabled={isReviewActionPending}
-              onClick={() => void handleUnpublish()}
+              disabled={isReviewActionPending || isSaving || needsDraftCheck}
+              onClick={() => void handleReviewAction(true)}
             >
               {isReviewActionPending ? t('form.unpublishing') : t('form.unpublish')}
             </button>
@@ -418,21 +645,29 @@ function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }
           {(!slug || doc) && (!doc?.was_published || doc.published_at) && (
             <DocumentShare
               article={doc ?? undefined}
-              disabled={isSaving || isReviewActionPending || (!doc && !title.trim())}
+              disabled={
+                isSaving ||
+                isReviewActionPending ||
+                needsDraftCheck ||
+                unknownCreation ||
+                (!doc && !canSave)
+              }
               draftNeedsSave={!doc || dirty}
+              draftSaveDisabled={!canSave}
               queuedDraft={doc?.review_status === 'на_рассмотрении'}
-              saveDraft={saveDraft}
+              createDraft={saveDraft}
+              saveAndShare={saveAndShare}
+              getSession={getSession}
+              onCheckDraft={checkDraft}
+              onSessionExpired={sessionExpired}
+              recovery={recovery}
+              publicationSignal={publicationSignal}
             />
           )}
           <button
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={
-              isSaving ||
-              isReviewActionPending ||
-              !title.trim() ||
-              (createsVersion && noteLength > 300)
-            }
+            disabled={isSaving || isReviewActionPending || !canSave}
             className="submit-button"
           >
             {isSaving

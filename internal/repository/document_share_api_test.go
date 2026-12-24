@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"proofreader/internal/models"
 	"proofreader/internal/repository"
 )
@@ -27,9 +29,12 @@ func shareLinksPath(documentID int64) string {
 	return fmt.Sprintf("/api/document-links/%d", documentID)
 }
 
-func createTestShare(t *testing.T, h http.Handler, id int64, token, edition string, replace int64) createdShare {
+func createTestShare(t *testing.T, h http.Handler, docs *repository.DocumentRepository, id int64, token, edition string, replace int64) createdShare {
 	t.Helper()
 	payload := map[string]any{"edition": edition}
+	if edition == "draft" {
+		payload["draft_revision"] = readTestDraft(t, docs, id).DraftRevision
+	}
 	if replace != 0 {
 		payload["replace_id"] = replace
 	}
@@ -44,6 +49,15 @@ func createTestShare(t *testing.T, h http.Handler, id int64, token, edition stri
 		t.Fatalf("создание ссылки на %s: код %d, ошибка ответа %v", edition, res.code, err)
 	}
 	return link
+}
+
+func readTestDraft(t *testing.T, docs *repository.DocumentRepository, id int64) *models.Document {
+	t.Helper()
+	doc, err := docs.GetByID(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }
 
 func readTestShare(t *testing.T, h http.Handler, key, token string) sweepResponse {
@@ -143,7 +157,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		}
 	}
 
-	draft := createTestShare(t, router, doc.ID, owner, "draft", 0)
+	draft := createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
 	assertRead(draft, doc.Title, doc.MarkdownContent, "")
 	assertOrdinary("", "", 404, "")
 	assertOrdinary(staff, "", 404, "")
@@ -188,13 +202,13 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	if history.code != 200 {
 		t.Fatalf("история публикаций: %+v", history)
 	}
-	published := createTestShare(t, router, doc.ID, owner, "published", 0)
+	published := createTestShare(t, router, docs, doc.ID, owner, "published", 0)
 	pubTitle, pubText := doc.Title, doc.MarkdownContent
 	doc.Title, doc.MarkdownContent = "Новое заглавие черновика", "Новый текст черновика"
 	if err := docs.Update(ctx, doc); err != nil {
 		t.Fatal(err)
 	}
-	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
+	draft = createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
 	assertRead(published, pubTitle, pubText, doc.MarkdownContent)
 	assertRead(draft, doc.Title, doc.MarkdownContent, pubText)
 	assertOrdinary("", "", 200, pubTitle)
@@ -206,17 +220,18 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	}
 	assertRead(draft, doc.Title, doc.MarkdownContent, pubText)
 	assertRead(published, pubTitle, pubText, doc.MarkdownContent)
-	if res := sweepSend(t, router, "POST", linkPath, owner, `{"edition":"draft"}`); res.code != 409 {
+	revision := *readTestDraft(t, docs, doc.ID).DraftRevision
+	if res := sweepSend(t, router, "POST", linkPath, owner, fmt.Sprintf(`{"edition":"draft","draft_revision":%d}`, revision)); res.code != 409 {
 		t.Fatalf("повторное создание: %+v", res)
 	}
-	replacement := createTestShare(t, router, doc.ID, owner, "draft", draft.ID)
+	replacement := createTestShare(t, router, docs, doc.ID, owner, "draft", draft.ID)
 	if replacement.ID == draft.ID || replacement.Key == draft.Key {
 		t.Fatal("замена оставила старую ссылку")
 	}
 	assertInvalid(draft)
 	for _, request := range []struct{ method, path, body string }{
 		{"DELETE", fmt.Sprintf("%s/%d", linkPath, draft.ID), ""},
-		{"POST", linkPath, fmt.Sprintf(`{"edition":"draft","replace_id":%d}`, draft.ID)},
+		{"POST", linkPath, fmt.Sprintf(`{"edition":"draft","replace_id":%d,"draft_revision":%d}`, draft.ID, revision)},
 	} {
 		if res := sweepSend(t, router, request.method, request.path, owner, request.body); res.code != 409 {
 			t.Fatalf("устаревшая вкладка: %+v", res)
@@ -232,24 +247,24 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		t.Fatalf("ссылки изменили историю публикаций: %+v", current)
 	}
 
-	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
+	draft = createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
 	if _, err := pool.Exec(ctx, "UPDATE document_share_links SET expires_at = now() WHERE id = $1", draft.ID); err != nil {
 		t.Fatal(err)
 	}
 	assertInvalid(draft)
-	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
+	draft = createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
 
 	review("submit", owner)
 	review("approve", staff)
 	assertInvalid(draft)
 	assertRead(published, doc.Title, doc.MarkdownContent, pubText)
-	draft = createTestShare(t, router, doc.ID, owner, "draft", 0)
+	draft = createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
 	review("unpublish", staff)
 	assertInvalid(draft)
 	assertInvalid(published)
 	assertOrdinary("", "", 410, "")
 	for _, edition := range []string{"draft", "published"} {
-		if res := sweepSend(t, router, "POST", linkPath, owner, fmt.Sprintf(`{"edition":%q}`, edition)); res.code != 409 {
+		if res := sweepSend(t, router, "POST", linkPath, owner, fmt.Sprintf(`{"edition":%q,"draft_revision":%d}`, edition, *readTestDraft(t, docs, doc.ID).DraftRevision)); res.code != 409 {
 			t.Fatalf("поделиться снятой статьёй: %+v", res)
 		}
 	}
@@ -270,7 +285,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 			if err := docs.Create(ctx, post); err != nil {
 				t.Fatal(err)
 			}
-			link := createTestShare(t, router, post.ID, token, "draft", 0)
+			link := createTestShare(t, router, docs, post.ID, token, "draft", 0)
 			if err := deleteAccount.do(ctx, u.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -286,7 +301,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		})
 	}
 
-	finished := createTestShare(t, router, doc.ID, owner, "published", 0)
+	finished := createTestShare(t, router, docs, doc.ID, owner, "published", 0)
 	var logs bytes.Buffer
 	prev := log.Writer()
 	log.SetOutput(&logs)
@@ -339,7 +354,7 @@ func TestSharedDocumentRendersOnlyItsCutsAtFullLength(t *testing.T) {
 	if err := docs.Update(ctx, doc); err != nil {
 		t.Fatal(err)
 	}
-	oldDraft := createTestShare(t, router, doc.ID, staff, "draft", 0)
+	oldDraft := createTestShare(t, router, docs, doc.ID, staff, "draft", 0)
 	if err := docs.PublishOwn(ctx, doc.ID, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -367,8 +382,8 @@ func TestSharedDocumentRendersOnlyItsCutsAtFullLength(t *testing.T) {
 			t.Fatalf("догрузка вклейки из другой редакции: %d", res.code)
 		}
 	}
-	published := createTestShare(t, router, doc.ID, staff, "published", 0)
-	draft := createTestShare(t, router, doc.ID, staff, "draft", 0)
+	published := createTestShare(t, router, docs, doc.ID, staff, "published", 0)
+	draft := createTestShare(t, router, docs, doc.ID, staff, "draft", 0)
 	for _, token := range []string{"", staff} {
 		res := readTestShare(t, router, published.Key, token)
 		if res.code != 200 || strings.Count(res.text, "Published ending.") != 2 ||
@@ -381,5 +396,299 @@ func TestSharedDocumentRendersOnlyItsCutsAtFullLength(t *testing.T) {
 		if res.code != 200 || !strings.Contains(res.text, "Draft note.") || strings.Contains(res.text, "Published ending.") {
 			t.Fatalf("вклейки черновика: %+v", res)
 		}
+	}
+}
+
+func TestSaveDraftAndShareIsAtomic(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	ctx := context.Background()
+	docs := repository.NewDocumentRepository(pool)
+	nick := "linkauthor"
+	author := &models.User{Role: models.RoleReader, Nickname: &nick}
+	if err := pool.QueryRow(ctx, "INSERT INTO users (role, nickname, password_hash) VALUES ($1, $2, 'fixture') RETURNING id",
+		author.Role, nick).Scan(&author.ID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := service.GenerateToken(author)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &models.Document{Title: "Old title", MarkdownContent: "Old draft", Slug: "draft", OwnerID: &author.ID, AuthorNickname: nick}
+	if err := docs.Create(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	article := "/api/documents/linkauthor/draft"
+	path := shareLinksPath(doc.ID)
+	submit := sweepSend(t, router, "POST", article+"/submit", token, `{"draft_revision":0}`)
+	if submit.code != 200 {
+		t.Fatal(submit)
+	}
+	base := readTestDraft(t, docs, doc.ID)
+	original := createTestShare(t, router, docs, doc.ID, token, "draft", 0)
+	draft := func(replace *int64, markdown string) sweepResponse {
+		input, err := json.Marshal(map[string]any{
+			"title": "New title", "markdown_content": markdown, "draft_revision": base.DraftRevision,
+			"create_new_version": true, "change_note": "New draft note", "replace_id": replace,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sweepSend(t, router, "POST", path+"/draft", token, string(input))
+	}
+	assertUnchanged := func(link createdShare) {
+		t.Helper()
+		current := readTestDraft(t, docs, doc.ID)
+		if current.Title != base.Title || current.MarkdownContent != base.MarkdownContent ||
+			*current.DraftRevision != *base.DraftRevision || current.ReviewStatus != base.ReviewStatus ||
+			current.SubmittedAt == nil || !current.SubmittedAt.Equal(*base.SubmittedAt) ||
+			current.SubmitIPHash != base.SubmitIPHash || current.DraftChangeNote != nil {
+			t.Fatal("declined operation changed the queued draft")
+		}
+		if guest := readTestShare(t, router, link.Key, ""); guest.code != 200 || !strings.Contains(guest.text, base.Title) {
+			t.Fatal("declined operation changed the link's contents")
+		}
+	}
+	replacement := createTestShare(t, router, docs, doc.ID, token, "draft", original.ID)
+	for _, replace := range []*int64{nil, &original.ID} {
+		result := draft(replace, "New draft")
+		if result.code != 409 || !strings.Contains(result.text, "document.link_changed") {
+			t.Fatal(result)
+		}
+		assertUnchanged(replacement)
+	}
+	if result := draft(&replacement.ID, `<cut id="99999">`); result.code != 409 {
+		t.Fatal(result)
+	}
+	assertUnchanged(replacement)
+	// Force the INSERT to fail after the update, garbage collection and DELETE have run.
+	if _, err := pool.Exec(ctx, "ALTER TABLE document_share_links ADD CONSTRAINT test_refuse_new_link CHECK (id = "+fmt.Sprint(replacement.ID)+")"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, "ALTER TABLE document_share_links DROP CONSTRAINT IF EXISTS test_refuse_new_link"); err != nil {
+			t.Error(err)
+		}
+	})
+	if result := draft(&replacement.ID, "New draft"); result.code != 500 {
+		t.Fatal(result)
+	}
+	assertUnchanged(replacement)
+	if _, err := pool.Exec(ctx, "ALTER TABLE document_share_links DROP CONSTRAINT test_refuse_new_link"); err != nil {
+		t.Fatal(err)
+	}
+	// Hold the INSERT after updating the draft. A separate reader must still
+	// see the old link and old draft until the transaction commits.
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION test_pause_share_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			PERFORM pg_advisory_xact_lock(150);
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER test_pause_share_insert BEFORE INSERT ON document_share_links
+		FOR EACH ROW EXECUTE FUNCTION test_pause_share_insert();
+	`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(ctx, "DROP TRIGGER test_pause_share_insert ON document_share_links; DROP FUNCTION test_pause_share_insert()"); err != nil {
+			t.Error(err)
+		}
+	})
+	blocker, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocker.Rollback(ctx) }()
+	if _, err := blocker.Exec(ctx, "SELECT pg_advisory_xact_lock(150)"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan sweepResponse, 1)
+	go func() { done <- draft(&replacement.ID, strings.Repeat("New draft. ", 200)) }()
+	waitForDocumentLinkLock(t, pool, "%INSERT INTO document_share_links%")
+	assertUnchanged(replacement)
+	if err := blocker.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	result := <-done
+	var saved struct {
+		Document models.Document `json:"document"`
+		Link     createdShare    `json:"link"`
+	}
+	if result.code != 200 || json.Unmarshal([]byte(result.text), &saved) != nil ||
+		saved.Document.Title != "New title" || *saved.Document.DraftRevision != *base.DraftRevision+1 ||
+		saved.Document.ReviewStatus != models.DocumentDraft || saved.Document.SubmittedAt != nil {
+		t.Fatal("combined save did not return the committed draft and link")
+	}
+	if readTestShare(t, router, replacement.Key, "").code != 404 {
+		t.Fatal("old link survived the commit")
+	}
+	if guest := readTestShare(t, router, saved.Link.Key, ""); guest.code != 200 || !strings.Contains(guest.text, "New title") {
+		t.Fatal("new link does not show the committed draft")
+	}
+	if retry := draft(&replacement.ID, "Retried draft"); retry.code != 409 || !strings.Contains(retry.text, "document.draft_conflict") {
+		t.Fatal(retry)
+	}
+}
+
+func TestDraftShareAndUnpublishRequireTheViewedRevision(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	ctx := context.Background()
+	docs := repository.NewDocumentRepository(pool)
+	staff, err := service.GenerateToken(&models.User{ID: 1, Role: models.RoleAdministrator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &models.Document{Title: "Initial title", Slug: "revision"}
+	if err := docs.Create(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	path := shareLinksPath(doc.ID)
+	for _, body := range []string{`{"edition":"draft"}`, `{"edition":"draft","draft_revision":-1}`, `{"edition":"draft","draft_revision":"0"}`} {
+		if result := sweepSend(t, router, "POST", path, staff, body); result.code != 400 {
+			t.Fatal(result)
+		}
+	}
+	viewPath := "/api/documents/revision/view"
+	if view := sweepDo(t, router, viewPath, staff); view.code != 200 || !strings.Contains(view.text, `"draft_revision":0`) {
+		t.Fatal(view)
+	}
+	if err := docs.PublishOwn(ctx, doc.ID, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []struct{ path, body string }{
+		{path, `{"edition":"draft","draft_revision":0}`},
+		{"/api/documents/revision/unpublish", `{"draft_revision":0}`},
+	} {
+		if result := sweepSend(t, router, "POST", request.path, staff, request.body); result.code != 409 || !strings.Contains(result.text, "document.draft_conflict") {
+			t.Fatal(result)
+		}
+	}
+	for _, token := range []string{"", staff} {
+		if view := sweepDo(t, router, viewPath+"?edition=published", token); view.code != 200 || strings.Contains(view.text, "draft_revision") {
+			t.Fatal(view)
+		}
+	}
+}
+
+func TestMissingDocumentAnnotationsAndPrivateRouteHeaders(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	staff, err := service.GenerateToken(&models.User{ID: 1, Role: models.RoleAdministrator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"reader-comments", "margin-notes"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			path := "/api/document-annotations/99999/" + route
+			if result := sweepSend(t, router, method, path, staff, "{}"); result.code != 404 {
+				t.Fatalf("%s %s: %+v", method, path, result)
+			}
+		}
+	}
+	for _, request := range []struct {
+		method, path string
+	}{
+		{http.MethodGet, sharedViewPath},
+		{http.MethodOptions, sharedViewPath},
+		{http.MethodPost, "/api/document-links/99999/no-such-route"},
+	} {
+		result := sweepSend(t, router, request.method, request.path, staff, "{}")
+		if result.code != 404 && result.code != 405 {
+			t.Fatal(result)
+		}
+		if result.cacheControl != "no-store" || result.referrerPolicy != "no-referrer" || result.robotsTag != "noindex, nofollow" {
+			t.Fatal(result)
+		}
+	}
+}
+
+func waitForDocumentLinkLock(t *testing.T, pool *pgxpool.Pool, query string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		var waiting bool
+		err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+				AND wait_event_type='Lock' AND query LIKE $1)`, query).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestDocumentShareChecksExpiryAfterTheArticleLock(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	ctx := context.Background()
+	docs := repository.NewDocumentRepository(pool)
+	staff, err := service.GenerateToken(&models.User{ID: 1, Role: models.RoleAdministrator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, action := range []string{"create", "replace", "revoke"} {
+		t.Run(action, func(t *testing.T) {
+			doc := &models.Document{Title: "Draft", Slug: fmt.Sprintf("expiry-%d", i)}
+			if err := docs.Create(ctx, doc); err != nil {
+				t.Fatal(err)
+			}
+			link := createTestShare(t, router, docs, doc.ID, staff, "draft", 0)
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, "SELECT id FROM documents WHERE id=$1 FOR UPDATE", doc.ID); err != nil {
+				t.Fatal(err)
+			}
+			var expires time.Time
+			err = pool.QueryRow(ctx, `UPDATE document_share_links SET expires_at = clock_timestamp() + interval '750 milliseconds'
+				WHERE id = $1 RETURNING expires_at`, link.ID).Scan(&expires)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := shareLinksPath(doc.ID)
+			method, body, want := http.MethodPost, `{"edition":"draft","draft_revision":0}`, 200
+			switch action {
+			case "replace":
+				body = fmt.Sprintf(`{"edition":"draft","draft_revision":0,"replace_id":%d}`, link.ID)
+				want = 409
+			case "revoke":
+				path = fmt.Sprintf("%s/%d", path, link.ID)
+				method, body, want = http.MethodDelete, "", 409
+			}
+			done := make(chan sweepResponse, 1)
+			go func() { done <- sweepSend(t, router, method, path, staff, body) }()
+			waitForDocumentLinkLock(t, pool, "%FROM documents WHERE id=$1 FOR UPDATE%")
+			if _, err := tx.Exec(ctx, "SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp()))))", expires); err != nil {
+				t.Fatal(err)
+			}
+			if list := sweepDo(t, router, shareLinksPath(doc.ID), staff); list.code != 200 || strings.TrimSpace(list.text) != "[]" {
+				t.Fatal(list)
+			}
+			if result := readTestShare(t, router, link.Key, ""); result.code != 404 {
+				t.Fatal(result)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if result := <-done; result.code != want {
+				t.Fatalf("operation after expiry: got %d, want %d", result.code, want)
+			}
+			if action == "create" {
+				var durationOK bool
+				err := pool.QueryRow(ctx, `SELECT created_at >= $2 AND expires_at - created_at = interval '720 hours'
+					FROM document_share_links WHERE document_id = $1`, doc.ID, expires).Scan(&durationOK)
+				if err != nil || !durationOK {
+					t.Fatalf("new link expiry: %v, %v", durationOK, err)
+				}
+			}
+		})
 	}
 }

@@ -1522,7 +1522,7 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 	chPages := func(id int64) string { return vol + "/chapters/" + itoa(id) + "/pages" }
 	const sharedText = "Конец речи соседки"
 	for _, edition := range []string{"draft", "published"} {
-		link := createTestShare(t, router, f.documents[0], f.adminTok, edition, 0)
+		link := createTestShare(t, router, repository.NewDocumentRepository(pool), f.documents[0], f.adminTok, edition, 0)
 		for _, token := range []string{"", f.readerTok, f.editorTok, f.adminTok} {
 			res := readTestShare(t, router, link.Key, token)
 			if res.code != 200 || !strings.Contains(res.text, "Вклейка недоступна") ||

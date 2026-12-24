@@ -1,13 +1,18 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { documentLinksApi } from '../services/api';
 import {
-  sharedDocumentPath,
   type CreatedDocumentLink,
   type DocumentShareLink,
   type ShareEdition,
 } from '../services/documentLinks';
-import { documentPath } from '../utils/documentPaths';
+import { sharedDocumentPath } from '../utils/sharedDocumentPath';
+import { readSessionToken } from '../services/session';
+import { useAuth } from '../hooks/useAuth';
+import { apiErrorCode, apiErrorStatus } from '../utils/apiError';
+import { documentEditPath, documentPath } from '../utils/documentPaths';
 import { ShareButton } from './ShareButton';
 import { FOCUSABLE } from './useDrawerChrome';
 import './DocumentShare.css';
@@ -17,13 +22,24 @@ interface ShareArticle {
   slug: string;
   author_nickname: string;
   published_at: string | null;
+  draft_revision?: number;
 }
 
 interface Props {
   article?: ShareArticle;
   draftNeedsSave?: boolean;
+  draftSaveDisabled?: boolean;
   queuedDraft?: boolean;
-  saveDraft?: () => Promise<ShareArticle | undefined>;
+  createDraft?: (sessionToken: string) => Promise<ShareArticle | undefined>;
+  saveAndShare?: (
+    replaceID: number | undefined,
+    sessionToken: string,
+  ) => Promise<CreatedDocumentLink>;
+  getSession?: () => Promise<string | null>;
+  recovery?: ReactNode;
+  onSessionExpired?: () => void;
+  onCheckDraft?: (sessionToken: string, article: ShareArticle) => Promise<void>;
+  publicationSignal?: number;
   disabled?: boolean;
 }
 
@@ -36,18 +52,30 @@ interface PendingAction {
 export function DocumentShare({
   article,
   draftNeedsSave,
+  draftSaveDisabled,
   queuedDraft,
-  saveDraft,
+  createDraft,
+  saveAndShare,
+  getSession,
+  recovery,
+  onSessionExpired,
+  onCheckDraft,
+  publicationSignal = 0,
   disabled,
 }: Props) {
   const { t, i18n } = useTranslation('articles');
+  const { token } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   const listVersion = useRef(0);
   const address = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const addressId = useId();
   const [open, setOpen] = useState(false);
-  const [listing, setListing] = useState<{ id: number; links?: DocumentShareLink[] }>();
+  const [listing, setListing] = useState<{
+    id: number;
+    publicationSignal: number;
+    links?: DocumentShareLink[];
+  }>();
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState<PendingAction>();
   const [created, setCreated] = useState<CreatedDocumentLink>();
@@ -55,7 +83,19 @@ export function DocumentShare({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const articleId = article?.id;
-  const links = listing?.id === articleId ? listing?.links : undefined;
+  const currentListing =
+    listing?.id === articleId && listing?.publicationSignal === publicationSignal;
+  const links =
+    listing?.id === articleId
+      ? currentListing
+        ? listing?.links
+        : listing?.links?.filter((link) => link.edition === 'published')
+      : undefined;
+  const reload = () => {
+    listVersion.current += 1;
+    setListing(undefined);
+    setRefresh((n) => n + 1);
+  };
 
   useEffect(() => {
     if (!articleId) return;
@@ -63,16 +103,28 @@ export function DocumentShare({
     const version = listVersion.current;
     void documentLinksApi.list(articleId).then(
       ({ data }) => {
-        if (active && version === listVersion.current) setListing({ id: articleId, links: data });
+        if (active && version === listVersion.current)
+          setListing({ id: articleId, publicationSignal, links: data });
       },
       () => {
-        if (active && version === listVersion.current) setListing({ id: articleId });
+        if (active && version === listVersion.current)
+          setListing({ id: articleId, publicationSignal });
       },
     );
     return () => {
       active = false;
     };
-  }, [articleId, refresh]);
+  }, [articleId, publicationSignal, refresh]);
+
+  useEffect(() => {
+    if (!articleId) return;
+    const onFocus = () => {
+      listVersion.current += 1;
+      setRefresh((n) => n + 1);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [articleId]);
 
   useLayoutEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
@@ -94,7 +146,7 @@ export function DocumentShare({
     setCreated(undefined);
     setMessage('');
     setError('');
-    if (articleId) setRefresh((n) => n + 1);
+    if (articleId) reload();
   };
 
   const select = (action: PendingAction) => {
@@ -110,10 +162,16 @@ export function DocumentShare({
     if (!pending || busy) return;
     setBusy(true);
     setError('');
+    let session: string | null = null;
+    let target = article;
     try {
-      let target = article;
-      if (needsSave) {
-        target = await saveDraft?.();
+      session = getSession ? await getSession() : token === readSessionToken() ? token : null;
+      if (!session) {
+        setError('links.sessionExpired');
+        return;
+      }
+      if (!target && needsSave) {
+        target = await createDraft?.(session);
         if (!target) {
           setError('links.saveFailed');
           return;
@@ -122,37 +180,71 @@ export function DocumentShare({
       if (!target) return;
 
       if (pending.kind === 'revoke' && pending.link) {
-        await documentLinksApi.revoke(target.id, pending.link.id);
+        await documentLinksApi.revoke(target.id, pending.link.id, session);
         listVersion.current += 1;
         setListing({
           id: target.id,
+          publicationSignal,
           links: links?.filter((link) => link.id !== pending.link?.id) ?? [],
         });
         setMessage('links.revoked');
       } else {
-        const { data } = await documentLinksApi.create(
-          target.id,
-          pending.edition,
-          pending.link?.id,
-        );
+        const replaceID = pending.link?.id;
+        const data =
+          needsSave && article && saveAndShare
+            ? await saveAndShare(replaceID, session)
+            : (
+                await documentLinksApi.create(
+                  target.id,
+                  pending.edition,
+                  replaceID,
+                  pending.edition === 'draft' ? target.draft_revision : undefined,
+                  session,
+                )
+              ).data;
         const { id, edition, expires_at } = data;
-        const link = { id, edition, expires_at };
         listVersion.current += 1;
         setListing({
           id: target.id,
-          links: [...(links ?? []).filter((item) => item.edition !== link.edition), link],
+          publicationSignal,
+          links: [
+            ...(links ?? []).filter((item) => item.edition !== edition),
+            { id, edition, expires_at },
+          ],
         });
         setCreated(data);
       }
       setPending(undefined);
     } catch (cause) {
-      const status = (cause as { response?: { status?: number } })?.response?.status;
-      if (status === 409) {
-        listVersion.current += 1;
-        setListing(undefined);
-        setRefresh((n) => n + 1);
+      const status = apiErrorStatus(cause);
+      const code = apiErrorCode(cause);
+      if (status === 401) {
+        onSessionExpired?.();
+        setError('links.sessionExpired');
+      } else if (status === 409 || status === undefined || status >= 500) {
+        // The server might have committed before the response was lost.
+        // Reload the list and require a new confirmation against its IDs.
+        reload();
         setPending(undefined);
-        setError('links.conflict');
+        if (code === 'document.draft_conflict' || code === 'document.cuts_changed') {
+          setError('links.draftChanged');
+        } else if (code === 'document.link_unavailable') {
+          setError('links.unavailable');
+        } else {
+          setError(status === 409 ? 'links.conflict' : 'links.unknownResult');
+        }
+        if (
+          session &&
+          target &&
+          onCheckDraft &&
+          (code === 'document.draft_conflict' ||
+            code === 'document.link_unavailable' ||
+            code === 'document.cuts_changed' ||
+            status === undefined ||
+            status >= 500)
+        ) {
+          await onCheckDraft(session, target);
+        }
       } else {
         setError(pending.kind === 'revoke' ? 'links.revokeFailed' : 'links.createFailed');
       }
@@ -173,7 +265,9 @@ export function DocumentShare({
   };
 
   const draft = links?.find((link) => link.edition === 'draft');
-  const editions: ShareEdition[] = article?.published_at ? ['draft', 'published'] : ['draft'];
+  const canShareDraft = !article || article.draft_revision !== undefined;
+  const editions: ShareEdition[] = canShareDraft ? ['draft'] : [];
+  if (article?.published_at) editions.push('published');
   return (
     <>
       <button
@@ -229,6 +323,10 @@ export function DocumentShare({
               </button>
             </div>
             {error && <p role="alert">{t(error)}</p>}
+            {recovery}
+            {error === 'links.draftChanged' && article && !onCheckDraft && (
+              <Link to={documentEditPath(article)}>{t('links.reviewDraft')}</Link>
+            )}
             {message && <p role="status">{t(message)}</p>}
             {created ? (
               <div className="document-share-result">
@@ -275,7 +373,7 @@ export function DocumentShare({
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={busy}
+                    disabled={busy || disabled || (needsSave && draftSaveDisabled)}
                     onClick={() => void confirm()}
                   >
                     {busy
@@ -303,18 +401,11 @@ export function DocumentShare({
               </section>
             ) : (
               <>
-                {articleId && !links ? (
-                  listing?.id === articleId ? (
+                {articleId && (!currentListing || !links) ? (
+                  currentListing && !listing?.links ? (
                     <div>
                       <p role="alert">{t('links.listFailed')}</p>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => {
-                          setListing(undefined);
-                          setRefresh((n) => n + 1);
-                        }}
-                      >
+                      <button type="button" className="btn btn-secondary" onClick={reload}>
                         {t('links.retry')}
                       </button>
                     </div>
@@ -359,6 +450,14 @@ export function DocumentShare({
                       </section>
                     );
                   })
+                )}
+                {!canShareDraft && article?.published_at && (
+                  <Link
+                    onClick={() => dialog.current?.close()}
+                    to={`${documentPath(article)}?edition=draft`}
+                  >
+                    {t('links.openDraft')}
+                  </Link>
                 )}
                 {article?.published_at && (
                   <ShareButton

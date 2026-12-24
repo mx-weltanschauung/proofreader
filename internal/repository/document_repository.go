@@ -265,7 +265,7 @@ func updateDocumentDraft(ctx context.Context, db documentCutDB, document *models
 		    submitted_at = CASE WHEN review_status = $4 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $4 THEN '' ELSE submit_ip_hash END
 		WHERE id = $1
-		RETURNING updated_at, review_status, draft_revision, create_new_version, draft_change_note
+		RETURNING updated_at, review_status, draft_revision, create_new_version, draft_change_note, submitted_at, submit_ip_hash
 	`
 
 	err := db.QueryRow(
@@ -273,7 +273,7 @@ func updateDocumentDraft(ctx context.Context, db documentCutDB, document *models
 		document.ID, document.Title, document.MarkdownContent,
 		models.DocumentPending, models.DocumentDraft, document.CreateNewVersion, document.DraftChangeNote,
 	).Scan(&document.UpdatedAt, &document.ReviewStatus, &document.DraftRevision,
-		&document.CreateNewVersion, &document.DraftChangeNote)
+		&document.CreateNewVersion, &document.DraftChangeNote, &document.SubmittedAt, &document.SubmitIPHash)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -300,20 +300,7 @@ func (r *DocumentRepository) UpdateWithCuts(ctx context.Context, doc *models.Doc
 	if doc.DraftRevision != nil && *doc.DraftRevision != *current.DraftRevision {
 		return ErrDocumentDraftChanged
 	}
-	current.CreateNewVersion, current.DraftChangeNote = doc.CreateNewVersion, doc.DraftChangeNote
-	cuts := &DocumentCutRepository{pool: tx}
-	found, err := cuts.ByIDs(ctx, doc.ID, ids)
-	if err != nil {
-		return err
-	}
-	if len(found) != len(ids) {
-		return ErrDocumentCutReferenced
-	}
-	current.Title, current.MarkdownContent = doc.Title, doc.MarkdownContent
-	if err := updateDocumentDraft(ctx, tx, current); err != nil {
-		return err
-	}
-	if err := cuts.DeleteUnreferenced(ctx, doc.ID, append(ids, refs(current.PublishedMarkdown)...)); err != nil {
+	if err := updateLockedDocumentWithCuts(ctx, tx, current, doc, ids, refs); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -321,6 +308,23 @@ func (r *DocumentRepository) UpdateWithCuts(ctx context.Context, doc *models.Doc
 	}
 	*doc = *current
 	return nil
+}
+
+func updateLockedDocumentWithCuts(ctx context.Context, tx pgx.Tx, current, draft *models.Document, ids []int64, refs func(string) []int64) error {
+	cuts := &DocumentCutRepository{pool: tx}
+	found, err := cuts.ByIDs(ctx, current.ID, ids)
+	if err != nil {
+		return err
+	}
+	if len(found) != len(ids) {
+		return ErrDocumentCutReferenced
+	}
+	current.CreateNewVersion, current.DraftChangeNote = draft.CreateNewVersion, draft.DraftChangeNote
+	current.Title, current.MarkdownContent = draft.Title, draft.MarkdownContent
+	if err := updateDocumentDraft(ctx, tx, current); err != nil {
+		return err
+	}
+	return cuts.DeleteUnreferenced(ctx, current.ID, append(ids, refs(current.PublishedMarkdown)...))
 }
 
 func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cutID int64, refs func(string) []int64) error {
@@ -576,12 +580,30 @@ func (r *DocumentRepository) Reject(
 // строку до правки), поэтому порядок веток не важен; тот же приём и та же
 // оговорка, что в Update выше.
 func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
+	_, err := r.UnpublishDraft(ctx, id, nil)
+	return err
+}
+
+func (r *DocumentRepository) UnpublishDraft(ctx context.Context, id int64, revision *int64) (*models.Document, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	result, err := tx.Exec(ctx, `
+	current, err := lockedAnnotationDocument(ctx, tx, id)
+	if errors.Is(err, ErrDocumentAnnotationMissing) {
+		return nil, fmt.Errorf("document not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if revision != nil && *revision != *current.DraftRevision {
+		return nil, ErrDocumentDraftChanged
+	}
+	if current.PublishedAt == nil {
+		return nil, ErrDocumentNotPublished
+	}
+	err = scanDocument(tx.QueryRow(ctx, `
 		UPDATE documents
 		SET published_at = NULL,
 		    draft_revision = draft_revision + 1,
@@ -589,26 +611,18 @@ func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
 		    review_status = CASE WHEN review_status = $2 THEN $3 ELSE review_status END,
 		    submitted_at = CASE WHEN review_status = $2 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $2 THEN '' ELSE submit_ip_hash END
-		WHERE id = $1 AND published_at IS NOT NULL`,
-		id, models.DocumentPending, models.DocumentDraft)
+		WHERE id = $1
+		RETURNING `+documentColumns, id, models.DocumentPending, models.DocumentDraft), current)
 	if err != nil {
-		return fmt.Errorf("failed to unpublish document: %w", err)
-	}
-	if result.RowsAffected() == 0 {
-		var exists bool
-		existsErr := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1)", id).Scan(&exists)
-		if existsErr != nil {
-			return existsErr
-		}
-		if exists {
-			return ErrDocumentNotPublished
-		}
-		return fmt.Errorf("document not found")
+		return nil, fmt.Errorf("failed to unpublish document: %w", err)
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM document_share_links WHERE document_id = $1", id); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return current, nil
 }
 
 // Delete deletes a document
