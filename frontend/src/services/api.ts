@@ -1,5 +1,11 @@
 import { isSharedDocumentPath } from '../utils/sharedDocumentPath';
-import type { CreatedDocumentLink, DocumentShareLink, ShareEdition } from './documentLinks';
+import type {
+  CreatedDocumentLink,
+  DocumentShareLink,
+  DraftComment,
+  DraftCommentPage,
+  ShareEdition,
+} from './documentLinks';
 import axios from 'axios';
 import { loginPathFor, joinPathFor } from '../utils/returnUrl';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
@@ -499,6 +505,28 @@ function documentApiPath(key: DocumentKey, suffix = ''): string {
     : `/documents/${encodeURIComponent(key.slug)}`;
   return `${base}${suffix}`;
 }
+
+export const draftCommentsApi = {
+  list: (id: number, cursor: number | undefined, sessionToken: string, signal: AbortSignal) =>
+    api.get<DraftCommentPage>(`/document-links/${id}/draft-comments`, {
+      params: { cursor },
+      sessionToken,
+      signal,
+      keepPageOn401: true,
+    }),
+  create: (
+    key: string,
+    draft_tag: string,
+    body: string,
+    sessionToken: string,
+    signal: AbortSignal,
+  ) =>
+    api.post<DraftComment>(
+      '/shared-document/draft-comments',
+      { key, draft_tag, body },
+      { sessionToken, signal, keepPageOn401: true },
+    ),
+};
 
 export const documentLinksApi = {
   list: (id: number) =>

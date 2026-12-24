@@ -202,5 +202,9 @@
   "archive.checksum": "SHA-256 checksum: <value>{{checksum}}</value>",
   "archive.url": "Address for <command>wget</command> and download managers: <value>{{url}}</value>",
   "archive.updates": "The archive is rebuilt as the reading room adds volumes. The filename includes the build date.",
-  "archive.size": "{{value}} MB"
+  "archive.size": "{{value}} MB",
+  "topic.draft-comments": "Draft comments",
+  "draftComments.read": "To discuss an article before publication, choose Share and create a draft link. Anyone with the link can read earlier comments and see who wrote them. The author and anyone who already has draft access, such as a moderator during review, can read the discussion without the link.",
+  "draftComments.write": "Sign in to leave a comment using the link. Authors can read the discussion on the draft page and in the editor. After a draft changes, earlier comments are marked “On a previous draft”.",
+  "draftComments.publish": "Draft comments appear immediately. The published article has its own discussion, where comments are reviewed before they appear."
 }

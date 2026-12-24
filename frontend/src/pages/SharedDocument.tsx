@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DocumentBody } from '../components/DocumentBody';
+import { DraftComments } from '../components/DraftComments';
 import { DocumentToc } from '../components/DocumentToc';
 import { useDocumentSections } from '../hooks/useDocumentSections';
-import { readSharedDocument, type SharedDocumentData } from '../services/documentLinks';
+import {
+  listSharedDraftComments,
+  readSharedDocument,
+  type SharedDocumentData,
+} from '../services/documentLinks';
 import { documentOriginLabel } from '../utils/documentLabels';
 import './DocumentView.css';
 
@@ -21,8 +26,20 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
     attempt: number;
     article?: SharedDocumentData;
     invalid?: boolean;
+    failed?: boolean;
   }>();
-  const article = result?.attempt === attempt ? result.article : undefined;
+  const article = result?.article;
+  const reload = useCallback(() => setAttempt((current) => current + 1), []);
+  const articleRequest = useRef<AbortController>();
+  const invalidate = useCallback(() => {
+    articleRequest.current?.abort();
+    setResult({ attempt: 0, invalid: true });
+  }, []);
+  const loadComments = useCallback(
+    (cursor: number | undefined, signal: AbortSignal) =>
+      listSharedDraftComments(accessKey, cursor, signal),
+    [accessKey],
+  );
   const contentRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, article);
@@ -30,12 +47,14 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
   useEffect(() => {
     if (!accessKey) return;
     const request = new AbortController();
+    articleRequest.current = request;
     void readSharedDocument(accessKey, request.signal).then(
       (article) => {
         if (!request.signal.aborted) setResult({ attempt, article, invalid: !article });
       },
       () => {
-        if (!request.signal.aborted) setResult({ attempt });
+        if (!request.signal.aborted)
+          setResult((current) => ({ attempt, article: current?.article, failed: true }));
       },
     );
     return () => request.abort();
@@ -44,7 +63,7 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
   if (!accessKey || result?.invalid) {
     return <p className="error-state">{t('links.invalid')}</p>;
   }
-  if (result?.attempt !== attempt) {
+  if (result?.attempt !== attempt && !article) {
     return (
       <div className="loading-state" role="status">
         {t('loading')}
@@ -55,7 +74,7 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
     return (
       <div className="error-state">
         <p>{t('links.openFailed')}</p>
-        <button type="button" className="btn btn-secondary" onClick={() => setAttempt(attempt + 1)}>
+        <button type="button" className="btn btn-secondary" onClick={reload}>
           {t('links.retry')}
         </button>
       </div>
@@ -78,12 +97,34 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
             </div>
           </div>
         )}
+        {result?.failed && (
+          <div className="error-state" role="alert">
+            <p>{t('links.openFailed')}</p>
+            <button type="button" className="btn btn-secondary" onClick={reload}>
+              {t('links.retry')}
+            </button>
+          </div>
+        )}
         <header className="document-header">
           <p>{t(`links.edition.${article.edition}`)}</p>
           <h1>{article.title}</h1>
           <p className="document-origin">{documentOriginLabel(article.author_nickname, t)}</p>
         </header>
         <DocumentBody article={article} contentRef={contentRef} preserveFragment />
+        {article.edition === 'draft' && (
+          <DraftComments
+            load={loadComments}
+            version={article.draft_tag}
+            onUnavailable={invalidate}
+            composer={{
+              accessKey,
+              draftTag:
+                result?.attempt === attempt && !result.failed ? article.draft_tag : undefined,
+              onUnavailable: invalidate,
+              onConflict: reload,
+            }}
+          />
+        )}
       </article>
     </div>
   );

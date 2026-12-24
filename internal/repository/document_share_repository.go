@@ -178,17 +178,22 @@ func (r *DocumentRepository) RevokeShareLink(ctx context.Context, documentID, li
 	return tx.Commit(ctx)
 }
 
+// A single statement reads the link, its eligibility and the requested
+// revision from the same snapshot. For writes, call it after locking the article.
+const availableSharedDocument = `
+	FROM document_share_links l JOIN documents d ON d.id = l.document_id
+	WHERE l.token_hash = $1 AND l.expires_at > clock_timestamp()
+		AND (d.author_nickname = '' OR d.owner_id IS NOT NULL)
+		AND (d.published_at IS NOT NULL OR
+		     (l.edition = 'draft' AND (NOT d.was_published OR d.returned_to_draft)))`
+
 func (r *DocumentRepository) GetSharedDocument(ctx context.Context, hash []byte) (models.SharedDocument, error) {
 	var shared models.SharedDocument
 	err := r.pool.QueryRow(ctx, `
-		SELECT d.id, l.edition, d.author_nickname,
+		SELECT d.id, l.id, d.draft_revision, l.edition, d.author_nickname,
 			CASE WHEN l.edition = 'draft' THEN d.title ELSE d.published_title END,
 			CASE WHEN l.edition = 'draft' THEN d.markdown_content ELSE d.published_markdown END
-		FROM document_share_links l JOIN documents d ON d.id = l.document_id
-		WHERE l.token_hash = $1 AND l.expires_at > now()
-			AND (d.author_nickname = '' OR d.owner_id IS NOT NULL)
-			AND (d.published_at IS NOT NULL OR
-			     (l.edition = 'draft' AND (NOT d.was_published OR d.returned_to_draft)))`, hash).
-		Scan(&shared.ID, &shared.Edition, &shared.AuthorNickname, &shared.Title, &shared.MarkdownContent)
+		`+availableSharedDocument, hash).
+		Scan(&shared.ID, &shared.LinkID, &shared.DraftRevision, &shared.Edition, &shared.AuthorNickname, &shared.Title, &shared.MarkdownContent)
 	return shared, err
 }

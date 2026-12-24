@@ -8,6 +8,7 @@ import { CutPicker } from '../components/CutPicker';
 import { apiErrorCode, apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { MarkdownDiff } from '../components/MarkdownDiff';
 import { readSessionToken } from '../services/session';
+import { ArticleDraftComments } from '../components/DraftComments';
 import { DocumentShare } from '../components/DocumentShare';
 import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor, loginPathFor } from '../utils/returnUrl';
@@ -857,6 +858,9 @@ function DocumentEditor({
                 : t('form.createDraft')}
           </button>
         </div>
+        {doc && !sessionFailure && user?.id === editor.id && canEditDocument(user, doc) && (
+          <ArticleDraftComments id={doc.id} revision={doc.draft_revision} />
+        )}
       </div>
     </div>
   );

@@ -11,6 +11,8 @@ type DocumentShareLink struct {
 
 type SharedDocument struct {
 	ID              int64
+	LinkID          int64
+	DraftRevision   int64
 	Edition         string
 	Title           string
 	MarkdownContent string

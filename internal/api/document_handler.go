@@ -23,6 +23,7 @@ type DocumentHandler struct {
 	renderer                   *markdown.Renderer
 	shares                     documentShareStore
 	documentShareSecret        []byte
+	documentShareTrustProxy    bool
 	cuts                       DocumentCutStore
 	works                      WorkStore
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):

@@ -6,7 +6,12 @@ import (
 )
 
 func documentLinkPath(path string) bool {
-	return path == "/api/shared-document/view" || strings.HasPrefix(path, "/api/document-links/")
+	return strings.HasPrefix(path, "/api/shared-document/") || strings.HasPrefix(path, "/api/document-links/")
+}
+
+func draftCommentPath(path string) bool {
+	return strings.HasPrefix(path, "/api/shared-document/draft-comments") ||
+		strings.HasPrefix(path, "/api/document-links/") && strings.HasSuffix(path, "/draft-comments")
 }
 
 func DocumentLinkPrivacy(next http.Handler) http.Handler {

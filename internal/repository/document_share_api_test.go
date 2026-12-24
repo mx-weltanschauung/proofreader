@@ -270,10 +270,25 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 			res := readTestShare(t, router, link.Key, token)
 			var body map[string]string
 			if res.code != 200 || json.Unmarshal([]byte(res.text), &body) != nil ||
-				len(body) != 4 || body["title"] != title || body["edition"] != link.Edition ||
+				body["title"] != title || body["edition"] != link.Edition ||
 				body["author_nickname"] != *author.Nickname || !strings.Contains(body["html_content"], text) ||
 				(absent != "" && strings.Contains(body["html_content"], absent)) {
 				t.Fatalf("чтение %s: %+v", link.Edition, res)
+			}
+			fields := []string{"edition", "title", "author_nickname", "html_content"}
+			if link.Edition == "draft" {
+				fields = append(fields, "draft_tag")
+				if len(body["draft_tag"]) != 43 {
+					t.Fatal("draft tag missing")
+				}
+			}
+			if len(body) != len(fields) {
+				t.Fatalf("unexpected fields for %s: %v", link.Edition, body)
+			}
+			for _, field := range fields {
+				if _, exists := body[field]; !exists {
+					t.Fatalf("missing field %s for %s", field, link.Edition)
+				}
 			}
 			if res.cacheControl != "no-store" || res.referrerPolicy != "no-referrer" || res.robotsTag != "noindex, nofollow" {
 				t.Fatalf("заголовки чтения: %+v", res)

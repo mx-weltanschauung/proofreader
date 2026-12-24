@@ -115,14 +115,17 @@ export const useAuth = create<AuthState>()(
         }
 
         try {
-          const response = await authApi.me();
+          const response = await authApi.me(token);
+          if (readSessionToken() !== token) return;
           const { token: refreshed, ...user } = response.data;
           // Сервер продлевает читательскую сессию сам, когда токену больше
           // недели; здесь остаётся только сохранить новый.
           const current = refreshed ?? token;
           if (refreshed) localStorage.setItem('token', refreshed);
           set({ user, token: current, isAuthenticated: true, isLoading: false });
-        } catch {
+        } catch (error) {
+          const activeToken = readSessionToken();
+          if (apiErrorStatus(error) !== 401 || (activeToken && activeToken !== token)) return;
           localStorage.removeItem('token');
           set({ user: null, token: null, isAuthenticated: false, isLoading: false });
         }

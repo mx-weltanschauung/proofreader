@@ -26,6 +26,9 @@ type documentShareStore interface {
 	ShareLinkKey(context.Context, int64, int64, func(*models.Document) bool) (repository.DocumentLinkKey, error)
 	RevokeShareLink(context.Context, int64, int64, func(*models.Document) bool) error
 	GetSharedDocument(context.Context, []byte) (models.SharedDocument, error)
+	ListSharedDraftComments(context.Context, []byte, int64) (models.DocumentDraftCommentPage, error)
+	ListDraftComments(context.Context, int64, int64, func(*models.Document) bool) (models.DocumentDraftCommentPage, error)
+	CreateDraftComment(context.Context, []byte, models.CommentViewer, string, string, func(int64, int64) bool) (models.DocumentDraftComment, error)
 }
 
 func (h *DocumentHandler) shareDocumentID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -238,35 +241,51 @@ func writeDocumentLinkError(w http.ResponseWriter, err error, fallback string) {
 }
 
 func decodeDocumentLink(w http.ResponseWriter, r *http.Request, input any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	return decodeDocumentLinkBody(w, r, input, 1024)
+}
+
+func decodeDocumentLinkBody(w http.ResponseWriter, r *http.Request, input any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := decoder.Decode(input); err != nil {
 		return err
 	}
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return err
+		}
 		return errors.New("expected a single document link request")
 	}
 	return nil
 }
 
+const invalidDocumentLink = "Ссылка недействительна. Попросите автора прислать новую"
+
+func documentLinkHash(key string) []byte {
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(key)
+	if err != nil || len(raw) != 32 || base64.RawURLEncoding.EncodeToString(raw) != key {
+		return nil
+	}
+	hash := sha256.Sum256([]byte(key))
+	return hash[:]
+}
+
 func (h *DocumentHandler) ViewSharedDocument(w http.ResponseWriter, r *http.Request) {
-	const invalidLink = "Ссылка недействительна. Попросите автора прислать новую"
 	r = publicDocumentRequest(r)
 	var input struct {
 		Key string `json:"key"`
 	}
 	if err := decodeDocumentLink(w, r, &input); err != nil {
-		writeError(w, http.StatusNotFound, invalidLink)
+		writeError(w, http.StatusNotFound, invalidDocumentLink)
 		return
 	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(input.Key)
-	if err != nil || len(raw) != 32 || base64.RawURLEncoding.EncodeToString(raw) != input.Key {
-		writeError(w, http.StatusNotFound, invalidLink)
+	hash := documentLinkHash(input.Key)
+	if hash == nil {
+		writeError(w, http.StatusNotFound, invalidDocumentLink)
 		return
 	}
-	hash := sha256.Sum256([]byte(input.Key))
-	shared, err := h.shares.GetSharedDocument(r.Context(), hash[:])
+	shared, err := h.shares.GetSharedDocument(r.Context(), hash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, invalidLink)
+		writeError(w, http.StatusNotFound, invalidDocumentLink)
 		return
 	}
 	const openFailed = "Не удалось открыть статью. Попробуйте ещё раз"
@@ -287,10 +306,14 @@ func (h *DocumentHandler) ViewSharedDocument(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, openFailed)
 		return
 	}
-	writeJSON(w, map[string]string{
+	response := map[string]string{
 		"edition":         shared.Edition,
 		"title":           shared.Title,
 		"author_nickname": shared.AuthorNickname,
 		"html_content":    body,
-	})
+	}
+	if shared.Edition == documentEditionDraft {
+		response["draft_tag"] = h.draftCommentTag(shared.LinkID, shared.DraftRevision)
+	}
+	writeJSON(w, response)
 }
