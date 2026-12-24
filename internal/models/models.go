@@ -431,7 +431,9 @@ type Document struct {
 	// снято» (410) — ровно та роль, которую у подборки играет
 	// PublishIPHash. Отдельной колонкой, а не выводом из отметки адреса: у
 	// разбора отметка привязана к ОТПРАВКЕ на проверку, а не к публикации.
-	WasPublished bool                  `json:"was_published" db:"was_published"`
+	WasPublished    bool `json:"was_published" db:"was_published"`
+	ReturnedToDraft bool `json:"returned_to_draft,omitempty" db:"returned_to_draft"`
+
 	ReviewStatus DocumentReviewStatus  `json:"review_status" db:"review_status"`
 	RejectReason *DocumentRejectReason `json:"reject_reason,omitempty" db:"reject_reason"`
 	ModeratorID  *int64                `json:"moderator_id,omitempty" db:"moderator_id"`

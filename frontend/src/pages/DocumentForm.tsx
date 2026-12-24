@@ -18,6 +18,8 @@ import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
 import { catalogVersion, sameCatalogVersion } from '../utils/catalogVersion';
 import './DocumentForm.css';
 
+type ReviewAction = 'submit' | 'unpublish' | 'returnToDraft';
+
 export function DocumentForm() {
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const location = useLocation();
@@ -95,7 +97,7 @@ function DocumentEditor({
   const savedNickname = slug ? nickname : doc?.author_nickname;
   const isEdit = Boolean(savedSlug);
 
-  const [pendingReviewAction, setPendingReviewAction] = useState<'submit' | 'unpublish'>();
+  const [pendingReviewAction, setPendingReviewAction] = useState<ReviewAction>();
   const isReviewActionPending = pendingReviewAction !== undefined;
   const [isReloadingSource, setIsReloadingSource] = useState(false);
   const edits = useRef({ title: 0, markdown: 0 });
@@ -381,27 +383,32 @@ function DocumentEditor({
     );
   };
 
-  const handleReviewAction = async (unpublish: boolean) => {
+  const handleReviewAction = async (action: ReviewAction) => {
+    const submitting = action === 'submit';
     if (
       !savedSlug ||
       !doc ||
-      (!unpublish && (dirty || (editorial && catalogDirty))) ||
+      (submitting && (dirty || (editorial && catalogDirty))) ||
       needsDraftCheck ||
       isReloadingSource ||
       actionInProgress.current
     )
       return;
+    if (action === 'returnToDraft' && doc.published_at && !window.confirm(t('form.returnConfirm')))
+      return;
+    if (action === 'unpublish' && doc.returned_to_draft && !window.confirm(t('form.blockConfirm')))
+      return;
     actionInProgress.current = true;
     setFailure(undefined);
     setNotice('');
-    setPendingReviewAction(unpublish ? 'unpublish' : 'submit');
+    setPendingReviewAction(action);
     let session: string | null = null;
     try {
       session = await getSession();
       if (!session) return;
       const key = { nickname: savedNickname, slug: savedSlug };
       let expectedCatalog;
-      if (!unpublish && editorial) {
+      if (submitting && editorial) {
         const { data: current } = await documentCatalogApi.edition(doc.id, 'draft', session);
         if (doc.text_version && current.text_version !== doc.text_version) {
           setFailure({ key: 'catalog.draftChanged' });
@@ -416,11 +423,11 @@ function DocumentEditor({
         }
         expectedCatalog = catalogVersion(current);
       }
-      const { data: saved } = await (unpublish
-        ? documentsApi.unpublish(key, doc.draft_revision, session)
-        : documentsApi.submit(key, doc.draft_revision, expectedCatalog, session));
-      const published = !unpublish && saved.review_status !== 'на_рассмотрении';
-      if (published) setPublicationSignal((n) => n + 1);
+      const { data: saved } = await (submitting
+        ? documentsApi.submit(key, doc.draft_revision, expectedCatalog, session)
+        : documentsApi[action](key, doc.draft_revision, session));
+      const published = submitting && saved.review_status !== 'на_рассмотрении';
+      if (!submitting || published) setPublicationSignal((n) => n + 1);
       if (
         saved.title !== doc.title ||
         saved.markdown_content !== doc.markdown_content ||
@@ -431,22 +438,25 @@ function DocumentEditor({
         return;
       }
       setDoc(saved);
-      if (unpublish || published) setCreateNewVersion(true);
+      if (!submitting || published) setCreateNewVersion(true);
       if (published) setChangeNote('');
-      toast.success(
-        t(unpublish ? 'form.unpublished' : published ? 'form.published' : 'form.submitted'),
-      );
+      const notice = {
+        submit: published ? 'form.published' : 'form.submitted',
+        unpublish: doc.returned_to_draft ? 'form.blocked' : 'form.unpublished',
+        returnToDraft: 'form.returned',
+      }[action];
+      toast.success(t(notice));
     } catch (cause) {
       if (apiErrorStatus(cause) === 401) {
         sessionExpired();
       } else if (apiErrorCode(cause) === 'document_catalog_conflict') {
         setFailure({ key: 'catalog.conflict' });
       } else {
-        const key = unpublish
-          ? 'form.unpublishFailed'
-          : editorial
-            ? 'form.publishFailed'
-            : 'form.submitFailed';
+        const key = {
+          submit: editorial ? 'form.publishFailed' : 'form.submitFailed',
+          unpublish: doc.returned_to_draft ? 'form.blockFailed' : 'form.unpublishFailed',
+          returnToDraft: 'form.returnFailed',
+        }[action];
         setFailure(
           apiErrorCode(cause) === 'document.draft_conflict'
             ? { key: 'form.draftChanged' }
@@ -532,7 +542,15 @@ function DocumentEditor({
   // Кнопка отправки на проверку не показывается, пока разбор уже стоит в
   // очереди — второй раз отправлять там нечего.
   const showSubmitForReview = isEdit && doc && doc.review_status !== 'на_рассмотрении';
-  const showUnpublish = isEdit && doc && !!doc.published_at;
+  const showUnpublish =
+    isEdit && doc && (doc.published_at || (doc.returned_to_draft && canEdit(editor)));
+  const showReturnToDraft =
+    isEdit &&
+    doc &&
+    !doc.returned_to_draft &&
+    (doc.published_at || (doc.was_published && editor.role === 'administrator'));
+  const reviewActionDisabled =
+    isReviewActionPending || isSaving || isReloadingSource || needsDraftCheck;
 
   const recovery = sessionFailure && (
     <p role="status">
@@ -616,21 +634,14 @@ function DocumentEditor({
         </section>
       )}
 
-      {doc && (showSubmitForReview || showUnpublish) && (
+      {doc && (showSubmitForReview || showReturnToDraft || showUnpublish) && (
         <div className="document-form-review-actions">
           {showSubmitForReview && (
             <button
               type="button"
               className="submit-button"
-              disabled={
-                isReviewActionPending ||
-                isSaving ||
-                isReloadingSource ||
-                dirty ||
-                needsDraftCheck ||
-                (editorial && catalogDirty)
-              }
-              onClick={() => void handleReviewAction(false)}
+              disabled={reviewActionDisabled || dirty || (editorial && catalogDirty)}
+              onClick={() => void handleReviewAction('submit')}
             >
               {pendingReviewAction === 'submit'
                 ? editorial
@@ -643,14 +654,26 @@ function DocumentEditor({
                     : t('form.submit')}
             </button>
           )}
+          {showReturnToDraft && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={reviewActionDisabled}
+              onClick={() => void handleReviewAction('returnToDraft')}
+            >
+              {t(pendingReviewAction === 'returnToDraft' ? 'form.returning' : 'form.returnToDraft')}
+            </button>
+          )}
           {showUnpublish && (
             <button
               type="button"
               className="cancel-button"
-              disabled={isReviewActionPending || isSaving || isReloadingSource || needsDraftCheck}
-              onClick={() => void handleReviewAction(true)}
+              disabled={reviewActionDisabled}
+              onClick={() => void handleReviewAction('unpublish')}
             >
-              {pendingReviewAction === 'unpublish' ? t('form.unpublishing') : t('form.unpublish')}
+              {pendingReviewAction === 'unpublish'
+                ? t(doc.returned_to_draft ? 'form.blocking' : 'form.unpublishing')
+                : t(doc.returned_to_draft ? 'form.blockDraft' : 'form.unpublish')}
             </button>
           )}
           {showSubmitForReview && dirty && !needsDraftCheck && (
@@ -796,7 +819,7 @@ function DocumentEditor({
           >
             {t('form.cancel')}
           </button>
-          {(!slug || doc) && (!doc?.was_published || doc.published_at) && (
+          {(!slug || doc) && (!doc?.was_published || doc.published_at || doc.returned_to_draft) && (
             <DocumentShare
               article={doc ?? undefined}
               disabled={

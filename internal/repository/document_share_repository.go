@@ -57,7 +57,8 @@ func (r *DocumentRepository) CreateShareLink(ctx context.Context, documentID int
 		(input.DraftRevision == nil || *input.DraftRevision != *doc.DraftRevision) {
 		return link, ErrDocumentDraftChanged
 	}
-	if doc.PublishedAt == nil && (doc.WasPublished || input.Edition == models.DocumentEditionPublished) {
+	if doc.PublishedAt == nil && (input.Edition != models.DocumentEditionDraft ||
+		doc.WasPublished && !doc.ReturnedToDraft) {
 		return link, ErrDocumentLinkUnavailable
 	}
 
@@ -147,7 +148,8 @@ func (r *DocumentRepository) GetSharedDocument(ctx context.Context, hash []byte)
 		FROM document_share_links l JOIN documents d ON d.id = l.document_id
 		WHERE l.token_hash = $1 AND l.expires_at > now()
 			AND (d.author_nickname = '' OR d.owner_id IS NOT NULL)
-			AND (d.published_at IS NOT NULL OR (l.edition = 'draft' AND NOT d.was_published))`, hash).
+			AND (d.published_at IS NOT NULL OR
+			     (l.edition = 'draft' AND (NOT d.was_published OR d.returned_to_draft)))`, hash).
 		Scan(&shared.ID, &shared.Edition, &shared.AuthorNickname, &shared.Title, &shared.MarkdownContent)
 	return shared, err
 }

@@ -64,15 +64,21 @@ type documentDraftRequest struct {
 	DraftRevision *int64 `json:"draft_revision"`
 }
 
-func readDocumentDraftRequest(w http.ResponseWriter, r *http.Request, d *models.Document) ([]int64, bool) {
+func readDocumentDraftRequest(w http.ResponseWriter, r *http.Request, d *models.Document, requireRevision bool) (*int64, bool) {
 	var req documentDraftRequest
 	if r.Body != nil {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req)
+		if err != nil && !errors.Is(err, io.EOF) {
 			writeError(w, http.StatusBadRequest, "Некорректное тело запроса")
 			return nil, false
 		}
 	}
-	return documentExpectedDraft(w, req.DraftRevision, d)
+	if requireRevision {
+		if _, ok := documentExpectedDraft(w, req.DraftRevision, d); !ok {
+			return nil, false
+		}
+	}
+	return req.DraftRevision, true
 }
 
 func documentExpectedDraft(w http.ResponseWriter, revision *int64, d *models.Document) ([]int64, bool) {
@@ -303,7 +309,7 @@ func documentReviewGuard(document *models.Document) (message string, status int,
 	}
 }
 
-// Unpublish убирает разбор с людей, оставляя автору его черновик.
+// Unpublish закрывает публичный доступ и доступ по ссылкам.
 //
 // Доступно владельцу (убрать своё со стены) и сотруднику (рычаг снятия по
 // жалобе — ровно как удаление чужой подборки администратором). Правку чужого
@@ -319,23 +325,13 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusForbidden, "Снять с публикации может автор или редакция")
 		return
 	}
-	// Фикс-раунд 1 задачи 6: снимать с публикации то, чего на ней уже нет, —
-	// бессмысленное действие, и заодно единственная поверхность, на которой
-	// сотрудник тыкался бы в чужой неопубликованный черновик через Unpublish
-	// (mayEditDocument его сюда не пускает, а isStaffClaims — пускает).
-	if document.PublishedAt == nil {
+	if document.PublishedAt == nil && !document.ReturnedToDraft {
 		writeError(w, http.StatusConflict, "Статья не опубликована")
 		return
 	}
-	var revision *int64
-	if mayEdit {
-		expected, ok := readDocumentDraftRequest(w, r, document)
-		if !ok {
-			return
-		}
-		if len(expected) > 0 {
-			revision = &expected[0]
-		}
+	revision, ok := readDocumentDraftRequest(w, r, document, mayEdit || document.ReturnedToDraft)
+	if !ok {
+		return
 	}
 	saved, err := h.documents.UnpublishDraft(r.Context(), document.ID, revision)
 	if writeDocumentDraftConflict(w, err) {
@@ -355,6 +351,42 @@ func (h *DocumentReviewHandler) Unpublish(w http.ResponseWriter, r *http.Request
 	// запись уже прошла, отвечать отказом про неё было бы неверно.
 	h.cache.DropCrawler()
 	writeJSON(w, documentForViewer(claims, saved))
+}
+
+func (h *DocumentReviewHandler) ReturnToDraft(w http.ResponseWriter, r *http.Request) {
+	document, ok := h.load(w, r)
+	if !ok {
+		return
+	}
+	claims, _ := middleware.GetUserFromContext(r.Context())
+	mayReturn := func(d *models.Document) bool { return mayReturnDocumentToDraft(claims, d) }
+	if !mayReturn(document) {
+		writeError(w, http.StatusForbidden, "Нет права вернуть статью в черновик")
+		return
+	}
+	revision, ok := readDocumentDraftRequest(w, r, document, true)
+	if !ok {
+		return
+	}
+	saved, err := h.documents.ReturnToDraft(r.Context(), document.ID, revision, mayReturn)
+	if writeDocumentDraftConflict(w, err) {
+		return
+	}
+	switch {
+	case errors.Is(err, repository.ErrDocumentReturnForbidden):
+		writeError(w, http.StatusForbidden, "Нет права вернуть статью в черновик")
+	case errors.Is(err, repository.ErrDocumentCannotReturnToDraft):
+		writeError(w, http.StatusConflict, "Статью уже вернули в черновик или ещё не публиковали")
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "Не удалось вернуть статью в черновик")
+	default:
+		h.cache.DropCrawler()
+		if !mayEditDocument(claims, saved) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, documentForViewer(claims, saved))
+	}
 }
 
 // Mine — «моё» автора: черновики, поданное, одобренное и отклонённое с

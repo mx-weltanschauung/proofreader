@@ -25,6 +25,7 @@ export const DOCUMENT_REJECT_LABEL: Record<DocumentRejectReason, string> = {
 interface DocumentStateFields {
   published_at: string | null;
   was_published: boolean;
+  returned_to_draft?: boolean;
   review_status: string;
   title?: string;
   markdown_content?: string;
@@ -34,20 +35,13 @@ interface DocumentStateFields {
   has_unpublished_changes?: boolean;
 }
 
-/** Короткое имя состояния — определяет и текст, и цвет пилюли. Разбор живёт в
- *  одном из ШЕСТИ сочетаний published_at × review_status × was_published ×
- *  «черновик разошёлся с опубликованным» (см.
- *  document_access.go/documentForViewer).
- *
- *  Шестое — `edited-over-live` — перечень пропускал: разбор на людях, автор
- *  сохранил правку, но на проверку не отправил. `review_status` при этом
- *  остаётся «одобрено», и полоса печатала «Разбор на людях», хотя на людях
- *  прежний текст. */
+/** Короткое имя состояния для редактора и списка «Мои статьи». */
 export type DocumentStateKind =
   | 'pending-over-live'
   | 'edited-over-live'
   | 'live'
   | 'taken'
+  | 'returned-draft'
   | 'pending'
   | 'draft';
 
@@ -73,10 +67,11 @@ export function documentStateKind(doc: DocumentStateFields): DocumentStateKind {
     if (doc.review_status === 'на_рассмотрении') return 'pending-over-live';
     return draftDiffersFromPublished(doc) ? 'edited-over-live' : 'live';
   }
-  if (doc.was_published) {
+  if (doc.was_published && !doc.returned_to_draft) {
     return 'taken';
   }
-  return doc.review_status === 'на_рассмотрении' ? 'pending' : 'draft';
+  if (doc.review_status === 'на_рассмотрении') return 'pending';
+  return doc.returned_to_draft ? 'returned-draft' : 'draft';
 }
 
 /** Полная фраза состояния — над редактором в форме, строкой в списке
@@ -93,6 +88,8 @@ export function documentStateLabel(doc: DocumentStateFields, t?: TFunction): str
       return 'Статья опубликована.';
     case 'taken':
       return 'Статья снята с публикации. Черновик остался у вас.';
+    case 'returned-draft':
+      return 'Черновик можно отправить по приватной ссылке.';
     case 'pending':
       return 'Статья ждёт проверки.';
     case 'draft':

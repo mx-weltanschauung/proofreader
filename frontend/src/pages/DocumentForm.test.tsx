@@ -28,6 +28,7 @@ vi.mock('../services/api', () => ({
     update: vi.fn(),
     submit: vi.fn(),
     unpublish: vi.fn(),
+    returnToDraft: vi.fn(),
   },
 }));
 
@@ -81,6 +82,7 @@ describe('DocumentForm — состояние и отправка на пров�
     vi.mocked(documentsApi.create).mockReset();
     vi.mocked(documentsApi.submit).mockReset();
     vi.mocked(documentsApi.unpublish).mockReset();
+    vi.mocked(documentsApi.returnToDraft).mockReset();
     useAuth.setState({
       user: { id: 1, email: '', role: 'reader', nickname: 'чтец' },
       token: 't',
@@ -167,6 +169,48 @@ describe('DocumentForm — состояние и отправка на пров�
       't',
     );
     expect(await screen.findByText(/снята с публикации/i)).toBeInTheDocument();
+  });
+
+  it('после возврата в черновик предлагает только приватную ссылку на черновик', async () => {
+    const published = doc({
+      published_at: '2026-09-18T00:00:00Z',
+      was_published: true,
+      draft_revision: 4,
+    });
+    vi.mocked(documentsApi.get).mockReturnValue(ok(published));
+    vi.mocked(documentsApi.returnToDraft).mockReturnValue(
+      ok({
+        ...published,
+        published_at: null,
+        returned_to_draft: true,
+        draft_revision: 5,
+      }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+    });
+    try {
+      renderEdit();
+      await userEvent.click(await screen.findByRole('button', { name: /вернуть в\s+черновик/i }));
+      expect(documentsApi.returnToDraft).toHaveBeenCalledWith(
+        { nickname: 'чтец', slug: published.slug },
+        4,
+        't',
+      );
+      await screen.findByText(/черновик можно отправить/i);
+      await userEvent.click(screen.getByRole('button', { name: 'Поделиться' }));
+      expect(
+        await screen.findByRole('heading', { name: /приватная ссылка на\s+черновик/i }),
+      ).toBeVisible();
+      expect(screen.queryByRole('heading', { name: /приватная ссылка на\s+статью/i })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+      confirm.mockRestore();
+    }
   });
 
   it.each([false, true])(

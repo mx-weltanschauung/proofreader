@@ -566,6 +566,8 @@ export const documentsApi = {
        *  читатель отличает снятое от небывшего, и это публичное сведение. */
       review_status: string;
       was_published: boolean;
+      returned_to_draft?: boolean;
+      draft_access?: { action: 'return' | 'block'; draft_revision: number };
       /** Черновик разошёлся с тем, что на людях: разбор опубликован, автор
        *  сохранил правку, но на проверку не отправил — шестое состояние,
        *  которого перечень не знал. Считает сервер: обе редакции есть только
@@ -649,6 +651,13 @@ export const documentsApi = {
     api.post<Document>(
       documentApiPath(key, '/unpublish'),
       draft_revision === undefined ? undefined : { draft_revision },
+      { keepPageOn401: true, sessionToken },
+    ),
+
+  returnToDraft: (key: DocumentKey, draft_revision?: number, sessionToken?: string) =>
+    api.post<Document>(
+      documentApiPath(key, '/return-to-draft'),
+      { draft_revision },
       { keepPageOn401: true, sessionToken },
     ),
 

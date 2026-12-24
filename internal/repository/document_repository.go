@@ -25,11 +25,14 @@ var ErrDocumentDraftChanged = errors.New("document draft changed")
 // автором между чтением и записью — Delete стоит на маршруте читателя).
 var ErrDocumentNotPending = errors.New("document not pending review")
 
-// ErrDocumentNotPublished — Unpublish наткнулся на строку, которая
-// существует, но уже не на людях: снимать с публикации то, чего на ней нет, —
-// бессмысленный жест, и заодно закрывает саму поверхность, на которой
-// сотрудник тыкался бы в чужой неопубликованный черновик через Unpublish.
+// ErrDocumentNotPublished means the article has neither a publication nor an
+// explicit return to draft that the withdrawal can revoke.
 var ErrDocumentNotPublished = errors.New("document not published")
+
+var (
+	ErrDocumentCannotReturnToDraft = errors.New("document cannot return to draft in its current state")
+	ErrDocumentReturnForbidden     = errors.New("returning document to draft is forbidden")
+)
 
 // DocumentRepository handles document data access
 type DocumentRepository struct {
@@ -54,7 +57,7 @@ func (r *DocumentRepository) WithCatalogHeadings(build CatalogHeadings) {
 // documentColumns — единый список колонок разбора: пять выборок ниже читают
 // одно и то же, и разъехаться им нельзя (scanDocument ждёт этот порядок).
 const documentColumns = `id, title, markdown_content, owner_id, author_nickname, slug,
-	published_title, published_markdown, published_at, was_published,
+	published_title, published_markdown, published_at, was_published, returned_to_draft,
 	review_status, reject_reason, moderator_id, reviewed_at, submitted_at,
 	submit_ip_hash, created_at, updated_at, publication_revision,
 	draft_revision, create_new_version, draft_change_note, version_no, history_from_version`
@@ -62,7 +65,7 @@ const documentColumns = `id, title, markdown_content, owner_id, author_nickname,
 func scanDocument(row pgx.Row, d *models.Document, extra ...any) error {
 	fields := []any{
 		&d.ID, &d.Title, &d.MarkdownContent, &d.OwnerID, &d.AuthorNickname, &d.Slug,
-		&d.PublishedTitle, &d.PublishedMarkdown, &d.PublishedAt, &d.WasPublished,
+		&d.PublishedTitle, &d.PublishedMarkdown, &d.PublishedAt, &d.WasPublished, &d.ReturnedToDraft,
 		&d.ReviewStatus, &d.RejectReason, &d.ModeratorID, &d.ReviewedAt,
 		&d.SubmittedAt, &d.SubmitIPHash, &d.CreatedAt, &d.UpdatedAt, &d.PublicationRevision,
 		&d.DraftRevision, &d.CreateNewVersion, &d.DraftChangeNote, &d.VersionNo, &d.HistoryFromVersion,
@@ -509,6 +512,7 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 		    create_new_version = true,
 		    draft_change_note = NULL,
 		    was_published = true,
+		    returned_to_draft = false,
 		    review_status = $2,
 		    reject_reason = NULL,
 		    moderator_id = $3,
@@ -582,10 +586,8 @@ func (r *DocumentRepository) Reject(
 }
 
 // Unpublish убирает с людей, оставляя автору его черновик и след публикации
-// (was_published): по нему читатель отличает снятое от небывшего. Строка
-// обязана быть СЕЙЧАС на публикации — снимать с публикации то, чего на ней
-// нет, бессмысленный жест, и заодно закрывает поверхность, на которой
-// сотрудник тыкался бы в чужой неопубликованный черновик через Unpublish.
+// (was_published): по нему читатель отличает снятое от небывшего.
+// У возвращённого в черновик разбора закрывает доступ по приватным ссылкам.
 //
 // Снятие ОТЗЫВАЕТ и заявку: разбор, лежавший в очереди, возвращается в
 // «черновик», отметка подачи стирается. Без этого правилась только дата
@@ -614,6 +616,16 @@ func (r *DocumentRepository) Unpublish(ctx context.Context, id int64, expected .
 }
 
 func (r *DocumentRepository) UnpublishDraft(ctx context.Context, id int64, revision *int64) (*models.Document, error) {
+	return r.setDocumentWithdrawn(ctx, id, revision, nil)
+}
+
+func (r *DocumentRepository) ReturnToDraft(ctx context.Context, id int64, revision *int64, mayReturn func(*models.Document) bool) (*models.Document, error) {
+	return r.setDocumentWithdrawn(ctx, id, revision, mayReturn)
+}
+
+// setDocumentWithdrawn serializes withdrawal and restoration with publication,
+// edits, and link creation. Returning to draft only enables future draft links.
+func (r *DocumentRepository) setDocumentWithdrawn(ctx context.Context, id int64, revision *int64, mayReturn func(*models.Document) bool) (*models.Document, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -629,19 +641,28 @@ func (r *DocumentRepository) UnpublishDraft(ctx context.Context, id int64, revis
 	if revision != nil && *revision != *current.DraftRevision {
 		return nil, ErrDocumentDraftChanged
 	}
-	if current.PublishedAt == nil {
+	returning := mayReturn != nil
+	if returning {
+		if !current.WasPublished || current.ReturnedToDraft {
+			return nil, ErrDocumentCannotReturnToDraft
+		}
+		if !mayReturn(current) {
+			return nil, ErrDocumentReturnForbidden
+		}
+	} else if current.PublishedAt == nil && !current.ReturnedToDraft {
 		return nil, ErrDocumentNotPublished
 	}
 	err = scanDocument(tx.QueryRow(ctx, `
 		UPDATE documents
 		SET published_at = NULL,
+		    returned_to_draft = $4,
 		    draft_revision = draft_revision + 1,
 		    create_new_version = true,
 		    review_status = CASE WHEN review_status = $2 THEN $3 ELSE review_status END,
 		    submitted_at = CASE WHEN review_status = $2 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $2 THEN '' ELSE submit_ip_hash END
 		WHERE id = $1
-		RETURNING `+documentColumns, id, models.DocumentPending, models.DocumentDraft), current)
+		RETURNING `+documentColumns, id, models.DocumentPending, models.DocumentDraft, returning), current)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unpublish document: %w", err)
 	}
