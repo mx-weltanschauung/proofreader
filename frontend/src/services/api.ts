@@ -503,6 +503,11 @@ function documentApiPath(key: DocumentKey, suffix = ''): string {
 export const documentLinksApi = {
   list: (id: number) =>
     api.get<DocumentShareLink[]>(`/document-links/${id}`, { keepPageOn401: true }),
+  reveal: (id: number, linkId: number, sessionToken: string) =>
+    api.post<CreatedDocumentLink>(`/document-links/${id}/${linkId}/address`, undefined, {
+      keepPageOn401: true,
+      sessionToken,
+    }),
   create: (
     id: number,
     edition: ShareEdition,

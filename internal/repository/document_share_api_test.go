@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -310,14 +311,54 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 	}
 	list := sweepDo(t, router, linkPath, owner)
 	if list.code != 200 || !strings.Contains(list.text, fmt.Sprintf(`"id":%d`, draft.ID)) ||
-		strings.Contains(list.text, draft.Key) || strings.Contains(list.text, "token_hash") {
+		!strings.Contains(list.text, `"can_reveal":true`) || strings.Contains(list.text, draft.Key) ||
+		strings.Contains(list.text, "token_hash") || strings.Contains(list.text, "key_seed") {
 		t.Fatalf("список ссылок: код %d", list.code)
 	}
-	var hash []byte
+	addressPath := func(link createdShare) string { return fmt.Sprintf("%s/%d/address", linkPath, link.ID) }
+	assertAddress := func(link createdShare) {
+		t.Helper()
+		res := sweepSend(t, router, "POST", addressPath(link), owner, "")
+		var shown createdShare
+		if res.code != 200 || res.cacheControl != "no-store" || json.Unmarshal([]byte(res.text), &shown) != nil ||
+			shown.Key != link.Key || shown.ID != link.ID || shown.Edition != link.Edition || !shown.ExpiresAt.Equal(link.ExpiresAt) {
+			t.Fatalf("повторное получение адреса: код %d", res.code)
+		}
+	}
+	assertAddress(draft)
+	assertAddress(draft)
+	if res := sweepSend(t, router, "POST", addressPath(draft), "", ""); res.code != 401 {
+		t.Fatalf("анонимное получение адреса: код %d", res.code)
+	}
+	service.WithSessions(repository.NewAuthSessionRepository(pool))
+	admin, err := service.Authenticate(ctx, staff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, _, err := service.StartImpersonation(ctx, author, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := sweepSend(t, router, "POST", addressPath(draft), preview, ""); res.code != 403 ||
+		!strings.Contains(res.text, `"code":"impersonation.read_only"`) {
+		t.Fatalf("получение адреса в сеансе просмотра: код %d", res.code)
+	}
+	var hash, seed []byte
 	expected := sha256.Sum256([]byte(draft.Key))
-	if err := pool.QueryRow(ctx, "SELECT token_hash FROM document_share_links WHERE id=$1", draft.ID).Scan(&hash); err != nil ||
-		!bytes.Equal(hash, expected[:]) {
+	decoded, err := base64.RawURLEncoding.DecodeString(draft.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT token_hash, key_seed FROM document_share_links WHERE id=$1", draft.ID).Scan(&hash, &seed); err != nil ||
+		!bytes.Equal(hash, expected[:]) || len(seed) != 32 || bytes.Equal(seed, decoded) {
 		t.Fatalf("хранение ключа: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE document_share_links SET key_seed=NULL WHERE id=$1", draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	if res := sweepSend(t, router, "POST", addressPath(draft), owner, ""); res.code != 409 ||
+		!strings.Contains(res.text, `"code":"document.link_key_unavailable"`) {
+		t.Fatalf("получение старого адреса: код %d", res.code)
 	}
 
 	review("submit", owner)
@@ -329,6 +370,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 			{"POST", linkPath, `{"edition":"draft"}`},
 			{"POST", linkPath, fmt.Sprintf(`{"edition":"draft","replace_id":%d}`, draft.ID)},
 			{"DELETE", fmt.Sprintf("%s/%d", linkPath, draft.ID), ""},
+			{"POST", addressPath(draft), ""},
 		} {
 			if res := sweepSend(t, router, request.method, request.path, token, request.body); res.code != 403 {
 				t.Fatalf("чужое управление %s: %+v", request.method, res)
@@ -346,6 +388,7 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		t.Fatalf("история публикаций: %+v", history)
 	}
 	published := createTestShare(t, router, docs, doc.ID, owner, "published", 0)
+	assertAddress(published)
 	pubTitle, pubText := doc.Title, doc.MarkdownContent
 	doc.Title, doc.MarkdownContent = "Новое заглавие черновика", "Новый текст черновика"
 	if err := docs.Update(ctx, doc); err != nil {
@@ -385,6 +428,9 @@ func TestDocumentShareLinksLifecycle(t *testing.T) {
 		t.Fatalf("отзыв: %+v", res)
 	}
 	assertInvalid(replacement)
+	if res := sweepSend(t, router, "POST", addressPath(replacement), owner, ""); res.code != 409 {
+		t.Fatalf("получение отозванного адреса: код %d", res.code)
+	}
 	assertRead(published, pubTitle, pubText, doc.MarkdownContent)
 	if current := sweepDo(t, router, historyPath, ""); current != history {
 		t.Fatalf("ссылки изменили историю публикаций: %+v", current)

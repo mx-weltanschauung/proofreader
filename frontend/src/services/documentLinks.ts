@@ -6,6 +6,7 @@ export interface DocumentShareLink {
   id: number;
   edition: ShareEdition;
   expires_at: string;
+  can_reveal?: boolean;
 }
 
 export interface CreatedDocumentLink extends DocumentShareLink {

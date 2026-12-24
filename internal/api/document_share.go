@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -22,6 +23,7 @@ import (
 type documentShareStore interface {
 	ListShareLinks(context.Context, int64) ([]models.DocumentShareLink, error)
 	CreateShareLink(context.Context, int64, repository.DocumentLinkInput) (models.DocumentShareLink, error)
+	ShareLinkKey(context.Context, int64, int64, func(*models.Document) bool) (repository.DocumentLinkKey, error)
 	RevokeShareLink(context.Context, int64, int64, func(*models.Document) bool) error
 	GetSharedDocument(context.Context, []byte) (models.SharedDocument, error)
 }
@@ -138,16 +140,26 @@ type createdDocumentLink struct {
 	Key string `json:"key"`
 }
 
+// Store only the seed and lookup hash. A database copy alone cannot regenerate
+// link keys without the server secret. The label separates them from JWTs.
+func (h *DocumentHandler) documentLinkKey(seed []byte) string {
+	mac := hmac.New(sha256.New, h.documentShareSecret)
+	_, _ = io.WriteString(mac, "proofreader/document-share/v1\x00")
+	_, _ = mac.Write(seed)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
 func (h *DocumentHandler) issueDocumentLink(w http.ResponseWriter, r *http.Request, id int64, input repository.DocumentLinkInput) (createdDocumentLink, bool) {
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
+	var seed [32]byte
+	if _, err := rand.Read(seed[:]); err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось создать ссылку")
 		return createdDocumentLink{}, false
 	}
-	key := base64.RawURLEncoding.EncodeToString(raw[:])
+	key := h.documentLinkKey(seed[:])
 	hash := sha256.Sum256([]byte(key))
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	input.Hash = hash[:]
+	input.KeySeed = seed[:]
 	input.MayEdit = func(doc *models.Document) bool { return mayEditDocument(claims, doc) }
 	link, err := h.shares.CreateShareLink(r.Context(), id, input)
 	if err != nil {
@@ -155,6 +167,34 @@ func (h *DocumentHandler) issueDocumentLink(w http.ResponseWriter, r *http.Reque
 		return createdDocumentLink{}, false
 	}
 	return createdDocumentLink{link, key}, true
+}
+
+func (h *DocumentHandler) RevealShareLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.shareDocumentID(w, r)
+	if !ok {
+		return
+	}
+	linkID, err := strconv.ParseInt(mux.Vars(r)["linkId"], 10, 64)
+	if err != nil || linkID < 1 {
+		writeError(w, http.StatusNotFound, "Ссылка не найдена")
+		return
+	}
+	claims, _ := middleware.GetUserFromContext(r.Context())
+	stored, err := h.shares.ShareLinkKey(r.Context(), id, linkID, func(doc *models.Document) bool {
+		return mayEditDocument(claims, doc)
+	})
+	if err != nil {
+		writeDocumentLinkError(w, err, "Не удалось показать ссылку")
+		return
+	}
+	key := h.documentLinkKey(stored.Seed)
+	hash := sha256.Sum256([]byte(key))
+	if !stored.Link.CanReveal || !hmac.Equal(stored.Hash, hash[:]) {
+		writeCodedError(w, http.StatusConflict, "Адрес этой ссылки нельзя показать. Можно переслать его из переписки или заменить ссылку.",
+			"document.link_key_unavailable", nil)
+		return
+	}
+	writeJSON(w, createdDocumentLink{stored.Link, key})
 }
 
 func (h *DocumentHandler) RevokeShareLink(w http.ResponseWriter, r *http.Request) {
