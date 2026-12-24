@@ -6,6 +6,7 @@ type DocumentShareLink struct {
 	ID        int64     `json:"id"`
 	Edition   string    `json:"edition"`
 	ExpiresAt time.Time `json:"expires_at"`
+	CanReveal bool      `json:"can_reveal"`
 }
 
 type SharedDocument struct {

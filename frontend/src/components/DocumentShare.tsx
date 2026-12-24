@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { documentLinksApi } from '../services/api';
@@ -78,7 +78,7 @@ export function DocumentShare({
   }>();
   const [refresh, setRefresh] = useState(0);
   const [pending, setPending] = useState<PendingAction>();
-  const [created, setCreated] = useState<CreatedDocumentLink>();
+  const [shownLink, setShownLink] = useState<CreatedDocumentLink>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -131,8 +131,8 @@ export function DocumentShare({
   }, [open]);
 
   useLayoutEffect(() => {
-    if (created) address.current?.focus();
-  }, [created]);
+    if (shownLink) address.current?.focus();
+  }, [shownLink]);
 
   const date = (link: DocumentShareLink) =>
     new Date(link.expires_at).toLocaleString(i18n.language, {
@@ -143,7 +143,7 @@ export function DocumentShare({
   const show = () => {
     setOpen(true);
     setPending(undefined);
-    setCreated(undefined);
+    setShownLink(undefined);
     setMessage('');
     setError('');
     if (articleId) reload();
@@ -153,6 +153,44 @@ export function DocumentShare({
     setPending(action);
     setError('');
     setMessage('');
+  };
+
+  const currentSession = async () =>
+    getSession ? getSession() : token === readSessionToken() ? token : null;
+
+  const reveal = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (!articleId || busy) return;
+    const linkId = Number(event.currentTarget.value);
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const session = await currentSession();
+      if (!session) {
+        setError('links.sessionExpired');
+        return;
+      }
+      const { data } = await documentLinksApi.reveal(articleId, linkId, session);
+      if (readSessionToken() !== session) {
+        setError('links.sessionExpired');
+        return;
+      }
+      setShownLink(data);
+    } catch (cause) {
+      if (apiErrorStatus(cause) === 401) {
+        onSessionExpired?.();
+        setError('links.sessionExpired');
+      } else if (apiErrorCode(cause) === 'document.link_key_unavailable') {
+        setError('links.addressUnavailable');
+      } else if (apiErrorStatus(cause) === 409) {
+        reload();
+        setError('links.conflict');
+      } else {
+        setError('links.revealFailed');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const needsSave = Boolean(
@@ -165,7 +203,7 @@ export function DocumentShare({
     let session: string | null = null;
     let target = article;
     try {
-      session = getSession ? await getSession() : token === readSessionToken() ? token : null;
+      session = await currentSession();
       if (!session) {
         setError('links.sessionExpired');
         return;
@@ -202,17 +240,17 @@ export function DocumentShare({
                   session,
                 )
               ).data;
-        const { id, edition, expires_at } = data;
+        const { id, edition, expires_at, can_reveal } = data;
         listVersion.current += 1;
         setListing({
           id: target.id,
           publicationSignal,
           links: [
             ...(links ?? []).filter((item) => item.edition !== edition),
-            { id, edition, expires_at },
+            { id, edition, expires_at, can_reveal },
           ],
         });
-        setCreated(data);
+        setShownLink(data);
       }
       setPending(undefined);
     } catch (cause) {
@@ -253,7 +291,9 @@ export function DocumentShare({
     }
   };
 
-  const url = created ? `${window.location.origin}${sharedDocumentPath}#key=${created.key}` : '';
+  const url = shownLink
+    ? `${window.location.origin}${sharedDocumentPath}#key=${shownLink.key}`
+    : '';
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -290,7 +330,7 @@ export function DocumentShare({
         aria-labelledby={titleId}
         onClose={() => {
           setOpen(false);
-          setCreated(undefined);
+          setShownLink(undefined);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
@@ -328,9 +368,9 @@ export function DocumentShare({
               <Link to={documentEditPath(article)}>{t('links.reviewDraft')}</Link>
             )}
             {message && <p role="status">{t(message)}</p>}
-            {created ? (
+            {shownLink ? (
               <div className="document-share-result">
-                <p>{t('links.until', { date: date(created) })}</p>
+                <p>{t('links.until', { date: date(shownLink) })}</p>
                 <label htmlFor={addressId}>{t('links.address')}</label>
                 <input
                   ref={address}
@@ -347,7 +387,7 @@ export function DocumentShare({
                     type="button"
                     className="btn btn-secondary"
                     onClick={() => {
-                      setCreated(undefined);
+                      setShownLink(undefined);
                       setMessage('');
                       setError('');
                     }}
@@ -421,10 +461,23 @@ export function DocumentShare({
                         {link ? (
                           <>
                             <p>{t('links.until', { date: date(link) })}</p>
+                            {!link.can_reveal && <p>{t('links.addressUnavailable')}</p>}
                             <div className="document-share-actions">
+                              {link.can_reveal && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  disabled={busy}
+                                  value={link.id}
+                                  onClick={reveal}
+                                >
+                                  {t('links.reveal')}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="btn btn-secondary"
+                                disabled={busy}
                                 onClick={() => select({ kind: 'replace', edition, link })}
                               >
                                 {t('links.replace')}
@@ -432,6 +485,7 @@ export function DocumentShare({
                               <button
                                 type="button"
                                 className="btn btn-secondary"
+                                disabled={busy}
                                 onClick={() => select({ kind: 'revoke', edition, link })}
                               >
                                 {t('links.revoke')}
@@ -442,6 +496,7 @@ export function DocumentShare({
                           <button
                             type="button"
                             className="btn btn-secondary"
+                            disabled={busy}
                             onClick={() => select({ kind: 'create', edition })}
                           >
                             {t('links.create')}

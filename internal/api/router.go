@@ -404,6 +404,8 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.ListShareLinks).Methods("GET")
 	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.CreateShareLink).Methods("POST")
 	reader.HandleFunc("/document-links/{documentId}/draft", rt.documentHandler.SaveDraftAndCreateShareLink).Methods("POST")
+	// POST keeps this action outside read-only impersonation sessions.
+	reader.HandleFunc("/document-links/{documentId}/{linkId}/address", rt.documentHandler.RevealShareLink).Methods("POST")
 	reader.HandleFunc("/document-links/{documentId}/{linkId}", rt.documentHandler.RevokeShareLink).Methods("DELETE")
 
 	// Edition routes (public reads)
