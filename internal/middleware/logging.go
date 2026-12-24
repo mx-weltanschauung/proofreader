@@ -69,10 +69,14 @@ func Logging(next http.Handler) http.Handler {
 				audit.administratorID, audit.readerID, r.Method, r.URL.EscapedPath(), status, duration)
 			return
 		}
+		uri := r.RequestURI
+		if documentLinkPath(r.URL.Path) {
+			uri = r.URL.EscapedPath()
+		}
 		log.Printf(
 			"%s %s %d %s",
 			r.Method,
-			r.RequestURI,
+			uri,
 			status,
 			duration,
 		)

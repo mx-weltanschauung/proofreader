@@ -19,6 +19,7 @@ interface DocumentTocProps {
   activeId?: string;
   readingTimeReady: boolean;
   contentRef: RefObject<HTMLDivElement>;
+  preserveFragment?: boolean;
 }
 
 function sectionHash(section: DocumentSection): string {
@@ -35,6 +36,7 @@ export function DocumentToc({
   activeId,
   readingTimeReady,
   contentRef,
+  preserveFragment,
 }: DocumentTocProps) {
   const { pathname, search, hash, key, state } = useLocation();
   const navigate = useNavigate();
@@ -42,7 +44,10 @@ export function DocumentToc({
   const [openedAt, setOpenedAt] = useState<string>();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const activeRowRef = useRef<HTMLAnchorElement>(null);
+  const activeRowRef = useRef<HTMLElement | null>(null);
+  const setActiveRow = (node: HTMLElement | null) => {
+    activeRowRef.current = node;
+  };
   const panelId = useId();
   const titleId = useId();
   const tree = useMemo(() => documentSectionTree(sections), [sections]);
@@ -70,7 +75,7 @@ export function DocumentToc({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!readingTimeReady || !hash.startsWith('#section-')) return;
+    if (preserveFragment || !readingTimeReady || !hash.startsWith('#section-')) return;
     let id: string;
     try {
       id = decodeURIComponent(hash.slice(1));
@@ -97,7 +102,7 @@ export function DocumentToc({
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [hash, key, readingTimeReady, sections]);
+  }, [hash, key, preserveFragment, readingTimeReady, sections]);
 
   if (sections.length < 2) return null;
 
@@ -108,21 +113,36 @@ export function DocumentToc({
       const href = pathname + search + fragment;
       return (
         <li key={section.id} className={`ctoc-row${current ? ' is-active' : ''}`}>
-          <a
-            href={href}
-            className="ctoc-jump"
-            ref={current ? activeRowRef : undefined}
-            aria-current={current ? 'location' : undefined}
-            onClick={(event) => {
-              if (!isPlainClick(event)) return;
-              event.preventDefault();
-              setOpenedAt(undefined);
-              if (hash === fragment) jump(section);
-              else navigate(href, { state });
-            }}
-          >
-            <span className="ctoc-row-title">{section.title}</span>
-          </a>
+          {preserveFragment ? (
+            <button
+              type="button"
+              className="ctoc-jump"
+              ref={current ? setActiveRow : undefined}
+              aria-current={current ? 'location' : undefined}
+              onClick={() => {
+                setOpenedAt(undefined);
+                jump(section);
+              }}
+            >
+              <span className="ctoc-row-title">{section.title}</span>
+            </button>
+          ) : (
+            <a
+              href={href}
+              className="ctoc-jump"
+              ref={current ? setActiveRow : undefined}
+              aria-current={current ? 'location' : undefined}
+              onClick={(event) => {
+                if (!isPlainClick(event)) return;
+                event.preventDefault();
+                setOpenedAt(undefined);
+                if (hash === fragment) jump(section);
+                else navigate(href, { state });
+              }}
+            >
+              <span className="ctoc-row-title">{section.title}</span>
+            </a>
+          )}
           {section.children.length > 0 && (
             <ul className="document-toc-children">{items(section.children)}</ul>
           )}

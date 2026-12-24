@@ -20,6 +20,7 @@ type DocumentHandler struct {
 	annotationCreationDisabled bool
 	documentRepo               DocumentStore
 	renderer                   *markdown.Renderer
+	shares                     documentShareStore
 	cuts                       DocumentCutStore
 	works                      WorkStore
 	// cache — краулерская половина ServingCache (см. ServingCache.DropCrawler):

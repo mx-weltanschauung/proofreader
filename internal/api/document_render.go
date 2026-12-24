@@ -376,6 +376,7 @@ type cutPresentation struct {
 type cutAssemblyOptions struct {
 	publicationCutIDs   *[]int64
 	archive             bool
+	fullCuts            bool
 	chapters            cutChapterStore
 	annotationSources   map[int64]models.DocumentAnchorSource
 	annotationRangeOpen func(context.Context, int64, int, int) (bool, error)
@@ -390,7 +391,7 @@ func assembleDocument(
 	cutPages map[int64][]*models.Page,
 	presentation map[int64]cutPresentation,
 	unavailable map[int64]bool,
-	archive bool,
+	options cutAssemblyOptions,
 ) string {
 	byID := map[int64]*models.DocumentCut{}
 	for _, c := range cuts {
@@ -403,7 +404,7 @@ func assembleDocument(
 	masked, ids := maskCutPlaceholders(body, nonce)
 
 	authorRenderer := r.ForUntrustedAuthor()
-	if !archive {
+	if !options.archive {
 		authorRenderer = authorRenderer.WithNewTabLinksForPaths("/works/", "/p/")
 	}
 	authorHTML, authorNotes := authorRenderer.CollectPagesScoped("a-", []markdown.PageContent{
@@ -414,7 +415,7 @@ func assembleDocument(
 	for i, id := range ids {
 		block := `<p class="document-cut document-cut--broken">Вклейка не найдена.</p>`
 		if cut, ok := byID[id]; ok {
-			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], archive)
+			block = renderCutState(r, cut, cutPages[id], i+1, presentation[id], unavailable[id], options.archive, !options.archive && !options.fullCuts)
 		}
 		// Плейсхолдер на исчезнувшую вклейку: сохранение такого тела не
 		// пропускает проверка (задача 9), но рендер обязан не молчать.
@@ -445,7 +446,7 @@ func assembleDocument(
 // unavailable — вклейка стоит на закрытой работе. Проверка ПЕРВАЯ, раньше
 // битой и отвязавшейся: обе печатают снимок подписи источника, а подпись
 // закрытой работы наружу не идёт ни в каком состоянии.
-func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, presentation cutPresentation, unavailable, archive bool) string {
+func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*models.Page, ordinal int, presentation cutPresentation, unavailable, archive, trim bool) string {
 	if unavailable {
 		return fmt.Sprintf(
 			`<p class="document-cut document-cut--unavailable" data-cut-id="%d">Вклейка недоступна.</p>`,
@@ -472,7 +473,7 @@ func renderCutState(r *markdown.Renderer, cut *models.DocumentCut, pages []*mode
 	if source.Href == "" {
 		source = firstCutPage(cut, pages)
 	}
-	return renderDocumentCut(r, cut, pages, ordinal, presentation.work, source, !archive, archive)
+	return renderDocumentCut(r, cut, pages, ordinal, presentation.work, source, trim, archive)
 }
 
 // cutTouchesClosed — есть ли среди полос вклейки закрытая главой. Сбой чтения
@@ -603,10 +604,10 @@ func assembleDocumentFor(
 	}
 
 	if options.fullHTML != nil {
-		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, true)
+		*options.fullHTML = assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, cutAssemblyOptions{archive: true})
 	}
 
-	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options.archive), len(referencedCuts), nil
+	return assembleDocument(r, d.MarkdownContent, cuts, cutPages, presentation, unavailable, options), len(referencedCuts), nil
 }
 
 // cutOrdinal отдаёт порядковый номер вклейки id в теле разбора — ту же

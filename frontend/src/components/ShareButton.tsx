@@ -12,6 +12,7 @@ interface ShareButtonProps {
    */
   path: string;
   className?: string;
+  label?: string;
 }
 
 /**
@@ -27,7 +28,7 @@ interface ShareButtonProps {
  * путь в чат, без «скопировать — уйти — вставить». Где нет (Chrome и Firefox
  * на Linux) — буфер теми же двумя гранями, что у «Ссылки».
  */
-export function ShareButton({ title, path, className }: ShareButtonProps) {
+export function ShareButton({ title, path, className, label }: ShareButtonProps) {
   const { t } = useTranslation();
   const onClick = async () => {
     const url = `${window.location.origin}${path}`;
@@ -67,7 +68,7 @@ export function ShareButton({ title, path, className }: ShareButtonProps) {
       className={className ?? 'btn btn-secondary'}
       onClick={() => void onClick()}
     >
-      {t('share.action')}
+      {label ?? t('share.action')}
     </button>
   );
 }

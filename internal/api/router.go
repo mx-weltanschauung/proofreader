@@ -265,6 +265,7 @@ func (rt *Router) Setup() *mux.Router {
 
 	// Apply global middleware
 	r.Use(middleware.CORS)
+	r.Use(middleware.DocumentLinkPrivacy)
 	r.Use(middleware.Logging)
 	if rt.metrics != nil {
 		r.Use(rt.metrics.Middleware)
@@ -388,6 +389,11 @@ func (rt *Router) Setup() *mux.Router {
 	// staff — см. её комментарий выше), получает честный 403 внутри самого
 	// DeleteMe, а не молчаливый допуск.
 	reader.HandleFunc("/auth/me", rt.authHandler.DeleteMe).Methods("DELETE")
+
+	api.HandleFunc("/shared-document/view", rt.documentHandler.ViewSharedDocument).Methods("POST")
+	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.ListShareLinks).Methods("GET")
+	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.CreateShareLink).Methods("POST")
+	reader.HandleFunc("/document-links/{documentId}/{linkId}", rt.documentHandler.RevokeShareLink).Methods("DELETE")
 
 	// Edition routes (public reads)
 	public.HandleFunc("/editions", rt.editionHandler.List).Methods("GET")

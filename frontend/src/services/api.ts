@@ -1,3 +1,4 @@
+import type { CreatedDocumentLink, DocumentShareLink, ShareEdition } from './documentLinks';
 import axios from 'axios';
 import { loginPathFor, joinPathFor } from '../utils/returnUrl';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
@@ -469,6 +470,19 @@ function documentApiPath(key: DocumentKey, suffix = ''): string {
     : `/documents/${encodeURIComponent(key.slug)}`;
   return `${base}${suffix}`;
 }
+
+export const documentLinksApi = {
+  list: (id: number) =>
+    api.get<DocumentShareLink[]>(`/document-links/${id}`, { keepPageOn401: true }),
+  create: (id: number, edition: ShareEdition, replace_id?: number) =>
+    api.post<CreatedDocumentLink>(
+      `/document-links/${id}`,
+      { edition, replace_id },
+      { keepPageOn401: true },
+    ),
+  revoke: (id: number, linkId: number) =>
+    api.delete(`/document-links/${id}/${linkId}`, { keepPageOn401: true }),
+};
 
 // Documents API
 export const documentsApi = {

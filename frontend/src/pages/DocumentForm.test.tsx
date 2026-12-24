@@ -10,6 +10,7 @@ import type { Document } from '../types';
 import { DocumentForm } from './DocumentForm';
 
 vi.mock('../services/api', () => ({
+  documentLinksApi: { list: vi.fn(async () => ({ data: [] })), create: vi.fn() },
   documentsApi: {
     get: vi.fn(),
     create: vi.fn(),

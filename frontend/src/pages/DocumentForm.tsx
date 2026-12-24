@@ -6,6 +6,7 @@ import { documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { CutPicker } from '../components/CutPicker';
 import { apiErrorMessage } from '../utils/apiError';
+import { DocumentShare } from '../components/DocumentShare';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
@@ -13,18 +14,21 @@ import { documentPath } from '../utils/documentPaths';
 import type { Document } from '../types';
 import './DocumentForm.css';
 
-export const DocumentForm: React.FC = () => {
+export function DocumentForm() {
+  const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
+  return <DocumentEditor key={JSON.stringify([nickname, slug])} nickname={nickname} slug={slug} />;
+}
+
+function DocumentEditor({ nickname, slug }: { nickname?: string; slug?: string }) {
   const { t } = useTranslation('articles');
   const navigate = useNavigate();
   const location = useLocation();
-  const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const { isAuthenticated, user } = useAuth();
-  const isEdit = !!slug;
   const [title, setTitle] = useState('');
   const [createNewVersion, setCreateNewVersion] = useState(true);
   const [changeNote, setChangeNote] = useState('');
   const [markdownContent, setMarkdownContent] = useState('');
-  const [isLoading, setIsLoading] = useState(isEdit);
+  const [isLoading, setIsLoading] = useState(!!slug);
   const [isSaving, setIsSaving] = useState(false);
   const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
   const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
@@ -47,6 +51,10 @@ export const DocumentForm: React.FC = () => {
       ? 'history.compareNewVersionHint'
       : 'history.newVersionHint'
     : 'history.correctVersionHint';
+  const savedSlug = slug ?? doc?.slug;
+  const savedNickname = slug ? nickname : doc?.author_nickname;
+  const isEdit = Boolean(savedSlug);
+
   const [isReviewActionPending, setIsReviewActionPending] = useState(false);
   // MarkdownEditor держит value в своём состоянии и не отдаёт наружу ref на
   // textarea, но сама обёртка вокруг него — наша: querySelector достаёт
@@ -54,7 +62,7 @@ export const DocumentForm: React.FC = () => {
   const markdownWrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isEdit || !slug) return;
+    if (!slug) return;
 
     const loadDocument = async () => {
       try {
@@ -74,9 +82,9 @@ export const DocumentForm: React.FC = () => {
     // Загрузчик забирает свои ошибки во внутреннем catch и не реджектится,
     // поэтому промис здесь честно отбрасывается, а не проглатывается.
     void loadDocument();
-  }, [isEdit, nickname, slug]);
+  }, [nickname, slug]);
 
-  const handleSubmit = async () => {
+  const saveDraft = async () => {
     if (isSaving || isReviewActionPending || (createsVersion && noteLength > 300)) return;
     if (!title.trim()) {
       setFailure({ key: 'form.needTitle' });
@@ -86,44 +94,32 @@ export const DocumentForm: React.FC = () => {
     setFailure(undefined);
     setNotice('');
     setIsSaving(true);
-
+    const wasQueued = doc?.review_status === 'на_рассмотрении';
     try {
-      if (isEdit && slug) {
-        const wasQueued = doc?.review_status === 'на_рассмотрении';
-        const response = await documentsApi.update(
-          { nickname, slug },
-          {
-            title,
-            markdown_content: markdownContent,
-            ...(doc?.draft_revision !== undefined && {
-              draft_revision: doc.draft_revision,
-              create_new_version: createsVersion,
-              ...(createsVersion && { change_note: changeNote.trim() }),
-            }),
-          },
-        );
-        setDoc(response.data);
-        toast.success(t('form.draftSaved'));
-        // Update() на сервере молча откатывает «на_рассмотрении» в
-        // «черновик» при любой правке тела — интерфейс обязан сказать об
-        // этом автору, а не промолчать: иначе заявка исчезает из очереди
-        // модератора, и автор гадает, почему. Остаёмся на форме, а не
-        // уводим автора на страницу просмотра, — иначе предупреждение
-        // мелькнёт и пропадёт незамеченным.
-        if (wasQueued && response.data.review_status !== 'на_рассмотрении') {
-          setNotice('form.changed');
-          return;
-        }
-        navigate(documentPath(response.data));
-      } else {
-        const response = await documentsApi.create({
-          title,
-          markdown_content: markdownContent,
-          ...(changeNote.trim() && { change_note: changeNote.trim() }),
-        });
-        toast.success(t('form.draftSaved'));
-        navigate(documentPath(response.data));
+      const payload = { title, markdown_content: markdownContent };
+      const response = savedSlug
+        ? await documentsApi.update(
+            { nickname: savedNickname, slug: savedSlug },
+            {
+              ...payload,
+              ...(doc?.draft_revision !== undefined && {
+                draft_revision: doc.draft_revision,
+                create_new_version: createsVersion,
+                ...(createsVersion && { change_note: changeNote.trim() }),
+              }),
+            },
+          )
+        : await documentsApi.create({
+            ...payload,
+            ...(changeNote.trim() && { change_note: changeNote.trim() }),
+          });
+      setDoc(response.data);
+      setTitle((current) => (current === title ? response.data.title : current));
+      toast.success(t('form.draftSaved'));
+      if (wasQueued && response.data.review_status !== 'на_рассмотрении') {
+        setNotice('form.changed');
       }
+      return response.data;
     } catch (err: unknown) {
       setFailure({ cause: err, key: isEdit ? 'form.saveFailed' : 'form.createFailed' });
     } finally {
@@ -131,13 +127,23 @@ export const DocumentForm: React.FC = () => {
     }
   };
 
+  const handleSubmit = async () => {
+    const saved = await saveDraft();
+    if (
+      saved &&
+      !(doc?.review_status === 'на_рассмотрении' && saved.review_status !== 'на_рассмотрении')
+    ) {
+      navigate(documentPath(saved));
+    }
+  };
+
   const handleSubmitForReview = async () => {
-    if (!slug || dirty || isSaving || isReviewActionPending) return;
+    if (!savedSlug || dirty || isSaving || isReviewActionPending) return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
-      const key = { nickname, slug };
+      const key = { nickname: savedNickname, slug: savedSlug };
       const response = await (doc?.draft_revision === undefined
         ? documentsApi.submit(key)
         : documentsApi.submit(key, doc.draft_revision));
@@ -159,12 +165,12 @@ export const DocumentForm: React.FC = () => {
   };
 
   const handleUnpublish = async () => {
-    if (!slug) return;
+    if (!savedSlug) return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
-      const response = await documentsApi.unpublish({ nickname, slug });
+      const response = await documentsApi.unpublish({ nickname: savedNickname, slug: savedSlug });
       // Полоса состояния (documentStateLabel) сама скажет «Разбор снят с
       // публикации» для нового doc — отдельное уведомление тут было бы
       // дублем тех же слов.
@@ -328,7 +334,7 @@ export const DocumentForm: React.FC = () => {
           <div className="form-group">
             <label htmlFor="content">{t('form.markdown')}</label>
             {!isEdit && <p>{t('form.addCutHint')}</p>}
-            {isEdit && slug && (
+            {isEdit && savedSlug && (
               <div className="form-group">
                 <button
                   type="button"
@@ -339,9 +345,9 @@ export const DocumentForm: React.FC = () => {
                 </button>
               </div>
             )}
-            {isEdit && slug && showCutPicker && (
+            {isEdit && savedSlug && showCutPicker && (
               <CutPicker
-                documentKey={{ nickname, slug }}
+                documentKey={{ nickname: savedNickname, slug: savedSlug }}
                 onInsert={insertCutTag}
                 onClose={() => setShowCutPicker(false)}
               />
@@ -409,6 +415,15 @@ export const DocumentForm: React.FC = () => {
           >
             {t('form.cancel')}
           </button>
+          {(!slug || doc) && (!doc?.was_published || doc.published_at) && (
+            <DocumentShare
+              article={doc ?? undefined}
+              disabled={isSaving || isReviewActionPending || (!doc && !title.trim())}
+              draftNeedsSave={!doc || dirty}
+              queuedDraft={doc?.review_status === 'на_рассмотрении'}
+              saveDraft={saveDraft}
+            />
+          )}
           <button
             type="button"
             onClick={() => void handleSubmit()}
@@ -432,4 +447,4 @@ export const DocumentForm: React.FC = () => {
       </div>
     </div>
   );
-};
+}

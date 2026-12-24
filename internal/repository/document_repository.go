@@ -163,7 +163,7 @@ func (r *DocumentRepository) GetByID(ctx context.Context, id int64) (*models.Doc
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("document not found")
+			return nil, pgx.ErrNoRows
 		}
 		return nil, fmt.Errorf("failed to get document: %w", err)
 	}
@@ -496,6 +496,9 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 	if err := remapDocumentAnchors(ctx, tx, old, &updated, r.anchorSnapshot); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, "DELETE FROM document_share_links WHERE document_id = $1 AND edition = 'draft'", id); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -573,7 +576,12 @@ func (r *DocumentRepository) Reject(
 // строку до правки), поэтому порядок веток не важен; тот же приём и та же
 // оговорка, что в Update выше.
 func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
-	result, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, err := tx.Exec(ctx, `
 		UPDATE documents
 		SET published_at = NULL,
 		    draft_revision = draft_revision + 1,
@@ -587,7 +595,8 @@ func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
 		return fmt.Errorf("failed to unpublish document: %w", err)
 	}
 	if result.RowsAffected() == 0 {
-		exists, existsErr := r.documentExists(ctx, id)
+		var exists bool
+		existsErr := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM documents WHERE id = $1)", id).Scan(&exists)
 		if existsErr != nil {
 			return existsErr
 		}
@@ -596,7 +605,10 @@ func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
 		}
 		return fmt.Errorf("document not found")
 	}
-	return nil
+	if _, err := tx.Exec(ctx, "DELETE FROM document_share_links WHERE document_id = $1", id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Delete deletes a document

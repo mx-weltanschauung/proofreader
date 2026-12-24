@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { Dashboard } from './pages/Dashboard';
 import { RequireRole } from './components/ProtectedRoute';
+import { sharedDocumentPath } from './services/documentLinks';
 import { Layout } from './components/Layout';
 import { PageViewBeacon } from './components/PageViewBeacon';
 import { ReadingPreferencesProvider } from './contexts/ReadingPreferencesContext';
@@ -96,6 +97,9 @@ const DocumentForm = lazy(() =>
 );
 const DocumentView = lazy(() =>
   import('./pages/DocumentView').then((m) => ({ default: m.DocumentView })),
+);
+const SharedDocument = lazy(() =>
+  import('./pages/SharedDocument').then((m) => ({ default: m.SharedDocument })),
 );
 const DocumentReviewQueue = lazy(() =>
   import('./pages/DocumentReviewQueue').then((m) => ({ default: m.DocumentReviewQueue })),
@@ -294,6 +298,15 @@ function App() {
           <Layout>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
+                <Route
+                  path={sharedDocumentPath}
+                  caseSensitive
+                  element={
+                    <TranslationScope namespace="articles">
+                      <SharedDocument />
+                    </TranslationScope>
+                  }
+                />
                 <Route
                   path="/login"
                   element={
