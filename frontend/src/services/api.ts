@@ -440,6 +440,49 @@ export interface DocumentKey {
   slug: string;
 }
 
+export interface DocumentPublication {
+  version_no: number;
+  first_published_at: string;
+  published_at: string;
+  change_note?: string;
+}
+
+export interface DocumentPublicationReading extends DocumentPublication {
+  title: string;
+  author_nickname: string;
+  html_content: string;
+  version: string;
+  has_cuts: boolean;
+}
+
+interface DocumentPublicationText {
+  text: string;
+  format?: { tag: string; text?: string; href?: string; start?: number }[];
+}
+
+export interface DocumentPublicationBlock extends DocumentPublicationText {
+  kind: string;
+  cut?: string;
+  cells?: (DocumentPublicationText & { span?: number })[];
+  list_path?: ('ol' | 'ul')[];
+  ordinal?: number;
+}
+
+interface DocumentComparisonSide extends DocumentPublication {
+  blocks: DocumentPublicationBlock[];
+}
+
+interface DocumentDraftInput {
+  title: string;
+  markdown_content: string;
+  change_note?: string;
+}
+
+interface DocumentDraftUpdate extends DocumentDraftInput {
+  draft_revision: number;
+  create_new_version?: boolean;
+}
+
 function documentApiPath(key: DocumentKey, suffix = ''): string {
   const base = key.nickname
     ? `/documents/${encodeURIComponent(key.nickname)}/${encodeURIComponent(key.slug)}`
@@ -454,10 +497,9 @@ export const documentsApi = {
 
   get: (key: DocumentKey) => api.get<Document>(documentApiPath(key)),
 
-  create: (data: { title: string; markdown_content: string }) =>
-    api.post<Document>('/documents', data),
+  create: (data: DocumentDraftInput) => api.post<Document>('/documents', data),
 
-  update: (key: DocumentKey, data: { title: string; markdown_content: string }) =>
+  update: (key: DocumentKey, data: DocumentDraftUpdate) =>
     api.put<Document>(documentApiPath(key), data),
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
@@ -491,7 +533,29 @@ export const documentsApi = {
        *  которого перечень не знал. Считает сервер: обе редакции есть только
        *  у него и только у того, кто вправе их видеть. */
       has_unpublished_changes: boolean;
+      publication?: DocumentPublication;
+      create_new_version?: boolean | null;
+      change_note?: string | null;
+      previous_version_no?: number | null;
     }>(documentApiPath(key, '/view'), { params: { edition } }),
+
+  versions: (key: DocumentKey, before?: number, signal?: AbortSignal) =>
+    api.get<{
+      versions: DocumentPublication[];
+      current_version_no: number;
+      next_before?: number;
+    }>(documentApiPath(key, '/view/versions'), { params: { before }, signal }),
+
+  version: (key: DocumentKey, revision: number, signal: AbortSignal) =>
+    api.get<DocumentPublicationReading>(documentApiPath(key, `/view/versions/${revision}`), {
+      signal,
+    }),
+
+  compare: (key: DocumentKey, from: number, to: number, signal: AbortSignal) =>
+    api.get<{ from: DocumentComparisonSide; to: DocumentComparisonSide }>(
+      documentApiPath(key, '/view/compare'),
+      { params: { from, to }, signal },
+    ),
 
   // Остаток подрезанной вклейки — вклейка целиком, тем же ordinal, что и при
   // сборке разбора (см. cutOrdinal на сервере). Возвращает готовый HTML для
@@ -499,7 +563,13 @@ export const documentsApi = {
   cut: (
     key: DocumentKey,
     cutId: number,
-    params?: { occurrence?: string; version?: string; edition?: string; source_version?: string },
+    params?: {
+      occurrence?: string;
+      version?: string;
+      edition?: string;
+      revision?: number;
+      source_version?: string;
+    },
   ) => api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), { params }),
 
   createCut: (
@@ -522,11 +592,20 @@ export const documentsApi = {
   mine: () => api.get<Document[]>('/documents/mine'),
 
   /** Отправить черновик на проверку. У сотрудника публикует сразу. */
-  submit: (key: DocumentKey, expected?: CatalogVersion) =>
-    api.post<Document>(documentApiPath(key, '/submit'), expected && { expected_catalog: expected }),
+  submit: (key: DocumentKey, draft_revision?: number, expected_catalog?: CatalogVersion) =>
+    api.post<Document>(
+      documentApiPath(key, '/submit'),
+      draft_revision === undefined && !expected_catalog
+        ? undefined
+        : { draft_revision, expected_catalog },
+    ),
 
   /** Убрать с людей, оставив себе черновик. Владельцу и редакции. */
-  unpublish: (key: DocumentKey) => api.post<Document>(documentApiPath(key, '/unpublish')),
+  unpublish: (key: DocumentKey, draft_revision?: number) =>
+    api.post<Document>(
+      documentApiPath(key, '/unpublish'),
+      draft_revision === undefined ? undefined : { draft_revision },
+    ),
 
   /** Очередь модерации — редактору. Отдаётся без фильтра
    *  `documentForViewer`: модератор судит о том, что подали, целиком. */
@@ -536,14 +615,16 @@ export const documentsApi = {
    *  — иначе модератор не увидел бы исхода собственного действия
    *  (`respondWithOwnDecision` на сервере, в отличие от `respondWith` у
    *  submit/unpublish). */
-  approve: (key: DocumentKey, expected?: CatalogVersion) =>
+  approve: (key: DocumentKey, draft_revision?: number, expected_catalog?: CatalogVersion) =>
     api.post<Document>(
       documentApiPath(key, '/approve'),
-      expected && { expected_catalog: expected },
+      draft_revision === undefined && !expected_catalog
+        ? undefined
+        : { draft_revision, expected_catalog },
     ),
 
-  reject: (key: DocumentKey, reason: DocumentRejectReason) =>
-    api.post<Document>(documentApiPath(key, '/reject'), { reason }),
+  reject: (key: DocumentKey, reason: DocumentRejectReason, draft_revision?: number) =>
+    api.post<Document>(documentApiPath(key, '/reject'), { reason, draft_revision }),
 };
 
 // Editions API — собрания сочинений и их тома

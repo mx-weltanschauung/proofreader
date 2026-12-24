@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -186,22 +185,4 @@ func validCatalogHeadings(headings []models.CatalogHeading, concepts []models.Ca
 		}
 	}
 	return true
-}
-
-func expectedDocumentCatalog(w http.ResponseWriter, r *http.Request) ([]models.CatalogVersion, bool) {
-	var request struct {
-		Expected *models.CatalogVersion `json:"expected_catalog"`
-	}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&request)
-	if errors.Is(err, io.EOF) {
-		return nil, true
-	}
-	if err != nil {
-		writeError(w, 400, "Проверьте данные запроса")
-		return nil, false
-	}
-	if request.Expected == nil {
-		return nil, true
-	}
-	return []models.CatalogVersion{*request.Expected}, true
 }

@@ -55,7 +55,7 @@ function QueueRow({
         setFailure({ key: 'catalog.reviewNeeded' });
         return;
       }
-      const response = await documentsApi.approve(key, catalogVersion(current));
+      const response = await documentsApi.approve(key, doc.draft_revision, catalogVersion(current));
       toast.success(t('review.approved'));
       onResolved(response.data);
     } catch (err: unknown) {
@@ -74,7 +74,9 @@ function QueueRow({
     setIsSubmitting(true);
     setFailure(undefined);
     try {
-      const response = await documentsApi.reject(key, reason);
+      const response = await (doc.draft_revision === undefined
+        ? documentsApi.reject(key, reason)
+        : documentsApi.reject(key, reason, doc.draft_revision));
       toast.success(t('review.rejected'));
       onResolved(response.data);
     } catch (err: unknown) {
@@ -139,6 +141,18 @@ function QueueRow({
           onEditionChange={setCatalogBasis}
         />
       )}
+      {doc.draft_revision !== undefined && (
+        <p>
+          {t(
+            doc.published_at && doc.create_new_version === false
+              ? 'history.reviewCorrection'
+              : 'history.reviewNewVersion',
+          )}
+        </p>
+      )}
+      {doc.change_note && <p className="document-review-change-note">{doc.change_note}</p>}
+
+      {error && <div className="document-review-error">{error}</div>}
 
       <div className="document-review-actions">
         <button

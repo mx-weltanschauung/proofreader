@@ -42,3 +42,27 @@ export function documentSectionHash(headingID: string) {
 export function publishedDocumentSectionPath(document: IdentifiedDocument, headingID: string) {
   return `${documentPath(document)}?edition=published${documentSectionHash(headingID)}`;
 }
+
+export function documentVersionPath(document: IdentifiedDocument, revision: number): string {
+  return `${documentPath(document)}?revision=${revision}`;
+}
+
+export function documentComparisonPath(
+  document: IdentifiedDocument,
+  from: number,
+  to: number,
+): string {
+  return `${documentPath(document)}?from=${Math.min(from, to)}&to=${Math.max(from, to)}`;
+}
+
+export interface DocumentHistoryState {
+  articlePath?: string;
+  scrollY?: number;
+  pair?: [number, number];
+}
+
+export function documentVersionNumber(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/.test(value)) return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}

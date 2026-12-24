@@ -24,6 +24,7 @@ function doc(over: Partial<Document>): Document {
   return {
     id: 1,
     text_version: 'version',
+    draft_revision: 3,
     slug: 'pro-lenina',
     title: 'Про Ленина',
     markdown_content: 'текст',
@@ -96,6 +97,7 @@ describe('DocumentReviewQueue', () => {
         nickname: 'чтец',
         slug: 'pro-lenina',
       },
+      3,
       { text_version: 'version', publication_revision: 0, published_version: 0, draft_version: 0 },
     );
   });
@@ -159,6 +161,7 @@ describe('DocumentReviewQueue', () => {
     expect(vi.mocked(documentsApi.reject)).toHaveBeenCalledWith(
       { nickname: 'чтец', slug: 'pro-lenina' },
       'не_по_теме',
+      3,
     );
   });
 

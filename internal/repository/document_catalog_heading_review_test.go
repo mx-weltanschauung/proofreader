@@ -83,7 +83,7 @@ func TestDocumentCatalogDraftHeadingReview(t *testing.T) {
 				if _, err := pool.Exec(t.Context(), `UPDATE documents SET markdown_content=$2 WHERE id=$1`, id, test.after); err != nil {
 					t.Fatal(err)
 				}
-				request("POST", address+action, nil, 409)
+				request("POST", address+action, map[string]int{"draft_revision": 0}, 409)
 			}
 			current := get(draft)
 			if len(current.Concepts) != 1 {
@@ -102,7 +102,7 @@ func TestDocumentCatalogDraftHeadingReview(t *testing.T) {
 					CatalogVersion: current.CatalogVersion, SectionIDs: []int64{}, Concepts: []models.CatalogAssignment{concept.CatalogAssignment},
 				}, 200)
 			}
-			request("POST", address+action, nil, 200)
+			request("POST", address+action, map[string]int{"draft_revision": 0}, 200)
 			got := get(published).Concepts
 			if len(got) != 1 || got[0].HeadingID != test.want || got[0].Question != question {
 				t.Fatalf("unexpected published assignment: %+v", got)

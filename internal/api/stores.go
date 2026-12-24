@@ -51,16 +51,16 @@ type DocumentStore interface {
 	ListForReview(ctx context.Context) ([]*models.Document, error)
 	// SubmitWithinLimit держит предел частоты и запись под одной блокировкой —
 	// тот же приём, что у CollectionStore.PublishWithinLimit.
-	SubmitWithinLimit(ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.CatalogVersion) (bool, error)
+	SubmitWithinLimit(ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.DocumentReviewVersion) (bool, error)
 	// Approve — реальная модерация: гвардировано атомарно, строка обязана
 	// быть «на_рассмотрении» (repository.ErrDocumentNotPending иначе).
-	Approve(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error
+	Approve(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error
 	// PublishOwn — сотрудник публикует СВОЙ ЖЕ сотруднический разбор из
 	// черновика, минуя очередь (DocumentReviewHandler.Submit); в отличие от
 	// Approve, состояние не проверяет.
-	PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error
-	Reject(ctx context.Context, id, moderatorID int64, reason models.DocumentRejectReason) error
-	Unpublish(ctx context.Context, id int64) error
+	PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error
+	Reject(ctx context.Context, id, moderatorID int64, reason models.DocumentRejectReason, expected ...int64) error
+	Unpublish(ctx context.Context, id int64, expected ...int64) error
 	Update(ctx context.Context, document *models.Document) error
 	Delete(ctx context.Context, id int64) error
 }

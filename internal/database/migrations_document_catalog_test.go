@@ -37,11 +37,26 @@ func TestDocumentCatalogMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migrateTo(79)
-	exec("INSERT INTO documents (id, title, markdown_content, slug) VALUES (10,'Example','Text','example')")
 	migrateTo(80)
-	migrateTo(79)
+	exec(`INSERT INTO documents
+        (id, title, markdown_content, slug, published_title, published_markdown,
+         published_at, was_published, publication_revision, version_no, history_from_version)
+        VALUES (10, 'Example', 'Draft', 'example', 'Example', 'Published',
+                now(), true, 2, 1, 1);
+        INSERT INTO document_publications
+        (document_id, version_no, publication_revision, first_published_at, published_at,
+         title, markdown_content, change_note)
+        SELECT id, version_no, publication_revision, published_at, published_at,
+               published_title, published_markdown, 'Existing history'
+        FROM documents WHERE id = 10`)
+	migrateTo(81)
 	migrateTo(80)
+	migrateTo(81)
+	var note string
+	if err := pool.QueryRow(ctx, `SELECT change_note FROM document_publications
+		WHERE document_id = 10 AND version_no = 1`).Scan(&note); err != nil || note != "Existing history" {
+		t.Fatalf("existing publication history: note=%q, error=%v", note, err)
+	}
 	exec(`INSERT INTO document_sections (id,slug,title,title_key) VALUES (1,'subject','Subject','subject');
  INSERT INTO document_concepts (id,slug,title,title_key) VALUES (1,'one','One','one'),(2,'two','Two','two');
  INSERT INTO document_catalog_state (document_id) VALUES (10);

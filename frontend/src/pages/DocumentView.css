@@ -312,3 +312,217 @@
 .document-view-concepts p {
   margin: 0.15rem 0;
 }
+
+.publication-history {
+  overflow-wrap: anywhere;
+}
+
+.publication-toolbar {
+  position: sticky;
+  top: var(--site-header-height);
+  z-index: 90;
+  padding: 0.6rem 0 0.75rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.9rem;
+  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.publication-toolbar-links,
+.publication-controls,
+.publication-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.publication-toolbar-links {
+  justify-content: space-between;
+}
+
+.publication-pair {
+  display: grid;
+  gap: 0.5rem 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block: 0.65rem;
+}
+
+.publication-date-select {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 10.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+
+.publication-date-select::after {
+  content: '▾';
+}
+
+.publication-date-select:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.publication-date-select select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.publication-toolbar button:not(.share-button),
+.publication-date-select,
+.publication-gap,
+.publication-dates button {
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  padding: 0.28em 0.55em;
+}
+
+.publication-toolbar button:disabled {
+  opacity: 0.48;
+}
+
+.publication-controls {
+  min-height: 1rem;
+}
+
+.publication-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.publication-history-note,
+.publication-notes dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.publication-live-cuts,
+.publication-notes,
+.publication-diff-detail {
+  font-size: 0.875em;
+  color: var(--color-text-secondary);
+}
+
+.publication-dates {
+  margin-block-start: 0.4rem;
+  max-height: min(38vh, 18rem);
+  overflow: auto;
+}
+
+.publication-dates ul {
+  padding-inline-start: 1.15em;
+}
+
+.publication-notes {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.publication-notes dd {
+  margin-inline-start: 0;
+}
+
+.publication-gap {
+  margin-block: 0.5rem;
+}
+
+.publication-active-change {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.65em;
+}
+
+.document-html-content .publication-diff-body {
+  white-space: pre-wrap;
+  margin-block: 0.7em;
+}
+
+.publication-diff-body ins,
+.publication-diff-body del {
+  border-radius: 0.12em;
+}
+
+.publication-diff-body ins {
+  background-color: var(--color-success-tint);
+  color: var(--color-success-ink);
+  text-decoration: underline;
+}
+
+.publication-diff-body del + ins {
+  margin-inline-start: 0.14em;
+}
+
+.publication-diff-body del {
+  background-color: var(--color-error-tint);
+  color: var(--color-error-ink);
+  text-decoration: line-through;
+}
+
+.publication-diff-detail {
+  display: block;
+}
+
+.publication-diff-cells {
+  display: grid;
+  border-block-start: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.publication-diff-cells > span {
+  border-block-end: 1px solid var(--color-border);
+  border-inline-end: 1px solid var(--color-border);
+  min-height: 1.5em;
+  padding-inline: 0.4em;
+  overflow-wrap: anywhere;
+}
+
+.publication-diff-alternatives {
+  display: grid;
+  gap: 0.25em;
+}
+
+.publication-diff-alternatives > del + ins {
+  margin-inline-start: 0;
+}
+
+.publication-diff-list-item {
+  display: inline-block;
+}
+
+.publication-block-title,
+.publication-block-h1,
+.publication-block-h2,
+.publication-block-h3,
+.publication-block-h4,
+.publication-block-h5,
+.publication-block-h6 {
+  font-weight: 600;
+}
+
+.publication-block-note,
+.publication-block-cut {
+  font-size: 0.9em;
+}
+
+.publication-live-cuts {
+  margin-block: 0.75em 0.4em;
+}
+
+@media (max-width: 640px) {
+  .publication-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

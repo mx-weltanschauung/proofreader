@@ -89,14 +89,28 @@ func validateDocumentTitle(raw string) (title, message string) {
 	return title, ""
 }
 
+const documentChangeNoteMaxRunes = 300
+
+func documentChangeNote(raw *string) (*string, bool) {
+	if raw == nil {
+		return nil, true
+	}
+	note := strings.TrimSpace(*raw)
+	return &note, utf8.RuneCountInString(note) <= documentChangeNoteMaxRunes && !strings.ContainsRune(note, 0)
+}
+
 type CreateDocumentRequest struct {
-	Title           string `json:"title"`
-	MarkdownContent string `json:"markdown_content"`
+	Title           string  `json:"title"`
+	MarkdownContent string  `json:"markdown_content"`
+	ChangeNote      *string `json:"change_note"`
 }
 
 type UpdateDocumentRequest struct {
-	Title           string `json:"title"`
-	MarkdownContent string `json:"markdown_content"`
+	Title            string  `json:"title"`
+	MarkdownContent  string  `json:"markdown_content"`
+	ChangeNote       *string `json:"change_note"`
+	CreateNewVersion *bool   `json:"create_new_version"`
+	DraftRevision    *int64  `json:"draft_revision"`
 }
 
 // List — публичная витрина разборов. Отдаёт только то, что на людях: черновик
@@ -198,10 +212,20 @@ func (h *DocumentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	note, valid := documentChangeNote(req.ChangeNote)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "Пояснение должно содержать до 300 знаков")
+		return
+	}
+	if note != nil && *note == "" {
+		note = nil
+	}
+
 	ownerID := claims.UserID
 	document := &models.Document{
 		Title:           title,
 		MarkdownContent: req.MarkdownContent,
+		DraftChangeNote: note,
 		Slug:            documentSlugBase(title),
 		OwnerID:         &ownerID,
 		// Снимок подписи: у читателя это его ник, у сотрудника пусто
@@ -238,6 +262,11 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.DraftRevision == nil {
+		writeDocumentDraftConflict(w, repository.ErrDocumentDraftChanged)
+		return
+	}
+
 	// Проверки ДО присвоения полей: ни заглавие, которого база не примет, ни
 	// тело, которое рендер не соберёт, не должны тронуть документ, даже если
 	// запись потом не дойдёт до репозитория.
@@ -253,6 +282,14 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	note, valid := documentChangeNote(req.ChangeNote)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "Пояснение должно содержать до 300 знаков")
+		return
+	}
+	document.DraftRevision = req.DraftRevision
+	document.CreateNewVersion = req.CreateNewVersion
+	document.DraftChangeNote = note
 	document.Title = title
 	document.MarkdownContent = req.MarkdownContent
 
@@ -260,6 +297,9 @@ func (h *DocumentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		UpdateWithCuts(context.Context, *models.Document, []int64, func(string) []int64) error
 	}); ok {
 		err := store.UpdateWithCuts(ctx, document, ids, cutPlaceholderIDs)
+		if writeDocumentDraftConflict(w, err) {
+			return
+		}
 		if errors.Is(err, repository.ErrDocumentCutReferenced) {
 			writeError(w, http.StatusConflict, "Вклейки статьи изменились. Обновите страницу.")
 			return
@@ -457,7 +497,8 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 	if mayReadDraft(claims, document) {
 		unpublishedChanges = document.PublishedAt != nil &&
 			(document.Title != document.PublishedTitle ||
-				document.MarkdownContent != document.PublishedMarkdown)
+				document.MarkdownContent != document.PublishedMarkdown || document.DraftChangeNote != nil ||
+				document.CreateNewVersion != nil && !*document.CreateNewVersion)
 	}
 
 	lastEdited := shown.UpdatedAt
@@ -505,6 +546,17 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if edition == documentEditionDraft {
+		response["create_new_version"] = shown.CreateNewVersion
+		response["change_note"] = shown.DraftChangeNote
+	}
+	if shown.PublishedAt != nil && shown.CurrentFirstPublishedAt != nil {
+		response["publication"] = models.DocumentPublicationInfo{
+			VersionNo: shown.VersionNo, FirstPublishedAt: *shown.CurrentFirstPublishedAt,
+			PublishedAt: *shown.PublishedAt, ChangeNote: shown.CurrentChangeNote,
+		}
+		response["previous_version_no"] = shown.PreviousVersionNo
+	}
 	writeJSON(w, response)
 }
 

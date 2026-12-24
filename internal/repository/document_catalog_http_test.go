@@ -149,16 +149,34 @@ func TestDocumentCatalogPublication(t *testing.T) {
 		}
 		return string(b)
 	}
+	draftRevision := func() int64 {
+		t.Helper()
+		var revision int64
+		if err := pool.QueryRow(t.Context(), `SELECT draft_revision FROM documents WHERE id=10`).Scan(&revision); err != nil {
+			t.Fatal(err)
+		}
+		return revision
+	}
+	submitDraft := func(want int) {
+		t.Helper()
+		request("POST", submit, encode(map[string]any{"draft_revision": draftRevision()}), want)
+	}
 	initial := version(draft)
 	update := models.CatalogEditionUpdate{CatalogVersion: initial, SectionIDs: []int64{}, Concepts: []models.CatalogAssignment{{ConceptID: 10, Question: "Example question", HeadingID: "section-Answer"}}}
 	request("PUT", draft, encode(update), 200)
-	request("POST", submit, encode(map[string]any{"expected_catalog": initial}), 409)
-	request("POST", submit, encode(map[string]any{"expected_catalog": version(draft)}), 200)
+	request("POST", submit, encode(map[string]any{"expected_catalog": initial, "draft_revision": draftRevision()}), 409)
+	previous := draftRevision()
+	request("PUT", "/documents/article", encode(map[string]any{
+		"title": "Article", "markdown_content": "## Answer", "change_note": "Новая подпись", "draft_revision": previous,
+	}), 200)
+	currentCatalog := version(draft)
+	request("POST", submit, encode(map[string]any{"expected_catalog": currentCatalog, "draft_revision": previous}), 409)
+	request("POST", submit, encode(map[string]any{"expected_catalog": currentCatalog, "draft_revision": draftRevision()}), 200)
 	if !strings.Contains(request("GET", published, "", 200), "Example question") {
 		t.Fatal("draft links were not published")
 	}
 	exec(`UPDATE documents SET markdown_content='## Renamed' WHERE id=10`)
-	request("POST", submit, "", 200)
+	submitDraft(200)
 	if response := request("GET", published, "", 200); strings.Contains(response, "section-Answer") || !strings.Contains(response, "Example question") {
 		t.Fatal(response)
 	}
@@ -166,19 +184,19 @@ func TestDocumentCatalogPublication(t *testing.T) {
 	update.Concepts = []models.CatalogAssignment{}
 	request("PUT", draft, encode(update), 200)
 	exec(`UPDATE documents SET markdown_content='## Changed again' WHERE id=10`)
-	request("POST", submit, "", 409)
+	submitDraft(409)
 	if !strings.Contains(request("GET", published, "", 200), "Example question") {
 		t.Fatal("stale clear changed published links")
 	}
 	update.CatalogVersion = version(draft)
 	request("PUT", draft, encode(update), 200)
-	request("POST", submit, "", 200)
+	submitDraft(200)
 	if response := request("GET", published, "", 200); !strings.Contains(response, `"concepts":[]`) {
 		t.Fatal(response)
 	}
-	request("POST", "/documents/article/unpublish", "", 200)
+	request("POST", "/documents/article/unpublish", encode(map[string]any{"draft_revision": draftRevision()}), 200)
 	request("GET", published, "", 410)
-	request("POST", submit, "", 200)
+	submitDraft(200)
 	if response := request("GET", published, "", 200); !strings.Contains(response, `"concepts":[]`) {
 		t.Fatal(response)
 	}
@@ -228,7 +246,7 @@ func TestDocumentCatalogReviewRoundTrip(t *testing.T) {
 	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
 		t.Fatalf("concurrent saves: %d and %d", a, b)
 	}
-	request("POST", address+"/reject", `{"reason":"не_по_теме"}`, 200)
+	request("POST", address+"/reject", `{"reason":"не_по_теме","draft_revision":0}`, 200)
 	request("GET", draft, "", 404)
 	if got := request("GET", published, "", 200); strings.Contains(got, "Prepared draft question") {
 		t.Fatal(got)
@@ -236,7 +254,7 @@ func TestDocumentCatalogReviewRoundTrip(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE documents SET review_status='на_рассмотрении',reject_reason=NULL WHERE id=10`); err != nil {
 		t.Fatal(err)
 	}
-	request("POST", address+"/approve", "", 200)
+	request("POST", address+"/approve", `{"draft_revision":1}`, 200)
 	if got := request("GET", published, "", 200); !strings.Contains(got, "Prepared draft question") {
 		t.Fatal(got)
 	}

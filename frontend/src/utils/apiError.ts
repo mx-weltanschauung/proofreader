@@ -17,6 +17,13 @@ export function apiErrorStatus(err: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
+export function apiErrorCode(err: unknown): string | undefined {
+  const data = responseOf(err)?.data;
+  if (typeof data !== 'object' || data === null) return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
 export function searchTooShortMessage(min: number): string {
   return min === 2
     ? i18n.t('error.search.twoCharacters')
@@ -35,6 +42,8 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   switch (code) {
     case 'impersonation.read_only':
       return i18n.t('error.impersonation.read_only');
+    case 'document.draft_conflict':
+      return i18n.t('error.document.draftConflict');
     case 'comment.conflict':
       return i18n.t('error.comment.conflict');
     case 'comment.rate_limit':

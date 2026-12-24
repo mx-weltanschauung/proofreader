@@ -150,12 +150,164 @@ describe('DocumentForm — состояние и отправка на пров�
     expect(await screen.findByText(/снята с публикации/i)).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'сохраняет ввод при конфликте снятия (попытка записи: %s)',
+    async (trySave) => {
+      const start = doc({ published_at: '2026-09-18T00:00:00Z', draft_revision: 4 });
+      const latest = {
+        ...start,
+        draft_revision: 5,
+        title: 'Заглавие из второй вкладки',
+        markdown_content: 'Текст из второй вкладки',
+        create_new_version: true,
+        change_note: 'Второй редактор',
+      };
+      vi.mocked(documentsApi.get).mockReturnValueOnce(ok(start)).mockReturnValueOnce(ok(latest));
+      const conflict = { response: { status: 409, data: { code: 'document.draft_conflict' } } };
+      vi.mocked(documentsApi.update).mockRejectedValueOnce(conflict);
+      vi.mocked(documentsApi.unpublish).mockRejectedValueOnce(conflict);
+      renderEdit();
+      const user = userEvent.setup();
+      const body = await screen.findByRole('textbox', { name: 'Текст статьи (Markdown)' });
+      const note = screen.getByRole('textbox', { name: /что изменилось/i });
+      await user.clear(body);
+      await user.type(body, 'Мой ввод');
+      await user.type(note, 'Моё сообщение');
+      const save = screen.getByRole('button', { name: 'Сохранить' });
+      const unpublish = screen.getByRole('button', { name: /снять с публикации/i });
+      await user.click(trySave ? save : unpublish);
+      await screen.findByText(/ваши правки остались/i);
+      await user.click(unpublish);
+      await user.click(save);
+      expect(documentsApi.unpublish).toHaveBeenCalledTimes(trySave ? 0 : 1);
+      expect(documentsApi.update).toHaveBeenCalledTimes(trySave ? 1 : 0);
+      if (!trySave)
+        expect(documentsApi.unpublish).toHaveBeenCalledWith(
+          { nickname: 'чтец', slug: start.slug },
+          4,
+        );
+      expect(body).toHaveValue('Мой ввод');
+      expect(note).toHaveValue('Моё сообщение');
+
+      await user.click(screen.getByRole('button', { name: /сверить с\s+сохранённым/i }));
+      expect(await screen.findByText('Текст из второй вкладки')).toBeInTheDocument();
+      expect(screen.getByText('Второй редактор')).toBeInTheDocument();
+      expect(save).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Продолжить правку' }));
+      expect(screen.getByDisplayValue(latest.title)).toBeInTheDocument();
+      expect(body).toHaveValue('Мой ввод');
+      expect(note).toHaveValue('Моё сообщение');
+      vi.mocked(documentsApi.update).mockReturnValueOnce(ok({ ...latest, draft_revision: 6 }));
+      await user.click(save);
+      expect(documentsApi.update).toHaveBeenLastCalledWith(
+        { nickname: 'чтец', slug: start.slug },
+        {
+          title: latest.title,
+          markdown_content: 'Мой ввод',
+          draft_revision: 5,
+          create_new_version: true,
+          change_note: 'Моё сообщение',
+        },
+      );
+    },
+  );
+
+  it.each(['save', 'unpublish'] as const)(
+    'блокирует второе действие, пока ожидает %s',
+    async (first) => {
+      const start = doc({
+        published_at: '2026-09-18T00:00:00Z',
+        draft_revision: 4,
+        review_status: 'на_рассмотрении',
+      });
+      vi.mocked(documentsApi.get).mockReturnValue(ok(start));
+      const pending = first === 'save' ? documentsApi.update : documentsApi.unpublish;
+      let respond!: (result: AxiosResponse<Document>) => void;
+      vi.mocked(pending).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          }),
+      );
+      renderEdit();
+      const user = userEvent.setup();
+      const unpublish = await screen.findByRole('button', { name: /снять с публикации/i });
+      const save = screen.getByRole('button', { name: 'Сохранить' });
+      await user.click(first === 'save' ? save : unpublish);
+      expect(save).toBeDisabled();
+      expect(unpublish).toBeDisabled();
+      await user.click(first === 'save' ? unpublish : save);
+      expect(
+        first === 'save' ? documentsApi.unpublish : documentsApi.update,
+      ).not.toHaveBeenCalled();
+      respond(
+        await ok({
+          ...start,
+          draft_revision: 5,
+          was_published: true,
+          review_status: 'черновик',
+          published_at: first === 'save' ? start.published_at : null,
+        }),
+      );
+      if (first === 'save') {
+        await screen.findByText(/отправьте её на проверку ещё раз/i);
+        vi.mocked(documentsApi.unpublish).mockReturnValue(
+          ok({
+            ...start,
+            draft_revision: 6,
+            published_at: null,
+            was_published: true,
+            review_status: 'черновик',
+          }),
+        );
+        await user.click(unpublish);
+        expect(documentsApi.unpublish).toHaveBeenCalledWith(
+          { nickname: 'чтец', slug: start.slug },
+          5,
+        );
+      }
+      await screen.findByText(/снята с публикации/i);
+    },
+  );
+
+  it.each(['submit', 'unpublish'] as const)(
+    'не принимает более свежий черновик из ответа %s',
+    async (action) => {
+      const start = doc({ published_at: '2026-09-18T00:00:00Z', draft_revision: 4 });
+      vi.mocked(documentsApi.get).mockReturnValue(ok(start));
+      vi.mocked(documentsApi[action]).mockReturnValue(
+        ok({
+          ...start,
+          draft_revision: 6,
+          markdown_content: 'Текст другого редактора',
+          change_note: 'Поздняя запись',
+        }),
+      );
+      renderEdit();
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole('button', {
+          name: action === 'submit' ? /отправить правку/i : /снять с публикации/i,
+        }),
+      );
+      expect(await screen.findByText('Текст другого редактора')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Текст статьи (Markdown)' })).toHaveValue(
+        start.markdown_content,
+      );
+      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+    },
+  );
+
   it('предупреждает, что правка снятого с очереди разбора вернула его в черновики', async () => {
     // Update() на сервере молча откатывает «на_рассмотрении» в «черновик»
     // при любой правке тела (internal/repository/document_repository.go) —
     // интерфейс обязан сказать об этом автору, а не промолчать.
-    vi.mocked(documentsApi.get).mockReturnValue(ok(doc({ review_status: 'на_рассмотрении' })));
-    vi.mocked(documentsApi.update).mockReturnValue(ok(doc({ review_status: 'черновик' })));
+    vi.mocked(documentsApi.get).mockReturnValue(
+      ok(doc({ review_status: 'на_рассмотрении', draft_revision: 0 })),
+    );
+    vi.mocked(documentsApi.update).mockReturnValue(
+      ok(doc({ review_status: 'черновик', draft_revision: 1 })),
+    );
     renderEdit();
 
     await screen.findByDisplayValue('Разбор о Чернышевском');
@@ -164,6 +316,10 @@ describe('DocumentForm — состояние и отправка на пров�
     expect(
       await screen.findByText(/вы изменили статью.*отправьте её на проверку ещё раз/is),
     ).toBeInTheDocument();
+    expect(documentsApi.update).toHaveBeenCalledWith(
+      { nickname: 'чтец', slug: 'razbor-o-chernyshevskom' },
+      expect.objectContaining({ draft_revision: 0 }),
+    );
   });
 
   // M10. Серверные пути к чужому разбору закрыты давно (mayEditDocument), но
@@ -263,18 +419,20 @@ it.each([
   'сохраняет новые правки в форме при задержанном ответе ($name)',
   async ({ titleChanged, markdownChanged }) => {
     useAuth.setState({ user: { id: 1, email: '', role: 'editor' }, isAuthenticated: true });
-    const initial = doc({ author_nickname: '', text_version: 'initial' });
+    const initial = doc({ author_nickname: '', text_version: 'initial', draft_revision: 0 });
     const saved = {
       ...initial,
       title: 'Отправленное заглавие',
       markdown_content: 'Отправленный текст',
       text_version: 'saved',
+      draft_revision: 1,
     };
     const newer = {
       ...saved,
       title: titleChanged ? 'Новое заглавие' : saved.title,
       markdown_content: markdownChanged ? 'Новый текст' : saved.markdown_content,
       text_version: 'newer',
+      draft_revision: 2,
     };
     vi.mocked(documentsApi.get).mockReturnValue(ok(initial));
     let finishSave!: (value: AxiosResponse<Document>) => void;
@@ -309,7 +467,13 @@ it.each([
     expect(screen.getByRole('button', { name: /разделы и\sпонятия/i })).toBeEnabled();
     expect(documentsApi.update).toHaveBeenLastCalledWith(
       { nickname: undefined, slug: initial.slug },
-      { title: newer.title, markdown_content: newer.markdown_content },
+      {
+        title: newer.title,
+        markdown_content: newer.markdown_content,
+        draft_revision: 1,
+        create_new_version: true,
+        change_note: '',
+      },
     );
   },
 );

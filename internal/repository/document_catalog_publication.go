@@ -11,14 +11,14 @@ import (
 
 type CatalogHeadings func(title, body string) ([]models.CatalogHeading, error)
 
-func expectedCatalogMatches(expected []models.CatalogVersion, doc *models.Document, state models.CatalogState) bool {
-	if len(expected) == 0 {
+func expectedCatalogMatches(expected *models.CatalogVersion, doc *models.Document, state models.CatalogState) bool {
+	if expected == nil {
 		return true
 	}
-	return expected[0].Matches(doc.PublicationRevision, models.DocumentEditionVersion(doc, models.DocumentEditionDraft), state, models.DocumentEditionDraft)
+	return expected.Matches(doc.PublicationRevision, models.DocumentEditionVersion(doc, models.DocumentEditionDraft), state, models.DocumentEditionDraft)
 }
 
-func publishCatalog(ctx context.Context, tx pgx.Tx, doc *models.Document, expected []models.CatalogVersion, headings CatalogHeadings) error {
+func publishCatalog(ctx context.Context, tx pgx.Tx, doc *models.Document, expected *models.CatalogVersion, headings CatalogHeadings) error {
 	state, err := loadCatalogState(ctx, tx, doc.ID, true)
 	if err != nil {
 		return err

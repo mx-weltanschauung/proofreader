@@ -14,6 +14,8 @@ import (
 	"proofreader/internal/models"
 )
 
+var ErrDocumentDraftChanged = errors.New("document draft changed")
+
 // ErrDocumentNotPending — Approve/Reject наткнулись на строку, которая
 // СУЩЕСТВУЕТ, но уже не «на_рассмотрении»: гонка двух модераторов (один
 // одобрил, у второго в устаревшей вкладке осталась кнопка «отклонить») —
@@ -54,15 +56,18 @@ func (r *DocumentRepository) WithCatalogHeadings(build CatalogHeadings) {
 const documentColumns = `id, title, markdown_content, owner_id, author_nickname, slug,
 	published_title, published_markdown, published_at, was_published,
 	review_status, reject_reason, moderator_id, reviewed_at, submitted_at,
-	submit_ip_hash, created_at, updated_at, publication_revision`
+	submit_ip_hash, created_at, updated_at, publication_revision,
+	draft_revision, create_new_version, draft_change_note, version_no, history_from_version`
 
-func scanDocument(row pgx.Row, d *models.Document) error {
-	return row.Scan(
+func scanDocument(row pgx.Row, d *models.Document, extra ...any) error {
+	fields := []any{
 		&d.ID, &d.Title, &d.MarkdownContent, &d.OwnerID, &d.AuthorNickname, &d.Slug,
 		&d.PublishedTitle, &d.PublishedMarkdown, &d.PublishedAt, &d.WasPublished,
 		&d.ReviewStatus, &d.RejectReason, &d.ModeratorID, &d.ReviewedAt,
 		&d.SubmittedAt, &d.SubmitIPHash, &d.CreatedAt, &d.UpdatedAt, &d.PublicationRevision,
-	)
+		&d.DraftRevision, &d.CreateNewVersion, &d.DraftChangeNote, &d.VersionNo, &d.HistoryFromVersion,
+	}
+	return row.Scan(append(fields, extra...)...)
 }
 
 // documentSlugAttempts — сколько раз Create пробует развести столкновение
@@ -101,11 +106,11 @@ func (r *DocumentRepository) Create(ctx context.Context, document *models.Docume
 
 func (r *DocumentRepository) insertDocument(ctx context.Context, document *models.Document, slug string) error {
 	query := `
-		INSERT INTO documents (title, markdown_content, owner_id, author_nickname, slug)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO documents (title, markdown_content, owner_id, author_nickname, slug, draft_change_note)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING ` + documentColumns
 	err := scanDocument(r.pool.QueryRow(ctx, query,
-		document.Title, document.MarkdownContent, document.OwnerID, document.AuthorNickname, slug,
+		document.Title, document.MarkdownContent, document.OwnerID, document.AuthorNickname, slug, document.DraftChangeNote,
 	), document)
 	if err != nil {
 		return fmt.Errorf("failed to create document: %w", err)
@@ -134,10 +139,18 @@ func isDocumentSlugTaken(err error) bool {
 // нормализацию его формы держит сама подпись (она снята с claims.Nickname,
 // уже прошедшего models.ValidateNickname при заведении учётной записи).
 func (r *DocumentRepository) GetByAuthorSlug(ctx context.Context, nickname, slug string) (*models.Document, error) {
-	query := `SELECT ` + documentColumns + ` FROM documents
+	query := `SELECT ` + documentColumns + `,
+		(SELECT p.first_published_at FROM document_publications p
+		 WHERE p.document_id=d.id AND p.version_no=d.version_no AND d.published_at IS NOT NULL),
+		(SELECT p.change_note FROM document_publications p
+		 WHERE p.document_id=d.id AND p.version_no=d.version_no AND d.published_at IS NOT NULL),
+		(SELECT p.version_no FROM document_publications p WHERE p.document_id=d.id
+		 AND d.published_at IS NOT NULL AND p.version_no >= d.history_from_version
+		 AND p.version_no < d.version_no ORDER BY p.version_no DESC LIMIT 1)
+		FROM documents d
 		WHERE author_nickname = $1 AND slug = $2`
 	var d models.Document
-	if err := scanDocument(r.pool.QueryRow(ctx, query, nickname, slug), &d); err != nil {
+	if err := scanDocument(r.pool.QueryRow(ctx, query, nickname, slug), &d, &d.CurrentFirstPublishedAt, &d.CurrentChangeNote, &d.PreviousVersionNo); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("document not found")
 		}
@@ -248,18 +261,26 @@ func updateDocumentDraft(ctx context.Context, db documentCutDB, document *models
 	query := `
 		UPDATE documents
 		SET title = $2, markdown_content = $3,
+		    draft_revision = draft_revision + 1,
+		    create_new_version = published_at IS NULL OR COALESCE($6, create_new_version),
+		    draft_change_note = CASE
+		        WHEN published_at IS NOT NULL AND $6 IS FALSE THEN NULL
+		        WHEN $7::text IS NULL THEN draft_change_note
+		        WHEN published_at IS NOT NULL AND NOT COALESCE($6, create_new_version) THEN NULL
+		        ELSE NULLIF($7, '') END,
 		    review_status = CASE WHEN review_status = $4 THEN $5 ELSE review_status END,
 		    submitted_at = CASE WHEN review_status = $4 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $4 THEN '' ELSE submit_ip_hash END
 		WHERE id = $1
-		RETURNING updated_at, review_status
+		RETURNING updated_at, review_status, draft_revision, create_new_version, draft_change_note
 	`
 
 	err := db.QueryRow(
 		ctx, query,
 		document.ID, document.Title, document.MarkdownContent,
-		models.DocumentPending, models.DocumentDraft,
-	).Scan(&document.UpdatedAt, &document.ReviewStatus)
+		models.DocumentPending, models.DocumentDraft, document.CreateNewVersion, document.DraftChangeNote,
+	).Scan(&document.UpdatedAt, &document.ReviewStatus, &document.DraftRevision,
+		&document.CreateNewVersion, &document.DraftChangeNote)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -283,6 +304,10 @@ func (r *DocumentRepository) UpdateWithCuts(ctx context.Context, doc *models.Doc
 	if err != nil {
 		return err
 	}
+	if doc.DraftRevision != nil && *doc.DraftRevision != *current.DraftRevision {
+		return ErrDocumentDraftChanged
+	}
+	current.CreateNewVersion, current.DraftChangeNote = doc.CreateNewVersion, doc.DraftChangeNote
 	cuts := &DocumentCutRepository{pool: tx}
 	found, err := cuts.ByIDs(ctx, doc.ID, ids)
 	if err != nil {
@@ -320,6 +345,15 @@ func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cu
 			return ErrDocumentCutReferenced
 		}
 	}
+	var retained bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM document_publication_cuts WHERE document_id=$1 AND cut_id=$2
+	)`, documentID, cutID).Scan(&retained); err != nil {
+		return err
+	}
+	if retained {
+		return ErrDocumentCutReferenced
+	}
 	tag, err := tx.Exec(ctx, "DELETE FROM document_cuts WHERE id=$1 AND document_id=$2", cutID, documentID)
 	if err != nil {
 		return err
@@ -345,7 +379,7 @@ func (r *DocumentRepository) DeleteUnusedCut(ctx context.Context, documentID, cu
 // тратит (условие id <> $3). Предел защищает очередь от наплыва новых
 // разборов.
 func (r *DocumentRepository) SubmitWithinLimit(
-	ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.CatalogVersion,
+	ctx context.Context, id int64, ipHash string, limit int, since time.Time, expected ...models.DocumentReviewVersion,
 ) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -360,6 +394,17 @@ func (r *DocumentRepository) SubmitWithinLimit(
 		return false, fmt.Errorf("failed to acquire advisory lock: %w", err)
 	}
 
+	current, err := lockedAnnotationDocument(ctx, tx, id)
+	if errors.Is(err, ErrDocumentAnnotationMissing) {
+		return false, fmt.Errorf("document not found")
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(expected) > 0 && (!expected[0].MatchesDraft(current) || current.ReviewStatus == models.DocumentPending) {
+		return false, ErrDocumentDraftChanged
+	}
+
 	var count int
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM documents
@@ -371,16 +416,12 @@ func (r *DocumentRepository) SubmitWithinLimit(
 		return false, nil
 	}
 
-	if len(expected) != 0 {
-		doc, err := lockedAnnotationDocument(ctx, tx, id)
-		if err != nil {
-			return false, err
-		}
+	if len(expected) > 0 && expected[0].Catalog != nil {
 		state, err := loadCatalogState(ctx, tx, id, true)
 		if err != nil {
 			return false, err
 		}
-		if doc.ReviewStatus == models.DocumentPending || !expectedCatalogMatches(expected, doc, state) {
+		if !expectedCatalogMatches(expected[0].Catalog, current, state) {
 			return false, ErrCatalogConflict
 		}
 	}
@@ -388,6 +429,7 @@ func (r *DocumentRepository) SubmitWithinLimit(
 	result, err := tx.Exec(ctx, `
 		UPDATE documents
 		SET review_status = $2, submitted_at = now(), submit_ip_hash = $3,
+		    draft_revision = draft_revision + 1,
 		    reject_reason = NULL
 		WHERE id = $1`, id, models.DocumentPending, ipHash)
 	if err != nil {
@@ -422,18 +464,9 @@ func (r *DocumentRepository) documentExists(ctx context.Context, id int64) (bool
 	return exists, nil
 }
 
-// approve — общий SQL для Approve и PublishOwn. requirePending добавляет в
-// WHERE условие review_status = 'на_рассмотрении' атомарно (не отдельным
-// SELECT перед UPDATE): без него гонка двух модераторов (один одобрил, у
-// второго в устаревшей вкладке осталась кнопка «отклонить») перезаписывала
-// бы чужое решение молча.
-//
-// Сотруднический самопубликующийся путь (PublishOwn, зовётся из Submit)
-// публикует СВОЙ ЖЕ черновик и guard'а не несёт — это пропуск очереди тем,
-// кто и есть модератор, а не модерация чужого поданного разбора, и требовать
-// от него «на_рассмотрении» значило бы ломать уже отгруженную фичу
-// (TestStaffSubmitPublishesImmediately отправляет ЧЕРНОВИК).
-func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool, expected []models.CatalogVersion) error {
+// approve применяет сохранённый черновик под блокировкой статьи. Для
+// модерации нужна поданная заявка. Редакционная статья минует очередь.
+func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64, requirePending bool, expected []models.DocumentReviewVersion) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -446,10 +479,17 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 	if err != nil {
 		return err
 	}
+	var catalogVersion *models.CatalogVersion
+	if len(expected) > 0 {
+		if !expected[0].MatchesDraft(old) {
+			return ErrDocumentDraftChanged
+		}
+		catalogVersion = expected[0].Catalog
+	}
 	if requirePending && old.ReviewStatus != models.DocumentPending {
 		return ErrDocumentNotPending
 	}
-	if err := publishCatalog(ctx, tx, old, expected, r.catalogHeadings); err != nil {
+	if err := publishCatalog(ctx, tx, old, catalogVersion, r.catalogHeadings); err != nil {
 		return err
 	}
 
@@ -459,21 +499,24 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 		    published_markdown = markdown_content,
 		    published_at = now(),
 		    publication_revision = publication_revision + 1,
+		    draft_revision = draft_revision + 1,
+		    version_no = version_no + CASE WHEN published_at IS NULL OR create_new_version THEN 1 ELSE 0 END,
+		    history_from_version = CASE WHEN published_at IS NULL THEN version_no + 1 ELSE history_from_version END,
+		    create_new_version = true,
+		    draft_change_note = NULL,
 		    was_published = true,
 		    review_status = $2,
 		    reject_reason = NULL,
 		    moderator_id = $3,
 		    reviewed_at = now()
-		WHERE id = $1`
-	args := []any{id, models.DocumentApproved, moderatorID}
-	if requirePending {
-		query += ` AND review_status = $4`
-		args = append(args, models.DocumentPending)
-	}
-	query += " RETURNING " + documentColumns
+		WHERE id = $1
+		RETURNING ` + documentColumns
 	var updated models.Document
-	if err := scanDocument(tx.QueryRow(ctx, query, args...), &updated); err != nil {
+	if err := scanDocument(tx.QueryRow(ctx, query, id, models.DocumentApproved, moderatorID), &updated); err != nil {
 		return fmt.Errorf("failed to approve document: %w", err)
+	}
+	if err := saveDocumentPublication(ctx, tx, old, &updated); err != nil {
+		return err
 	}
 	if err := remapDocumentAnchors(ctx, tx, old, &updated, r.anchorSnapshot); err != nil {
 		return err
@@ -484,7 +527,7 @@ func (r *DocumentRepository) approve(ctx context.Context, id, moderatorID int64,
 // Approve переносит черновик в показываемую редакцию и публикует его —
 // реальная модерация чужого поданного разбора. Строка обязана быть СЕЙЧАС
 // «на_рассмотрении»; см. approve.
-func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error {
+func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error {
 	return r.approve(ctx, id, moderatorID, true, expected)
 }
 
@@ -493,7 +536,7 @@ func (r *DocumentRepository) Approve(ctx context.Context, id, moderatorID int64,
 // разбор из ЧЕРНОВИКА: он и есть модератор, ждать самого себя незачем
 // (DocumentReviewHandler.Submit). Модерации чужого это не заменяет — только
 // Approve несёт guard «на_рассмотрении».
-func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.CatalogVersion) error {
+func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error {
 	return r.approve(ctx, id, moderatorID, false, expected)
 }
 
@@ -502,13 +545,19 @@ func (r *DocumentRepository) PublishOwn(ctx context.Context, id, moderatorID int
 // «на_рассмотрении» — тот же атомарный guard и то же основание, что у
 // Approve (гонка двух модераторов над одной поданной правкой).
 func (r *DocumentRepository) Reject(
-	ctx context.Context, id, moderatorID int64, reason models.DocumentRejectReason,
+	ctx context.Context, id, moderatorID int64, reason models.DocumentRejectReason, expected ...int64,
 ) error {
-	result, err := r.pool.Exec(ctx, `
+	query := `
 		UPDATE documents
-		SET review_status = $2, reject_reason = $3, moderator_id = $4, reviewed_at = now()
-		WHERE id = $1 AND review_status = $5`,
-		id, models.DocumentRejected, reason, moderatorID, models.DocumentPending)
+		SET review_status = $2, reject_reason = $3, moderator_id = $4, reviewed_at = now(),
+		    draft_revision = draft_revision + 1
+		WHERE id = $1 AND review_status = $5`
+	args := []any{id, models.DocumentRejected, reason, moderatorID, models.DocumentPending}
+	if len(expected) > 0 {
+		query += " AND draft_revision = $6"
+		args = append(args, expected[0])
+	}
+	result, err := r.pool.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to reject document: %w", err)
 	}
@@ -548,15 +597,21 @@ func (r *DocumentRepository) Reject(
 // review_status (семантика Postgres — присваивания в одном UPDATE смотрят на
 // строку до правки), поэтому порядок веток не важен; тот же приём и та же
 // оговорка, что в Update выше.
-func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
+func (r *DocumentRepository) Unpublish(ctx context.Context, id int64, expected ...int64) error {
+	var revision *int64
+	if len(expected) > 0 {
+		revision = &expected[0]
+	}
 	result, err := r.pool.Exec(ctx, `
 		UPDATE documents
 		SET published_at = NULL,
+		    draft_revision = draft_revision + 1,
+		    create_new_version = true,
 		    review_status = CASE WHEN review_status = $2 THEN $3 ELSE review_status END,
 		    submitted_at = CASE WHEN review_status = $2 THEN NULL ELSE submitted_at END,
 		    submit_ip_hash = CASE WHEN review_status = $2 THEN '' ELSE submit_ip_hash END
-		WHERE id = $1 AND published_at IS NOT NULL`,
-		id, models.DocumentPending, models.DocumentDraft)
+		WHERE id = $1 AND published_at IS NOT NULL AND draft_revision = COALESCE($4::bigint, draft_revision)`,
+		id, models.DocumentPending, models.DocumentDraft, revision)
 	if err != nil {
 		return fmt.Errorf("failed to unpublish document: %w", err)
 	}
@@ -566,6 +621,9 @@ func (r *DocumentRepository) Unpublish(ctx context.Context, id int64) error {
 			return existsErr
 		}
 		if exists {
+			if revision != nil {
+				return ErrDocumentDraftChanged
+			}
 			return ErrDocumentNotPublished
 		}
 		return fmt.Errorf("document not found")

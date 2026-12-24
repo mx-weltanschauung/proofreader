@@ -257,7 +257,7 @@ func (f *fakeDocumentStore) ListForReview(_ context.Context) ([]*models.Document
 // оканчивающейся на "not found", — «разбора не существует». Путать их
 // нельзя: молчаливый true на несуществующем id утверждал бы автору, что
 // правка отправлена на рассмотрение, хотя в очереди её нет.
-func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHash string, _ int, _ time.Time, _ ...models.CatalogVersion) (bool, error) {
+func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHash string, _ int, _ time.Time, _ ...models.DocumentReviewVersion) (bool, error) {
 	f.submitted = true
 	if f.submitErr != nil {
 		return false, f.submitErr
@@ -289,7 +289,7 @@ func (f *fakeDocumentStore) SubmitWithinLimit(_ context.Context, id int64, ipHas
 // ErrDocumentNotPublished — зеркало атомарного guard'а в WHERE настоящего
 // SQL. Без этого фейк снова был бы добрее репозитория и прятал бы гонку двух
 // модераторов от тестов обработчика.
-func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64, _ ...models.CatalogVersion) error {
+func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64, _ ...models.DocumentReviewVersion) error {
 	if f.approveErr != nil {
 		return f.approveErr
 	}
@@ -309,7 +309,7 @@ func (f *fakeDocumentStore) Approve(_ context.Context, id, moderatorID int64, _ 
 // в показываемую редакцию, что и Approve, но БЕЗ проверки review_status —
 // сотрудник публикует прямо из черновика, минуя очередь (см.
 // repository.DocumentRepository.PublishOwn).
-func (f *fakeDocumentStore) PublishOwn(_ context.Context, id, moderatorID int64, _ ...models.CatalogVersion) error {
+func (f *fakeDocumentStore) PublishOwn(_ context.Context, id, moderatorID int64, _ ...models.DocumentReviewVersion) error {
 	if f.approveErr != nil {
 		return f.approveErr
 	}
@@ -336,7 +336,7 @@ func (f *fakeDocumentStore) publish(d *models.Document, moderatorID int64) {
 	d.ReviewedAt = &now
 }
 
-func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, reason models.DocumentRejectReason) error {
+func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, reason models.DocumentRejectReason, _ ...int64) error {
 	if f.rejectErr != nil {
 		return f.rejectErr
 	}
@@ -356,7 +356,7 @@ func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, rea
 	return fmt.Errorf("document not found")
 }
 
-func (f *fakeDocumentStore) Unpublish(_ context.Context, id int64) error {
+func (f *fakeDocumentStore) Unpublish(_ context.Context, id int64, expected ...int64) error {
 	if f.unpublishErr != nil {
 		return f.unpublishErr
 	}
@@ -365,7 +365,14 @@ func (f *fakeDocumentStore) Unpublish(_ context.Context, id int64) error {
 			if d.PublishedAt == nil {
 				return repository.ErrDocumentNotPublished
 			}
+			if len(expected) > 0 && (d.DraftRevision == nil || *d.DraftRevision != expected[0]) {
+				return repository.ErrDocumentDraftChanged
+			}
 			d.PublishedAt = nil
+			if d.DraftRevision != nil {
+				next := *d.DraftRevision + 1
+				d.DraftRevision = &next
+			}
 			// Снятие отзывает и заявку — ровно как настоящий репозиторий
 			// (I2): иначе фейк отдавал бы форму, которой репозиторий больше
 			// не возвращает, и обработчик проверялся бы против выдумки.
@@ -976,6 +983,7 @@ func TestDocumentUpdateRejectsUnknownCutPlaceholder(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "Текст.\n\n<cut id=\"777\">\n",
 	})
@@ -1017,6 +1025,7 @@ func TestDocumentUpdatePrunesUnreferencedCuts(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "Осталась одна.\n\n<cut id=\"1\">\n",
 	})
@@ -1068,6 +1077,7 @@ func TestUpdateKeepsCutsReferencedByPublishedEdition(t *testing.T) {
 
 	// В черновике осталась только первая вклейка.
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "текст\n\n<cut id=\"1\">\n",
 	})
@@ -1134,6 +1144,7 @@ func TestUpdateKeepsPublishedCutVisibleToReader(t *testing.T) {
 	// В черновике осталась только первая вклейка — то же редактирование, что
 	// и в первом тесте.
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "текст\n\n<cut id=\"1\">\n",
 	})
@@ -1180,6 +1191,7 @@ func TestDocumentUpdateRejectsInlineCutPlaceholder(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "Текст перед вклейкой <cut id=\"1\"> и после.",
 	})
@@ -1221,6 +1233,7 @@ func TestDocumentUpdateRejectsCutPlaceholderWithoutBlankLineBefore(t *testing.T)
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "Текст сразу перед тегом.\n<cut id=\"1\">\n",
 	})
@@ -1258,6 +1271,7 @@ func TestDocumentUpdateRejectsTwoCutTagsWithoutBlankLineBetween(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "<cut id=\"1\">\n<cut id=\"2\">\n",
 	})
@@ -1286,6 +1300,7 @@ func TestDocumentUpdateAcceptsCutPlaceholderWithCRLF(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(UpdateDocumentRequest{
+		DraftRevision:   ptrInt64(0),
 		Title:           "Разбор",
 		MarkdownContent: "a\r\n\r\n<cut id=\"1\">\r\n\r\nb",
 	})
@@ -1405,7 +1420,7 @@ func TestUpdateOnPendingDocumentRevertsToDraft(t *testing.T) {
 	h := newTestDocumentHandler(t, doc)
 
 	rr := doPutVars(t, h.Update, "/api/documents/чтец/chernovik",
-		`{"title":"Опечатка исправлена","markdown_content":"тело поправлено"}`,
+		`{"title":"Опечатка исправлена","markdown_content":"тело поправлено","draft_revision":0}`,
 		map[string]string{"nickname": "чтец", "slug": "chernovik"}, readerClaims(5, "чтец"))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("правка: код %d (%s)", rr.Code, rr.Body.String())
@@ -1442,7 +1457,7 @@ func TestUpdateOnDraftOrResolvedDocumentLeavesReviewStatusAlone(t *testing.T) {
 		}
 		h := newTestDocumentHandler(t, doc)
 		rr := doPutVars(t, h.Update, "/api/documents/чтец/razbor",
-			`{"title":"Стало","markdown_content":"новое тело"}`,
+			`{"title":"Стало","markdown_content":"новое тело","draft_revision":0}`,
 			map[string]string{"nickname": "чтец", "slug": "razbor"}, readerClaims(5, "чтец"))
 		if rr.Code != http.StatusOK {
 			t.Fatalf("[%s] правка: код %d (%s)", status, rr.Code, rr.Body.String())

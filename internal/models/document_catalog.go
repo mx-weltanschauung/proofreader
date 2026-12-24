@@ -79,6 +79,15 @@ func (v CatalogVersion) Matches(revision int64, textVersion string, state Catalo
 		(edition != DocumentEditionDraft || v.DraftVersion != nil && *v.DraftVersion == state.DraftVersion)
 }
 
+type DocumentReviewVersion struct {
+	DraftRevision *int64          `json:"draft_revision"`
+	Catalog       *CatalogVersion `json:"expected_catalog"`
+}
+
+func (v DocumentReviewVersion) MatchesDraft(doc *Document) bool {
+	return v.DraftRevision == nil || doc.DraftRevision != nil && *v.DraftRevision == *doc.DraftRevision
+}
+
 type CatalogEditionUpdate struct {
 	CatalogVersion
 	SectionIDs   []int64               `json:"section_ids"`

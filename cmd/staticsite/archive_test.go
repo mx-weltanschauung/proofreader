@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,10 @@ type archCuts struct {
 	work int64
 }
 
-func (c archCuts) ByDocument(context.Context, int64) ([]*models.DocumentCut, error) {
+func (c archCuts) ByIDs(_ context.Context, _ int64, ids []int64) ([]*models.DocumentCut, error) {
+	if !slices.Contains(ids, 1) {
+		return nil, nil
+	}
 	w := c.work
 	return []*models.DocumentCut{{ID: 1, WorkID: &w, DocumentID: 3,
 		Anchor: models.Anchor{StartPageID: 10, EndPageID: 10, EndOffset: len("Текст источника")},

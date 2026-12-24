@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -84,6 +86,13 @@ func TestScansHiddenSweep(t *testing.T) {
 		version.Token == "" || !strings.Contains(view.text, quoted) || strings.Contains(view.text, "secret.png") {
 		t.Fatalf("публичная статья: %+v %v", view, err)
 	}
+	for _, token := range []string{"", editor, admin} {
+		history := sweepDo(t, router, "/api/documents/scan-article/view/versions/1", token)
+		if history.code != 200 || !strings.Contains(history.text, quoted) ||
+			strings.Contains(history.text, "secret.png") || strings.Contains(history.text, "secret.pdf") {
+			t.Fatalf("историческая статья со скрытым сканом: %+v", history)
+		}
+	}
 	annotationPath := fmt.Sprintf("/api/document-annotations/%d", article.ID)
 	input, err := json.Marshal(models.DocumentAnnotationInput{
 		Target: models.DocumentQuoteTarget, PublicationRevision: version.Revision, RenderToken: version.Token,
@@ -138,6 +147,94 @@ func TestScansHiddenSweep(t *testing.T) {
 			strings.Contains(result.text, "secret.png") || strings.Contains(result.text, "secret.pdf") {
 			t.Fatalf("архив: %d %s", result.code, result.text)
 		}
+	}
+
+	const base = "/api/documents/scan-article"
+	type renderedVersion struct {
+		Version string `json:"version"`
+		HTML    string `json:"html_content"`
+	}
+	render := func() renderedVersion {
+		t.Helper()
+		res := sweepDo(t, router, base+"/view/versions/1", "")
+		var view renderedVersion
+		if err := json.Unmarshal([]byte(res.text), &view); err != nil || res.code != 200 {
+			t.Fatalf("чтение исторических вклеек: %+v, %v", res, err)
+		}
+		return view
+	}
+	initial := render()
+	patch := func(d *models.Document, body string, newVersion bool) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{
+			"title": d.Title, "markdown_content": body, "create_new_version": newVersion,
+			"draft_revision": d.DraftRevision,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := sweepSend(t, router, "PUT", base, admin, string(payload))
+		if res.code != 200 || json.Unmarshal([]byte(res.text), d) != nil {
+			t.Fatalf("сохранение вклеек: %+v", res)
+		}
+	}
+	article, err = documents.GetByID(ctx, article.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch(article, article.MarkdownContent+"\n\n"+article.MarkdownContent, false)
+	if err := documents.PublishOwn(ctx, article.ID, 1, models.DocumentReviewVersion{DraftRevision: article.DraftRevision}); err != nil {
+		t.Fatal(err)
+	}
+	corrected := render()
+	source := regexp.MustCompile(`data-cut-version="([^"]+)"`).FindStringSubmatch(corrected.HTML)
+	if len(source) != 2 || strings.Count(corrected.HTML, "data-cut-occurrence=") != 2 {
+		t.Fatalf("две одинаковые вклейки в исправленном снимке: %+v", corrected)
+	}
+	full := func(id int64, view renderedVersion, occurrence int, actor string) sweepResponse {
+		t.Helper()
+		return sweepDo(t, router, fmt.Sprintf("%s/cuts/%d?revision=1&occurrence=%d&version=%s&source_version=%s",
+			base, id, occurrence, url.QueryEscape(view.Version), url.QueryEscape(source[1])), actor)
+	}
+	if res := full(cut.ID, initial, 1, admin); res.code != 409 {
+		t.Fatalf("устаревшая догрузка исправленной версии: %+v", res)
+	}
+	article, err = documents.GetByID(ctx, article.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch(article, "Без вклеек", true)
+	if err := documents.PublishOwn(ctx, article.ID, 1, models.DocumentReviewVersion{DraftRevision: article.DraftRevision}); err != nil {
+		t.Fatal(err)
+	}
+	article, err = documents.GetByID(ctx, article.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch(article, "Без вклеек. Новый черновик.", true)
+	for _, token := range []string{"", editor, admin} {
+		if res := full(cut.ID, corrected, 2, token); res.code != 200 ||
+			!strings.Contains(res.text, quoted) || strings.Contains(res.text, "secret.png") {
+			t.Fatalf("историческая догрузка: %+v", res)
+		}
+		if res := full(cut.ID, corrected, 3, token); res.code != 409 {
+			t.Fatalf("чужая позиция вклейки: %+v", res)
+		}
+		if res := full(cut.ID+1000, corrected, 2, token); res.code != 404 {
+			t.Fatalf("чужой ID вклейки: %+v", res)
+		}
+		if res := sweepDo(t, router, fmt.Sprintf("%s/cuts/%d", base, cut.ID), token); res.code != 410 {
+			t.Fatalf("текущая публикация выдала историческую вклейку: %+v", res)
+		}
+	}
+	if res := sweepSend(t, router, "DELETE", fmt.Sprintf("%s/cuts/%d", base, cut.ID), admin, ""); res.code != 409 {
+		t.Fatalf("удаление вклейки из истории: %+v", res)
+	}
+	if err := documents.Unpublish(ctx, article.ID); err != nil {
+		t.Fatal(err)
+	}
+	if res := full(cut.ID, corrected, 2, admin); res.code != 410 {
+		t.Fatalf("догрузка у снятой статьи: %+v", res)
 	}
 
 	person := models.Person{Name: "И. Лесова"}

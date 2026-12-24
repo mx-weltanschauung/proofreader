@@ -121,3 +121,36 @@ func TestDocumentUnpublishLeavesResolvedStatusAlone(t *testing.T) {
 		t.Errorf("снятие переписало решение модератора: %q", after.ReviewStatus)
 	}
 }
+
+func TestDocumentUnpublishChecksRevisionWhenWriting(t *testing.T) {
+	pool := testPool(t)
+	repo := NewDocumentRepository(pool)
+	ctx := t.Context()
+	doc := &models.Document{Title: "Снятие", MarkdownContent: "Исходный текст", Slug: "withdraw-cas"}
+	if err := repo.Create(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.PublishOwn(ctx, doc.ID, 1, models.DocumentReviewVersion{DraftRevision: doc.DraftRevision}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := repo.GetByID(ctx, doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := *current.DraftRevision
+	current.MarkdownContent = "Свежая правка"
+	if err := repo.UpdateWithCuts(ctx, current, nil, func(string) []int64 { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Unpublish(ctx, doc.ID, expected); !errors.Is(err, ErrDocumentDraftChanged) {
+		t.Fatalf("снятие с предыдущей редакцией: %v", err)
+	}
+	if err := repo.Unpublish(ctx, doc.ID, *current.DraftRevision); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := repo.GetByID(ctx, doc.ID)
+	if err != nil || removed.PublishedAt != nil || removed.MarkdownContent != current.MarkdownContent ||
+		*removed.DraftRevision != *current.DraftRevision+1 {
+		t.Fatalf("итог снятия: %+v, %v", removed, err)
+	}
+}
