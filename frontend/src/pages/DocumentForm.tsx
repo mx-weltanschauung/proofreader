@@ -21,6 +21,8 @@ export const DocumentForm: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const isEdit = !!slug;
   const [title, setTitle] = useState('');
+  const [createNewVersion, setCreateNewVersion] = useState(true);
+  const [changeNote, setChangeNote] = useState('');
   const [markdownContent, setMarkdownContent] = useState('');
   const [isLoading, setIsLoading] = useState(isEdit);
   const [isSaving, setIsSaving] = useState(false);
@@ -31,6 +33,20 @@ export const DocumentForm: React.FC = () => {
   // Полный документ с сервера — источник полей состояния (review_status,
   // published_at, reject_reason и т.д.), которых нет в title/markdownContent.
   const [doc, setDoc] = useState<Document | null>(null);
+  const createsVersion = !doc?.published_at || createNewVersion;
+  const noteLength = [...changeNote.trim()].length;
+  const dirty = Boolean(
+    doc &&
+      (title.trim() !== doc.title ||
+        markdownContent !== doc.markdown_content ||
+        createsVersion !== (doc.create_new_version ?? true) ||
+        (createsVersion && changeNote.trim() !== (doc.change_note ?? ''))),
+  );
+  const versionHint = createsVersion
+    ? doc?.published_at
+      ? 'history.compareNewVersionHint'
+      : 'history.newVersionHint'
+    : 'history.correctVersionHint';
   const [isReviewActionPending, setIsReviewActionPending] = useState(false);
   // MarkdownEditor держит value в своём состоянии и не отдаёт наружу ref на
   // textarea, но сама обёртка вокруг него — наша: querySelector достаёт
@@ -45,6 +61,8 @@ export const DocumentForm: React.FC = () => {
         const response = await documentsApi.get({ nickname, slug });
         setDoc(response.data);
         setTitle(response.data.title);
+        setCreateNewVersion(response.data.create_new_version ?? true);
+        setChangeNote(response.data.change_note ?? '');
         setMarkdownContent(response.data.markdown_content);
       } catch (err: unknown) {
         setFailure({ cause: err, key: 'loadFailed' });
@@ -59,6 +77,7 @@ export const DocumentForm: React.FC = () => {
   }, [isEdit, nickname, slug]);
 
   const handleSubmit = async () => {
+    if (isSaving || isReviewActionPending || (createsVersion && noteLength > 300)) return;
     if (!title.trim()) {
       setFailure({ key: 'form.needTitle' });
       return;
@@ -76,6 +95,11 @@ export const DocumentForm: React.FC = () => {
           {
             title,
             markdown_content: markdownContent,
+            ...(doc?.draft_revision !== undefined && {
+              draft_revision: doc.draft_revision,
+              create_new_version: createsVersion,
+              ...(createsVersion && { change_note: changeNote.trim() }),
+            }),
           },
         );
         setDoc(response.data);
@@ -95,6 +119,7 @@ export const DocumentForm: React.FC = () => {
         const response = await documentsApi.create({
           title,
           markdown_content: markdownContent,
+          ...(changeNote.trim() && { change_note: changeNote.trim() }),
         });
         toast.success(t('form.draftSaved'));
         navigate(documentPath(response.data));
@@ -107,13 +132,20 @@ export const DocumentForm: React.FC = () => {
   };
 
   const handleSubmitForReview = async () => {
-    if (!slug) return;
+    if (!slug || dirty || isSaving || isReviewActionPending) return;
     setFailure(undefined);
     setNotice('');
     setIsReviewActionPending(true);
     try {
-      const response = await documentsApi.submit({ nickname, slug });
+      const key = { nickname, slug };
+      const response = await (doc?.draft_revision === undefined
+        ? documentsApi.submit(key)
+        : documentsApi.submit(key, doc.draft_revision));
       setDoc(response.data);
+      if (response.data.review_status !== 'на_рассмотрении') {
+        setCreateNewVersion(true);
+        setChangeNote('');
+      }
       toast.success(
         response.data.review_status === 'на_рассмотрении'
           ? t('form.submitted')
@@ -137,6 +169,7 @@ export const DocumentForm: React.FC = () => {
       // публикации» для нового doc — отдельное уведомление тут было бы
       // дублем тех же слов.
       setDoc(response.data);
+      setCreateNewVersion(true);
       toast.success(t('form.unpublished'));
     } catch (err: unknown) {
       setFailure({ cause: err, key: 'form.unpublishFailed' });
@@ -246,7 +279,7 @@ export const DocumentForm: React.FC = () => {
             <button
               type="button"
               className="submit-button"
-              disabled={isReviewActionPending}
+              disabled={isReviewActionPending || isSaving || dirty}
               onClick={() => void handleSubmitForReview()}
             >
               {isReviewActionPending
@@ -260,6 +293,7 @@ export const DocumentForm: React.FC = () => {
                     : t('form.submit')}
             </button>
           )}
+          {showSubmitForReview && dirty && <p>{t('history.saveBeforeSubmit')}</p>}
           {showUnpublish && (
             <button
               type="button"
@@ -274,51 +308,97 @@ export const DocumentForm: React.FC = () => {
       )}
 
       <div className="document-form">
-        <div className="form-group">
-          <label htmlFor="title">{t('form.title')}</label>
-          <input
-            type="text"
-            id="title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            placeholder={t('form.titleExample')}
-            className="title-input"
-          />
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="content">{t('form.markdown')}</label>
-          {!isEdit && <p>{t('form.addCutHint')}</p>}
-          {isEdit && slug && (
-            <div className="form-group">
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={() => setShowCutPicker((v) => !v)}
-              >
-                {showCutPicker ? t('form.hideCutPicker') : t('form.cut')}
-              </button>
-            </div>
-          )}
-          {isEdit && slug && showCutPicker && (
-            <CutPicker
-              documentKey={{ nickname, slug }}
-              onInsert={insertCutTag}
-              onClose={() => setShowCutPicker(false)}
-            />
-          )}
-          <p>{t('form.previewHint')}</p>
-          <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
-            <MarkdownEditor
-              previewDocumentCuts
-              textareaLabel={t('form.markdown')}
-              initialContent={markdownContent}
-              onChange={setMarkdownContent}
-              onSubmit={handleSubmit}
+        <fieldset
+          className="document-publication-options"
+          disabled={isSaving || isReviewActionPending}
+        >
+          <div className="form-group">
+            <label htmlFor="title">{t('form.title')}</label>
+            <input
+              type="text"
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              placeholder={t('form.titleExample')}
+              className="title-input"
             />
           </div>
-        </div>
+
+          <div className="form-group">
+            <label htmlFor="content">{t('form.markdown')}</label>
+            {!isEdit && <p>{t('form.addCutHint')}</p>}
+            {isEdit && slug && (
+              <div className="form-group">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setShowCutPicker((v) => !v)}
+                >
+                  {showCutPicker ? t('form.hideCutPicker') : t('form.cut')}
+                </button>
+              </div>
+            )}
+            {isEdit && slug && showCutPicker && (
+              <CutPicker
+                documentKey={{ nickname, slug }}
+                onInsert={insertCutTag}
+                onClose={() => setShowCutPicker(false)}
+              />
+            )}
+            <p>{t('form.previewHint')}</p>
+            <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
+              <MarkdownEditor
+                previewDocumentCuts
+                textareaLabel={t('form.markdown')}
+                initialContent={markdownContent}
+                onChange={setMarkdownContent}
+                onSubmit={handleSubmit}
+              />
+            </div>
+          </div>
+        </fieldset>
+        <fieldset
+          className="document-publication-options"
+          disabled={isSaving || isReviewActionPending}
+        >
+          {doc?.published_at && (
+            <label>
+              <input
+                type="checkbox"
+                checked={createNewVersion}
+                onChange={(event) => setCreateNewVersion(event.target.checked)}
+                aria-describedby="publication-choice"
+              />{' '}
+              {t('history.createVersion')}
+            </label>
+          )}
+          {doc && (
+            <p id="publication-choice">
+              {t(versionHint, {
+                version: (doc.version_no ?? 0) + (createsVersion ? 1 : 0),
+                current: doc.version_no,
+              })}
+            </p>
+          )}
+          {createsVersion && (
+            <div className="form-group">
+              <label htmlFor="publication-note">{t('history.changeNote')}</label>
+              <textarea
+                id="publication-note"
+                rows={3}
+                value={changeNote}
+                onChange={(event) => setChangeNote(event.target.value)}
+                placeholder={t('history.noteExample')}
+                aria-describedby="publication-note-hint"
+                aria-invalid={noteLength > 300}
+              />
+              <p id="publication-note-hint">
+                {t(noteLength > 300 ? 'history.noteTooLong' : 'history.noteHint')}
+              </p>
+            </div>
+          )}
+        </fieldset>
 
         <div className="form-actions">
           <button
@@ -332,7 +412,12 @@ export const DocumentForm: React.FC = () => {
           <button
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={isSaving || !title.trim()}
+            disabled={
+              isSaving ||
+              isReviewActionPending ||
+              !title.trim() ||
+              (createsVersion && noteLength > 300)
+            }
             className="submit-button"
           >
             {isSaving

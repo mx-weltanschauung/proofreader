@@ -108,3 +108,12 @@ export function documentOriginLabel(nickname: string, t?: TFunction): string {
   if (t) return nickname ? t('originReader', { nickname }) : t('originStaff');
   return nickname ? `Статья читателя ${nickname}` : 'Статья редакции';
 }
+
+export function publicationDate(date: string, locale: string, time = false): string {
+  return new Date(date).toLocaleString(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    ...(time && { hour: '2-digit', minute: '2-digit' }),
+  });
+}

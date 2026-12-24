@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 
+	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
 	"proofreader/internal/models"
 	"proofreader/internal/repository"
@@ -324,38 +326,70 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := context.Background()
-
-	// Разбор читается и проверяется на видимость ПЕРВЫМ шагом — тем же
-	// правилом, что и сам разбор (documentVisibleTo, задача 3): иначе
-	// снятый/непубликованный разбор остаётся читаемым по кускам через этот
-	// маршрут, даже когда View на него уже отвечает 404/410 (тот же класс
-	// дыры, что уже был у подборок — ItemPages/download отдавали 200 после
-	// 410 на Get).
-	//
-	// Full НЕ зовёт общий loadDocumentByKey: у него другой словарь ответов —
-	// отсутствие разбора здесь обязано остаться 410 («Вклейка снята»), а не
-	// стать 404, который отдаёт loadDocumentByKey. Причина в nginx фронта: он
-	// перехватывает 404 и подменяет его оболочкой SPA кодом 200 (@spa), и
-	// крышка «этого больше нет» до клиента не доехала бы вовсе. Поэтому адрес
-	// разбирается напрямую — documentKey + GetByAuthorSlug, — а не через
-	// помощник, который выбрал бы за нас неверный код.
-	nickname, slug := documentKey(r)
-	document, err := h.documents.GetByAuthorSlug(ctx, nickname, slug)
-	if err != nil {
-		if storageNotFound(err) {
-			writeError(w, http.StatusGone, "Вклейка снята")
-		} else {
-			writeError(w, http.StatusInternalServerError, "Не удалось прочитать статью")
+	ctx := r.Context()
+	var document, shown *models.Document
+	var edition string
+	historical := r.URL.Query().Has("revision")
+	if historical {
+		w.Header().Set("Cache-Control", "no-store")
+		number, parseErr := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if parseErr != nil || number < 1 {
+			writeError(w, http.StatusNotFound, "Версия статьи не найдена")
+			return
 		}
-		return
-	}
-	r, claims, edition := documentReadingRequest(r, document)
-	if _, _, ok := documentVisibleTo(claims, document); !ok {
-		// Один код на оба исхода (никогда не публиковался vs снят): сам факт
-		// существования вклейки в чужом черновике наружу не выдаётся.
-		writeError(w, http.StatusGone, "Вклейка снята")
-		return
+		doc, publications, ok := readDocumentPublications(w, r, h.documents, []int64{number}, 0, 0)
+		if !ok {
+			return
+		}
+		document = doc
+		p := publications[0]
+		shown = p.ReadingDocument(doc)
+		r = publicDocumentRequest(r)
+		ctx = r.Context()
+		edition = documentEditionPublished
+		if r.URL.Query().Get("version") != documentEditionVersion(shown, edition) {
+			writeError(w, http.StatusConflict, "Статья изменилась. Обновите страницу.")
+			return
+		}
+		if !slices.Contains(p.CutIDs, cutID) {
+			writeError(w, http.StatusNotFound, "Вклейка не найдена")
+			return
+		}
+	} else {
+		var claims *auth.Claims
+
+		// Разбор читается и проверяется на видимость ПЕРВЫМ шагом — тем же
+		// правилом, что и сам разбор (documentVisibleTo, задача 3): иначе
+		// снятый/непубликованный разбор остаётся читаемым по кускам через этот
+		// маршрут, даже когда View на него уже отвечает 404/410 (тот же класс
+		// дыры, что уже был у подборок — ItemPages/download отдавали 200 после
+		// 410 на Get).
+		//
+		// Full НЕ зовёт общий loadDocumentByKey: у него другой словарь ответов —
+		// отсутствие разбора здесь обязано остаться 410 («Вклейка снята»), а не
+		// стать 404, который отдаёт loadDocumentByKey. Причина в nginx фронта: он
+		// перехватывает 404 и подменяет его оболочкой SPA кодом 200 (@spa), и
+		// крышка «этого больше нет» до клиента не доехала бы вовсе. Поэтому адрес
+		// разбирается напрямую — documentKey + GetByAuthorSlug, — а не через
+		// помощник, который выбрал бы за нас неверный код.
+		nickname, slug := documentKey(r)
+		document, err = h.documents.GetByAuthorSlug(ctx, nickname, slug)
+		if err != nil {
+			if storageNotFound(err) {
+				writeError(w, http.StatusGone, "Вклейка снята")
+			} else {
+				writeError(w, http.StatusInternalServerError, "Не удалось прочитать статью")
+			}
+			return
+		}
+		r, claims, edition = documentReadingRequest(r, document)
+		if _, _, ok := documentVisibleTo(claims, document); !ok {
+			// Один код на оба исхода (никогда не публиковался vs снят): сам факт
+			// существования вклейки в чужом черновике наружу не выдаётся.
+			writeError(w, http.StatusGone, "Вклейка снята")
+			return
+		}
+		shown = documentForViewer(claims, document)
 	}
 
 	// ByIDs сверяет document_id сама (WHERE document_id = $1 AND id = ANY($2)):
@@ -392,13 +426,12 @@ func (h *DocumentCutHandler) Full(w http.ResponseWriter, r *http.Request) {
 	//
 	// Отказ — тем же кодом и теми же словами, что прочие отказы маршрута: сам
 	// факт существования вклейки в чужом черновике наружу не выдаётся.
-	shown := documentForViewer(claims, document)
 	ordinal, named := cutOrdinal(shown.MarkdownContent, cut.ID)
 	if !named {
 		writeError(w, http.StatusGone, "Вклейка снята")
 		return
 	}
-	if occurrence := r.URL.Query().Get("occurrence"); occurrence != "" {
+	if occurrence := r.URL.Query().Get("occurrence"); historical || occurrence != "" {
 		slot, err := strconv.Atoi(occurrence)
 		ids := cutPlaceholderIDs(shown.MarkdownContent)
 		if err != nil || slot < 1 || slot > len(ids) || ids[slot-1] != cut.ID ||

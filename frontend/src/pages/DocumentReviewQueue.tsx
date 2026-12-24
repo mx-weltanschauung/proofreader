@@ -29,7 +29,9 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
     setIsSubmitting(true);
     setFailure(undefined);
     try {
-      const response = await documentsApi.approve(key);
+      const response = await (doc.draft_revision === undefined
+        ? documentsApi.approve(key)
+        : documentsApi.approve(key, doc.draft_revision));
       toast.success(t('review.approved'));
       onResolved(response.data);
     } catch (err: unknown) {
@@ -44,7 +46,9 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
     setIsSubmitting(true);
     setFailure(undefined);
     try {
-      const response = await documentsApi.reject(key, reason);
+      const response = await (doc.draft_revision === undefined
+        ? documentsApi.reject(key, reason)
+        : documentsApi.reject(key, reason, doc.draft_revision));
       toast.success(t('review.rejected'));
       onResolved(response.data);
     } catch (err: unknown) {
@@ -72,6 +76,17 @@ function QueueRow({ doc, onResolved }: { doc: Document; onResolved: (updated: Do
           {t('review.preview')}
         </Link>
       </div>
+
+      {doc.draft_revision !== undefined && (
+        <p>
+          {t(
+            doc.published_at && doc.create_new_version === false
+              ? 'history.reviewCorrection'
+              : 'history.reviewNewVersion',
+          )}
+        </p>
+      )}
+      {doc.change_note && <p className="document-review-change-note">{doc.change_note}</p>}
 
       {error && <div className="document-review-error">{error}</div>}
 

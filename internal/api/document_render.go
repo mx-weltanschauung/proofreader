@@ -374,6 +374,7 @@ type cutPresentation struct {
 }
 
 type cutAssemblyOptions struct {
+	publicationCutIDs   *[]int64
 	archive             bool
 	chapters            cutChapterStore
 	annotationSources   map[int64]models.DocumentAnchorSource
@@ -524,7 +525,12 @@ func assembleDocumentFor(
 	// Разбор собирается здесь и сейчас, а не читается снимком: вклейка едет за
 	// источником. Кэша у сборки нет намеренно — кэш глав
 	// адресуется диапазоном полос, а разбор тянет полосы из разных томов.
-	cuts, err := cutStore.ByDocument(ctx, d.ID)
+	referencedCuts := uniqueIDs(cutPlaceholderIDs(d.MarkdownContent))
+	loadIDs := referencedCuts
+	if options.publicationCutIDs != nil {
+		loadIDs = *options.publicationCutIDs
+	}
+	cuts, err := cutStore.ByIDs(ctx, d.ID, loadIDs)
 	if err != nil {
 		return "", 0, err
 	}
@@ -534,20 +540,12 @@ func assembleDocumentFor(
 	cutPages := make(map[int64][]*models.Page, len(cuts))
 	unavailable := map[int64]bool{}
 	presentation := make(map[int64]cutPresentation, len(cuts))
-	referencedCuts := uniqueIDs(cutPlaceholderIDs(d.MarkdownContent))
-	referenced := make(map[int64]bool, len(referencedCuts))
-	for _, id := range referencedCuts {
-		referenced[id] = true
-	}
 	type cutWork struct {
 		work *models.Work
 		tree []*models.Chapter
 	}
 	books := make(map[int64]cutWork)
 	for _, c := range cuts {
-		if !referenced[c.ID] {
-			continue
-		}
 		// Вклейка закрытой работы: ни полос, ни смещения не читаем — рендерить
 		// из них нечего, а подпись источника наружу не идёт.
 		if c.WorkID != nil && closed.Has(*c.WorkID) {

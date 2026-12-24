@@ -1,11 +1,20 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useState, useRef } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { documentsApi } from '../services/api';
+import type { DocumentPublication, DocumentPublicationReading } from '../services/api';
 import { useAuth, canEditDocument } from '../hooks/useAuth';
 import { apiErrorMessage } from '../utils/apiError';
-import { documentOriginLabel, documentStateLabel } from '../utils/documentLabels';
-import { documentEditPath, documentPath } from '../utils/documentPaths';
+import { documentOriginLabel, documentStateLabel, publicationDate } from '../utils/documentLabels';
+import {
+  documentComparisonPath,
+  documentEditPath,
+  documentPath,
+  documentVersionNumber,
+  documentVersionPath,
+} from '../utils/documentPaths';
+import type { DocumentHistoryState } from '../utils/documentPaths';
+import { DocumentHistory, HistoryUnavailable } from './DocumentHistory';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { DocumentToc } from '../components/DocumentToc';
 import { DownloadMenu } from '../components/DownloadMenu';
@@ -48,16 +57,90 @@ interface DocumentViewData {
    *  сохранил правку, но на проверку не отправил. Считает сервер — обе
    *  редакции есть только у него и только у того, кто вправе их видеть. */
   has_unpublished_changes: boolean;
+  publication?: DocumentPublication;
+  create_new_version?: boolean | null;
+  change_note?: string | null;
+  previous_version_no?: number | null;
+  historical?: DocumentPublicationReading;
 }
 
 export const DocumentView: React.FC = () => {
+  const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
+  const [query] = useSearchParams();
+  const location = useLocation();
+  const [savedSpot, setSavedSpot] = useState<{ key: string; top: number }>();
+  const historyState = (location.state ?? {}) as DocumentHistoryState;
+  const document = { slug: slug ?? '', author_nickname: nickname };
+  const path = documentPath(document);
+
+  if (
+    query.has('revision') ||
+    query.has('to') ||
+    documentVersionNumber(query.get('from')) !== undefined
+  ) {
+    if (slug && query.has('revision') && !query.has('from') && !query.has('to')) {
+      const revision = documentVersionNumber(query.get('revision'));
+      if (revision !== undefined) {
+        return <DocumentReading key={`${path}?revision=${revision}`} revision={revision} />;
+      }
+    } else if (slug && !query.has('revision')) {
+      const from = documentVersionNumber(query.get('from'));
+      const to = documentVersionNumber(query.get('to'));
+      if (from !== undefined && to !== undefined && from < to) {
+        return (
+          <DocumentHistory
+            key={path}
+            docKey={{ nickname, slug }}
+            path={path}
+            from={from}
+            to={to}
+            historyState={historyState}
+          />
+        );
+      }
+    }
+    return <HistoryUnavailable article={`${path}?edition=published`} />;
+  }
+  return (
+    <DocumentReading
+      restoreTop={
+        historyState.scrollY ?? (savedSpot?.key === location.key ? savedSpot?.top : undefined)
+      }
+      rememberTop={(top) => {
+        setSavedSpot({ key: location.key, top });
+      }}
+    />
+  );
+};
+
+function DocumentReading({
+  revision,
+  restoreTop,
+  rememberTop,
+}: {
+  revision?: number;
+  restoreTop?: number;
+  rememberTop?: (top: number) => void;
+}) {
   const { t, i18n } = useTranslation('articles');
   const { nickname, slug } = useParams<{ nickname?: string; slug: string }>();
   const navigate = useNavigate();
   const { user, token } = useAuth();
   const [query] = useSearchParams();
-  const edition = query.get('edition') ?? undefined;
-  const requestKey = JSON.stringify([nickname, slug, edition, user?.id, user?.role, token]);
+  const location = useLocation();
+  const historyState = (location.state ?? {}) as DocumentHistoryState;
+  const path = documentPath({ slug: slug ?? '', author_nickname: nickname });
+  const latest = historyState.articlePath ?? `${path}?edition=published`;
+  const edition = revision ? 'published' : (query.get('edition') ?? undefined);
+  const requestKey = JSON.stringify([
+    nickname,
+    slug,
+    edition,
+    revision,
+    user?.id,
+    user?.role,
+    token,
+  ]);
   const [loaded, setLoaded] = useState<{
     key: string;
     document?: DocumentViewData;
@@ -76,25 +159,37 @@ export const DocumentView: React.FC = () => {
 
   useEffect(() => {
     if (!slug) return;
-    let active = true;
-    const request = edition
-      ? documentsApi.view({ nickname, slug }, edition)
-      : documentsApi.view({ nickname, slug });
+    const controller = new AbortController();
+    const key = { nickname, slug };
+    const request = revision
+      ? documentsApi.version(key, revision, controller.signal).then(
+          ({ data }): DocumentViewData => ({
+            ...data,
+            id: 0,
+            slug,
+            edition: 'published',
+            owner_id: null,
+            created_at: data.first_published_at,
+            updated_at: data.published_at,
+            review_status: '',
+            was_published: true,
+            has_unpublished_changes: false,
+            publication: data,
+            historical: data,
+          }),
+        )
+      : (edition ? documentsApi.view(key, edition) : documentsApi.view(key)).then(
+          ({ data }) => data,
+        );
     void request
-      .then(({ data }) => {
-        if (active) setLoaded({ key: requestKey, document: data });
+      .then((data) => {
+        if (!controller.signal.aborted) setLoaded({ key: requestKey, document: data });
       })
       .catch((err: unknown) => {
-        if (active)
-          setLoaded({
-            key: requestKey,
-            failure: { cause: err },
-          });
+        if (!controller.signal.aborted) setLoaded({ key: requestKey, failure: { cause: err } });
       });
-    return () => {
-      active = false;
-    };
-  }, [nickname, slug, edition, requestKey]);
+    return () => controller.abort();
+  }, [nickname, slug, edition, revision, requestKey]);
 
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   useKatex(contentRef, [document, domVersion]);
@@ -134,6 +229,7 @@ export const DocumentView: React.FC = () => {
                 version: document.version,
                 source_version: wrapper.dataset.cutVersion,
                 edition,
+                ...(revision && { revision }),
               })
             : await documentsApi.cut(key, cutId);
         if (!active || !container.contains(wrapper)) return;
@@ -217,11 +313,23 @@ export const DocumentView: React.FC = () => {
       container.removeEventListener('click', onClick);
       container.removeEventListener('annotation-expand', expandAnnotation);
     };
-  }, [nickname, slug, document, edition, i18n]);
+  }, [nickname, slug, document, edition, revision, i18n]);
 
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
+    if (document?.historical?.has_cuts) {
+      const firstCut = root.querySelector('.document-cut');
+      if (firstCut) {
+        let notice = root.querySelector('.publication-live-cuts');
+        if (!notice) {
+          notice = window.document.createElement('p');
+          notice.className = 'publication-live-cuts';
+          firstCut.before(notice);
+        }
+        notice.textContent = t('history.liveQuotes');
+      }
+    }
     root.querySelectorAll<HTMLButtonElement>('.document-cut-expand').forEach((button) => {
       button.textContent = t(button.disabled ? 'common:loading.route' : 'cut.expand');
     });
@@ -239,11 +347,18 @@ export const DocumentView: React.FC = () => {
     });
   }, [document, domVersion, t]);
 
+  useLayoutEffect(() => {
+    if (document && (restoreTop !== undefined || revision)) {
+      window.scrollTo({ top: restoreTop ?? 0, behavior: 'instant' });
+    }
+  }, [document, restoreTop, revision]);
+
   if (isLoading) {
     return <div className="loading-state">{t('loading')}</div>;
   }
 
   if (error || !document) {
+    if (revision) return <HistoryUnavailable article={latest} error={loaded?.failure?.cause} />;
     return (
       <div className="error-state">
         <div>{error || t('missing')}</div>
@@ -254,7 +369,17 @@ export const DocumentView: React.FC = () => {
     );
   }
 
-  const editable = canEditDocument(user, document);
+  const editable = !revision && canEditDocument(user, document);
+  const p = document.publication;
+  const publicationLabel =
+    p && t('history.publishedOn', { date: publicationDate(p.first_published_at, i18n.language) });
+  const historyLink =
+    p &&
+    (document.previous_version_no
+      ? documentComparisonPath(document, document.previous_version_no, p.version_no)
+      : documentVersionPath(document, p.version_no));
+  const versionLabel =
+    p && t('history.versionFrom', { date: publicationDate(p.first_published_at, i18n.language) });
 
   return (
     <div className="document-view-container">
@@ -264,9 +389,25 @@ export const DocumentView: React.FC = () => {
           ref={toolbarRef}
           className={`document-view-header${remainingReadingTime || sections.length >= 2 ? ' is-sticky' : ''}`}
         >
-          <Link to="/documents" className="back-link">
-            {t('back')}
-          </Link>
+          {revision ? (
+            <div className="publication-toolbar-links">
+              <Link to={latest} state={historyState}>
+                {t('history.latest')}
+              </Link>
+              {historyState.pair && (
+                <Link
+                  to={documentComparisonPath(document, ...historyState.pair)}
+                  state={historyState}
+                >
+                  {t('history.backToComparison')}
+                </Link>
+              )}
+            </div>
+          ) : (
+            <Link to="/documents" className="back-link">
+              {t('back')}
+            </Link>
+          )}
           {remainingReadingTime && (
             <span className="document-view-time-remaining">
               {t('readingProgress', {
@@ -282,18 +423,20 @@ export const DocumentView: React.FC = () => {
               readingTimeReady={time.ready}
               contentRef={contentRef}
             />
-            <DownloadMenu
-              href={`/api${documentPath(document)}/view/download${edition === 'published' ? '?edition=published' : ''}`}
-              formats={['epub', 'fb2', 'pdf', 'html']}
-              proofreading={false}
-              withToken={Boolean(token) && edition !== 'published'}
-            />
+            {!revision && (
+              <DownloadMenu
+                href={`/api${documentPath(document)}/view/download${edition === 'published' ? '?edition=published' : ''}`}
+                formats={['epub', 'fb2', 'pdf', 'html']}
+                proofreading={false}
+                withToken={Boolean(token) && edition !== 'published'}
+              />
+            )}
             {/* Только опубликованный: неопубликованный разбор получатель
               ссылки открыл бы как 404 (documentVisibleTo на сервере). */}
             {document.published_at && (
               <ShareButton
                 title={t('shareTitle', { title: document.title })}
-                path={documentPath(document)}
+                path={revision ? documentVersionPath(document, revision) : documentPath(document)}
               />
             )}
             {editable && (
@@ -316,7 +459,8 @@ export const DocumentView: React.FC = () => {
         )}
 
         {(document.edition === 'draft' ||
-          (document.published_at &&
+          (!revision &&
+            document.published_at &&
             !document.render_token &&
             document.edition === 'published')) && (
           <p>
@@ -327,6 +471,23 @@ export const DocumentView: React.FC = () => {
           </p>
         )}
 
+        {document.edition === 'draft' &&
+          document.review_status === 'на_рассмотрении' &&
+          document.create_new_version != null && (
+            <div className="document-state document-view-state">
+              <p>
+                {t(
+                  document.published_at && !document.create_new_version
+                    ? 'history.reviewCorrection'
+                    : 'history.reviewNewVersion',
+                )}
+              </p>
+              {document.change_note && (
+                <p className="publication-history-note">{document.change_note}</p>
+              )}
+            </div>
+          )}
+
         <header className="document-header">
           <h1>{document.title}</h1>
           {/* Несъёмная пометка происхождения: разбор читателя не выглядит
@@ -336,19 +497,57 @@ export const DocumentView: React.FC = () => {
           <p className="document-origin">{documentOriginLabel(document.author_nickname, t)}</p>
           <div className="document-meta">
             {totalReadingTime && <span>{t('readingTime', { duration: totalReadingTime })}</span>}
-            <span>
-              {t('createdAt', {
-                date: new Date(document.created_at).toLocaleDateString(i18n.language),
-              })}
-            </span>
-            {document.updated_at !== document.created_at && (
+            {p && (
+              <>
+                {(revision || document.previous_version_no) && (
+                  <span>{revision ? versionLabel : publicationLabel}</span>
+                )}
+                {p.published_at !== p.first_published_at && (
+                  <span>
+                    {t('history.correctedOn', {
+                      date: publicationDate(p.published_at, i18n.language),
+                    })}
+                  </span>
+                )}
+                {!revision && historyLink && (
+                  <Link
+                    to={historyLink}
+                    onClick={(event) => {
+                      if (
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      const scrollY = window.scrollY;
+                      rememberTop?.(scrollY);
+                      navigate(historyLink, {
+                        state: {
+                          articlePath: location.pathname + location.search + location.hash,
+                          scrollY,
+                        } satisfies DocumentHistoryState,
+                      });
+                    }}
+                  >
+                    {document.previous_version_no ? t('history.whatChanged') : versionLabel}
+                  </Link>
+                )}
+              </>
+            )}
+            {!p && !document.published_at && (
               <span>
-                {t('editedAt', {
-                  date: new Date(document.updated_at).toLocaleDateString(i18n.language),
+                {t('createdAt', {
+                  date: new Date(document.created_at).toLocaleDateString(i18n.language),
                 })}
               </span>
             )}
           </div>
+          {revision && p?.change_note && (
+            <p className="publication-history-note">{p.change_note}</p>
+          )}
         </header>
 
         <div
@@ -371,4 +570,4 @@ export const DocumentView: React.FC = () => {
       </article>
     </div>
   );
-};
+}
