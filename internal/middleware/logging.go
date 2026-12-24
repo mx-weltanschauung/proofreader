@@ -50,6 +50,10 @@ func AuditImpersonation(r *http.Request, administratorID, readerID int64) {
 // Logging middleware logs HTTP requests
 func Logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if draftCommentPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		start := time.Now()
 
 		// Wrap response writer to capture status code

@@ -18,16 +18,43 @@ export interface SharedDocumentData {
   title: string;
   author_nickname: string;
   html_content: string;
+  draft_tag?: string;
 }
 
-export async function readSharedDocument(
+export interface DraftComment {
+  id: number;
+  author_nickname: string;
+  body: string;
+  created_at: string;
+  previous_revision: boolean;
+}
+
+export interface DraftCommentPage {
+  comments: DraftComment[];
+  next_cursor?: number;
+}
+
+export function readSharedDocument(key: string, signal: AbortSignal) {
+  return readPrivateLink<SharedDocumentData>('view', { key }, signal);
+}
+
+export function listSharedDraftComments(
   key: string,
+  cursor: number | undefined,
   signal: AbortSignal,
-): Promise<SharedDocumentData | undefined> {
-  const response = await fetch(`${API_BASE_URL}/api/shared-document/view`, {
+) {
+  return readPrivateLink<DraftCommentPage>('draft-comments/list', { key, cursor }, signal);
+}
+
+async function readPrivateLink<T>(
+  path: string,
+  input: { key: string; cursor?: number },
+  signal: AbortSignal,
+): Promise<T | undefined> {
+  const response = await fetch(`${API_BASE_URL}/api/shared-document/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key }),
+    body: JSON.stringify(input),
     signal,
     credentials: 'omit',
     cache: 'no-store',

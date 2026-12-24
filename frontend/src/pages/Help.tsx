@@ -31,6 +31,7 @@ const HELP_TOPICS = [
   'concepts',
   'meeting-programs',
   'notes',
+  'draft-comments',
   'cite',
   'download',
   'offline',
@@ -289,6 +290,13 @@ export const Help: React.FC = () => {
         </p>
         <p>{t('notes.edit')}</p>
         <p>{t('notes.restricted')}</p>
+      </section>
+
+      <section id="draft-comments">
+        <h2>{t('topic.draft-comments')}</h2>
+        <p>{t('draftComments.read')}</p>
+        <p>{t('draftComments.write')}</p>
+        <p>{t('draftComments.publish')}</p>
       </section>
 
       {/* Раздел стоит НЕПОСРЕДСТВЕННО перед «Забрать с собой»: граница между

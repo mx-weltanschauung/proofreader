@@ -20,6 +20,7 @@ import type { DocumentHistoryState } from '../utils/documentPaths';
 import { DocumentHistory, HistoryUnavailable } from './DocumentHistory';
 import { DocumentAnnotations } from '../components/DocumentAnnotations';
 import { DocumentBody } from '../components/DocumentBody';
+import { ArticleDraftComments } from '../components/DraftComments';
 import { DocumentShare } from '../components/DocumentShare';
 import { DocumentToc } from '../components/DocumentToc';
 import { DownloadMenu } from '../components/DownloadMenu';
@@ -634,6 +635,9 @@ function DocumentReading({
           domVersion={domVersion}
           cutErrors={cutErrors}
         />
+        {document.edition === 'draft' && (
+          <ArticleDraftComments id={document.id} revision={document.draft_revision} />
+        )}
         {document.edition === 'published' &&
           document.render_token &&
           document.publication_revision && (

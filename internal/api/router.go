@@ -401,6 +401,9 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/auth/me", rt.authHandler.DeleteMe).Methods("DELETE")
 
 	api.HandleFunc("/shared-document/view", rt.documentHandler.ViewSharedDocument).Methods("POST")
+	api.HandleFunc("/shared-document/draft-comments/list", rt.documentHandler.ListSharedDraftComments).Methods("POST")
+	reader.HandleFunc("/shared-document/draft-comments", rt.documentHandler.CreateDraftComment).Methods("POST")
+	reader.HandleFunc("/document-links/{documentId}/draft-comments", rt.documentHandler.ListDraftComments).Methods("GET")
 	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.ListShareLinks).Methods("GET")
 	reader.HandleFunc("/document-links/{documentId}", rt.documentHandler.CreateShareLink).Methods("POST")
 	reader.HandleFunc("/document-links/{documentId}/draft", rt.documentHandler.SaveDraftAndCreateShareLink).Methods("POST")

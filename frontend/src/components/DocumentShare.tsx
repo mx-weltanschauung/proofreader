@@ -403,7 +403,13 @@ export function DocumentShare({
                   <p>{t('links.revokeWarning')}</p>
                 ) : (
                   <>
-                    <p>{t('links.warning')}</p>
+                    <p>
+                      {t(
+                        pending.edition === 'draft'
+                          ? 'draftComments.shareWarning'
+                          : 'links.warning',
+                      )}
+                    </p>
                     <p>{t(`links.warningEdition.${pending.edition}`)}</p>
                     {pending.kind === 'replace' && <p>{t('links.replaceWarning')}</p>}
                     {needsSave && queuedDraft && <p>{t('links.saveQueued')}</p>}

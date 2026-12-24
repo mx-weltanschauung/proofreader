@@ -199,6 +199,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	indexHandler.documentCatalog = documentCatalog.repo
 	documentHandler.shares = documentRepo
 	documentHandler.documentShareSecret = []byte(cfg.JWT.Secret)
+	documentHandler.documentShareTrustProxy = cfg.Server.TrustProxyHeaders
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)

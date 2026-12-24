@@ -161,6 +161,54 @@ func commentLock(ctx context.Context, tx pgx.Tx, key string) error {
 	return err
 }
 
+type commentSubmitter struct {
+	nickname string
+	banned   bool
+}
+
+// Lock the user, then the IP, before locking any document. Deleting a user
+// can update documents through the owner foreign key.
+func lockCommentSubmitter(ctx context.Context, tx pgx.Tx, v models.CommentViewer, ip string) (commentSubmitter, error) {
+	var author commentSubmitter
+	err := tx.QueryRow(ctx, `SELECT comments_banned, COALESCE(nickname, '') FROM users WHERE id=$1 FOR NO KEY UPDATE`, v.ID).
+		Scan(&author.banned, &author.nickname)
+	if err == nil && !v.Staff && !author.banned {
+		err = commentLock(ctx, tx, ip)
+	}
+	return author, err
+}
+
+func (author commentSubmitter) checkLimit(ctx context.Context, tx pgx.Tx, v models.CommentViewer, ip string) error {
+	if v.Staff {
+		return nil
+	}
+	if author.banned {
+		return ErrCommentBanned
+	}
+	var account, address int
+	err := tx.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE owner_id=$1 AND created_at>now()-interval '1 hour'),
+		       count(*) FILTER (WHERE ip_hash=$2)
+		FROM reader_comment_submissions
+		WHERE created_at>now()-interval '24 hours' AND (owner_id=$1 OR ip_hash=$2)`, v.ID, ip).
+		Scan(&account, &address)
+	if err != nil {
+		return err
+	}
+	if account >= 10 || address >= 30 {
+		return ErrCommentRate
+	}
+	return nil
+}
+
+func recordCommentSubmission(ctx context.Context, tx pgx.Tx, v models.CommentViewer, ip string) error {
+	if v.Staff {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO reader_comment_submissions(owner_id,ip_hash) VALUES($1,$2)`, v.ID, ip)
+	return err
+}
+
 // Save держит живую строку пользователя до конца: ban и отправка упорядочены,
 // старый JWT запрет не обходит. История и счёт частоты пишутся атомарно.
 func (r *ReaderCommentRepository) Save(ctx context.Context, v models.CommentViewer, id int64, in models.MarginNoteInput, ip string, noteID int64, expected int) (*models.ReaderComment, error) {
@@ -184,26 +232,14 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var banned bool
-	var nickname string
-	if err := tx.QueryRow(ctx, `SELECT comments_banned,COALESCE(nickname,'') FROM users WHERE id=$1 FOR NO KEY UPDATE`, v.ID).Scan(&banned, &nickname); err != nil {
+	author, err := lockCommentSubmitter(ctx, tx, v, ip)
+	if err != nil {
 		return nil, err
 	}
-	if banned && !v.Staff {
-		return nil, ErrCommentBanned
+	if err := author.checkLimit(ctx, tx, v, ip); err != nil {
+		return nil, err
 	}
-	if !v.Staff {
-		if err := commentLock(ctx, tx, ip); err != nil {
-			return nil, err
-		}
-		var account, address int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE owner_id=$1 AND created_at>now()-interval '1 hour'),count(*) FILTER (WHERE ip_hash=$2) FROM reader_comment_submissions WHERE created_at>now()-interval '24 hours' AND (owner_id=$1 OR ip_hash=$2)`, v.ID, ip).Scan(&account, &address); err != nil {
-			return nil, err
-		}
-		if account >= 10 || address >= 30 {
-			return nil, ErrCommentRate
-		}
-	}
+	nickname := author.nickname
 	status := "на_рассмотрении"
 	if v.Staff {
 		status = "одобрено"
@@ -302,10 +338,8 @@ func (r *ReaderCommentRepository) save(ctx context.Context, v models.CommentView
 	if _, err := tx.Exec(ctx, `INSERT INTO reader_comment_revisions(comment_id,revision,body,status) VALUES($1,$2,$3,$4)`, id, revision, in.Body, status); err != nil {
 		return nil, err
 	}
-	if !v.Staff {
-		if _, err := tx.Exec(ctx, `INSERT INTO reader_comment_submissions(owner_id,ip_hash) VALUES($1,$2)`, v.ID, ip); err != nil {
-			return nil, err
-		}
+	if err := recordCommentSubmission(ctx, tx, v, ip); err != nil {
+		return nil, err
 	}
 	saved, err := scanComment(tx.QueryRow(ctx, commentSelect+` WHERE mn.id=$1`+commentClause(v), id))
 	if err != nil {
