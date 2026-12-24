@@ -687,6 +687,7 @@ export interface Document {
   change_note?: string;
   version_no?: number;
   was_published: boolean;
+  returned_to_draft?: boolean;
   /** Сервер всегда шлёт это поле (без `omitempty`), но гасит его до `''`
    *  постороннему — кухня модерации наружу не едет. Не опционально: поле
    *  присутствует всегда, просто пустой строкой у части читателей. */

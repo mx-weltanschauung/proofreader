@@ -105,6 +105,7 @@
   "mine.article.taken": "The article was taken down. Your draft is still available.",
   "mine.article.pending": "Article awaiting review.",
   "mine.article.draft": "Only you can see this draft.",
+  "mine.article.returned-draft": "You can share this draft by private link.",
   "mine.articleReject.не_по_теме": "Outside the scope of the reading room",
   "mine.articleReject.текст_без_разбора": "The article contains only quotations. Add your own text.",
   "mine.articleReject.брань_или_оскорбления": "Profanity or insults",

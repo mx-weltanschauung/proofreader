@@ -831,6 +831,8 @@ func (rt *Router) Setup() *mux.Router {
 	reader.HandleFunc("/documents/{nickname}/{slug}/submit", rt.documentReviewHandler.Submit).Methods("POST")
 	reader.HandleFunc("/documents/{slug}/unpublish", rt.documentReviewHandler.Unpublish).Methods("POST")
 	reader.HandleFunc("/documents/{nickname}/{slug}/unpublish", rt.documentReviewHandler.Unpublish).Methods("POST")
+	reader.HandleFunc("/documents/{slug}/return-to-draft", rt.documentReviewHandler.ReturnToDraft).Methods("POST")
+	reader.HandleFunc("/documents/{nickname}/{slug}/return-to-draft", rt.documentReviewHandler.ReturnToDraft).Methods("POST")
 
 	// Очередь модерации — сотруднику, на staffEarly: литеральный "review"
 	// иначе уехал бы в публичный "/documents/{slug}" (см. объявление

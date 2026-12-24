@@ -61,6 +61,7 @@ type DocumentStore interface {
 	PublishOwn(ctx context.Context, id, moderatorID int64, expected ...models.DocumentReviewVersion) error
 	Reject(ctx context.Context, id, moderatorID int64, reason models.DocumentRejectReason, expected ...int64) error
 	UnpublishDraft(ctx context.Context, id int64, revision *int64) (*models.Document, error)
+	ReturnToDraft(ctx context.Context, id int64, revision *int64, mayReturn func(*models.Document) bool) (*models.Document, error)
 	Update(ctx context.Context, document *models.Document) error
 	Delete(ctx context.Context, id int64) error
 }

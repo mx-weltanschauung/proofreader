@@ -39,6 +39,28 @@ func mayEditDocument(claims *auth.Claims, d *models.Document) bool {
 	return d.OwnerID != nil && *d.OwnerID == claims.UserID
 }
 
+func mayReturnDocumentToDraft(claims *auth.Claims, d *models.Document) bool {
+	if d.PublishedAt != nil {
+		return mayEditDocument(claims, d)
+	}
+	return claims != nil && claims.Role == models.RoleAdministrator &&
+		(d.AuthorNickname == "" || d.OwnerID != nil)
+}
+
+// Draft access decisions do not grant staff access to the owner's draft text.
+func documentDraftAccessAction(claims *auth.Claims, d *models.Document) string {
+	if !isStaffClaims(claims) || mayEditDocument(claims, d) || !d.WasPublished || d.PublishedAt != nil {
+		return ""
+	}
+	if d.ReturnedToDraft {
+		return "block"
+	}
+	if mayReturnDocumentToDraft(claims, d) {
+		return "return"
+	}
+	return ""
+}
+
 // mayReadDraft решает, вправе ли пришедший видеть ЧЕРНОВИК — то, что ещё не
 // одобрено.
 //
@@ -83,12 +105,14 @@ func documentVisibleTo(claims *auth.Claims, d *models.Document) (status int, mes
 // Возвращает КОПИЮ: исходная строка идёт дальше по обработчику и другим
 // читателям, испортить её нельзя.
 func documentForViewer(claims *auth.Claims, d *models.Document) *models.Document {
+	shown := *d
+	if !mayEditDocument(claims, d) {
+		shown.ReturnedToDraft = false
+	}
 	if mayReadDraft(claims, d) {
-		shown := *d
 		shown.TextVersion = documentEditionVersion(d, documentEditionDraft)
 		return &shown
 	}
-	shown := *d
 	shown.Title = d.PublishedTitle
 	shown.MarkdownContent = d.PublishedMarkdown
 	shown.PublishedTitle = ""

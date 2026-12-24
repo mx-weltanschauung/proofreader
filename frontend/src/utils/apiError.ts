@@ -24,6 +24,13 @@ export function apiErrorCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+export function apiErrorParams(err: unknown): Record<string, unknown> | undefined {
+  const data = responseOf(err)?.data;
+  if (typeof data !== 'object' || data === null) return undefined;
+  const { params } = data as { params?: unknown };
+  if (typeof params === 'object' && params !== null) return params as Record<string, unknown>;
+}
+
 export function searchTooShortMessage(min: number): string {
   return min === 2
     ? i18n.t('error.search.twoCharacters')

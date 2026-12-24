@@ -357,22 +357,38 @@ func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, rea
 }
 
 func (f *fakeDocumentStore) UnpublishDraft(_ context.Context, id int64, revision *int64) (*models.Document, error) {
+	return f.withdrawDocument(id, revision, nil)
+}
+
+func (f *fakeDocumentStore) ReturnToDraft(_ context.Context, id int64, revision *int64, mayReturn func(*models.Document) bool) (*models.Document, error) {
+	return f.withdrawDocument(id, revision, mayReturn)
+}
+
+func (f *fakeDocumentStore) withdrawDocument(id int64, revision *int64, mayReturn func(*models.Document) bool) (*models.Document, error) {
 	if f.unpublishErr != nil {
 		return nil, f.unpublishErr
 	}
 	for _, d := range f.allDocs() {
 		if d.ID == id {
-			if d.PublishedAt == nil {
-				return nil, repository.ErrDocumentNotPublished
-			}
 			if revision != nil && (d.DraftRevision == nil || *revision != *d.DraftRevision) {
 				return nil, repository.ErrDocumentDraftChanged
+			}
+			if mayReturn != nil {
+				if !d.WasPublished || d.ReturnedToDraft {
+					return nil, repository.ErrDocumentCannotReturnToDraft
+				}
+				if !mayReturn(d) {
+					return nil, repository.ErrDocumentReturnForbidden
+				}
+			} else if d.PublishedAt == nil && !d.ReturnedToDraft {
+				return nil, repository.ErrDocumentNotPublished
 			}
 			if d.DraftRevision != nil {
 				next := *d.DraftRevision + 1
 				d.DraftRevision = &next
 			}
 			d.PublishedAt = nil
+			d.ReturnedToDraft = mayReturn != nil
 			// Снятие отзывает и заявку — ровно как настоящий репозиторий
 			// (I2): иначе фейк отдавал бы форму, которой репозиторий больше
 			// не возвращает, и обработчик проверялся бы против выдумки.

@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { documentsApi } from '../services/api';
 import type { DocumentPublication, DocumentPublicationReading } from '../services/api';
 import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorCode, apiErrorMessage, apiErrorParams, apiErrorStatus } from '../utils/apiError';
 import { documentOriginLabel, documentStateLabel, publicationDate } from '../utils/documentLabels';
 import {
   documentCatalogPath,
@@ -54,6 +55,8 @@ interface DocumentViewData {
   // только тот, кто вправе править.
   review_status: string;
   was_published: boolean;
+  returned_to_draft?: boolean;
+  draft_access?: { action: 'return' | 'block'; draft_revision: number };
   /** Черновик разошёлся с тем, что на людях: разбор опубликован, автор
    *  сохранил правку, но на проверку не отправил. Считает сервер — обе
    *  редакции есть только у него и только у того, кто вправе их видеть. */
@@ -130,7 +133,7 @@ function DocumentReading({
   const { user, token } = useAuth();
   const [query] = useSearchParams();
   const [catalogKey, setCatalogKey] = useState<string>();
-  const [catalogRefresh, setCatalogRefresh] = useState(0);
+  const [refresh, setRefresh] = useState(0);
   const location = useLocation();
   const historyState = (location.state ?? {}) as DocumentHistoryState;
   const path = documentPath({ slug: slug ?? '', author_nickname: nickname });
@@ -193,7 +196,7 @@ function DocumentReading({
         if (!controller.signal.aborted) setLoaded({ key: requestKey, failure: { cause: err } });
       });
     return () => controller.abort();
-  }, [nickname, slug, edition, revision, requestKey, catalogRefresh]);
+  }, [nickname, slug, edition, revision, requestKey, refresh]);
 
   const { sections, activeId } = useDocumentSections(contentRef, toolbarRef, document);
   const time = useDocumentReadingTime(contentRef, toolbarRef, document ?? null, domVersion);
@@ -345,11 +348,32 @@ function DocumentReading({
     return <div className="loading-state">{t('loading')}</div>;
   }
 
+  const cause = loaded?.failure?.cause;
+  const draftAccess =
+    document?.draft_access ??
+    (apiErrorCode(cause) === 'document.draft_access' ? apiErrorParams(cause) : undefined);
+  const action = draftAccess?.action;
+  const draftRevision = draftAccess?.draft_revision;
+  const draftAccessControl = slug &&
+    token &&
+    typeof draftRevision === 'number' &&
+    (action === 'return' || action === 'block') && (
+      <DocumentDraftAccessButton
+        key={`${requestKey}:${action}:${draftRevision}`}
+        documentKey={{ nickname, slug }}
+        action={action}
+        revision={draftRevision}
+        token={token}
+        onChange={() => setRefresh((n) => n + 1)}
+      />
+    );
+
   if (error || !document) {
     if (revision) return <HistoryUnavailable article={latest} error={loaded?.failure?.cause} />;
     return (
       <div className="error-state">
         <div>{error || t('missing')}</div>
+        {draftAccessControl}
         <Link to="/documents" className="back-link">
           {t('back')}
         </Link>
@@ -423,7 +447,8 @@ function DocumentReading({
                 withToken={Boolean(token) && edition !== 'published'}
               />
             )}
-            {editable && (!document.was_published || document.published_at) ? (
+            {editable &&
+            (!document.was_published || document.published_at || document.returned_to_draft) ? (
               <DocumentShare key={`${document.id}:${document.edition}`} article={document} />
             ) : (
               document.published_at && (
@@ -433,6 +458,7 @@ function DocumentReading({
                 />
               )
             )}
+            {draftAccessControl}
             {!revision &&
               canEdit(user) &&
               document.edition === 'published' &&
@@ -485,11 +511,11 @@ function DocumentReading({
               id={document.id}
               edition="published"
               sourceVersion={document.version}
-              onReloadSource={() => setCatalogRefresh((current) => current + 1)}
+              onReloadSource={() => setRefresh((current) => current + 1)}
               onCancel={() => setCatalogKey(undefined)}
               onSaved={() => {
                 setCatalogKey(undefined);
-                setCatalogRefresh((current) => current + 1);
+                setRefresh((current) => current + 1);
               }}
             />
           )}
@@ -622,5 +648,52 @@ function DocumentReading({
           )}
       </article>
     </div>
+  );
+}
+
+function DocumentDraftAccessButton({
+  documentKey,
+  action,
+  revision,
+  token,
+  onChange,
+}: {
+  documentKey: { slug: string; nickname?: string };
+  action: 'return' | 'block';
+  revision: number;
+  token: string;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation('articles');
+  const [busy, setBusy] = useState(false);
+  const blocking = action === 'block';
+
+  const changeAccess = async () => {
+    if (blocking && !window.confirm(t('form.blockConfirm'))) return;
+    setBusy(true);
+    try {
+      const request = blocking ? documentsApi.unpublish : documentsApi.returnToDraft;
+      await request(documentKey, revision, token);
+      toast.success(t(blocking ? 'form.blocked' : 'form.returned'));
+      onChange();
+    } catch (cause) {
+      toast.error(apiErrorMessage(cause, t(blocking ? 'form.blockFailed' : 'form.returnFailed')));
+      if (apiErrorStatus(cause) === 409) onChange();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="btn btn-secondary"
+      disabled={busy}
+      onClick={() => void changeAccess()}
+    >
+      {blocking
+        ? t(busy ? 'form.blocking' : 'form.blockDraft')
+        : t(busy ? 'form.returning' : 'form.returnToDraft')}
+    </button>
   );
 }

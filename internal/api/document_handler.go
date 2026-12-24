@@ -456,7 +456,15 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r, claims, edition := documentReadingRequest(r, document)
+	draftAccess := documentDraftAccessAction(claims, document)
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
+		if status == http.StatusGone && draftAccess != "" {
+			w.Header().Set("Cache-Control", "no-store")
+			writeCodedError(w, status, message, "document.draft_access", map[string]any{
+				"action": draftAccess, "draft_revision": document.DraftRevision,
+			})
+			return
+		}
 		writeError(w, status, message)
 		return
 	}
@@ -552,6 +560,13 @@ func (h *DocumentHandler) View(w http.ResponseWriter, r *http.Request) {
 		"review_status":           shown.ReviewStatus,
 		"was_published":           shown.WasPublished,
 		"has_unpublished_changes": unpublishedChanges,
+	}
+	if shown.ReturnedToDraft {
+		response["returned_to_draft"] = true
+	}
+	if draftAccess != "" {
+		w.Header().Set("Cache-Control", "no-store")
+		response["draft_access"] = map[string]any{"action": draftAccess, "draft_revision": document.DraftRevision}
 	}
 
 	if edition == documentEditionPublished && h.catalog != nil {

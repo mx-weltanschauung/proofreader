@@ -67,6 +67,149 @@ func readTestShare(t *testing.T, h http.Handler, key, token string) sweepRespons
 		fmt.Sprintf(`{"key":%q,"edition":"draft","slug":"another-article"}`, key))
 }
 
+func TestReturnArticleToDraftWithPrivateLinks(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, _ := closedSweepRouter(t, pool)
+	ctx := t.Context()
+	docs := repository.NewDocumentRepository(pool)
+	nickname := "draft-author"
+	author := &models.User{Role: models.RoleReader, Nickname: &nickname}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (role, nickname, password_hash)
+		VALUES ($1, $2, 'fixture') RETURNING id`, author.Role, nickname).Scan(&author.ID); err != nil {
+		t.Fatal(err)
+	}
+	tokenFor := func(user *models.User) string {
+		t.Helper()
+		token, err := service.GenerateToken(user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	owner := tokenFor(author)
+	admin := tokenFor(&models.User{ID: 1, Role: models.RoleAdministrator})
+	editor := tokenFor(&models.User{ID: 1, Role: models.RoleEditor})
+	doc := &models.Document{Title: "Публичное заглавие", MarkdownContent: "Публичный текст",
+		OwnerID: &author.ID, AuthorNickname: nickname, Slug: "restored-article"}
+	if err := docs.Create(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/documents/" + nickname + "/" + doc.Slug
+	post := func(path, token, body string, status int) sweepResponse {
+		t.Helper()
+		res := sweepSend(t, router, "POST", path, token, body)
+		if res.code != status {
+			t.Fatalf("%s: код %d, нужен %d, ответ %s", path, res.code, status, res.text)
+		}
+		return res
+	}
+	revision := func() string {
+		return fmt.Sprintf(`{"draft_revision":%d}`, *readTestDraft(t, docs, doc.ID).DraftRevision)
+	}
+	post(path+"/return-to-draft", owner, revision(), 403)
+	post(path+"/submit", owner, revision(), 200)
+	post(path+"/approve", admin, revision(), 200)
+	published := createTestShare(t, router, docs, doc.ID, owner, "published", 0)
+	doc = readTestDraft(t, docs, doc.ID)
+	doc.Title, doc.MarkdownContent = "Заглавие черновика", "Неопубликованный текст"
+	if err := docs.Update(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	oldDraft := createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
+	post(path+"/return-to-draft", editor, revision(), 403)
+	post(path+"/submit", owner, revision(), 200)
+	oldRevision := revision()
+	post(path+"/return-to-draft", owner, oldRevision, 200)
+	post(path+"/return-to-draft", owner, oldRevision, 403)
+	current := readTestDraft(t, docs, doc.ID)
+	if current.PublishedAt != nil || !current.WasPublished || !current.ReturnedToDraft ||
+		current.ReviewStatus != models.DocumentDraft || current.SubmittedAt != nil ||
+		current.Title != doc.Title || current.MarkdownContent != doc.MarkdownContent ||
+		current.Slug != doc.Slug || current.VersionNo != 1 {
+		t.Fatalf("состояние после возврата: %+v", current)
+	}
+
+	assertRevoked := func(links ...createdShare) {
+		t.Helper()
+		for _, link := range links {
+			if res := readTestShare(t, router, link.Key, ""); res.code != 404 {
+				t.Fatalf("отозванная ссылка %d: код %d", link.ID, res.code)
+			}
+		}
+	}
+	assertRevoked(oldDraft, published)
+	for _, suffix := range []string{"", "/view", "/view/download", "/view/versions", "/view/versions/1"} {
+		if res := sweepDo(t, router, path+suffix, ""); res.code != 410 || strings.Contains(res.text, doc.Title) ||
+			strings.Contains(res.text, "draft_access") {
+			t.Fatalf("публичный адрес %s: %+v", suffix, res)
+		}
+	}
+	post(shareLinksPath(doc.ID), owner, `{"edition":"published"}`, 409)
+	link := createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
+	doc.MarkdownContent = "Следующая сохранённая правка"
+	if err := docs.Update(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	if res := readTestShare(t, router, link.Key, ""); res.code != 200 || !strings.Contains(res.text, doc.MarkdownContent) {
+		t.Fatalf("чтение по приватной ссылке: %+v", res)
+	}
+
+	if res := sweepDo(t, router, path+"/view", editor); res.code != 410 || res.cacheControl != "no-store" ||
+		!strings.Contains(res.text, `"action":"block"`) || strings.Contains(res.text, doc.MarkdownContent) {
+		t.Fatalf("действие редактора без доступа к тексту: %+v", res)
+	}
+	post(path+"/unpublish", editor, oldRevision, 409)
+	post(path+"/unpublish", editor, revision(), 200)
+	assertRevoked(link)
+	post(path+"/return-to-draft", owner, revision(), 403)
+	post(path+"/return-to-draft", editor, revision(), 403)
+	post(shareLinksPath(doc.ID), owner, fmt.Sprintf(`{"edition":"draft","draft_revision":%d}`,
+		*readTestDraft(t, docs, doc.ID).DraftRevision), 409)
+	if res := sweepDo(t, router, path+"/view", admin); res.code != 410 ||
+		!strings.Contains(res.text, `"action":"return"`) || strings.Contains(res.text, doc.MarkdownContent) {
+		t.Fatalf("действие администратора без доступа к тексту: %+v", res)
+	}
+	post(path+"/return-to-draft", admin, oldRevision, 409)
+	post(path+"/return-to-draft", admin, revision(), 204)
+	assertRevoked(oldDraft, published, link)
+	link = createTestShare(t, router, docs, doc.ID, owner, "draft", 0)
+	post(path+"/submit", owner, revision(), 200)
+	post(path+"/approve", admin, revision(), 200)
+	assertRevoked(link)
+	if res := sweepDo(t, router, path+"/view", ""); res.code != 200 || !strings.Contains(res.text, doc.MarkdownContent) {
+		t.Fatalf("повторная публикация: %+v", res)
+	}
+	if current := readTestDraft(t, docs, doc.ID); current.VersionNo != 2 || current.ReturnedToDraft {
+		t.Fatalf("состояние после повторной публикации: %+v", current)
+	}
+	var storedVersions int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM document_publications WHERE document_id = $1`, doc.ID).
+		Scan(&storedVersions); err != nil || storedVersions != 2 {
+		t.Fatalf("снимки публикаций: %d, ошибка %v", storedVersions, err)
+	}
+	post(path+"/unpublish", editor, oldRevision, 409)
+
+	editorial := &models.Document{Title: "Статья редакции", MarkdownContent: "Текст редакции", Slug: "editorial-draft"}
+	if err := docs.Create(ctx, editorial); err != nil {
+		t.Fatal(err)
+	}
+	if err := docs.PublishOwn(ctx, editorial.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := docs.Unpublish(ctx, editorial.ID); err != nil {
+		t.Fatal(err)
+	}
+	editorial = readTestDraft(t, docs, editorial.ID)
+	editorialPath := "/api/documents/" + editorial.Slug
+	input := fmt.Sprintf(`{"draft_revision":%d}`, *editorial.DraftRevision)
+	post(editorialPath+"/return-to-draft", editor, input, 403)
+	post(editorialPath+"/return-to-draft", admin, input, 200)
+	link = createTestShare(t, router, docs, editorial.ID, editor, "draft", 0)
+	if res := readTestShare(t, router, link.Key, ""); res.code != 200 || !strings.Contains(res.text, editorial.MarkdownContent) {
+		t.Fatalf("доступ к возвращённой статье редакции: %+v", res)
+	}
+}
+
 func TestDocumentShareLinksLifecycle(t *testing.T) {
 	pool := repository.SharedTestPool(t)
 	router, service, _ := closedSweepRouter(t, pool)
