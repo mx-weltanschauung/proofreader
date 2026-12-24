@@ -1,3 +1,5 @@
+import { isSharedDocumentPath } from '../utils/sharedDocumentPath';
+import type { CreatedDocumentLink, DocumentShareLink, ShareEdition } from './documentLinks';
 import axios from 'axios';
 import { loginPathFor, joinPathFor } from '../utils/returnUrl';
 import { EMPTY_SCOPE, type SearchScope } from '../utils/searchScope';
@@ -123,6 +125,7 @@ declare module 'axios' {
     keepPageOn401?: boolean;
     /** Запрос относится к конкретной сессии, даже если кэш общий для всего приложения. */
     sessionToken?: string | null;
+    sessionTokenAtDispatch?: string | null;
   }
 }
 
@@ -136,6 +139,7 @@ api.interceptors.request.use((config) => {
   if (config.sessionToken !== undefined && (!token || config.sessionToken !== token)) {
     throw new Error('Сессия изменилась в другой вкладке');
   }
+  config.sessionTokenAtDispatch = token;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -165,12 +169,17 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      const sessionToken = error.config?.sessionToken;
+      const { pathname } = window.location;
+      if (isSharedDocumentPath(pathname)) return Promise.reject(error);
+      const keepPage =
+        error.config?.keepPageOn401 ||
+        /^\/documents\/(?:new|[^/]+(?:\/[^/]+)?\/edit)\/?$/i.test(pathname);
+      const sessionToken = error.config?.sessionTokenAtDispatch;
       if (sessionToken !== undefined && sessionToken !== readSessionToken()) {
         return Promise.reject(error);
       }
       if (readerImpersonation) {
-        if (!error.config?.keepPageOn401) endReaderImpersonation();
+        if (!keepPage) endReaderImpersonation();
         return Promise.reject(error);
       }
       // Роли без сохранённого пользователя (первый заход) достаётся прежнее
@@ -185,7 +194,7 @@ api.interceptors.response.use(
       }
       // Токен снят и здесь (он истёк — слать его дальше незачем), а уход со
       // страницы — нет: см. keepPageOn401.
-      if (error.config?.keepPageOn401) return Promise.reject(error);
+      if (keepPage) return Promise.reject(error);
       const doorPath = isReader ? '/join' : '/login';
       if (window.location.pathname !== doorPath) {
         window.location.href = isReader
@@ -214,7 +223,8 @@ export const authApi = {
 
   // token — продлённая читательская сессия: сервер шлёт свежий токен, когда
   // текущему больше недели. Сотруднику это поле не приходит никогда.
-  me: () => api.get<User & { token?: string }>('/auth/me'),
+  me: (sessionToken?: string) =>
+    api.get<User & { token?: string }>('/auth/me', { sessionToken, keepPageOn401: !!sessionToken }),
 
   // Уход читателя. Сервер отказывает сотруднику 403 (см. DeleteMe в
   // internal/api/auth_handler.go); токен при этом не отзывается — он просто
@@ -455,7 +465,7 @@ interface DocumentComparisonSide extends DocumentPublication {
   blocks: DocumentPublicationBlock[];
 }
 
-interface DocumentDraftInput {
+export interface DocumentDraftInput {
   title: string;
   markdown_content: string;
   change_note?: string;
@@ -470,17 +480,44 @@ function documentApiPath(key: DocumentKey, suffix = ''): string {
   return `${base}${suffix}`;
 }
 
+export const documentLinksApi = {
+  list: (id: number) =>
+    api.get<DocumentShareLink[]>(`/document-links/${id}`, { keepPageOn401: true }),
+  create: (
+    id: number,
+    edition: ShareEdition,
+    replace_id?: number,
+    draft_revision?: number,
+    sessionToken?: string,
+  ) =>
+    api.post<CreatedDocumentLink>(
+      `/document-links/${id}`,
+      { edition, replace_id, draft_revision },
+      { keepPageOn401: true, sessionToken },
+    ),
+  saveDraft: (id: number, data: DocumentDraftInput, replace_id?: number, sessionToken?: string) =>
+    api.post<{ document: Document; link: CreatedDocumentLink }>(
+      `/document-links/${id}/draft`,
+      { ...data, replace_id },
+      { keepPageOn401: true, sessionToken },
+    ),
+  revoke: (id: number, linkId: number, sessionToken?: string) =>
+    api.delete(`/document-links/${id}/${linkId}`, { keepPageOn401: true, sessionToken }),
+};
+
 // Documents API
 export const documentsApi = {
   list: (params?: { limit?: number; offset?: number }) =>
     api.get<Document[]>('/documents', { params }),
 
-  get: (key: DocumentKey) => api.get<Document>(documentApiPath(key)),
+  get: (key: DocumentKey, sessionToken?: string) =>
+    api.get<Document>(documentApiPath(key), { sessionToken }),
 
-  create: (data: DocumentDraftInput) => api.post<Document>('/documents', data),
+  create: (data: DocumentDraftInput, sessionToken?: string) =>
+    api.post<Document>('/documents', data, { keepPageOn401: true, sessionToken }),
 
-  update: (key: DocumentKey, data: DocumentDraftInput) =>
-    api.put<Document>(documentApiPath(key), data),
+  update: (key: DocumentKey, data: DocumentDraftInput, sessionToken?: string) =>
+    api.put<Document>(documentApiPath(key), data, { keepPageOn401: true, sessionToken }),
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
 
@@ -488,6 +525,7 @@ export const documentsApi = {
     api.get<{
       id: number;
       edition?: 'published' | 'draft';
+      draft_revision?: number;
       publication_revision?: number;
       version?: string;
       render_token?: string;
@@ -571,14 +609,20 @@ export const documentsApi = {
   mine: () => api.get<Document[]>('/documents/mine'),
 
   /** Отправить черновик на проверку. У сотрудника публикует сразу. */
-  submit: (key: DocumentKey, draft_revision?: number) =>
+  submit: (key: DocumentKey, draft_revision?: number, sessionToken?: string) =>
     api.post<Document>(
       documentApiPath(key, '/submit'),
       draft_revision === undefined ? undefined : { draft_revision },
+      { keepPageOn401: true, sessionToken },
     ),
 
   /** Убрать с людей, оставив себе черновик. Владельцу и редакции. */
-  unpublish: (key: DocumentKey) => api.post<Document>(documentApiPath(key, '/unpublish')),
+  unpublish: (key: DocumentKey, draft_revision?: number, sessionToken?: string) =>
+    api.post<Document>(
+      documentApiPath(key, '/unpublish'),
+      draft_revision === undefined ? undefined : { draft_revision },
+      { keepPageOn401: true, sessionToken },
+    ),
 
   /** Очередь модерации — редактору. Отдаётся без фильтра
    *  `documentForViewer`: модератор судит о том, что подали, целиком. */

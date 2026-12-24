@@ -193,6 +193,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
+	documentHandler.shares = documentRepo
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)

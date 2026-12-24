@@ -84,7 +84,7 @@ func TestAssembleStripsRawHTMLFromAuthorBody(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := assembleDocument(markdown.NewRenderer(), tc.body,
-				nil, map[int64][]*models.Page{}, nil, nil, false)
+				nil, map[int64][]*models.Page{}, nil, nil, cutAssemblyOptions{})
 
 			if bad := unsafeMarkupIn(got); len(bad) > 0 {
 				t.Errorf("исполняемое уехало клиенту: %v\n%s", bad, got)
@@ -109,7 +109,7 @@ func TestAuthorMarkdownKeepsHarmlessMarkup(t *testing.T) {
 		"Сноска автора[^1].\n\n[^1]: тело сноски\n"
 
 	got := assembleDocument(markdown.NewRenderer(), body,
-		nil, map[int64][]*models.Page{}, nil, nil, false)
+		nil, map[int64][]*models.Page{}, nil, nil, cutAssemblyOptions{})
 
 	for _, want := range []string{
 		"<em>курсив</em>", "<strong>жирный</strong>",
@@ -200,7 +200,7 @@ func TestAssembleSplicesCutByteForByteBesideStrippedAuthorHTML(t *testing.T) {
 	got := assembleDocument(markdown.NewRenderer(), body,
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{7: pages},
-		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, false)
+		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, cutAssemblyOptions{})
 
 	want := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, &models.Work{PageOffset: 232}, firstCutPage(cut, pages), true, false)
 	if !strings.Contains(got, want) {
@@ -243,7 +243,7 @@ func TestCutOutputUnaffectedByAuthorHTMLSuppression(t *testing.T) {
 	assembled := assembleDocument(markdown.NewRenderer(), "<cut id=\"3\">",
 		[]*models.DocumentCut{cut},
 		map[int64][]*models.Page{3: pages},
-		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, false)
+		map[int64]cutPresentation{3: {work: &models.Work{PageOffset: 232}}}, nil, cutAssemblyOptions{})
 	if !strings.Contains(assembled, solo) {
 		t.Fatalf("сборка отдала вклейку не побайтово.\nодиночный рендер:\n%s\n\nсборка:\n%s", solo, assembled)
 	}

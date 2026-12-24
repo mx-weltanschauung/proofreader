@@ -356,14 +356,21 @@ func (f *fakeDocumentStore) Reject(_ context.Context, id, moderatorID int64, rea
 	return fmt.Errorf("document not found")
 }
 
-func (f *fakeDocumentStore) Unpublish(_ context.Context, id int64) error {
+func (f *fakeDocumentStore) UnpublishDraft(_ context.Context, id int64, revision *int64) (*models.Document, error) {
 	if f.unpublishErr != nil {
-		return f.unpublishErr
+		return nil, f.unpublishErr
 	}
 	for _, d := range f.allDocs() {
 		if d.ID == id {
 			if d.PublishedAt == nil {
-				return repository.ErrDocumentNotPublished
+				return nil, repository.ErrDocumentNotPublished
+			}
+			if revision != nil && (d.DraftRevision == nil || *revision != *d.DraftRevision) {
+				return nil, repository.ErrDocumentDraftChanged
+			}
+			if d.DraftRevision != nil {
+				next := *d.DraftRevision + 1
+				d.DraftRevision = &next
 			}
 			d.PublishedAt = nil
 			// Снятие отзывает и заявку — ровно как настоящий репозиторий
@@ -373,10 +380,10 @@ func (f *fakeDocumentStore) Unpublish(_ context.Context, id int64) error {
 				d.ReviewStatus = models.DocumentDraft
 				d.SubmittedAt = nil
 			}
-			return nil
+			return d, nil
 		}
 	}
-	return fmt.Errorf("document not found")
+	return nil, fmt.Errorf("document not found")
 }
 
 // Update правит title/markdown_content и проставляет updated_at — как

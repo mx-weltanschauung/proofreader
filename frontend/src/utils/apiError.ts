@@ -17,6 +17,11 @@ export function apiErrorStatus(err: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
+export function apiErrorCode(err: unknown): string | undefined {
+  const data = responseOf(err)?.data as { code?: unknown } | undefined;
+  return typeof data?.code === 'string' ? data.code : undefined;
+}
+
 export function searchTooShortMessage(min: number): string {
   return min === 2
     ? i18n.t('error.search.twoCharacters')
