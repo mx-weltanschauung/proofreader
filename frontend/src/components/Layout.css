@@ -14,6 +14,10 @@
   padding: 20px;
 }
 
+.shared-document-layout {
+  --site-header-height: 0px;
+}
+
 @media (max-width: 768px) {
   .main-content {
     padding: 15px;

@@ -268,7 +268,7 @@ function ReadingLayout({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   if (isSharedDocumentPath(pathname)) {
     return (
-      <main className="main-content">
+      <main className="main-content shared-document-layout">
         <Suspense fallback={<RouteFallback />}>
           <TranslationScope namespace="articles">
             <SharedDocument />
