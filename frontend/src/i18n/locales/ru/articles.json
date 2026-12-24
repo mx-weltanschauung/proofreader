@@ -133,7 +133,7 @@
   "catalog.manage": "Управление разделами и понятиями",
   "catalog.sections": "Разделы",
   "catalog.concepts": "Понятия",
-  "catalog.findConcept": "Начало названия понятия",
+  "catalog.findConcept": "Поиск по началу названия",
   "catalog.noSections": "В словаре пока нет разделов",
   "catalog.noConcepts": "Понятия не найдены",
   "catalog.newSection": "Создать раздел",
@@ -192,5 +192,7 @@
   "catalog.indexLinks": "Связи с предметным указателем",
   "catalog.findIndex": "Найти запись указателя",
   "catalog.removeLink": "Убрать связь с «{{title}}»",
+  "catalog.noIndexLinks": "Связей пока нет",
+  "catalog.noIndexMatches": "Записи указателя не найдены",
   "catalog.saveIndexLinks": "Сохранить связи"
 }

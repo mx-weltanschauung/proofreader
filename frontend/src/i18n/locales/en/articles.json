@@ -133,7 +133,7 @@
   "catalog.manage": "Manage sections and concepts",
   "catalog.sections": "Sections",
   "catalog.concepts": "Concepts",
-  "catalog.findConcept": "Beginning of concept title",
+  "catalog.findConcept": "Search by the start of the title",
   "catalog.noSections": "The dictionary has no sections yet",
   "catalog.noConcepts": "No concepts found",
   "catalog.newSection": "Create section",
@@ -192,5 +192,7 @@
   "catalog.indexLinks": "Subject index links",
   "catalog.findIndex": "Find an index entry",
   "catalog.removeLink": "Remove link to {{title}}",
+  "catalog.noIndexLinks": "No links yet",
+  "catalog.noIndexMatches": "No matching index entries",
   "catalog.saveIndexLinks": "Save index links"
 }
