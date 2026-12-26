@@ -140,11 +140,14 @@ declare module 'axios' {
      * вызывающий сам показывает ошибку рядом с полем, сохраняя ввод.
      */
     keepPageOn401?: boolean;
+    anonymous?: boolean;
     /** Запрос относится к конкретной сессии, даже если кэш общий для всего приложения. */
     sessionToken?: string | null;
     sessionTokenAtDispatch?: string | null;
   }
 }
+
+type ReadOptions = { anonymous?: boolean; signal?: AbortSignal };
 
 const api = axios.create({
   baseURL: API_BASE_URL ? `${API_BASE_URL}/api` : '/api',
@@ -152,6 +155,10 @@ const api = axios.create({
 
 // Add auth token to requests
 api.interceptors.request.use((config) => {
+  if (config.anonymous) {
+    config.headers.delete('Authorization');
+    return config;
+  }
   const token = readSessionToken();
   if (config.sessionToken !== undefined && (!token || config.sessionToken !== token)) {
     throw new Error('Сессия изменилась в другой вкладке');
@@ -185,7 +192,7 @@ function storedUserRole(): string | null {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !error.config?.anonymous) {
       const { pathname } = window.location;
       if (isSharedDocumentPath(pathname)) return Promise.reject(error);
       const keepPage =
@@ -310,11 +317,13 @@ export interface ScansHiddenResult {
 export const worksApi = {
   list: (params?: { limit?: number; offset?: number }) => api.get<Work[]>('/works', { params }),
 
-  get: (id: number, signal?: AbortSignal) => api.get<Work>(`/works/${id}`, { signal }),
+  get: (id: number, signal?: AbortSignal, options?: ReadOptions) =>
+    api.get<Work>(`/works/${id}`, { signal, ...options }),
 
   /** Номера и статусы всех страниц. Лёгкая замена pagesApi.list там, где
    *  нужен только статус: на томе в 840 страниц список отдаёт 4.2 МБ. */
-  pageMap: (id: number) => api.get<PageMapEntry[]>(`/works/${id}/page-map`),
+  pageMap: (id: number, options?: ReadOptions) =>
+    api.get<PageMapEntry[]>(`/works/${id}/page-map`, options),
 
   noteScans: (id: number, from: number, to: number, signal: AbortSignal) =>
     api.get<Record<string, number[]>>(`/works/${id}/note-scans`, {
@@ -354,8 +363,8 @@ export const pagesApi = {
   range: (workId: number, address: string) =>
     api.get<ChapterPagesResponse>(`/works/${workId}/pages/range/${address}`),
 
-  getByNumber: (workId: number, pageNumber: number) =>
-    api.get<Page>(`/works/${workId}/pages/by-number/${pageNumber}`),
+  getByNumber: (workId: number, pageNumber: number, options?: ReadOptions) =>
+    api.get<Page>(`/works/${workId}/pages/by-number/${pageNumber}`, options),
 
   update: (workId: number, pageId: number, data: Partial<Page>) =>
     api.put<Page>(`/works/${workId}/pages/${pageId}`, data),
@@ -374,19 +383,20 @@ export const pagesApi = {
 
   /** Полоса, разрезанная на блоки: поверхность выбора для подборщика
    *  вклейки. Читателю сырой markdown не показывают. */
-  blocks: (workId: number, pageId: number) =>
-    api.get<{ blocks: PageBlock[] }>(`/works/${workId}/pages/${pageId}/blocks`),
+  blocks: (workId: number, pageId: number, options?: ReadOptions) =>
+    api.get<{ blocks: PageBlock[] }>(`/works/${workId}/pages/${pageId}/blocks`, options),
 };
 
 // Chapters API
 export const chaptersApi = {
-  list: (workId: number) => api.get<Chapter[]>(`/works/${workId}/chapters`),
+  list: (workId: number, options?: ReadOptions) =>
+    api.get<Chapter[]>(`/works/${workId}/chapters`, options),
 
   putCredits: (workId: number, chapterId: number, credits: CreditInput[]) =>
     api.put<ArticleCredit[]>(`/works/${workId}/chapters/${chapterId}/credits`, credits),
 
-  get: (workId: number, chapterId: number, signal?: AbortSignal) =>
-    api.get<Chapter>(`/works/${workId}/chapters/${chapterId}`, { signal }),
+  get: (workId: number, chapterId: number, signal?: AbortSignal, options?: ReadOptions) =>
+    api.get<Chapter>(`/works/${workId}/chapters/${chapterId}`, { signal, ...options }),
 
   create: (workId: number, data: Partial<Chapter>) =>
     api.post<Chapter>(`/works/${workId}/chapters`, data),
@@ -566,6 +576,13 @@ export const documentsApi = {
   get: (key: DocumentKey, sessionToken?: string) =>
     api.get<Document>(documentApiPath(key), { sessionToken }),
 
+  publishedSummary: (key: DocumentKey, signal: AbortSignal) =>
+    api.get<{ title: string; author_nickname: string }>(documentApiPath(key), {
+      params: { summary: 'published' },
+      anonymous: true,
+      signal,
+    }),
+
   create: (data: DocumentDraftInput, sessionToken?: string) =>
     api.post<Document>('/documents', data, { keepPageOn401: true, sessionToken }),
 
@@ -574,7 +591,7 @@ export const documentsApi = {
 
   delete: (key: DocumentKey) => api.delete(documentApiPath(key)),
 
-  view: (key: DocumentKey, edition?: string) =>
+  view: (key: DocumentKey, edition?: string, options?: ReadOptions) =>
     api.get<{
       id: number;
       edition?: 'published' | 'draft';
@@ -610,7 +627,7 @@ export const documentsApi = {
       create_new_version?: boolean | null;
       change_note?: string | null;
       previous_version_no?: number | null;
-    }>(documentApiPath(key, '/view'), { params: { edition } }),
+    }>(documentApiPath(key, '/view'), { params: { edition }, ...options }),
 
   versions: (key: DocumentKey, before?: number, signal?: AbortSignal) =>
     api.get<{
@@ -619,9 +636,10 @@ export const documentsApi = {
       next_before?: number;
     }>(documentApiPath(key, '/view/versions'), { params: { before }, signal }),
 
-  version: (key: DocumentKey, revision: number, signal: AbortSignal) =>
+  version: (key: DocumentKey, revision: number, signal: AbortSignal, options?: ReadOptions) =>
     api.get<DocumentPublicationReading>(documentApiPath(key, `/view/versions/${revision}`), {
       signal,
+      ...options,
     }),
 
   compare: (key: DocumentKey, from: number, to: number, signal: AbortSignal) =>
@@ -654,8 +672,10 @@ export const documentsApi = {
       end_page: number;
       end_offset: number;
       source_title: string;
+      public_source?: boolean;
     },
-  ) => api.post<DocumentCut>(documentApiPath(key, '/cuts'), body),
+    sessionToken?: string,
+  ) => api.post<DocumentCut>(documentApiPath(key, '/cuts'), body, { sessionToken }),
 
   deleteCut: (key: DocumentKey, cutId: number) =>
     api.delete(documentApiPath(key, `/cuts/${cutId}`)),
@@ -720,8 +740,10 @@ export const documentsApi = {
 const catalogBase = '/document-catalog';
 
 export const documentCatalogApi = {
-  list: (params: { section?: string; concept?: string; offset?: string }) =>
-    api.get<PublicDocumentCatalog>(catalogBase, { params }),
+  list: (
+    params: { section?: string; concept?: string; offset?: string; q?: string },
+    options?: ReadOptions,
+  ) => api.get<PublicDocumentCatalog>(catalogBase, { params, ...options }),
 
   sections: () => api.get<CatalogSection[]>(`${catalogBase}/sections`),
   concepts: (q: string, offset = 0) =>
@@ -883,7 +905,8 @@ export const personsApi = {
 };
 
 export const shelfApi = {
-  get: (view?: 'home') => api.get<Shelf>('/shelf', { params: { view } }),
+  get: (view?: 'home', options?: ReadOptions) =>
+    api.get<Shelf>('/shelf', { params: { view }, ...options }),
   standalone: (page: string, signal?: AbortSignal) =>
     api.get<StandaloneWorksPage>('/shelf/standalone', { params: { page }, signal }),
 };
@@ -897,8 +920,9 @@ export const staticArchiveApi = {
 // Полнотекстовый поиск. Списки в ответе сервер выправляет сам ([]), null не
 // бывает; 400 на пустой запрос, 503 на таймаут — оба с {message}.
 export const searchApi = {
-  search: (q: string, scope: SearchScope = EMPTY_SCOPE) =>
+  search: (q: string, scope: SearchScope = EMPTY_SCOPE, options?: ReadOptions) =>
     api.get<SearchResponse>('/search', {
+      ...options,
       params: {
         q,
         ...(scope.editions.length > 0 ? { editions: scope.editions.join(',') } : {}),

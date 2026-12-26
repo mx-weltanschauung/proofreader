@@ -173,6 +173,17 @@ func (h *DocumentHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Query().Get("summary") == "published" {
+		if status, message, ok := documentVisibleTo(nil, document); !ok {
+			writeError(w, status, message)
+			return
+		}
+		writeJSON(w, map[string]string{
+			"title": document.PublishedTitle, "author_nickname": document.AuthorNickname,
+		})
+		return
+	}
+
 	claims, _ := middleware.GetUserFromContext(r.Context())
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
 		writeError(w, status, message)

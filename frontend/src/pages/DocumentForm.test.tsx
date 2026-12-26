@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
@@ -12,6 +12,7 @@ import { DocumentForm } from './DocumentForm';
 vi.mock('../services/api', () => ({
   documentCatalogApi: {
     edition: vi.fn(),
+    list: vi.fn(),
     sections: vi.fn(),
     concepts: vi.fn(),
     saveEdition: vi.fn(),
@@ -23,6 +24,8 @@ vi.mock('../services/api', () => ({
     saveDraft: vi.fn(),
   },
   documentsApi: {
+    publishedSummary: vi.fn(),
+    view: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -63,6 +66,7 @@ function renderEdit(path = '/documents/чтец/razbor-o-chernyshevskom/edit') {
     <ReadingPreferencesProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/documents/new" element={<DocumentForm />} />
           <Route path="/documents/:nickname/:slug/edit" element={<DocumentForm />} />
           <Route path="/documents/:slug/edit" element={<DocumentForm />} />
         </Routes>
@@ -467,7 +471,7 @@ describe('DocumentForm — состояние и отправка на пров�
     expect(await screen.findByText(/эту статью написал другой читатель/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/заглавие/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Вклейка' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Вставить из Читальни' })).toBeNull();
     expect(screen.queryByRole('button', { name: /отправить на проверку/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /снять с публикации/i })).toBeNull();
   });
@@ -495,7 +499,7 @@ describe('DocumentForm — состояние и отправка на пров�
     renderEdit();
 
     expect(await screen.findByDisplayValue('Разбор о Чернышевском')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Вклейка' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Вставить из Читальни' })).toBeInTheDocument();
     expect(screen.queryByText(/эту статью написал другой читатель/i)).toBeNull();
   });
 
@@ -652,4 +656,116 @@ it('блокирует разметку черновика, если форма 
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Сохранить разметку' })).toBeEnabled(),
   );
+});
+
+describe('DocumentForm — источники', () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      },
+    });
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  });
+
+  beforeEach(() => {
+    localStorage.setItem('token', 't');
+    useAuth.setState({
+      user: { id: 1, email: '', role: 'reader', nickname: 'чтец' },
+      token: 't',
+      isAuthenticated: true,
+      isLoading: false,
+    });
+    vi.mocked(documentCatalogApi.list).mockReset();
+    vi.mocked(documentsApi.publishedSummary).mockReset();
+    vi.mocked(documentsApi.view).mockReset();
+  });
+
+  async function openPicker() {
+    await userEvent.click(screen.getByRole('button', { name: 'Вставить из Читальни' }));
+    return within(screen.getByRole('dialog', { name: 'Вставить из Читальни' }));
+  }
+
+  it('в новом черновике заменяет только выделение, экранирует подпись и возвращает фокус', async () => {
+    vi.mocked(documentsApi.publishedSummary).mockReturnValue(
+      ok({
+        title: 'История (издание)',
+        author_nickname: '',
+      }),
+    );
+    renderEdit('/documents/new');
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Текст статьи (Markdown)',
+    });
+    fireEvent.change(textarea, { target: { value: 'До два слова после' } });
+    textarea.setSelectionRange(3, 12);
+    const picker = await openPicker();
+    fireEvent.change(picker.getByLabelText('Заглавие или адрес источника'), {
+      target: { value: '/documents/history' },
+    });
+    await userEvent.click(picker.getByRole('button', { name: 'Искать' }));
+    await userEvent.click(await picker.findByRole('button', { name: 'Вставить ссылку' }));
+    const label = picker.getByLabelText('Текст ссылки');
+    expect(label).toHaveValue('два слова');
+    fireEvent.change(label, { target: { value: 'История [издание]' } });
+    await userEvent.click(picker.getByRole('button', { name: 'Вставить ссылку' }));
+    await waitFor(() =>
+      expect(textarea).toHaveValue(
+        'До [История \\[издание\\]](/documents/history?edition=published) после',
+      ),
+    );
+    expect(textarea).toHaveFocus();
+    expect(textarea.selectionStart).toBe(textarea.value.indexOf(' после'));
+    expect(documentsApi.view).not.toHaveBeenCalled();
+  });
+
+  it('возвращает выделение и держит приватный адрес в форме при отмене поиска', async () => {
+    renderEdit('/documents/new');
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Текст статьи (Markdown)',
+    });
+    fireEvent.change(textarea, { target: { value: 'До два слова после' } });
+    textarea.setSelectionRange(3, 12, 'backward');
+    const picker = await openPicker();
+    fireEvent.change(picker.getByLabelText('Заглавие или адрес источника'), {
+      target: { value: '/shared/article#key=fixture' },
+    });
+    await userEvent.click(picker.getByRole('button', { name: 'Искать' }));
+    expect(picker.getByRole('alert')).toHaveTextContent('Вставьте адрес опубликованной статьи.');
+    expect(documentCatalogApi.list).not.toHaveBeenCalled();
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: true, cancelable: true }));
+    expect(textarea).toHaveFocus();
+    expect([textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection]).toEqual([
+      3,
+      12,
+      'backward',
+    ]);
+    expect(textarea).toHaveValue('До два слова после');
+  });
+
+  it('в предпросмотре отличает чужую статью от ссылки на собственный раздел', async () => {
+    vi.mocked(documentsApi.get).mockReturnValue(
+      ok(
+        doc({
+          markdown_content:
+            '## [Чужая](/documents/another)\n\n[Своя](/documents/чтец/razbor-o-chernyshevskom?edition=published#section-Раздел)',
+        }),
+      ),
+    );
+    renderEdit();
+    const other = await screen.findByRole('link', { name: 'Чужая' });
+    expect(other).toHaveClass('article-reference');
+    expect(other).toHaveAccessibleDescription('Статья Читальни');
+    expect(screen.getByRole('link', { name: 'Своя' })).not.toHaveClass('article-reference');
+  });
 });

@@ -89,6 +89,7 @@ const WORK2: Work = { ...WORK, id: 6, title: 'Т. 7' };
 // Ключ разбора, которым сейчас правит DocumentForm — сотруднический (без
 // ника), CutPicker сам его не строит, только передаёт как есть.
 const DOCUMENT_KEY = { slug: 'razbor-o-gosudarstve' };
+const prepareDocument = async () => ({ key: DOCUMENT_KEY, session: 'session' });
 
 const SHELF: Shelf = {
   editions: [
@@ -149,11 +150,17 @@ interface RenderOpts {
 async function renderPicker({ createCut, onInsert = vi.fn() }: RenderOpts = {}) {
   if (createCut) mockedCreateCut.mockImplementation(createCut as never);
 
-  render(<CutPicker documentKey={DOCUMENT_KEY} onInsert={onInsert} onClose={vi.fn()} />);
+  render(<CutPicker prepareDocument={prepareDocument} onInsert={onInsert} onClose={vi.fn()} />);
 
   await waitFor(() => expect(screen.getByLabelText('Том')).toBeInTheDocument());
   await userEvent.selectOptions(screen.getByLabelText('Том'), ['5']);
-  await waitFor(() => expect(mockedWorkGet).toHaveBeenCalledWith(5));
+  await waitFor(() =>
+    expect(mockedWorkGet).toHaveBeenCalledWith(
+      5,
+      undefined,
+      expect.objectContaining({ anonymous: true }),
+    ),
+  );
 
   await waitFor(() => expect(screen.getByLabelText(/Номер страницы/)).toBeInTheDocument());
   await userEvent.type(screen.getByLabelText(/Номер страницы/), '12');
@@ -175,14 +182,20 @@ describe('CutPicker', () => {
     const onInsert = vi.fn();
     await renderPicker({ createCut, onInsert });
 
-    await userEvent.click(screen.getAllByRole('button', { name: /начало вклейки/i })[0]);
-    await userEvent.click(screen.getAllByRole('button', { name: /конец вклейки/i })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Выбрать блок' })[0]);
     await userEvent.click(screen.getByRole('button', { name: 'Вклеить' }));
 
     await waitFor(() => expect(createCut).toHaveBeenCalledTimes(1));
     expect(createCut).toHaveBeenCalledWith(
       DOCUMENT_KEY,
-      expect.objectContaining({ start_page: 12, start_offset: 0, end_page: 12, end_offset: 10 }),
+      expect.objectContaining({
+        start_page: 12,
+        start_offset: 0,
+        end_page: 12,
+        end_offset: 10,
+        public_source: true,
+      }),
+      'session',
     );
     expect(onInsert).toHaveBeenCalledWith(42);
   });
@@ -219,6 +232,7 @@ describe('CutPicker', () => {
         end_page: 13,
         end_offset: 8,
       }),
+      'session',
     );
   });
 
@@ -237,10 +251,16 @@ describe('CutPicker', () => {
     const createCut = vi.fn().mockResolvedValue({ data: { id: 50, status: 'ok' } });
     mockedCreateCut.mockImplementation(createCut as never);
 
-    render(<CutPicker documentKey={DOCUMENT_KEY} onInsert={vi.fn()} onClose={vi.fn()} />);
+    render(<CutPicker prepareDocument={prepareDocument} onInsert={vi.fn()} onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('Том')).toBeInTheDocument());
     await userEvent.selectOptions(screen.getByLabelText('Том'), ['5']);
-    await waitFor(() => expect(mockedWorkGet).toHaveBeenCalledWith(5));
+    await waitFor(() =>
+      expect(mockedWorkGet).toHaveBeenCalledWith(
+        5,
+        undefined,
+        expect.objectContaining({ anonymous: true }),
+      ),
+    );
     await waitFor(() => expect(screen.getByLabelText(/Номер страницы/)).toBeInTheDocument());
     await userEvent.type(screen.getByLabelText(/Номер страницы/), '12');
     await userEvent.click(screen.getByRole('button', { name: 'Загрузить' }));
@@ -254,6 +274,7 @@ describe('CutPicker', () => {
     expect(createCut).toHaveBeenCalledWith(
       DOCUMENT_KEY,
       expect.objectContaining({ start_page: 12, start_offset: 0, end_page: 12, end_offset: 25 }),
+      'session',
     );
   });
 
@@ -286,6 +307,7 @@ describe('CutPicker', () => {
     expect(createCut).toHaveBeenCalledWith(
       DOCUMENT_KEY,
       expect.objectContaining({ start_page: 12, start_offset: 12, end_page: 12, end_offset: 17 }),
+      'session',
     );
   });
 
@@ -379,7 +401,13 @@ describe('CutPicker', () => {
     expect(screen.getByText(/Начало: с\. 12/)).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText('Том'), ['6']);
-    await waitFor(() => expect(mockedWorkGet).toHaveBeenCalledWith(6));
+    await waitFor(() =>
+      expect(mockedWorkGet).toHaveBeenCalledWith(
+        6,
+        undefined,
+        expect.objectContaining({ anonymous: true }),
+      ),
+    );
 
     expect(screen.getByText(/Начало: —/)).toBeInTheDocument();
   });
@@ -387,10 +415,16 @@ describe('CutPicker', () => {
   it('пустой список блоков показывает «нечего вклеить», а не пустоту', async () => {
     mockedBlocks.mockReset().mockResolvedValue(ok({ blocks: [] }) as never);
     await (async () => {
-      render(<CutPicker documentKey={DOCUMENT_KEY} onInsert={vi.fn()} onClose={vi.fn()} />);
+      render(<CutPicker prepareDocument={prepareDocument} onInsert={vi.fn()} onClose={vi.fn()} />);
       await waitFor(() => expect(screen.getByLabelText('Том')).toBeInTheDocument());
       await userEvent.selectOptions(screen.getByLabelText('Том'), ['5']);
-      await waitFor(() => expect(mockedWorkGet).toHaveBeenCalledWith(5));
+      await waitFor(() =>
+        expect(mockedWorkGet).toHaveBeenCalledWith(
+          5,
+          undefined,
+          expect.objectContaining({ anonymous: true }),
+        ),
+      );
       await waitFor(() => expect(screen.getByLabelText(/Номер страницы/)).toBeInTheDocument());
       await userEvent.type(screen.getByLabelText(/Номер страницы/), '12');
       await userEvent.click(screen.getByRole('button', { name: 'Загрузить' }));
@@ -414,7 +448,7 @@ describe('CutPicker', () => {
 
   it('закрывается кнопкой', async () => {
     const onClose = vi.fn();
-    render(<CutPicker documentKey={DOCUMENT_KEY} onInsert={vi.fn()} onClose={onClose} />);
+    render(<CutPicker prepareDocument={prepareDocument} onInsert={vi.fn()} onClose={onClose} />);
     await waitFor(() => expect(screen.getByLabelText('Том')).toBeInTheDocument());
 
     await userEvent.click(screen.getByRole('button', { name: 'закрыть' }));

@@ -1551,6 +1551,37 @@ func checkClosedChapter(t *testing.T, router http.Handler, f *closedSweep, cache
 			}
 		}
 	}
+	// Подбор из Читальни идёт с правами гостя даже для автора-сотрудника.
+	const publicCutPath = "/api/documents/razbor/cuts"
+	for _, source := range []struct {
+		work     int64
+		from, to int
+	}{
+		{f.self, 1, 1},
+		{c.work, 1, 4}, // Концы открыты, середина закрыта.
+	} {
+		body := fmt.Sprintf(`{"work_id":%d,"start_page":%d,"end_page":%d,"start_offset":0,"end_offset":1,"source_title":"Источник","public_source":true}`,
+			source.work, source.from, source.to)
+		if result := sweepSend(t, router, http.MethodPost, publicCutPath, f.adminTok, body); result.code != http.StatusNotFound {
+			t.Fatalf("подбор вклейки из закрытого источника: %+v", result)
+		}
+	}
+	search := "/api/search?q=" + url.QueryEscape("Прения")
+	var found models.SearchResult
+	if result := sweepDo(t, router, search, ""); result.code != 200 || json.Unmarshal([]byte(result.text), &found) != nil {
+		t.Fatalf("поиск глав для подбора: %+v", result)
+	}
+	sawParent := false
+	for _, chapter := range found.Chapters {
+		if chapter.ID == c.closed || chapter.ID == c.grandchild {
+			t.Fatalf("в гостевой выдаче закрытая глава: %+v", chapter)
+		}
+		sawParent = sawParent || chapter.ID == c.parent
+	}
+	if !sawParent {
+		t.Fatalf("в гостевой выдаче нет открытой главы %d: %+v", c.parent, found.Chapters)
+	}
+
 	type want struct {
 		code       int
 		has, hasNo []string

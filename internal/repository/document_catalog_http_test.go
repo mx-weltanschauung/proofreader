@@ -271,7 +271,10 @@ func TestDocumentCatalogPublicFilters(t *testing.T) {
  INSERT INTO document_section_memberships VALUES (1,'published',1),(1,'published',2),(2,'published',1);
  INSERT INTO document_concept_assignments(document_id,edition,concept_id,is_primary,question,heading_id) VALUES
  (1,'published',1,true,'Public question','section-Answer'),(2,'published',2,false,'',''),
- (1,'draft',2,true,'PRIVATE-QUESTION-987','section-Draft-heading')`)
+ (1,'draft',2,true,'PRIVATE-QUESTION-987','section-Draft-heading');
+ UPDATE documents SET author_nickname='Чтец' WHERE id=2;
+ INSERT INTO documents (id,slug,title,markdown_content,published_title,published_markdown,was_published)
+ VALUES (90,'withdrawn','Снятая статья','Draft','Article-90','Old text',true)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,12 +347,30 @@ func TestDocumentCatalogPublicFilters(t *testing.T) {
 	if response.Total != 0 || len(response.Items) != 0 || len(response.Concepts) != 0 {
 		t.Fatalf("%+v", response)
 	}
+	decode("/document-catalog?q=ARTICLE-1&limit=2&offset=1")
+	if response.AllCount != 11 || response.Total != 11 || len(response.Items) != 2 || response.Items[0].ID != 18 {
+		t.Fatalf("поиск должен отфильтровать до разбивки: %+v", response)
+	}
+	decode("/document-catalog?q=%20%D1%87%D1%82%D0%B5%D1%86%20&section=one")
+	if response.Total != 1 || len(response.Items) != 1 || response.Items[0].ID != 2 {
+		t.Fatalf("поиск по нику и разделу: %+v", response)
+	}
+	for _, query := range []string{"Draft", "Article-90", "%25", "_"} {
+		decode("/document-catalog?q=" + query)
+		if response.Total != 0 {
+			t.Fatalf("запрос %s: %+v", query, response)
+		}
+	}
+	get("/documents/withdrawn?summary=published", "", 410)
 	for _, role := range []models.UserRole{models.RoleReader, models.RoleEditor} {
 		token, err := authService.GenerateToken(&models.User{ID: 1, Role: role})
 		if err != nil {
 			t.Fatal(err)
 		}
 		get("/document-catalog", token, 200)
+		if summary := get("/documents/article-1?summary=published", token, 200); strings.TrimSpace(summary) != `{"author_nickname":"","title":"Article-1"}` {
+			t.Fatal(summary)
+		}
 		if view := get("/documents/article-1/view?edition=published", token, 200); !strings.Contains(view, "Public question") {
 			t.Fatal(view)
 		}

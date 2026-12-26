@@ -4,7 +4,9 @@ import { useNavigate, useParams, useLocation, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { authApi, documentCatalogApi, documentLinksApi, documentsApi } from '../services/api';
 import { MarkdownEditor } from '../components/MarkdownEditor';
-import { CutPicker } from '../components/CutPicker';
+import { DocumentSourcePicker } from '../components/DocumentSourcePicker';
+import { TextAreaTextApi } from '@uiw/react-md-editor';
+import { blockInsertion } from '../utils/documentInsertion';
 import { apiErrorCode, apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { MarkdownDiff } from '../components/MarkdownDiff';
 import { readSessionToken } from '../services/session';
@@ -32,7 +34,7 @@ export function DocumentForm() {
       key={key}
       nickname={nickname}
       slug={slug}
-      onCreateForSharing={(savedPath) => setCreated({ path: savedPath, editorKey: key })}
+      onCreateInPlace={(savedPath) => setCreated({ path: savedPath, editorKey: key })}
     />
   );
 }
@@ -40,11 +42,11 @@ export function DocumentForm() {
 function DocumentEditor({
   nickname,
   slug,
-  onCreateForSharing,
+  onCreateInPlace,
 }: {
   nickname?: string;
   slug?: string;
-  onCreateForSharing: (path: string) => void;
+  onCreateInPlace: (path: string) => void;
 }) {
   const { t } = useTranslation('articles');
   const navigate = useNavigate();
@@ -68,7 +70,12 @@ function DocumentEditor({
   const [failure, setFailure] = useState<{ key: string; cause?: unknown }>();
   const error = failure ? apiErrorMessage(failure.cause, t(failure.key)) : '';
   const [notice, setNotice] = useState('');
-  const [showCutPicker, setShowCutPicker] = useState(false);
+  const [sourceSelection, setSourceSelection] = useState<{
+    start: number;
+    end: number;
+    direction: 'forward' | 'backward' | 'none';
+    text: string;
+  }>();
   // Полный документ с сервера — источник полей состояния (review_status,
   // published_at, reject_reason и т.д.), которых нет в title/markdownContent.
   const [doc, setDoc] = useState<Document | null>(null);
@@ -110,9 +117,6 @@ function DocumentEditor({
     edits.current.markdown++;
     setMarkdownContent(value);
   };
-  // MarkdownEditor держит value в своём состоянии и не отдаёт наружу ref на
-  // textarea, но сама обёртка вокруг него — наша: querySelector достаёт
-  // внутренний <textarea> через границу компонента, без правки MarkdownEditor.tsx.
   const markdownWrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -294,7 +298,7 @@ function DocumentEditor({
     (!createsVersion || noteLength <= 300) &&
     (!savedSlug || doc?.draft_revision !== undefined);
 
-  const saveDraft = async (sharingSession?: string) => {
+  const saveDraft = async (sessionOverride?: string) => {
     if (!canSave || actionInProgress.current) return;
     const submittedEdits = { ...edits.current };
     actionInProgress.current = true;
@@ -303,7 +307,7 @@ function DocumentEditor({
     setIsSaving(true);
     let session: string | null = null;
     try {
-      session = sharingSession ?? (await getSession());
+      session = sessionOverride ?? (await getSession());
       if (!session) return;
       const revision = doc?.draft_revision;
       const response =
@@ -316,10 +320,10 @@ function DocumentEditor({
           : await documentsApi.create(draftInput(), session);
       const saved = response.data;
       acceptSavedDraft(saved, submittedEdits);
-      if (!savedSlug && sharingSession) {
+      if (!savedSlug && sessionOverride) {
         const path = documentEditPath(saved);
         loadedPath.current = path;
-        onCreateForSharing(path);
+        onCreateInPlace(path);
         navigate(path, { replace: true });
       }
       return saved;
@@ -471,22 +475,59 @@ function DocumentEditor({
     }
   };
 
-  // Тег обязан встать ОТДЕЛЬНЫМ абзацем: внутри строки парсер разобрал бы
-  // его как встроенный HTML, и сервер такую вклейку отклонит. Вставка — на
-  // место курсора, а не в конец: textarea прячется внутри MarkdownEditor,
-  // поэтому курсор читается через querySelector на обёртке, которую держит
-  // сама DocumentForm.
-  const insertCutTag = (cutId: number) => {
-    const textarea = markdownWrapperRef.current?.querySelector('textarea');
-    const tag = `\n\n<cut id="${cutId}">\n\n`;
-    if (textarea) {
-      const start = textarea.selectionStart ?? markdownContent.length;
-      const end = textarea.selectionEnd ?? start;
-      changeMarkdown(markdownContent.slice(0, start) + tag + markdownContent.slice(end));
-    } else {
-      changeMarkdown(markdownContent + tag);
+  const textarea = () => markdownWrapperRef.current?.querySelector('textarea');
+
+  const openSourcePicker = () => {
+    const field = textarea();
+    const start = field?.selectionStart ?? markdownContent.length;
+    const end = field?.selectionEnd ?? start;
+    setSourceSelection({
+      start,
+      end,
+      direction: field?.selectionDirection ?? 'none',
+      text: markdownContent.slice(start, end).trim(),
+    });
+  };
+
+  const closeSourcePicker = () => {
+    setSourceSelection(undefined);
+    const field = textarea();
+    if (field && sourceSelection) {
+      field.focus();
+      field.setSelectionRange(
+        sourceSelection.start,
+        sourceSelection.end,
+        sourceSelection.direction,
+      );
     }
-    setShowCutPicker(false);
+  };
+
+  const insertSource = (markdown: string, block: boolean) => {
+    if (!sourceSelection) return;
+    const { start, end } = sourceSelection;
+    const from = block ? end : start;
+    const text = block ? blockInsertion(markdownContent, end, markdown) : markdown;
+    const field = textarea();
+    if (field) {
+      field.focus();
+      field.setSelectionRange(from, end);
+      const previousEdit = edits.current.markdown;
+      const result = new TextAreaTextApi(field).replaceSelection(text);
+      if (edits.current.markdown === previousEdit) changeMarkdown(result.text);
+      field.setSelectionRange(from + text.length, from + text.length);
+    } else {
+      changeMarkdown(markdownContent.slice(0, from) + text + markdownContent.slice(end));
+    }
+    setSourceSelection(undefined);
+  };
+
+  const prepareCutDocument = async () => {
+    if (actionInProgress.current || needsDraftCheck) return;
+    const session = await getSession();
+    if (!session) return;
+    if (savedSlug) return { key: { nickname: savedNickname, slug: savedSlug }, session };
+    const saved = await saveDraft(session);
+    if (saved) return { key: { nickname: saved.author_nickname, slug: saved.slug }, session };
   };
 
   // Форма открыта любому вошедшему — mayEditDocument на сервере решает по
@@ -738,29 +779,28 @@ function DocumentEditor({
 
           <div className="form-group">
             <label htmlFor="content">{t('form.markdown')}</label>
-            {!isEdit && <p>{t('form.addCutHint')}</p>}
-            {isEdit && savedSlug && (
-              <div className="form-group">
-                <button
-                  type="button"
-                  className="cancel-button"
-                  onClick={() => setShowCutPicker((v) => !v)}
-                >
-                  {showCutPicker ? t('form.hideCutPicker') : t('form.cut')}
-                </button>
-              </div>
-            )}
-            {isEdit && savedSlug && showCutPicker && (
-              <CutPicker
-                documentKey={{ nickname: savedNickname, slug: savedSlug }}
-                onInsert={insertCutTag}
-                onClose={() => setShowCutPicker(false)}
+            <div className="form-group">
+              <button type="button" className="cancel-button" onClick={openSourcePicker}>
+                {t('source.open')}
+              </button>
+            </div>
+            {sourceSelection && (
+              <DocumentSourcePicker
+                selectedText={sourceSelection.text}
+                onInsert={insertSource}
+                onClose={closeSourcePicker}
+                prepareDocument={prepareCutDocument}
+                needsDraft={!savedSlug}
+                draftTitle={title}
+                onDraftTitleChange={changeTitle}
               />
             )}
             <p>{t('form.previewHint')}</p>
             <div className="markdown-editor-wrapper" ref={markdownWrapperRef}>
               <MarkdownEditor
                 previewDocumentCuts
+                documentKey={savedSlug ? { nickname: savedNickname, slug: savedSlug } : undefined}
+                articleLinkLabel={t('source.articleLink')}
                 textareaLabel={t('form.markdown')}
                 initialContent={markdownContent}
                 onChange={changeMarkdown}

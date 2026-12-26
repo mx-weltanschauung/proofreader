@@ -153,7 +153,7 @@ func (h *DocumentCatalogHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	result, err := h.repo.PublicCatalog(r.Context(), query.Get("section"), query.Get("concept"), limit, offset)
+	result, err := h.repo.PublicCatalog(r.Context(), query.Get("section"), query.Get("concept"), strings.TrimSpace(query.Get("q")), limit, offset)
 	if err != nil {
 		catalogError(w, err)
 		return

@@ -84,6 +84,25 @@ describe('401-перехватчик', () => {
     },
   );
 
+  it('выполняет подбор с правами гостя и сохраняет сеанс при 401', async () => {
+    localStorage.setItem('token', 'editor-session');
+    const originalAdapter = api.defaults.adapter;
+    const dispatch = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      const response = { status: 401, config, headers: {}, data: null } as AxiosResponse;
+      throw new AxiosError('Unauthorized', undefined, config, undefined, response);
+    });
+    try {
+      api.defaults.adapter = dispatch;
+      await expect(searchApi.search('глава', undefined, { anonymous: true })).rejects.toBeDefined();
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(dispatch.mock.calls[0][0].headers.has('Authorization')).toBe(false);
+      expect(localStorage.getItem('token')).toBe('editor-session');
+      expect(window.location.href).toBe('');
+    } finally {
+      api.defaults.adapter = originalAdapter;
+    }
+  });
+
   it('поздний 401 от запроса со старым токеном сохраняет новый сеанс', async () => {
     localStorage.setItem('token', 'new-session');
     await expect(

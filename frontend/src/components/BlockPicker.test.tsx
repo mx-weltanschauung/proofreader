@@ -46,9 +46,9 @@ describe('BlockPicker', () => {
     render(<BlockPicker workId={1} pageId={10} pageNumber={5} onPick={onPick} />);
     await screen.findByText('Первый абзац.');
     await userEvent.click(screen.getAllByRole('button', { name: /начало вклейки/i })[1]);
-    expect(onPick).toHaveBeenCalledWith('start', 27, 5);
+    expect(onPick).toHaveBeenCalledWith('start', 27, 5, expect.objectContaining({ start: 27 }));
     await userEvent.click(screen.getAllByRole('button', { name: /конец вклейки/i })[2]);
-    expect(onPick).toHaveBeenCalledWith('end', 70, 5);
+    expect(onPick).toHaveBeenCalledWith('end', 70, 5, expect.objectContaining({ end: 70 }));
   });
 
   it('смена полосы не оставляет блоки прежней на экране', async () => {

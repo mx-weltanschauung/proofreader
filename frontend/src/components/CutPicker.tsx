@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   shelfApi,
   worksApi,
@@ -9,39 +9,41 @@ import {
   documentsApi,
   type DocumentKey,
 } from '../services/api';
+import { looksLikePrivateArticle } from '../utils/documentInsertion';
 import { citationSignature, signatureVolume } from '../utils/citation';
 import { citationPlace, issueOf } from '../utils/citationPlace';
 import { printedFolio } from '../utils/folio';
-import { apiErrorMessage } from '../utils/apiError';
+import { apiErrorMessage, apiErrorStatus } from '../utils/apiError';
 import { BlockPicker, type BlockMark } from './BlockPicker';
-import type { Shelf, Work, Chapter, Page, PageMapEntry, SearchVolume } from '../types';
+import type { Shelf, Work, Chapter, Page, PageMapEntry, SearchVolume, PageBlock } from '../types';
 import './CutPicker.css';
 
+function blockText(block: PageBlock) {
+  const root = new DOMParser().parseFromString(block.html, 'text/html').body;
+  root.querySelectorAll('.footnote-ref, .footnotes, button').forEach((node) => node.remove());
+  return root.textContent?.trim() ?? '';
+}
+
+type CutDestination = { key: DocumentKey; session: string };
+type PreviewMark = BlockMark & { block: PageBlock };
+
 export interface CutPickerProps {
-  documentKey: DocumentKey;
+  prepareDocument: () => Promise<CutDestination | undefined>;
+  initial?: { workId: number; pageNumber: number };
+  needsDraft?: boolean;
+  onBusyChange?: (busy: boolean) => void;
   onInsert: (cutId: number) => void;
   onClose: () => void;
 }
 
-/**
- * Подборщик вклейки: выбор тома и полосы, выбор куска БЛОКАМИ (см.
- * `BlockPicker.tsx`), отправка `POST /documents/{слаг}/cuts` (или
- * `/documents/{ник}/{слаг}/cuts` у читательского разбора). Открывается
- * кнопкой «Вклейка» в `DocumentForm.tsx`; вставку тега `<cut id="N">` на
- * место курсора делает вызывающий экран через `onInsert`.
- *
- * Поверхность выбора раньше была сырым markdown в `<pre>` с выделением мышью
- * (как в редакторе вырезок понятий, ConceptEntryExpand.tsx) — читателю такую
- * разметку показывать нельзя, а карты «отрисованный текст → байты markdown»
- * в проекте нет и строить её здесь не входило в задачу. Решение — сервер сам
- * режет полосу на блоки и отдаёт каждому байтовые границы и готовую
- * вёрстку; автор указывает первый и последний блок, а не выделяет текст.
- *
- * Начало и конец ставятся ДВУМЯ отдельными жестами и могут лежать на разных
- * полосах одного тома — этим закрыта многостраничная вклейка, которую API и
- * рендер умели всегда, а прежний подборщик — нет.
- */
-export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onClose }) => {
+export const CutPicker: React.FC<CutPickerProps> = ({
+  prepareDocument,
+  initial,
+  needsDraft,
+  onBusyChange,
+  onInsert,
+  onClose,
+}) => {
   const { t } = useTranslation('articles');
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [shelfErrorFailure, setShelfError] = useState<{ key: string; cause?: unknown } | null>(
@@ -51,7 +53,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     ? apiErrorMessage(shelfErrorFailure.cause, t(shelfErrorFailure.key))
     : null;
 
-  const [workId, setWorkId] = useState('');
+  const [workId, setWorkId] = useState(initial ? String(initial.workId) : '');
   const [work, setWork] = useState<Work | null>(null);
   const [workErrorFailure, setWorkError] = useState<{ key: string; cause?: unknown } | null>(null);
   const workError = workErrorFailure
@@ -60,7 +62,7 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [pageMap, setPageMap] = useState<PageMapEntry[]>([]);
 
-  const [pageNumberInput, setPageNumberInput] = useState('');
+  const [pageNumberInput, setPageNumberInput] = useState(initial ? String(initial.pageNumber) : '');
   const [page, setPage] = useState<Page | null>(null);
   const [pageErrorFailure, setPageError] = useState<{ key: string; cause?: unknown } | null>(null);
   const pageError = pageErrorFailure
@@ -80,8 +82,8 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
   // одного тома — этим закрыта многостраничная вклейка. Смена полосы внутри
   // тома НЕ сбрасывает края (это и есть жест многостраничной вклейки), смена
   // тома — сбрасывает: края из другого тома бессмысленны (см. selectWork).
-  const [startMark, setStartMark] = useState<BlockMark | null>(null);
-  const [endMark, setEndMark] = useState<BlockMark | null>(null);
+  const [startMark, setStartMark] = useState<PreviewMark | null>(null);
+  const [endMark, setEndMark] = useState<PreviewMark | null>(null);
   const [edgeHint, setEdgeHint] = useState(false);
   const [createErrorFailure, setCreateError] = useState<{ key: string; cause?: unknown } | null>(
     null,
@@ -90,17 +92,32 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     ? apiErrorMessage(createErrorFailure.cause, t(createErrorFailure.key))
     : null;
   const [isCreating, setIsCreating] = useState(false);
+  const submitting = useRef(false);
+  const pageRequest = useRef<AbortController>();
+  const searchRequest = useRef<AbortController>();
+  useEffect(
+    () => () => {
+      pageRequest.current?.abort();
+      searchRequest.current?.abort();
+    },
+    [],
+  );
 
   // Полка — вся навигация первым путём (эдиции + тома вне собраний), одним
   // ответом, как и заведено ради таких экранов (/api/shelf).
   useEffect(() => {
+    const request = new AbortController();
     shelfApi
-      .get()
+      .get(undefined, { anonymous: true, signal: request.signal })
       .then((res) => setShelf(res.data))
-      .catch((err: unknown) => setShelfError({ key: 'cut.shelfFailed', cause: err }));
+      .catch((err: unknown) => {
+        if (!request.signal.aborted) setShelfError({ key: 'cut.shelfFailed', cause: err });
+      });
+    return () => request.abort();
   }, []);
 
   function selectWork(idStr: string) {
+    pageRequest.current?.abort();
     setEdgeHint(false);
     setCreateError(null);
     setStartMark(null);
@@ -113,31 +130,50 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     setWorkError(null);
     setWorkId(idStr);
 
-    if (!idStr) {
-      setWork(null);
-      return;
-    }
-
-    const id = Number(idStr);
     setWork(null);
-
-    worksApi
-      .get(id)
-      .then((res) => setWork(res.data))
-      .catch((err: unknown) => setWorkError({ key: 'cut.workFailed', cause: err }));
-
-    // Главы и карта страниц — вспомогательная навигация, а не содержимое:
-    // их отказ не должен мешать выбрать полосу вручную по номеру.
-    chaptersApi
-      .list(id)
-      .then((res) => setChapters(res.data))
-      .catch(() => {});
-
-    worksApi
-      .pageMap(id)
-      .then((res) => setPageMap(res.data))
-      .catch(() => {});
   }
+
+  useEffect(() => {
+    if (!workId) return;
+    const id = Number(workId);
+    const request = new AbortController();
+    const options = { anonymous: true, signal: request.signal };
+    worksApi
+      .get(id, undefined, options)
+      .then((res) => {
+        if (!request.signal.aborted) setWork(res.data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setWorkError({ key: 'source.unavailable' });
+      });
+    chaptersApi
+      .list(id, options)
+      .then((res) => {
+        if (!request.signal.aborted) setChapters(res.data);
+      })
+      .catch(() => {});
+    worksApi
+      .pageMap(id, options)
+      .then((res) => {
+        if (!request.signal.aborted) setPageMap(res.data);
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [workId]);
+
+  useEffect(() => {
+    if (!initial || String(initial.workId) !== workId) return;
+    const request = new AbortController();
+    pagesApi
+      .getByNumber(initial.workId, initial.pageNumber, { anonymous: true, signal: request.signal })
+      .then(({ data }) => {
+        if (!request.signal.aborted) setPage(data);
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setPageError({ key: 'source.unavailable' });
+      });
+    return () => request.abort();
+  }, [initial, workId]);
 
   async function loadPage() {
     if (!work) return;
@@ -149,35 +185,53 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
     setPageError(null);
     setEdgeHint(false);
     setCreateError(null);
+    pageRequest.current?.abort();
+    const request = new AbortController();
+    pageRequest.current = request;
+    setPage(null);
     try {
-      const res = await pagesApi.getByNumber(work.id, n);
-      setPage(res.data);
-    } catch (err) {
-      setPage(null);
-      setPageError({ key: 'cut.pageFailed', cause: err });
+      const res = await pagesApi.getByNumber(work.id, n, {
+        anonymous: true,
+        signal: request.signal,
+      });
+      if (!request.signal.aborted) setPage(res.data);
+    } catch {
+      if (!request.signal.aborted) setPageError({ key: 'source.unavailable' });
     }
   }
 
   async function runSearch() {
     const q = searchQuery.trim();
-    if (q.length < 2) {
+    if (looksLikePrivateArticle(q)) {
+      setSearchError({ key: 'source.publicArticleAddress' });
+      return;
+    }
+    if (/^(?:\/|\w+:\/\/)/.test(q)) {
+      setSearchError({ key: 'source.unavailable' });
+      return;
+    }
+    if ([...q].length < 2) {
       setSearchError({ key: 'cut.shortQuery' });
       return;
     }
     setSearchError(null);
+    searchRequest.current?.abort();
+    const request = new AbortController();
+    searchRequest.current = request;
     try {
-      const res = await searchApi.search(q);
-      setSearchResults(res.data.volumes);
+      const res = await searchApi.search(q, undefined, { anonymous: true, signal: request.signal });
+      if (!request.signal.aborted) setSearchResults(res.data.volumes);
     } catch (err) {
-      setSearchError({ key: 'common:error.search.failed', cause: err });
+      if (!request.signal.aborted)
+        setSearchError({ key: 'common:error.search.failed', cause: err });
     }
   }
 
-  function pickEdge(edge: 'start' | 'end', offset: number, pageNumber: number) {
+  function pickEdge(edge: 'start' | 'end', offset: number, pageNumber: number, block: PageBlock) {
     setCreateError(null);
     setEdgeHint(false);
-    if (edge === 'start') setStartMark({ pageNumber, offset });
-    else setEndMark({ pageNumber, offset });
+    if (edge === 'start') setStartMark({ pageNumber, offset, block });
+    else setEndMark({ pageNumber, offset, block });
   }
 
   function selectedSignature() {
@@ -222,29 +276,48 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
       return;
     }
 
+    if (submitting.current) return;
     setEdgeHint(false);
     setCreateError(null);
+    submitting.current = true;
     setIsCreating(true);
+    onBusyChange?.(true);
 
     try {
-      const res = await documentsApi.createCut(documentKey, {
-        work_id: work.id,
-        start_page: startMark.pageNumber,
-        start_offset: startMark.offset,
-        end_page: endMark.pageNumber,
-        end_offset: endMark.offset,
-        source_title: sourceTitle,
-      });
+      const destination = await prepareDocument();
+      if (!destination) {
+        setCreateError({ key: 'source.saveFailed' });
+        return;
+      }
+      const res = await documentsApi.createCut(
+        destination.key,
+        {
+          work_id: work.id,
+          start_page: startMark.pageNumber,
+          start_offset: startMark.offset,
+          end_page: endMark.pageNumber,
+          end_offset: endMark.offset,
+          source_title: sourceTitle,
+          public_source: true,
+        },
+        destination.session,
+      );
       onInsert(res.data.id);
     } catch (err) {
-      setCreateError({ key: 'cut.createFailed', cause: err });
+      setCreateError(
+        apiErrorStatus(err) === 404
+          ? { key: 'source.unavailable' }
+          : { key: 'cut.createFailed', cause: err },
+      );
     } finally {
+      submitting.current = false;
       setIsCreating(false);
+      onBusyChange?.(false);
     }
   }
 
   return (
-    <div className="cut-picker" role="dialog" aria-label={t('cut.picker')}>
+    <fieldset className="cut-picker" disabled={isCreating} aria-label={t('cut.picker')}>
       <div className="cut-picker-header">
         <h3>{t('cut.corpus')}</h3>
         <button
@@ -266,6 +339,13 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
           onChange={(e) => selectWork(e.target.value)}
         >
           <option value="">{t('cut.choose')}</option>
+          {work &&
+            !shelf?.editions.some((edition) =>
+              edition.volumes.some((volume) => volume.id === work.id),
+            ) &&
+            !shelf?.loose_works.some((volume) => volume.id === work.id) && (
+              <option value={work.id}>{work.title}</option>
+            )}
           {shelf?.editions.map((se) => (
             <optgroup key={se.edition.id} label={se.edition.title}>
               {se.volumes.map((v) => (
@@ -296,7 +376,12 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
             id="cut-picker-search"
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              searchRequest.current?.abort();
+              setSearchQuery(e.target.value);
+              setSearchResults([]);
+              setSearchError(null);
+            }}
           />
           <button type="button" onClick={() => void runSearch()}>
             {t('cut.find')}
@@ -355,6 +440,10 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
             pageId={page.id}
             pageNumber={page.page_number}
             onPick={pickEdge}
+            onPickBlock={(block, n) => {
+              pickEdge('start', block.start, n, block);
+              pickEdge('end', block.end, n, block);
+            }}
             startMark={startMark ?? undefined}
             endMark={endMark ?? undefined}
           />
@@ -373,17 +462,26 @@ export const CutPicker: React.FC<CutPickerProps> = ({ documentKey, onInsert, onC
           {createError && <p className="cut-picker-error">{createError}</p>}
           {sourceTitle && (
             <>
+              {startMark && endMark && (
+                <blockquote>
+                  <p>{blockText(startMark.block)}</p>
+                  {(startMark.pageNumber !== endMark.pageNumber ||
+                    startMark.block.start !== endMark.block.start) && (
+                    <p>… {blockText(endMark.block)}</p>
+                  )}
+                </blockquote>
+              )}
               <p>{sourceTitle}</p>
               <p>{t('cut.citationHint')}</p>
             </>
           )}
           <div className="cut-picker-actions">
             <button type="button" onClick={() => void onMakeCut()} disabled={isCreating}>
-              {t('cut.insert')}
+              {t(needsDraft ? 'source.saveAndContinue' : 'cut.insert')}
             </button>
           </div>
         </div>
       )}
-    </div>
+    </fieldset>
   );
 };

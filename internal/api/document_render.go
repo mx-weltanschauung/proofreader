@@ -70,7 +70,7 @@ func writeCutCitation(b *strings.Builder, source cutSource, archive bool) {
 	}
 	fmt.Fprintf(b, `>%s`, html.EscapeString(source.Label))
 	if !archive {
-		b.WriteString(` <span aria-hidden="true">↗</span> <span class="document-cut-new-tab">(в новой вкладке)</span>`)
+		b.WriteString(`&nbsp;<span aria-hidden="true">↗</span> <span class="visually-hidden document-cut-new-tab">Откроется в новой вкладке</span>`)
 	}
 	b.WriteString(`</a>`)
 	if source.Notice != "" {

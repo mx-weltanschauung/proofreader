@@ -42,6 +42,17 @@ func TestRenderCutCarriesPrintedFolioAndItsOwnNotes(t *testing.T) {
 		strings.Index(html, "document-cut-citation") < strings.Index(html, "Ленин писал") {
 		t.Fatalf("подпись должна быть экранирована и стоять под цитатой: %s", html)
 	}
+	if strings.Count(html, "↗") != 1 || !strings.Contains(html,
+		`&nbsp;<span aria-hidden="true">↗</span> <span class="visually-hidden document-cut-new-tab">`) {
+		t.Fatalf("подпись должна содержать одну стрелку и скрытое пояснение: %s", html)
+	}
+	var archive strings.Builder
+	writeCutCitation(&archive, cutSource{Href: "page.html", Label: "Источник"}, true)
+	if text := archive.String(); strings.Contains(text, "↗") || strings.Contains(text, "document-cut-new-tab") ||
+		strings.Contains(text, "target=") {
+		t.Fatalf("подпись в статической копии: %s", text)
+	}
+
 	// Аппарат внутри блока вклейки, а не отдельно.
 	if !strings.Contains(html, "примечание внизу полосы") {
 		t.Fatalf("аппарат вклейки потерян: %s", html)
