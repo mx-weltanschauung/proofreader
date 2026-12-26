@@ -28,12 +28,13 @@ const publicCatalogLinksJoin = `
  LEFT JOIN section_links sl ON sl.document_id=p.id
  LEFT JOIN concept_links cl ON cl.document_id=p.id`
 
-func (r *DocumentCatalogRepository) PublicCatalog(ctx context.Context, section, concept string, limit, offset int) (models.DocumentCatalog, error) {
+func (r *DocumentCatalogRepository) PublicCatalog(ctx context.Context, section, concept, query string, limit, offset int) (models.DocumentCatalog, error) {
 	var result models.DocumentCatalog
 	result.IndexLinks = []models.CatalogTerm{}
 	err := pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `WITH publications AS (
   SELECT id,slug,author_nickname,published_title AS title,published_at FROM documents WHERE published_at IS NOT NULL
+  AND ($5='' OR strpos(lower(published_title),lower($5))>0 OR strpos(lower(author_nickname),lower($5))>0)
  ), in_section AS (
   SELECT p.* FROM publications p WHERE $1='' OR EXISTS (
    SELECT FROM document_section_memberships m JOIN document_sections s ON s.id=m.section_id
@@ -65,7 +66,7 @@ func (r *DocumentCatalogRepository) PublicCatalog(ctx context.Context, section, 
          'author_nickname',p.author_nickname,'title',p.title,'published_at',p.published_at,
          'sections',coalesce(sl.sections,'[]'::jsonb),'concepts',coalesce(cl.concepts,'[]'::jsonb))
          ORDER BY p.priority DESC,p.published_at DESC,p.id DESC) FROM page p`+publicCatalogLinksJoin+`),'[]'::jsonb)
- `, section, concept, limit, offset).Scan(&result.AllCount, &result.Total, &result.Sections, &result.Concepts, &result.Items)
+ `, section, concept, limit, offset, query).Scan(&result.AllCount, &result.Total, &result.Sections, &result.Concepts, &result.Items)
 		if err != nil || concept == "" || result.Total == 0 {
 			return err
 		}

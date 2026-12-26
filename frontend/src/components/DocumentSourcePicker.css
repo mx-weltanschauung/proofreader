@@ -1,0 +1,128 @@
+.source-picker {
+  width: min(42rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(0.85rem, 3vw, 1.5rem);
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.6rem;
+}
+
+.source-picker::backdrop {
+  background: var(--color-scrim);
+}
+
+.source-picker-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.source-picker-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.source-picker button {
+  padding: 0.35rem 0.65rem;
+  color: var(--color-text-primary);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.3rem;
+}
+
+.source-picker button:enabled {
+  cursor: pointer;
+}
+
+.source-picker button:disabled {
+  opacity: 0.65;
+}
+
+.source-picker button[aria-pressed='true'] {
+  text-decoration: underline;
+  background: var(--color-bg-tertiary);
+}
+
+.source-picker-tabs,
+.source-picker-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block: 0.75rem;
+}
+
+.source-picker label {
+  display: block;
+  margin-block: 0.75rem;
+}
+
+.source-picker :is(textarea, input:not([list]), select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.source-picker textarea {
+  resize: vertical;
+}
+
+.source-picker-results {
+  list-style: none;
+  padding: 0;
+}
+
+.source-picker-results li {
+  border-top: 1px solid var(--color-border);
+  padding-block: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.source-picker-results .source-picker-actions {
+  margin-bottom: 0;
+}
+
+.source-picker-back {
+  margin-top: 1rem;
+}
+
+.source-article-text {
+  overflow: auto;
+  max-height: min(20rem, 40dvh);
+  padding: 0.65rem;
+  border: 1px solid var(--color-border);
+}
+
+.source-article-text p {
+  margin-top: 0;
+  white-space: pre-line;
+}
+
+.source-article-text > div + div {
+  margin-top: 1rem;
+}
+
+.source-picker blockquote {
+  margin-inline: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--color-border-strong);
+  overflow-wrap: anywhere;
+}
+
+.source-quote-preview {
+  white-space: pre-wrap;
+}
+
+.source-picker .cut-picker {
+  min-inline-size: 0;
+}
+
+.source-picker .cut-picker-header h3 {
+  font-size: 1rem;
+}

@@ -106,3 +106,10 @@ func TestForUntrustedAuthorLeavesOriginalRendererAlone(t *testing.T) {
 		t.Fatalf("исходный рендерер изменился:\nбыло:\n%s\nстало:\n%s", before, after)
 	}
 }
+
+func TestUntrustedAuthorKeepsArticleSectionFragment(t *testing.T) {
+	got := NewRenderer().ForUntrustedAuthor().Render("[Раздел](#section-Раздел)")
+	if !strings.Contains(got, `<a href="#section-Раздел">Раздел</a>`) {
+		t.Fatalf("локальный якорь статьи: %s", got)
+	}
+}

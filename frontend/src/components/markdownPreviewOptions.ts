@@ -5,6 +5,8 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeSanitize from 'rehype-sanitize';
 import { markdownPreviewSanitizeSchema } from './markdownSanitizeSchema';
+import { articleLinkDescription } from '../utils/documentPaths';
+import type { DocumentKey } from '../services/api';
 import { rehypeAllowlistStyles } from './rehypeAllowlistStyles';
 
 type MarkdownPreviewOptions = NonNullable<MDEditorProps['previewOptions']>;
@@ -55,7 +57,39 @@ function remarkDocumentCutSlots() {
   };
 }
 
-export const documentMarkdownPreviewOptions: MarkdownPreviewOptions = {
-  ...sanitizedMarkdownPreviewOptions,
-  remarkPlugins: [remarkMath, remarkDocumentCutSlots],
-};
+export function documentMarkdownPreviewOptions(
+  current: DocumentKey | undefined,
+  descriptionId: string,
+  description: string,
+): MarkdownPreviewOptions {
+  function rehypeArticleLinks() {
+    function visit(node: Root | RootContent) {
+      if (node.type === 'element') {
+        const { href, dataFootnoteRef, dataFootnoteBackref, dataFootnotes } = node.properties;
+        if (['button', 'nav'].includes(node.tagName) || dataFootnotes != null) return;
+        if (
+          node.tagName === 'a' &&
+          typeof href === 'string' &&
+          dataFootnoteRef == null &&
+          dataFootnoteBackref == null &&
+          articleLinkDescription(href, current)
+        ) {
+          const classes = node.properties.className;
+          node.properties.className = [
+            ...(Array.isArray(classes) ? classes : []),
+            'article-reference',
+          ];
+          node.properties.ariaDescribedBy = descriptionId;
+          node.properties.dataDocumentLinkTooltip = description;
+        }
+      }
+      if (node.type === 'root' || node.type === 'element') node.children.forEach(visit);
+    }
+    return visit;
+  }
+  return {
+    ...sanitizedMarkdownPreviewOptions,
+    remarkPlugins: [remarkMath, remarkDocumentCutSlots],
+    rehypePlugins: [...(sanitizedMarkdownPreviewOptions.rehypePlugins ?? []), rehypeArticleLinks],
+  };
+}

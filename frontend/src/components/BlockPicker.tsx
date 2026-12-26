@@ -15,7 +15,8 @@ export interface BlockPickerProps {
   workId: number;
   pageId: number;
   pageNumber: number;
-  onPick: (edge: 'start' | 'end', offset: number, pageNumber: number) => void;
+  onPick: (edge: 'start' | 'end', offset: number, pageNumber: number, block: PageBlock) => void;
+  onPickBlock?: (block: PageBlock, pageNumber: number) => void;
   startMark?: BlockMark;
   endMark?: BlockMark;
 }
@@ -50,6 +51,7 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
   pageId,
   pageNumber,
   onPick,
+  onPickBlock,
   startMark,
   endMark,
 }) => {
@@ -71,17 +73,17 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
   }
 
   useEffect(() => {
-    let cancelled = false;
+    const request = new AbortController();
     pagesApi
-      .blocks(workId, pageId)
+      .blocks(workId, pageId, { anonymous: true, signal: request.signal })
       .then((res) => {
-        if (!cancelled) setBlocks(res.data.blocks);
+        if (!request.signal.aborted) setBlocks(res.data.blocks);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError({ key: 'cut.blocksFailed', cause: err });
+        if (!request.signal.aborted) setError({ key: 'cut.blocksFailed', cause: err });
       });
     return () => {
-      cancelled = true;
+      request.abort();
     };
   }, [workId, pageId]);
 
@@ -117,10 +119,19 @@ export const BlockPicker: React.FC<BlockPickerProps> = ({
               dangerouslySetInnerHTML={{ __html: block.html }}
             />
             <div className="block-picker-actions">
-              <button type="button" onClick={() => onPick('start', block.start, pageNumber)}>
+              {onPickBlock && (
+                <button
+                  type="button"
+                  aria-pressed={isStart && isEnd}
+                  onClick={() => onPickBlock(block, pageNumber)}
+                >
+                  {t('cut.pickBlock')}
+                </button>
+              )}
+              <button type="button" onClick={() => onPick('start', block.start, pageNumber, block)}>
                 {t('cut.markStart')}
               </button>
-              <button type="button" onClick={() => onPick('end', block.end, pageNumber)}>
+              <button type="button" onClick={() => onPick('end', block.end, pageNumber, block)}>
                 {t('cut.markEnd')}
               </button>
             </div>

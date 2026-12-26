@@ -10,6 +10,7 @@
 package markdown
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"regexp"
@@ -354,6 +355,12 @@ func (r *Renderer) render(markdownText string) string {
 	// A fresh html.Renderer per call, not a shared one — see the Renderer
 	// doc comment: gomarkdown's heading-id de-dup counter never resets.
 	hr := html.NewRenderer(opts)
+	if opts.Flags&html.Safelink != 0 {
+		// Разделы статьи получают локальные якоря при чтении.
+		hr.IsSafeURLOverride = func(url []byte) bool {
+			return bytes.HasPrefix(url, []byte("#section-")) || parser.IsSafeURL(url)
+		}
+	}
 	output := stripNoteRefCarriers(string(markdown.Render(doc, hr)))
 	return rewriteFootnoteMarkers(linkNoteCrossRefs(output))
 }

@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import React from 'react';
 import MDEditor, { type RefMDEditor } from '@uiw/react-md-editor';
+import type { DocumentKey } from '../services/api';
+import './documentLinks.css';
 import { useMarkdownCommands } from '../hooks/useMarkdownCommands';
 import PageMarkupHints from './PageMarkupHints';
 import '@uiw/react-md-editor/markdown-editor.css';
@@ -38,6 +40,8 @@ interface MarkdownEditorProps {
    */
   sanitizeUntrustedContent?: boolean;
   previewDocumentCuts?: boolean;
+  documentKey?: DocumentKey;
+  articleLinkLabel?: string;
 }
 
 type EditorViewMode = 'editor-preview' | 'editor-scan';
@@ -51,12 +55,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   showMarkupHints = false,
   sanitizeUntrustedContent = false,
   previewDocumentCuts = false,
+  documentKey,
+  articleLinkLabel = '',
 }) => {
   const { t } = useTranslation();
   const { commands, extraCommands } = useMarkdownCommands();
   const [value, setValue] = React.useState(initialContent);
+  const descriptionId = React.useId();
   const previewOptions = previewDocumentCuts
-    ? documentMarkdownPreviewOptions
+    ? documentMarkdownPreviewOptions(documentKey, descriptionId, articleLinkLabel)
     : sanitizeUntrustedContent
       ? sanitizedMarkdownPreviewOptions
       : markdownPreviewOptions;
@@ -208,6 +215,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         </div>
       </div>
 
+      {previewDocumentCuts && (
+        <span id={descriptionId} hidden>
+          {articleLinkLabel}
+        </span>
+      )}
       {showMarkupHints && <PageMarkupHints value={value} editor={markupEditor} />}
       {viewMode === 'editor-preview' ? (
         <MDEditor

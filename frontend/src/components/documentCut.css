@@ -30,7 +30,7 @@
 }
 
 .document-cut-new-tab {
-  color: var(--color-text-secondary);
+  user-select: none;
 }
 
 .document-cut-body {

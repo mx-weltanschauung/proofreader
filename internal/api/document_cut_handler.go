@@ -63,12 +63,13 @@ func NewDocumentCutHandler(documents DocumentStore, cuts DocumentCutStore, works
 // НОМЕРАМИ, не id: pages.id наружу не ходит (решение 15), а
 // GetByWorkAndPageNumber уже есть в PageStore.
 type createCutRequest struct {
-	WorkID      int64  `json:"work_id"`
-	StartPage   int    `json:"start_page"`
-	StartOffset int    `json:"start_offset"`
-	EndPage     int    `json:"end_page"`
-	EndOffset   int    `json:"end_offset"`
-	SourceTitle string `json:"source_title"`
+	WorkID       int64  `json:"work_id"`
+	StartPage    int    `json:"start_page"`
+	StartOffset  int    `json:"start_offset"`
+	EndPage      int    `json:"end_page"`
+	EndOffset    int    `json:"end_offset"`
+	SourceTitle  string `json:"source_title"`
+	PublicSource bool   `json:"public_source"`
 }
 
 // sourceTitleMaxRunes — потолок подписи источника. Значение с потолка не
@@ -127,7 +128,13 @@ func (h *DocumentCutHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	// Закрытая работа не-сотруднику не существует: 404 до чтения полос, чтобы
 	// ни отказом, ни подписью нельзя было нащупать закрытое.
-	closed, err := closedSetFor(r, h.closed)
+	var closed ClosedSet
+	var err error
+	if req.PublicSource {
+		closed, err = fullClosedSet(ctx, h.closed)
+	} else {
+		closed, err = closedSetFor(r, h.closed)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось проверить доступность источника")
 		return
@@ -150,6 +157,20 @@ func (h *DocumentCutHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if req.EndPage < req.StartPage {
 		writeError(w, http.StatusBadRequest, "Граница вклейки вне полосы")
 		return
+	}
+
+	if req.PublicSource && h.spans != nil {
+		spans, err := h.spans.ClosedSpans(ctx, req.WorkID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось проверить доступность источника")
+			return
+		}
+		for _, span := range spans {
+			if span.Start <= req.EndPage && span.End >= req.StartPage {
+				writeError(w, http.StatusNotFound, "Не найдено")
+				return
+			}
+		}
 	}
 
 	// То же разведение, что и у GetByID разбора выше: полосы могут честно не

@@ -631,6 +631,7 @@ function DocumentReading({
 
         <DocumentBody
           article={document}
+          documentKey={{ slug: document.slug, nickname: document.author_nickname }}
           contentRef={contentRef}
           domVersion={domVersion}
           cutErrors={cutErrors}
