@@ -16,7 +16,7 @@ import { useAuth, canEdit, canEditDocument } from '../hooks/useAuth';
 import { joinPathFor, loginPathFor } from '../utils/returnUrl';
 import { documentStateLabel, documentRejectLabel } from '../utils/documentLabels';
 import { documentEditPath, documentPath } from '../utils/documentPaths';
-import type { CatalogEdition, Document } from '../types';
+import type { CatalogEdition, CatalogEditionName, Document } from '../types';
 import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
 import { catalogVersion, sameCatalogVersion } from '../utils/catalogVersion';
 import './DocumentForm.css';
@@ -79,9 +79,15 @@ function DocumentEditor({
   // Полный документ с сервера — источник полей состояния (review_status,
   // published_at, reject_reason и т.д.), которых нет в title/markdownContent.
   const [doc, setDoc] = useState<Document | null>(null);
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogEdition, setCatalogEdition] = useState<CatalogEditionName>();
   const [catalogDirty, setCatalogDirty] = useState(false);
   const [catalogBasis, setCatalogBasis] = useState<CatalogEdition>();
+  const publishedCatalogDirty = catalogEdition === 'published' && catalogDirty;
+  const closeCatalog = () => {
+    setCatalogEdition(undefined);
+    setCatalogDirty(false);
+    setCatalogBasis(undefined);
+  };
   const editorial = canEdit(editor) && doc?.author_nickname === '';
   const textDirty = Boolean(
     doc && (doc.title !== title || doc.markdown_content !== markdownContent),
@@ -394,6 +400,7 @@ function DocumentEditor({
       !savedSlug ||
       !doc ||
       (submitting && (dirty || (editorial && catalogDirty))) ||
+      publishedCatalogDirty ||
       needsDraftCheck ||
       isReloadingSource ||
       actionInProgress.current
@@ -419,10 +426,7 @@ function DocumentEditor({
           setFailure({ key: 'catalog.draftChanged' });
           return;
         }
-        if (
-          current.needs_review ||
-          (catalogOpen && catalogBasis && !sameCatalogVersion(current, catalogBasis))
-        ) {
+        if (current.needs_review || (catalogBasis && !sameCatalogVersion(current, catalogBasis))) {
           setFailure({ key: 'catalog.reviewNeeded' });
           return;
         }
@@ -443,6 +447,7 @@ function DocumentEditor({
         return;
       }
       setDoc(saved);
+      if (catalogEdition === 'published' && (published || !saved.published_at)) closeCatalog();
       if (!submitting || published) setCreateNewVersion(true);
       if (published) setChangeNote('');
       const notice = {
@@ -593,6 +598,7 @@ function DocumentEditor({
     (doc.published_at || (doc.was_published && editor.role === 'administrator'));
   const reviewActionDisabled =
     isReviewActionPending || isSaving || isReloadingSource || needsDraftCheck;
+  const draftCatalogDisabled = textDirty || reviewActionDisabled;
 
   const recovery = sessionFailure && (
     <p role="status">
@@ -700,7 +706,7 @@ function DocumentEditor({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={reviewActionDisabled}
+              disabled={reviewActionDisabled || publishedCatalogDirty}
               onClick={() => void handleReviewAction('returnToDraft')}
             >
               {t(pendingReviewAction === 'returnToDraft' ? 'form.returning' : 'form.returnToDraft')}
@@ -710,7 +716,7 @@ function DocumentEditor({
             <button
               type="button"
               className="cancel-button"
-              disabled={reviewActionDisabled}
+              disabled={reviewActionDisabled || publishedCatalogDirty}
               onClick={() => void handleReviewAction('unpublish')}
             >
               {pendingReviewAction === 'unpublish'
@@ -726,37 +732,50 @@ function DocumentEditor({
 
       {editorial && doc && (
         <div>
-          {textDirty && <p>{t('catalog.saveText')}</p>}
-          {!catalogOpen && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={textDirty || isSaving}
-              onClick={() => setCatalogOpen(true)}
-            >
-              {t('catalog.markup')}
-            </button>
+          {textDirty && (!doc.published_at || catalogEdition === 'draft') && (
+            <p>{t('catalog.saveText')}</p>
           )}
-          {catalogOpen && (
+          {!catalogEdition && (
+            <div className="document-catalog-choices">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={doc.published_at ? reviewActionDisabled : draftCatalogDisabled}
+                onClick={() => setCatalogEdition(doc.published_at ? 'published' : 'draft')}
+              >
+                {t('catalog.markup')}
+              </button>
+              {doc.published_at && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={draftCatalogDisabled}
+                  onClick={() => setCatalogEdition('draft')}
+                >
+                  {t('catalog.editDraft')}
+                </button>
+              )}
+            </div>
+          )}
+          {catalogEdition && (
             <DocumentCatalogEditor
-              key={doc.id}
+              key={`${doc.id}:${catalogEdition}`}
               id={doc.id}
-              edition="draft"
-              disabled={
-                textDirty ||
-                isSaving ||
-                isReloadingSource ||
-                isReviewActionPending ||
-                needsDraftCheck
+              edition={catalogEdition}
+              disabled={catalogEdition === 'draft' ? draftCatalogDisabled : reviewActionDisabled}
+              sourceVersion={catalogEdition === 'draft' ? doc.text_version : null}
+              onReloadSource={catalogEdition === 'draft' ? () => void reloadSource() : undefined}
+              onCancel={closeCatalog}
+              onSaved={
+                catalogEdition === 'published'
+                  ? () => {
+                      closeCatalog();
+                      toast.success(t('catalog.publishedSaved'));
+                    }
+                  : undefined
               }
-              sourceVersion={doc.text_version}
-              onReloadSource={() => void reloadSource()}
-              onCancel={() => {
-                setCatalogOpen(false);
-                setCatalogBasis(undefined);
-              }}
               onDirtyChange={setCatalogDirty}
-              onEditionChange={setCatalogBasis}
+              onEditionChange={catalogEdition === 'draft' ? setCatalogBasis : undefined}
             />
           )}
         </div>
