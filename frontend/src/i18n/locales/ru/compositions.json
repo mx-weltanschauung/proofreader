@@ -1,4 +1,7 @@
 {
+  "parallel.read": "Читать рядом",
+  "parallel.select": "Выбрать для сравнения",
+  "parallel.choose": "Выберите две публикации для параллельного чтения.",
   "card.unavailable": "Карточка недоступна",
   "card.noText": "Текста пока нет",
   "card.publications": "Публикации",

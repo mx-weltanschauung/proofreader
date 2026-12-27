@@ -23,6 +23,10 @@ function segment(id: number, slug?: string): string {
   return slug ? `${id}-${slug}` : `${id}`;
 }
 
+export function parallelPath(id: number, left: number, right: number): string {
+  return `/compositions/${id}/parallel?left=${left}&right=${right}`;
+}
+
 export function journalPath(journal: { slug: string }): string {
   return `/journals/${journal.slug}`;
 }

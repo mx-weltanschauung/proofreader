@@ -1,0 +1,251 @@
+.app-layout:has(> .main-content > .parallel-reading) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-content:has(> .parallel-reading) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.5rem 0 calc(0.5rem + var(--player-bar-height, 0px));
+}
+
+.app-layout:has(> .main-content > .parallel-reading) > :is(.site-footer, .scroll-dock) {
+  display: none;
+}
+
+.main-content > .parallel-reading {
+  height: auto;
+  flex: 1;
+}
+
+.parallel-reading {
+  height: calc(100dvh - var(--site-header-height) - 1rem);
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.65rem;
+  padding: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.parallel-toolbar {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.parallel-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.parallel-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  background: var(--color-bg-secondary);
+  overflow: hidden;
+}
+
+.parallel-pane-heading {
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.8rem;
+  min-height: 3.75rem;
+  overflow-wrap: anywhere;
+}
+
+.parallel-pane-heading h2 {
+  margin: 0 0 0.15rem;
+  font-size: 1rem;
+}
+
+.parallel-pane-heading h2 a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.parallel-pane-scroll {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.parallel-pane-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.parallel-pane .chapter-content {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.1rem clamp(1.15rem, 3.5vw, 3.25rem) 2rem;
+  overflow-wrap: anywhere;
+}
+
+.parallel-pane .chapter-content.show-page-info {
+  padding-inline-start: clamp(2.4rem, 3.5vw, 3.5rem);
+}
+.parallel-pane .chapter-content.show-page-info .page-marker {
+  left: auto;
+  right: calc(100% + 0.25rem);
+  width: 2rem;
+}
+
+.parallel-guide {
+  grid-area: 2 / 1;
+  position: relative;
+  top: 25%;
+  align-self: start;
+  width: 0.4rem;
+  border-block-start: 2px solid currentColor;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.parallel-pane-message {
+  margin: 1rem;
+}
+
+.parallel-note {
+  grid-area: 2 / 1;
+  position: relative;
+  align-self: end;
+  min-height: 0;
+  max-height: 85%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  background: var(--color-bg-secondary);
+  border-top: 1px solid var(--color-border);
+}
+
+.parallel-note .chapter-footnotes {
+  padding: 0;
+}
+
+@media (width < 900px) {
+  .parallel-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+}
+
+.parallel-toolbar-row,
+.parallel-editor-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.7rem;
+}
+
+.parallel-status {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  min-width: 13.5em;
+}
+
+.parallel-editor {
+  max-height: 27dvh;
+  overflow: auto;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--color-border);
+}
+
+.parallel-editor summary {
+  cursor: pointer;
+}
+
+.parallel-editor-list,
+.parallel-picks {
+  display: grid;
+  gap: 0.4rem;
+  padding-inline-start: 1.2rem;
+  margin-block: 0.35rem;
+}
+
+.parallel-editor-list li > span,
+.parallel-picks q {
+  display: block;
+  line-height: 1.35;
+}
+
+::highlight(parallel-selection) {
+  color: var(--color-warning-on);
+  background: var(--color-warning);
+}
+
+.parallel-map-notices {
+  max-height: 20dvh;
+  overflow: auto;
+  font-size: 0.9rem;
+}
+
+.parallel-map-notices p {
+  margin: 0.2rem 0;
+}
+
+.parallel-review ul {
+  margin-block: 0.25rem 0.55rem;
+}
+
+.parallel-more {
+  display: none;
+  position: relative;
+}
+
+.parallel-more summary {
+  cursor: pointer;
+}
+
+.parallel-more > button {
+  position: absolute;
+  z-index: 3;
+  inset-inline-end: 0;
+  top: 100%;
+  white-space: nowrap;
+  box-shadow: 0 0.15rem 0.4rem var(--color-shadow);
+}
+
+@media (width < 900px) {
+  .parallel-swap-wide {
+    display: none;
+  }
+
+  .parallel-more {
+    display: block;
+    margin-inline-start: auto;
+  }
+
+  .parallel-status {
+    order: 1;
+    flex-basis: 100%;
+    line-height: 1.3;
+    min-height: 1.3em;
+  }
+}
+
+.parallel-gap-jump {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

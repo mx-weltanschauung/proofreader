@@ -2,7 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { TranslationScope } from '../i18n/TranslationScope';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { compositionPath, compositionsApi, type Composition } from '../services/compositions';
+import {
+  availableForParallel,
+  compositionPath,
+  compositionsApi,
+  type Composition,
+} from '../services/compositions';
 import type { Chapter, Work } from '../types';
 import { apiErrorStatus } from '../utils/apiError';
 import { CompositionPublications, CompositionReference } from './CompositionPublications';
@@ -56,7 +61,18 @@ export function CompositionLinks({
             {others.length > 0 && (
               <>
                 <h2>{t('chapterComposition.otherPublications')}</h2>
-                <CompositionPublications publications={others} versions={card.versions} />
+                <CompositionPublications
+                  publications={others}
+                  versions={card.versions}
+                  compare={
+                    card.publications.some(
+                      (member) =>
+                        member.publication.id === chapter.id && availableForParallel(member),
+                    )
+                      ? { id: card.id, from: chapter.id }
+                      : undefined
+                  }
+                />
               </>
             )}
             {editable && (

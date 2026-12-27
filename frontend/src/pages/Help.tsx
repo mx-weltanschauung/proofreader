@@ -126,6 +126,28 @@ export const Help: React.FC = () => {
         <h3 id="reading-stream">{t('reading.streamHeading')}</h3>
         <p>{t('reading.stream')}</p>
 
+        <h3 id="parallel-reading">{t('reading.parallelHeading')}</h3>
+        <p>
+          <Trans t={t} i18nKey="reading.parallelOpen" components={{ key1: <Key /> }} />
+        </p>
+        <p>
+          <Trans
+            t={t}
+            i18nKey="reading.parallelDraft"
+            components={{ key1: <Key />, key2: <Key /> }}
+          />
+        </p>
+        <p>
+          <Trans
+            t={t}
+            i18nKey="reading.parallelEdit"
+            components={{ key1: <Key />, key2: <Key />, key3: <Key />, key4: <Key /> }}
+          />
+        </p>
+        <p>
+          <Trans t={t} i18nKey="reading.parallelSave" components={{ key1: <Key /> }} />
+        </p>
+
         <h3 id="scroll-dock-chapter">{t('reading.sectionStartHeading')}</h3>
         <p>{t('reading.sectionStart')}</p>
 

@@ -261,6 +261,10 @@ func TestScansHiddenSweep(t *testing.T) {
 	}
 
 	for role, token := range map[string]string{"anonymous": "", "editor": editor, "administrator": admin} {
+		mapped := sweepDo(t, router, parallelSweepPath(cardID, chapterID, neighbourID), token)
+		if mapped.code != 200 || !strings.Contains(mapped.text, `"status":"ready"`) {
+			t.Errorf("%s parallel map with hidden scans: %+v", role, mapped)
+		}
 		card := sweepDo(t, router, fmt.Sprintf("/api/compositions/%d", cardID), token)
 		if card.code != 200 || !strings.Contains(card.text, `"publication_count":2`) ||
 			strings.Contains(card.text, "secret.png") || strings.Contains(card.text, "secret.pdf") {
