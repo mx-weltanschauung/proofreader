@@ -82,6 +82,9 @@ const CompositionCreate = lazy(() =>
 const ElectronicEdition = lazy(() =>
   import('./pages/ElectronicEdition').then((m) => ({ default: m.ElectronicEdition })),
 );
+const ParallelReading = lazy(() =>
+  import('./pages/ParallelReading').then((m) => ({ default: m.ParallelReading })),
+);
 const CompositionView = lazy(() =>
   import('./pages/CompositionView').then((m) => ({ default: m.CompositionView })),
 );
@@ -431,6 +434,7 @@ function App() {
                     </TranslationScope>
                   }
                 />
+                <Route path="/compositions/:id/parallel" element={<ParallelReading />} />
                 <Route
                   path="/works/new"
                   element={

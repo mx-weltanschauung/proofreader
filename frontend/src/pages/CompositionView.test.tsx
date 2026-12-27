@@ -123,3 +123,16 @@ it('различает два перевода на один язык', async ()
     expect(group.querySelectorAll('li')).toHaveLength(count);
   }
 });
+
+it('opens exactly two selected publications in selection order', async () => {
+  vi.spyOn(compositionsApi, 'get').mockResolvedValue({ data: card } as never);
+  show();
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Доклад' }));
+  expect(screen.queryByRole('link', { name: 'Читать рядом' })).toBeNull();
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Rede' }));
+  expect(screen.getByRole('checkbox', { name: 'Из журнала' })).toBeDisabled();
+  expect(screen.getByRole('link', { name: 'Читать рядом' })).toHaveAttribute(
+    'href',
+    '/compositions/1/parallel?left=128&right=127',
+  );
+});

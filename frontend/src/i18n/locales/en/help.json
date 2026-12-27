@@ -1,4 +1,9 @@
 {
+  "reading.parallelHeading": "Parallel reading",
+  "reading.parallelOpen": "In a chapter, choose <key1>Read side by side</key1> next to another publication. On the work’s page, select two publications. Scroll either one and the other follows. Positions between reference points are approximate.",
+  "reading.parallelDraft": "If the publications cover different material, mark the start and end of their shared text. Then open <key1>Correspondences</key1> and choose <key2>Suggest correspondences</key2>. Review the passages and gaps. You can jump to any entry, move it, or remove it.",
+  "reading.parallelEdit": "To adjust a match, choose <key1>Match positions</key1>. Select a phrase in each publication and choose <key2>Pick position</key2>, then <key3>Link positions</key3>. The other publication holds its place while you read an <key4>unmatched passage</key4>. You can jump to the omitted passage from the abridged publication.",
+  "reading.parallelSave": "Your adjustments last until you leave the page. Editors can choose <key1>Save for everyone</key1>, review the changes, and publish the map. After proofreading, affected positions appear in the review list.",
   "title": "Using the reading room",
   "tocTitle": "Find a topic",
   "topic.support": "Support the reading room",

@@ -128,6 +128,10 @@ export interface CompositionMember extends CompositionDescription, Partial<Compo
   version_id?: number;
 }
 
+export function availableForParallel(member: CompositionMember): boolean {
+  return !member.closed && !member.ineligible && !member.stale;
+}
+
 export interface Composition extends CompositionSummary {
   events?: ChapterEventLink[];
   revision?: number;

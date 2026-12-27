@@ -132,3 +132,9 @@
 .composition-editor .catalog-controls :is(input, select) {
   max-inline-size: 100%;
 }
+
+.parallel-publication-choice {
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+}

@@ -105,6 +105,13 @@ jobs:
         run: |
           PGPASSWORD=proofreader createdb -h localhost -U proofreader proofreader_draft_comments_migration
           go test ./internal/database -run '^TestDocumentDraftCommentsMigration$' -count=1 -v
+      - name: Миграция карт параллельного чтения
+        env:
+          PROOFREADER_TEST_DB_URL: postgres://proofreader:proofreader@localhost:5432/proofreader_parallel_migration?sslmode=disable
+          PROOFREADER_MIGRATE_TEST: "1"
+        run: |
+          PGPASSWORD=proofreader createdb -h localhost -U proofreader proofreader_parallel_migration
+          go test ./internal/database -run '^TestParallelMapsMigration$' -count=1 -v
       - uses: actions/download-artifact@v4
         with:
           name: proofread-assist-ubuntu-24.04-X64

@@ -427,8 +427,8 @@ export const chaptersApi = {
   closedPlan: (workId: number, chapterId: number) =>
     api.get<ChapterClosedPlan>(`/works/${workId}/chapters/${chapterId}/closed-plan`),
 
-  listPages: (workId: number, chapterId: number) =>
-    api.get<ChapterPagesResponse>(`/works/${workId}/chapters/${chapterId}/pages`),
+  listPages: (workId: number, chapterId: number, signal?: AbortSignal) =>
+    api.get<ChapterPagesResponse>(`/works/${workId}/chapters/${chapterId}/pages`, { signal }),
 };
 
 // Потоковое чтение: окно страниц работы. Размер окна по умолчанию выбирает

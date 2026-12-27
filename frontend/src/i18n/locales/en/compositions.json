@@ -1,4 +1,7 @@
 {
+  "parallel.read": "Read side by side",
+  "parallel.select": "Select for comparison",
+  "parallel.choose": "Choose two publications to read side by side.",
   "card.unavailable": "The record is unavailable",
   "card.noText": "No text yet",
   "card.publications": "Publications",

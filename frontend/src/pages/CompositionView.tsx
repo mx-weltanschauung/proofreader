@@ -243,7 +243,11 @@ function CompositionCard({ id, editable }: { id: number; editable: boolean }) {
       {card.publications.length > 0 ? (
         <>
           <h2>{t('card.publications')}</h2>
-          <CompositionPublications publications={card.publications} versions={card.versions} />
+          <CompositionPublications
+            publications={card.publications}
+            versions={card.versions}
+            compare={{ id: card.id }}
+          />
         </>
       ) : (
         <p>{t('card.noText')}</p>

@@ -1,13 +1,15 @@
 import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  availableForParallel,
   compositionPath,
   type Bibliography,
   type CompositionVersion,
   type CompositionMember,
   type CompositionSummary,
 } from '../services/compositions';
-import { authorPath } from '../utils/paths';
+import { authorPath, parallelPath } from '../utils/paths';
 import { compositionDate, languageName } from '../utils/compositionDisplay';
 import { publicationCoordinates } from '../utils/publicationCoordinates';
 import './PublicationCatalog.css';
@@ -100,12 +102,43 @@ export function CompositionBibliographyDetails({ value }: { value: Bibliography 
 export function CompositionPublications({
   publications,
   versions,
+  compare,
 }: {
   publications: CompositionMember[];
   versions?: CompositionVersion[];
+  compare?: { id: number; from?: number };
 }) {
   const { t, i18n } = useTranslation('compositions');
-  if (!versions?.length) return <PublicationRows publications={publications} />;
+  const [picked, setPicked] = useState<number[]>([]);
+  const eligible = publications.filter(availableForParallel);
+  const selection = picked.filter((id) => eligible.some((p) => p.publication.id === id));
+  const canChoose = compare && compare.from === undefined && eligible.length > 1;
+  const comparison = (p: CompositionMember) => {
+    if (!compare || !availableForParallel(p)) return null;
+    const id = p.publication.id;
+    if (compare.from !== undefined) {
+      return <Link to={parallelPath(compare.id, compare.from, id)}>{t('parallel.read')}</Link>;
+    }
+    const selected = selection.includes(id);
+    return (
+      canChoose && (
+        <label className="parallel-publication-choice">
+          <input
+            type="checkbox"
+            aria-label={p.publication.title}
+            checked={selected}
+            disabled={selection.length === 2 && !selected}
+            onChange={({ target }) =>
+              setPicked(
+                target.checked ? [...selection, id] : selection.filter((value) => value !== id),
+              )
+            }
+          />
+          {t('parallel.select')}
+        </label>
+      )
+    );
+  };
   const chapters = new Map(publications.map((p) => [p.publication.id, p.publication]));
   const byVersion = new Map<number, CompositionMember[]>();
   for (const publication of publications) {
@@ -115,8 +148,8 @@ export function CompositionPublications({
     if (group) group.push(publication);
     else byVersion.set(id, [publication]);
   }
-  const names = new Map(versions.map((v) => [v.id, v.title || t(`version.kind.${v.kind}`)]));
-  return versions.map((v) => {
+  const names = new Map(versions?.map((v) => [v.id, v.title || t(`version.kind.${v.kind}`)]));
+  const groups = versions?.map((v) => {
     const group = byVersion.get(v.id);
     if (!group) return null;
     const name = names.get(v.id);
@@ -152,18 +185,35 @@ export function CompositionPublications({
             </p>
           );
         })}
-        <PublicationRows publications={group} grouped />
+        <PublicationRows publications={group} comparison={comparison} grouped />
       </section>
     );
   });
+  return (
+    <>
+      {canChoose && <p>{t('parallel.choose')}</p>}
+      {versions?.length ? (
+        groups
+      ) : (
+        <PublicationRows publications={publications} comparison={comparison} />
+      )}
+      {compare && selection.length === 2 && (
+        <Link className="btn btn-primary" to={parallelPath(compare.id, selection[0], selection[1])}>
+          {t('parallel.read')}
+        </Link>
+      )}
+    </>
+  );
 }
 
 function PublicationRows({
   publications,
   grouped,
+  comparison,
 }: {
   publications: CompositionMember[];
   grouped?: boolean;
+  comparison: (publication: CompositionMember) => React.ReactNode;
 }) {
   const { t, i18n } = useTranslation('compositions');
   return (
@@ -190,6 +240,7 @@ function PublicationRows({
             </div>
             {labels.length > 0 && <div className="search-volume-meta">{labels.join(' · ')}</div>}
             {status.length > 0 && <div>{status.join(' · ')}</div>}
+            {comparison(p)}
           </li>
         );
       })}

@@ -17,6 +17,7 @@
     "measure:note-sheet": "node scripts/measure-note-sheet.mjs",
     "measure:volume-shelf": "node scripts/measure-volume-shelf.mjs",
     "measure:katex-styles": "node scripts/measure-katex-styles.mjs",
+    "measure:parallel-reading": "node scripts/measure-parallel-reading.mjs",
     "measure:reading-toolbar": "node scripts/measure-reading-toolbar.mjs",
     "measure:header-search": "node scripts/measure-header-search.mjs",
     "measure:header-nav": "node scripts/measure-header-nav.mjs",

@@ -405,3 +405,13 @@ describe('раздел «Слушать»', () => {
     expect(text).toMatch(/iOS/); // iOS старше 18.4
   });
 });
+
+it('объясняет границы общего текста, временные поправки и публикацию карты', () => {
+  setup();
+  const heading = screen.getByRole('heading', { name: 'Параллельное чтение' });
+  expect(heading).toHaveAttribute('id', 'parallel-reading');
+  const section = within(heading.closest('section')!);
+  expect(section.getByText('Сопоставить места')).toBeVisible();
+  expect(section.getByText('Участок без пары')).toBeVisible();
+  expect(section.getByText('Сохранить для всех')).toBeVisible();
+});

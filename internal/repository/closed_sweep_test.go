@@ -68,6 +68,7 @@ type closedSweep struct {
 	translationOpen, translationClosed  int64
 	compositionMixed, compositionClosed int64
 	electronicDraft                     int64
+	parallelCard, parallelA, parallelB  int64
 
 	// open — открытый том; self — закрыт сам; front — служебная закрытого
 	// тома; edVol — том закрытого издания; issue — номер закрытого журнала.
@@ -727,7 +728,9 @@ func closedSweepVars(f *closedSweep) map[string][]string {
 		"pages/{pageId}":                    pages,
 		"pages/{pageNumber}":                {"1", "3"},
 		"translations/{translationId}":      ids(f.translationOpen, f.translationClosed),
-		"compositions/{id}":                 ids(f.compositionMixed, f.compositionClosed),
+		"compositions/{id}":                 ids(f.compositionMixed, f.compositionClosed, f.parallelCard),
+		"parallel/{a}":                      ids(f.parallelA, min(f.chapters[f.edVol], f.chapters[f.issue])),
+		"parallel/{b}":                      ids(f.parallelB, max(f.chapters[f.edVol], f.chapters[f.issue])),
 		"electronic-drafts/{draftId}":       ids(f.electronicDraft),
 		"by-number/{pageNumber}":            {"1", "3"},
 		"range/{range}":                     {"1-4", "2-3"},
@@ -1196,6 +1199,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	seedParallelSweep(t, pool, f)
 	// Журнал запросов (middleware.Logging) — тысячи строк на прогон.
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
