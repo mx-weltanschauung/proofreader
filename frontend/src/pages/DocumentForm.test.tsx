@@ -548,6 +548,96 @@ it('показывает редактору разметку и сохраняе
   expect(documentsApi.submit).not.toHaveBeenCalled();
 });
 
+it('сохраняет разметку публикации из формы с несохранённым черновиком', async () => {
+  localStorage.setItem('token', 't');
+  useAuth.setState({
+    user: { id: 1, email: '', role: 'editor' },
+    token: 't',
+    isAuthenticated: true,
+  });
+  const initial = doc({
+    author_nickname: '',
+    published_title: 'Статья',
+    published_markdown: '## Опубликованный заголовок',
+    published_at: '2026-09-20T00:00:00Z',
+    was_published: true,
+    text_version: 'draft-text',
+  });
+  const publishedHeading = { id: 'section-public', title: 'Опубликованный заголовок', level: 2 };
+  const draftHeading = { id: 'section-draft', title: 'Заголовок черновика', level: 2 };
+  const section = { id: 1, slug: 'theory', title: 'Теория', position: 0 };
+  const concept = { id: 2, slug: 'labor', title: 'Труд' };
+  const publication = {
+    edition: 'published' as const,
+    title: initial.published_title,
+    text_version: 'published-text',
+    publication_revision: 3,
+    published_version: 1,
+    sections: [],
+    concepts: [],
+    headings: [publishedHeading],
+  };
+  vi.mocked(documentsApi.get).mockReset().mockReturnValue(ok(initial));
+  vi.mocked(documentsApi.update).mockClear();
+  vi.mocked(documentsApi.submit).mockClear();
+  vi.mocked(documentCatalogApi.edition)
+    .mockReset()
+    .mockImplementation((_id, edition) =>
+      ok(
+        edition === 'published'
+          ? publication
+          : {
+              ...publication,
+              edition: 'draft',
+              title: initial.title,
+              text_version: 'draft-text',
+              draft_version: 1,
+              headings: [draftHeading],
+            },
+      ),
+    );
+  vi.mocked(documentCatalogApi.sections).mockReturnValue(ok([section]));
+  vi.mocked(documentCatalogApi.concepts).mockReturnValue(ok([concept]));
+  vi.mocked(documentCatalogApi.saveEdition)
+    .mockClear()
+    .mockReturnValue(ok({ ...publication, published_version: 2 }));
+  renderEdit('/documents/razbor-o-chernyshevskom/edit');
+
+  const open = { name: /разделы и\sпонятия/i };
+  const editDraft = { name: 'Изменить разметку черновика' };
+  await screen.findByRole('button', open);
+  const markdown = screen.getByRole('textbox', { name: 'Текст статьи (Markdown)' });
+  fireEvent.change(markdown, { target: { value: 'Несохранённая правка' } });
+  expect(screen.getByRole('button', editDraft)).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', open));
+  await userEvent.click(await screen.findByRole('checkbox', { name: section.title }));
+  await userEvent.click(screen.getByRole('button', { name: concept.title }));
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Где начинается ответ?' }),
+    publishedHeading.id,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Сохранить разметку' }));
+
+  expect(documentCatalogApi.saveEdition).toHaveBeenCalledTimes(1);
+  expect(documentCatalogApi.saveEdition).toHaveBeenCalledWith(7, 'published', {
+    text_version: 'published-text',
+    publication_revision: 3,
+    published_version: 1,
+    section_ids: [section.id],
+    concepts: [
+      { concept_id: concept.id, question: '', heading_id: publishedHeading.id, is_primary: false },
+    ],
+  });
+  expect(documentsApi.update).not.toHaveBeenCalled();
+  expect(documentsApi.submit).not.toHaveBeenCalled();
+  expect(markdown).toHaveValue('Несохранённая правка');
+
+  fireEvent.change(markdown, { target: { value: initial.markdown_content } });
+  await userEvent.click(await screen.findByRole('button', editDraft));
+  expect(await screen.findByRole('button', { name: 'Сохранить разметку' })).toBeEnabled();
+  expect(documentCatalogApi.edition).toHaveBeenLastCalledWith(7, 'draft');
+});
+
 it.each([
   { name: 'заглавие', titleChanged: true, markdownChanged: false },
   { name: 'Markdown', titleChanged: false, markdownChanged: true },

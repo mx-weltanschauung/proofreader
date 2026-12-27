@@ -16,7 +16,8 @@ import './DocumentCatalogEditor.css';
 interface Props {
   id: number;
   edition: CatalogEditionName;
-  sourceVersion: string | undefined;
+  // null — заголовки берутся из разметки, отдельного текста редакции на экране нет.
+  sourceVersion: string | undefined | null;
   onReloadSource?: () => void;
   disabled?: boolean;
   onCancel: () => void;
@@ -103,7 +104,9 @@ export function DocumentCatalogEditor({
   const [reload, setReload] = useState(0);
   const [conflicted, setConflicted] = useState(false);
   const visibleVersion = latest ?? basis;
-  const sourceMismatch = Boolean(visibleVersion && visibleVersion.text_version !== sourceVersion);
+  const sourceMismatch = Boolean(
+    sourceVersion !== null && visibleVersion && visibleVersion.text_version !== sourceVersion,
+  );
   const canSave = Boolean(basis && !sourceMismatch && !conflicted && !latest && !disabled && !busy);
   const canCompare = latest && !sourceMismatch && !disabled && !busy;
   const readyEdition = !sourceMismatch && !conflicted && !latest ? basis : undefined;
@@ -232,6 +235,7 @@ export function DocumentCatalogEditor({
   return (
     <section className="document-catalog-editor" aria-label={t('catalog.markup')}>
       <h2>{t('catalog.markup')}</h2>
+      {edition === 'published' && <p>{t('catalog.publishedHint')}</p>}
       {error && <p role="alert">{t(error)}</p>}
       {(sourceMismatch || (conflicted && !latest)) && (
         <div>
