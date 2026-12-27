@@ -573,7 +573,10 @@ function ParallelPair({
                 Сопоставить места
               </button>
               <span className="parallel-status" role="status">
-                {linkedNow && passed && shared?.gaps.includes(passed.gap) ? (
+                {linkedNow &&
+                positionState !== 'outside' &&
+                passed &&
+                shared?.gaps.includes(passed.gap) ? (
                   <button
                     type="button"
                     className="parallel-gap-jump"
