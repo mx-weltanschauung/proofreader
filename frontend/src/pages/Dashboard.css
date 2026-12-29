@@ -94,12 +94,21 @@
   transform: translateY(0.15rem) rotate(225deg);
 }
 
-/* Крестик тише кнопки: снять строку — действие редкое, продолжить — главное.
-   Размер под палец, а не под значок. */
-.continue-reading-forget {
+/* Оставляем место под крестик, чтобы при раскрытии стрелка осталась под курсором. */
+.continue-reading-item:has(.continue-reading-toggle[aria-expanded='false'])::after {
+  content: '';
+}
+
+.continue-reading-forget,
+.continue-reading-item:has(.continue-reading-toggle[aria-expanded='false'])::after {
   flex: none;
   width: 2rem;
   height: 2rem;
+}
+
+/* Крестик тише кнопки: снять строку — действие редкое, продолжить — главное.
+   Размер под палец, а не под значок. */
+.continue-reading-forget {
   padding: 0;
   border: 0;
   border-radius: 4px;
