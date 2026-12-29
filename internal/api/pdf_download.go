@@ -105,8 +105,11 @@ type pdfFailure struct {
 func (p *pdfRenderer) render(ctx context.Context, b *book.Book) (*pdfFile, pdfFailure) {
 	stage := "prepare"
 	failure := func(status int) (*pdfFile, pdfFailure) {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		switch ctx.Err() {
+		case context.DeadlineExceeded:
 			status = http.StatusGatewayTimeout
+		case context.Canceled:
+			status = http.StatusServiceUnavailable
 		}
 		return nil, pdfFailure{status, stage}
 	}
