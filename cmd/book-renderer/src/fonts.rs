@@ -9,33 +9,50 @@ use ttf_parser::{Face, GlyphId};
 
 use crate::{RenderError, document::Style};
 
-const DATA: [&[u8]; 4] = [
+const FALLBACK: usize = 4;
+const FONT_COUNT: usize = 5;
+
+const DATA: [&[u8]; FONT_COUNT] = [
     include_bytes!("../../../pkg/book/pdf_font/DejaVuSerif.ttf"),
     include_bytes!("../../../pkg/book/pdf_font/DejaVuSerif-Bold.ttf"),
     include_bytes!("../../../pkg/book/pdf_font/DejaVuSerif-Italic.ttf"),
     include_bytes!("../../../pkg/book/pdf_font/DejaVuSerif-BoldItalic.ttf"),
+    include_bytes!("../fonts/DejaVuSans-Digits.ttf"),
 ];
-const POSTSCRIPT: [Name; 4] = [
+const POSTSCRIPT: [Name; FONT_COUNT] = [
     Name(b"DejaVuSerif"),
     Name(b"DejaVuSerif-Bold"),
     Name(b"DejaVuSerif-Italic"),
     Name(b"DejaVuSerif-BoldItalic"),
+    Name(b"DejaVuSans"),
 ];
-pub const RESOURCES: [Name; 4] = [Name(b"F0"), Name(b"F1"), Name(b"F2"), Name(b"F3")];
+pub const RESOURCES: [Name; FONT_COUNT] = [
+    Name(b"F0"),
+    Name(b"F1"),
+    Name(b"F2"),
+    Name(b"F3"),
+    Name(b"F4"),
+];
 
-#[derive(Clone)]
-pub struct FontFaces([Face<'static>; 4]);
+pub struct FontFaces([Face<'static>; FONT_COUNT]);
 
 impl FontFaces {
     pub fn load() -> Result<Self, RenderError> {
         let parse = |i: usize| Face::parse(DATA[i], 0).map_err(|_| RenderError::Internal);
-        Ok(Self([parse(0)?, parse(1)?, parse(2)?, parse(3)?]))
+        Ok(Self([
+            parse(0)?,
+            parse(1)?,
+            parse(2)?,
+            parse(3)?,
+            parse(FALLBACK)?,
+        ]))
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Glyph {
     pub cid: u16,
+    pub face: usize,
     pub width: f32,
 }
 
@@ -45,7 +62,7 @@ struct Font<'a> {
     entries: Vec<(char, u16, f32)>,
 }
 
-pub struct Fonts<'a>([Font<'a>; 4]);
+pub struct Fonts<'a>([Font<'a>; FONT_COUNT]);
 
 impl<'a> Fonts<'a> {
     pub fn new(faces: &'a FontFaces) -> Self {
@@ -57,22 +74,32 @@ impl<'a> Fonts<'a> {
     }
 
     pub fn glyph(&mut self, style: Style, ch: char) -> Result<Glyph, RenderError> {
-        let font = &mut self.0[style as usize];
+        let primary = style as usize;
+        if let Some(glyph) = self.0[primary].by_char.get(&ch) {
+            return Ok(*glyph);
+        }
+        let (index, gid) = if let Some(gid) = self.0[primary].face.glyph_index(ch) {
+            (primary, gid)
+        } else if let Some(gid) = self.0[FALLBACK].face.glyph_index(ch) {
+            (FALLBACK, gid)
+        } else {
+            // The replacement glyph remains visible, and ToUnicode
+            // still carries the original scalar for selection and search.
+            (
+                primary,
+                self.0[primary].face.glyph_index('�').unwrap_or(GlyphId(0)),
+            )
+        };
+        let font = &mut self.0[index];
         if let Some(glyph) = font.by_char.get(&ch) {
             return Ok(*glyph);
         }
-        // Keep the original scalar in ToUnicode even where this face has no
-        // glyph. The embedded font's replacement glyph makes the gap visible.
-        let gid = font
-            .face
-            .glyph_index(ch)
-            .or_else(|| font.face.glyph_index('�'))
-            .unwrap_or(GlyphId(0));
         let width = f32::from(font.face.glyph_hor_advance(gid).unwrap_or(0)) * 1000.0
             / f32::from(font.face.units_per_em());
         let cid = u16::try_from(font.entries.len() + 1).map_err(|_| RenderError::Structure)?;
         let glyph = Glyph {
             cid,
+            face: index,
             width: width / 1000.0,
         };
         font.by_char.insert(ch, glyph);
@@ -80,8 +107,12 @@ impl<'a> Fonts<'a> {
         Ok(glyph)
     }
 
-    pub fn write(&self, pdf: &mut Pdf, ids: &mut Ref) -> Result<[Option<Ref>; 4], RenderError> {
-        let mut resources = [None; 4];
+    pub fn write(
+        &self,
+        pdf: &mut Pdf,
+        ids: &mut Ref,
+    ) -> Result<[Option<Ref>; FONT_COUNT], RenderError> {
+        let mut resources = [None; FONT_COUNT];
         for (i, font) in self.0.iter().enumerate() {
             if font.entries.is_empty() {
                 continue;
@@ -115,7 +146,10 @@ impl<'a> Fonts<'a> {
             let bounds = font.face.global_bounding_box();
             let scale = 1000.0 / f32::from(font.face.units_per_em());
             let units = |value: i16| f32::from(value) * scale;
-            let mut flags = FontFlags::SERIF | FontFlags::SYMBOLIC;
+            let mut flags = FontFlags::SYMBOLIC;
+            if i != FALLBACK {
+                flags |= FontFlags::SERIF;
+            }
             if font.face.is_italic() {
                 flags |= FontFlags::ITALIC;
             }

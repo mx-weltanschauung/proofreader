@@ -91,3 +91,13 @@ fn cancelled_before_layout() {
     let result = render(&doc, &FontFaces::load().unwrap(), &cancel);
     assert!(matches!(result, Err(RenderError::Cancelled)));
 }
+
+#[test]
+fn arabic_indic_digits_use_embedded_fallback() {
+    let mut value = fixture();
+    value["pages"][0]["blocks"][0]["runs"][0]["text"] = json!("Цифры ٠١");
+    let bytes = run(value).unwrap();
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert!(pdf.contains("/BaseFont /DejaVuSans"));
+    assert_eq!(pdf.matches("/ToUnicode").count(), 5);
+}

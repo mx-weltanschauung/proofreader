@@ -2,6 +2,7 @@ FROM rust:1.94-bookworm AS build
 WORKDIR /src
 COPY cmd/book-renderer/Cargo.toml cmd/book-renderer/Cargo.lock cmd/book-renderer/
 COPY cmd/book-renderer/src/ cmd/book-renderer/src/
+COPY cmd/book-renderer/fonts/ cmd/book-renderer/fonts/
 COPY pkg/book/pdf-layout-version.txt pkg/book/
 COPY pkg/book/pdf_font/ pkg/book/pdf_font/
 RUN cargo build --manifest-path cmd/book-renderer/Cargo.toml --release --locked

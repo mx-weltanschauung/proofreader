@@ -271,6 +271,14 @@ func TestPDFRendererSeesOnlyVisibleContent(t *testing.T) {
 		t.Fatal("открытие не изменило выдачу")
 	}
 
+	withdrawn := NewDownloadHandler(downloadCollectionVisibilityFixture(false, true))
+	withdrawn.pdf = pdf
+	privateVars := map[string]string{"slug": "moi", "nickname": testCollectionOwnerClaims.Nickname}
+	if rec := downloadAs(withdrawn.Collection, nil, target, privateVars); rec.Code != 410 ||
+		rec.Header().Get("Cache-Control") != "no-store" || calls.Load() != 3 {
+		t.Fatalf("выгрузка снятой подборки: %d, POST %d", rec.Code, calls.Load())
+	}
+
 	doc := &models.Document{ID: 8, Slug: "draft", AuthorNickname: "reader", OwnerID: ptrInt64(8),
 		Title: "Скрытый черновик", MarkdownContent: "Текст скрытого черновика"}
 	h := newTestDocumentHandler(t, doc)

@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     RenderError, check_cancel,
-    document::{MAX_PDF, MAX_SHEETS, Meta, Style, SupKind},
+    document::{MAX_PDF, MAX_SHEETS, Meta, SupKind},
     fonts::{FontFaces, Fonts, RESOURCES, compress},
 };
 
@@ -141,7 +141,7 @@ impl<'a> Painter<'a> {
         x: f32,
         baseline: f32,
         size: f32,
-        style: Style,
+        face: usize,
         sup: SupKind,
         cid: &[u8],
     ) {
@@ -156,7 +156,7 @@ impl<'a> Painter<'a> {
         self.content
             .begin_text()
             .set_fill_rgb(r, g, b)
-            .set_font(RESOURCES[style as usize], size)
+            .set_font(RESOURCES[face], size)
             .set_text_matrix([1.0, 0.0, 0.0, 1.0, x, SHEET_H - baseline])
             .show(Str(cid))
             .end_text();

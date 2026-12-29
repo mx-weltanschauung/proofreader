@@ -108,7 +108,7 @@ func preparePDF(ctx context.Context, b *Book, keepTargetOrder bool) (*PDFDocumen
 			return nil, err
 		}
 		fragment := page.HTML
-		if fragment == "" {
+		if !page.UseHTML {
 			fragment = renderer.RenderWithNotes("", page.Printed, page.Markdown)
 		}
 		parsed, err := blocksFrom(fragment)
@@ -198,6 +198,7 @@ type pdfPage struct {
 	Printed    int
 	Markdown   string
 	HTML       string
+	UseHTML    bool
 	Source     string
 }
 
@@ -234,6 +235,7 @@ func planPDF(b *Book) pdfPlan {
 				planned := pdfPage{Electronic: page.Electronic, Printed: page.Printed, Markdown: markdown, Source: label}
 				if page.UseHTMLForPDF {
 					planned.HTML = page.HTML
+					planned.UseHTML = true
 				}
 				plan.pages = append(plan.pages, planned)
 			}

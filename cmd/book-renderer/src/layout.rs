@@ -148,7 +148,7 @@ impl<'a> Text<'a> {
                 ch = ' ';
             }
             let glyph = if newline {
-                Glyph { cid: 0, width: 0.0 }
+                Glyph::default()
             } else {
                 fonts.glyph(format.style, ch)?
             };
@@ -243,7 +243,9 @@ impl<'a> Text<'a> {
         let mut cid = Vec::new();
         // One text operation per styled span, with metrics matching the
         // encoded font widths. This also keeps extraction words intact.
-        for span in self.letters[range].chunk_by(|a, b| a.format == b.format) {
+        for span in self.letters[range]
+            .chunk_by(|a, b| a.format == b.format && a.glyph.face == b.glyph.face)
+        {
             let format = span[0].format;
             let size = format.size(self.pt);
             let mut width = 0.0;
@@ -260,7 +262,7 @@ impl<'a> Text<'a> {
                     } else {
                         0.52
                     };
-            painter.text(x, baseline, size, format.style, format.sup, &cid);
+            painter.text(x, baseline, size, span[0].glyph.face, format.sup, &cid);
             if let Some(target) = format.target {
                 painter.link(x, baseline - size, width, size * 1.24, target);
             }

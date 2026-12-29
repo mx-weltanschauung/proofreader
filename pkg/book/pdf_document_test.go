@@ -63,3 +63,19 @@ func TestPreparePDFNoteTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestPreparePDFUsesElectronicHTMLAndKeepsUnknownFormula(t *testing.T) {
+	b := &Book{Sections: []Section{{Blocks: []Block{{Pages: []Page{{
+		Electronic: true, UseHTMLForPDF: true,
+		HTML:        `<p>Формула <span class="math">\(\special{a}\)</span></p>`,
+		RawMarkdown: "Другой текст",
+	}}}}}}}
+	doc, err := PreparePDF(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := doc.Pages[0].Blocks[0].Runs
+	if len(runs) != 2 || runs[1].Text != `\speciala` {
+		t.Fatalf("формула в блоках: %#v", runs)
+	}
+}
