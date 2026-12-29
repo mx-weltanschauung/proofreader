@@ -67,7 +67,7 @@ const ACTIVE: ActiveClosure[] = [
   },
   {
     kind: 'chapter',
-    scope: 'scans',
+    scope: 'full',
     entity_id: 9,
     title: 'Подглава',
     work_id: 7,
@@ -161,11 +161,11 @@ describe('ClosuresAdmin', () => {
     expect(history).toHaveBeenCalled();
   });
 
-  it('открывает сканы главы по адресу её работы', async () => {
+  it('открывает главу по адресу её работы', async () => {
     vi.spyOn(closuresApi, 'active')
       .mockReturnValueOnce(ok([ACTIVE[1]]))
       .mockReturnValue(ok([]));
-    const open = vi.spyOn(chaptersApi, 'setScansHidden').mockReturnValue(ok({} as never));
+    const open = vi.spyOn(chaptersApi, 'setClosed').mockReturnValue(ok({} as never));
     vi.spyOn(window, 'prompt').mockReturnValue('причина открытия');
     renderPage();
     await screen.findByText('Подглава');
@@ -227,7 +227,7 @@ describe('ClosuresAdmin', () => {
     const first = deferred<AxiosResponse<never>>();
     const second = deferred<AxiosResponse<never>>();
     vi.spyOn(worksApi, 'setClosed').mockReturnValue(first.promise);
-    vi.spyOn(chaptersApi, 'setScansHidden').mockReturnValue(second.promise);
+    vi.spyOn(chaptersApi, 'setClosed').mockReturnValue(second.promise);
     vi.spyOn(window, 'prompt').mockReturnValue('основание');
     renderPage();
     await screen.findByText('письмо издателя');

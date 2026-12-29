@@ -52,9 +52,10 @@ func (h *CacheHandler) PurgeChapter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	removed, err := h.cache.Delete(pagecache.Key{
-		WorkID: chapter.WorkID,
-		Start:  chapter.StartPage,
-		End:    chapter.EndPage,
+		VisibilityVersion: chapter.PageVisibilityVersion,
+		WorkID:            chapter.WorkID,
+		Start:             chapter.StartPage,
+		End:               chapter.EndPage,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось сбросить кэш главы")

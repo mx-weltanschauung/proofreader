@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,7 +37,7 @@ func (r *OPDSRepository) VolumeStamps(ctx context.Context, workIDs []int64) (map
 	rows, err := r.pool.Query(ctx, `
 		SELECT work_id, max(updated_at), min(page_number), max(page_number), count(*)
 		FROM pages pg
-		WHERE work_id = ANY($1) AND `+pageOpenSQL+`
+		WHERE work_id = ANY($1) AND pg.work_id NOT IN (SELECT id FROM closed_works)
 		GROUP BY work_id`, workIDs)
 	if err != nil {
 		return nil, fmt.Errorf("метки томов: %w", err)
@@ -66,7 +65,7 @@ func (r *OPDSRepository) ChapterStamps(ctx context.Context, workID int64) (map[i
 		FROM chapters c
 		LEFT JOIN pages p
 		  ON p.work_id = c.work_id AND p.page_number BETWEEN c.start_page AND c.end_page
-		 AND `+strings.ReplaceAll(pageOpenSQL, "pg.", "p.")+`
+		 AND p.work_id NOT IN (SELECT id FROM closed_works)
 		WHERE c.work_id = $1
 		GROUP BY c.id`, workID)
 	if err != nil {

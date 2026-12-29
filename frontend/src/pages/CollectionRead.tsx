@@ -3,7 +3,7 @@ import type { CollectionTocNode } from '../types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { collectionsApi } from '../services/api';
-import type { ChapterPage, Collection, CollectionEntry } from '../types';
+import type { ChapterPage, PageSpan, Collection, CollectionEntry } from '../types';
 import { MeetingQuestions } from '../components/MeetingQuestions';
 import { ReadingSurface } from '../components/ReadingSurface';
 import { ReadingProgressBar } from '../components/ProgressTicks';
@@ -35,6 +35,7 @@ export const CollectionRead: React.FC = () => {
   const [collection, setCollection] = useState<Collection | null>(null);
   const [pagesWithHtml, setPagesWithHtml] = useState<ChapterPage[]>([]);
   const [footnotesHtml, setFootnotesHtml] = useState('');
+  const [hiddenSpans, setHiddenSpans] = useState<PageSpan[]>([]);
   // Какой записи принадлежат лежащие в состоянии полосы. Сам :itemId для
   // этого не годится: он меняется в тот же миг, что и адрес, а полосы
   // приезжают сетевым ответом кругом позже.
@@ -71,6 +72,7 @@ export const CollectionRead: React.FC = () => {
         if (!active) return;
         setCollection(collectionResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
+        setHiddenSpans(pagesResponse.data?.hidden_spans ?? []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setLoadedItemId(Number(itemId));
       } catch (err: unknown) {
@@ -232,6 +234,7 @@ export const CollectionRead: React.FC = () => {
       <ReadingProgressBar percent={progress} />
       <ReadingSurface
         pages={pagesWithHtml}
+        hiddenSpans={hiddenSpans}
         footnotesHtml={footnotesHtml}
         // page_offset нулевой намеренно: печатные номера уже посчитаны
         // сервером и лежат в source — второе применение смещения сдвинуло бы

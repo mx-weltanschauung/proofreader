@@ -97,7 +97,7 @@ func (r *TranslationRepository) DeleteAlignment(ctx context.Context, id, alignme
 func (r *TranslationRepository) PageNumbers(ctx context.Context, id int64, staff bool) ([]models.TranslationPageInfo, error) {
 	rows, err := r.pool.Query(ctx, `SELECT p.page_number, tp.reviewed,
 		$2 AND tp.source_markdown IS DISTINCT FROM p.content_markdown, $2 AND tp.manual
-		FROM translation_pages tp JOIN pages p ON p.id = tp.page_id
+		FROM translation_pages tp JOIN all_pages p ON p.id = tp.page_id
 		WHERE tp.translation_id = $1 AND `+translationPageVisibleSQL+` ORDER BY p.page_number`, id, staff)
 	if err != nil {
 		return nil, err
@@ -129,9 +129,13 @@ func (r *TranslationRepository) SavePage(ctx context.Context, t models.Translati
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var address int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM page_keys WHERE id = $1 AND work_id = $2 FOR SHARE`,
+		pageID, t.SourceWorkID).Scan(&address); err != nil {
+		return err
+	}
 	var source string
-	err = tx.QueryRow(ctx, `SELECT COALESCE(content_markdown, '') FROM pages WHERE id = $1 AND work_id = $2 FOR SHARE`,
-		pageID, t.SourceWorkID).Scan(&source)
+	err = tx.QueryRow(ctx, `SELECT COALESCE(content_markdown, '') FROM all_pages WHERE id = $1`, address).Scan(&source)
 	if err != nil {
 		return err
 	}
@@ -215,5 +219,5 @@ const (
 	alignmentSourceTo         = `COALESCE(s.end_page, a.source_to)`
 	alignmentTargetFrom       = `COALESCE(t.start_page, a.target_from)`
 	alignmentTargetTo         = `COALESCE(t.end_page, a.target_to)`
-	translationPageVisibleSQL = `($2 OR tp.reviewed)`
+	translationPageVisibleSQL = `($2 OR (tp.reviewed AND NOT p.hidden))`
 )

@@ -89,14 +89,14 @@ func (h *PageHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	whole, spans, err := scanAccess(ctx, h.scans, workID)
+	whole, err := scanAccess(ctx, h.scans, workID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось проверить доступ к сканам")
 		return
 	}
 	responses := make([]pageResponse, len(pages))
 	for i, p := range pages {
-		responses[i] = newPageResponse(ctx, p, h.store, h.presignTTL, whole || inSpans(spans, p.PageNumber))
+		responses[i] = newPageResponse(ctx, p, h.store, h.presignTTL, whole)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(responses)
@@ -197,13 +197,12 @@ func (h *PageHandler) GetByNumber(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PageHandler) writePage(w http.ResponseWriter, r *http.Request, page *models.Page) {
-	whole, spans, err := scanAccess(r.Context(), h.scans, page.WorkID)
+	whole, err := scanAccess(r.Context(), h.scans, page.WorkID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось проверить доступ к сканам")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(newPageResponse(r.Context(), page, h.store, h.presignTTL, whole || inSpans(spans, page.PageNumber)))
+	writeJSON(w, newPageResponse(r.Context(), page, h.store, h.presignTTL, whole))
 }
 
 // Update updates a page and creates a version

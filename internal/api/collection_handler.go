@@ -895,33 +895,9 @@ func (h *CollectionHandler) ItemPages(w http.ResponseWriter, r *http.Request) {
 	// Ключ — сам диапазон полос (work_id, start, end), не элемент и не
 	// подборка: глава и элемент подборки, накрывающие один диапазон,
 	// обязаны читать один и тот же файл.
-	key := pagecache.Key{WorkID: *item.WorkID, Start: start, End: end}
-	// Диапазон с закрытыми полосами — мимо кэша для любого зрителя, как у
-	// главы: файл общий с главой того же диапазона.
-	cache := h.cache
-	hasClosed, err := rangeHasClosed(ctx, h.pageStore, *item.WorkID, start, end)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось собрать страницы")
-		return
-	}
-	if hasClosed {
-		cache = nil
-	}
-	refs := h.crossReferences.published(w, r, *item.WorkID, start, end)
-	if len(refs) > 0 {
-		cache = nil
-	}
-	cache.Serve(w, r, key, func() (any, error) {
-		pages, err := h.pageStore.GetPageRange(ctx, *item.WorkID, start, end)
-		if err != nil {
-			return nil, err
-		}
-		pageHTML, notes := renderPageRange(h.renderer, pages, refs)
-		return ChapterPagesResponse{
-			Pages:         chapterPagesFromRange(pages, pageHTML, nil),
-			FootnotesHTML: markdown.RenderNotes(notes),
-		}, nil
-	})
+	key := pagecache.Key{WorkID: *item.WorkID, Start: start, End: end, VisibilityVersion: -1}
+	refs := h.crossReferences.published(w, r, key.WorkID, key.Start, key.End)
+	servePageRange(w, r, h.cache, h.pageStore, h.renderer, key, refs, nil)
 }
 
 // resolveItemPageRange отдаёт внутренние (не печатные) границы элемента —
@@ -957,6 +933,12 @@ func (h *CollectionHandler) resolveItemPageRange(
 	}
 	if start, end, ok := topLevelPageRange(chapters, *item.WorkID); ok {
 		return start, end, true, nil
+	}
+
+	if view, ok := h.pageStore.(*ViewPages); ok {
+		if repo, ok := view.pages.(*repository.PageRepository); ok {
+			return repo.PageAddressRange(ctx, *item.WorkID)
+		}
 	}
 
 	pageMap, err := h.pageStore.ListPageMap(ctx, *item.WorkID)

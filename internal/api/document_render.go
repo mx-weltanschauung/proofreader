@@ -499,7 +499,7 @@ func cutTouchesClosed(ctx context.Context, spans ClosedSpansStore, workID int64,
 		return true
 	}
 	for _, p := range pages {
-		if inSpans(closed, p.PageNumber) {
+		if p.Hidden || inSpans(closed, p.PageNumber) {
 			return true
 		}
 	}

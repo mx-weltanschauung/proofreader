@@ -24,9 +24,6 @@ type ClosedWriter interface {
 	SetJournalClosed(ctx context.Context, id int64, closed bool, actor models.ClosureActor, reason string) ([]int64, error)
 	SetChapterClosed(ctx context.Context, id int64, closed bool, actor models.ClosureActor, reason string) ([]int64, error)
 	SetWorkScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error)
-	SetEditionScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error)
-	SetJournalScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error)
-	SetChapterScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error)
 }
 
 // ClosedChapterSource — главы для проверки принадлежности и плана закрытия.
@@ -49,6 +46,7 @@ type ClosureLog interface {
 // же сбрасывает кэши.
 type ClosedHandler struct {
 	store ClosedWriter
+	pages pageVisibilityStore
 	cache *ServingCache
 	// chapters — главы работы для проверки принадлежности и плана закрытия;
 	// log — журнал закрытий. Подключаются WithChapters/WithLog.
@@ -105,6 +103,14 @@ func requireAdminToHideScans(w http.ResponseWriter, r *http.Request, hidden bool
 	return reason, true
 }
 
+func rejectLegacyScanFields(w http.ResponseWriter, hidden bool, reason string) bool {
+	if !hidden && reason == "" {
+		return false
+	}
+	writeError(w, http.StatusBadRequest, "Скрытие сканов задаётся в карточке работы")
+	return true
+}
+
 // closureActor — кто пишет в журнал закрытий: учётная запись из JWT. Подпись —
 // email сотрудника, у читателя — ник; без claims — «неизвестно», чтобы строка
 // журнала не осталась безымянной.
@@ -143,11 +149,11 @@ func (h *ClosedHandler) Journal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ClosedHandler) Chapter(w http.ResponseWriter, r *http.Request) {
-	h.chapter(w, r, false)
+	h.chapter(w, r)
 }
 
 func (h *ClosedHandler) ChapterScans(w http.ResponseWriter, r *http.Request) {
-	h.chapter(w, r, true)
+	writeError(w, http.StatusGone, "Управление сканами перенесено в карточку работы")
 }
 
 func (h *ClosedHandler) WorkScans(w http.ResponseWriter, r *http.Request) {
@@ -155,21 +161,21 @@ func (h *ClosedHandler) WorkScans(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ClosedHandler) EditionScans(w http.ResponseWriter, r *http.Request) {
-	h.setScans(w, r, h.store.SetEditionScansHidden)
+	writeError(w, http.StatusGone, "Управление сканами перенесено в карточку работы")
 }
 
 func (h *ClosedHandler) JournalScans(w http.ResponseWriter, r *http.Request) {
-	h.setScans(w, r, h.store.SetJournalScansHidden)
+	writeError(w, http.StatusGone, "Управление сканами перенесено в карточку работы")
 }
 
-func (h *ClosedHandler) chapter(w http.ResponseWriter, r *http.Request, scans bool) {
+func (h *ClosedHandler) chapter(w http.ResponseWriter, r *http.Request) {
 	workID, err := strconv.ParseInt(mux.Vars(r)["workId"], 10, 64)
 	if err != nil || workID <= 0 {
 		writeError(w, http.StatusBadRequest, "Неверный номер")
 		return
 	}
 	// Причина и тело проверяются раньше похода в базу.
-	id, body, ok := parseVisibilityRequest(w, r, scans)
+	id, body, ok := parseClosedRequest(w, r)
 	if !ok {
 		return
 	}
@@ -182,11 +188,7 @@ func (h *ClosedHandler) chapter(w http.ResponseWriter, r *http.Request, scans bo
 		writeError(w, http.StatusNotFound, "Не найдено")
 		return
 	}
-	if scans {
-		h.writeScans(w, r, id, body, h.store.SetChapterScansHidden)
-	} else {
-		h.write(w, r, id, body, h.store.SetChapterClosed)
-	}
+	h.write(w, r, id, body, h.store.SetChapterClosed)
 }
 
 // parseClosedRequest разбирает номер и тело запроса; пустая (в том числе
@@ -197,7 +199,11 @@ func parseClosedRequest(w http.ResponseWriter, r *http.Request) (int64, closedBo
 
 func parseVisibilityRequest(w http.ResponseWriter, r *http.Request, scans bool) (int64, closedBody, bool) {
 	var body closedBody
-	id, err := strconv.ParseInt(mux.Vars(r)["id"], 10, 64)
+	rawID := mux.Vars(r)["id"]
+	if rawID == "" {
+		rawID = mux.Vars(r)["pageId"]
+	}
+	id, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil || id <= 0 {
 		writeError(w, http.StatusBadRequest, "Неверный номер")
 		return 0, body, false

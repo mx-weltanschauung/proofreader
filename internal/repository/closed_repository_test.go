@@ -56,10 +56,6 @@ func TestListActiveClosuresDirectFlags(t *testing.T) {
 			return err
 		}},
 		{"chapter", func() error { _, err := closed.SetChapterClosed(ctx, root.ID, true, actor, "глава"); return err }},
-		{"chapter scans", func() error {
-			_, err := closed.SetChapterScansHidden(ctx, root.ID, true, actor, "сканы главы")
-			return err
-		}},
 		{"child chapter", func() error {
 			_, err := closed.SetChapterClosed(ctx, childChapter.ID, true, actor, "подглава")
 			return err
@@ -81,8 +77,8 @@ func TestListActiveClosuresDirectFlags(t *testing.T) {
 	for _, row := range rows {
 		byKey[fmt.Sprintf("%s:%d:%s", row.Kind, row.EntityID, row.Scope)] = row
 	}
-	if len(rows) != 8 || len(byKey) != 8 {
-		t.Fatalf("ожидали 8 собственных ограничений, получили %+v", rows)
+	if len(rows) != 7 || len(byKey) != 7 {
+		t.Fatalf("ожидали 7 собственных ограничений, получили %+v", rows)
 	}
 	if _, ok := byKey[fmt.Sprintf("work:%d:full", childWork.ID)]; ok {
 		t.Fatal("унаследованная работа попала в список")
@@ -1328,7 +1324,7 @@ func TestConceptAddressIntoClosedPageHidden(t *testing.T) {
 	}
 }
 
-// pageOpenSQL (диапазоны int8multirange) обязан задавать то же множество
+// Фильтры работы и страницы в поиске должны задавать то же множество
 // закрытых полос, что представление closed_pages: вложенные главы под
 // закрытым родителем (в том числе потомок вне диапазона родителя),
 // перекрывающиеся и смыкающиеся диапазоны с общей граничной полосой,
@@ -1382,7 +1378,7 @@ func TestPageOpenSQLMatchesClosedPages(t *testing.T) {
 		return out
 	}
 	want := ids(`SELECT id FROM closed_pages`)
-	got := ids(`SELECT pg.id FROM pages pg WHERE NOT ` + pageOpenSQL)
+	got := ids(`SELECT pg.id FROM all_pages pg WHERE pg.hidden OR NOT ` + pageWorkOpenSQL)
 	if len(want) == 0 || len(got) != len(want) {
 		t.Fatalf("закрытых полос: фрагмент %d, closed_pages %d", len(got), len(want))
 	}

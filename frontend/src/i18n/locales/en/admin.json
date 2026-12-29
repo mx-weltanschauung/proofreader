@@ -217,6 +217,7 @@
   "closures.reasonPrompt": "Reason for lifting the restriction (required): the correspondence, sender, and subject",
   "closures.journalFailed": "Could not load the restriction log",
   "closures.activeFailed": "Could not load active restrictions",
+  "closures.kind.page": "page",
   "closures.kind.chapter": "chapter",
   "closures.kind.journal": "journal",
   "closures.kind.edition": "collected edition",

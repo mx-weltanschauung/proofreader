@@ -88,6 +88,33 @@ func (h *WorkHandler) originalHidden(r *http.Request) func(workID int64) bool {
 	return func(workID int64) bool { return closedIDs[workID] || scanIDs[workID] }
 }
 
+func (h *WorkHandler) originalHiddenFor(r *http.Request, works []*models.Work) func(int64) bool {
+	batch, ok := h.closedChapters.(interface {
+		WorksWithClosedChaptersIn(context.Context, []int64) (map[int64]bool, error)
+	})
+	if !ok {
+		return h.originalHidden(r)
+	}
+	ctx := r.Context()
+	ids := make([]int64, 0, len(works))
+	restricted := make(map[int64]bool)
+	for _, work := range works {
+		ids = append(ids, work.ID)
+		restricted[work.ID] = work.ScansHidden && !scanAdministrator(ctx)
+	}
+	if !staffContext(ctx) {
+		closed, err := batch.WorksWithClosedChaptersIn(ctx, ids)
+		if err != nil {
+			log.Printf("работы с закрытыми главами: %v", err)
+			return func(int64) bool { return true }
+		}
+		for id := range closed {
+			restricted[id] = true
+		}
+	}
+	return func(id int64) bool { return restricted[id] }
+}
+
 // workResponseFor — ответ работы с оригиналом, если зрителю его можно. Без
 // оригинала снят и ключ хранилища (file_path): файл не выдаётся ни ссылкой,
 // ни адресом в бакете.
@@ -350,14 +377,12 @@ func (h *WorkHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := context.Background()
+	ctx := r.Context()
 	work, err := h.workRepo.GetByID(ctx, id)
 	if err != nil {
 		http.Error(w, "Work not found", http.StatusNotFound)
 		return
 	}
-	hidden := h.originalHidden(r)
-	resp := h.workResponseFor(r, work, hidden)
 	// Служебные работы (передние листы) не показываются в каталоге, поэтому
 	// единственный путь к ним для человека — карточка их тома. Ошибка выборки
 	// не роняет карточку тома, но и молчать о ней нельзя: без записи в лог
@@ -368,6 +393,9 @@ func (h *WorkHandler) Get(w http.ResponseWriter, r *http.Request) {
 		log.Printf("work %d: failed to list child works: %v", id, err)
 	}
 	staff := isStaffRequest(r)
+	works := append([]*models.Work{work}, kids...)
+	hidden := h.originalHiddenFor(r, works)
+	resp := h.workResponseFor(r, work, hidden)
 	for _, kid := range kids {
 		// Закрытая служебная работа не-сотруднику не перечисляется.
 		if kid.ClosedBy != "" && !staff {
@@ -806,7 +834,7 @@ func (h *WorkHandler) CreatePages(w http.ResponseWriter, r *http.Request) {
 
 	// Повторный вызов для уже созданного тома может обновлять его сканы.
 	// Старые ключи и привязки к другим страницам PDF должны сохраниться.
-	existing, err := h.pageRepo.GetPagesByNumbers(ctx, workID, pagesToCreate)
+	existing, err := h.pageRepo.GetPagesByNumbers(repository.WithHiddenPages(ctx), workID, pagesToCreate)
 	if err != nil {
 		http.Error(w, "Failed to get existing pages", http.StatusInternalServerError)
 		return

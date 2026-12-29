@@ -174,6 +174,11 @@ export function readSelection(
   const range = selection.getRangeAt(0);
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
   if (fullyInsideExcluded(range)) return null;
+  if (
+    Array.from(root.querySelectorAll('.reading-gap')).some((notice) => range.intersectsNode(notice))
+  ) {
+    return null;
+  }
 
   const startPage = pageOfNode(range.startContainer);
   if (startPage === null) return null;

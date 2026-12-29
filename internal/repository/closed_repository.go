@@ -56,7 +56,7 @@ const closedByCase = `CASE
 	    ELSE ''
 	END`
 
-const scansHiddenByCase = `work_scans_hidden_by(works.id)`
+const scansHiddenByCase = `CASE WHEN works.scans_hidden THEN 'work' ELSE '' END`
 
 var (
 	closedByJoinsW = strings.ReplaceAll(closedByJoins, "works.", "w.")
@@ -91,28 +91,7 @@ func (r *ClosedRepository) ScansHiddenBy(ctx context.Context, workID int64) (str
 // WorksWithHiddenScans — работы с ограничением на любом уровне, включая
 // диапазон главы: оригинал такой работы раскрывает закрытые изображения.
 func (r *ClosedRepository) WorksWithHiddenScans(ctx context.Context) (map[int64]bool, error) {
-	return r.idSet(ctx, `SELECT id FROM scans_hidden_works
-		UNION SELECT work_id FROM scans_hidden_chapters`)
-}
-
-// ScansHiddenSpans — диапазоны глав, чьи сканы скрыты по своему признаку
-// либо по признаку предка-главы.
-func (r *ClosedRepository) ScansHiddenSpans(ctx context.Context, workID int64) ([]models.PageSpan, error) {
-	rows, err := r.pool.Query(ctx,
-		`SELECT start_page, end_page FROM scans_hidden_chapters WHERE work_id=$1 ORDER BY start_page, end_page`, workID)
-	if err != nil {
-		return nil, fmt.Errorf("scans hidden spans: %w", err)
-	}
-	defer rows.Close()
-	spans := []models.PageSpan{}
-	for rows.Next() {
-		var span models.PageSpan
-		if err := rows.Scan(&span.Start, &span.End); err != nil {
-			return nil, err
-		}
-		spans = append(spans, span)
-	}
-	return spans, rows.Err()
+	return r.idSet(ctx, `SELECT id FROM works WHERE scans_hidden`)
 }
 
 // ClosedIDs — все работы, закрытые действующе (любой из четырёх причин).
@@ -133,6 +112,22 @@ func (r *ClosedRepository) WorksWithClosedChapters(ctx context.Context) (map[int
 
 // AllClosedChapterIDs — все главы, закрытые действующе, по всем работам: для
 // событий, чьи цели разбросаны по томам.
+func (r *ClosedRepository) WorksWithClosedChaptersIn(ctx context.Context, workIDs []int64) (map[int64]bool, error) {
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT work_id FROM closed_chapters WHERE work_id = ANY($1)`, workIDs)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
 func (r *ClosedRepository) AllClosedChapterIDs(ctx context.Context) (map[int64]bool, error) {
 	return r.idSet(ctx, `SELECT id FROM closed_chapters`)
 }
@@ -186,40 +181,24 @@ func (r *ClosedRepository) SetJournalClosed(ctx context.Context, id int64, close
 		`SELECT work_id FROM journal_issues WHERE journal_id = $1 ORDER BY work_id`, id, closed, actor, reason)
 }
 
-// SetChapterClosed — то же для главы: возвращает работу главы (закрытость
-// потомков и полос выводится представлениями, других работ она не задевает).
+// chapterSubtreeWorkIDs includes the work of every descendant. Older chapter
+// records can have a parent in a different work.
+const chapterSubtreeWorkIDs = `WITH RECURSIVE subtree AS (
+	SELECT id, work_id FROM chapters WHERE id = $1
+	UNION
+	SELECT c.id, c.work_id FROM chapters c JOIN subtree s ON c.parent_id = s.id
+)
+SELECT DISTINCT work_id FROM subtree`
+
+// SetChapterClosed returns the works whose chapter visibility may have changed.
 func (r *ClosedRepository) SetChapterClosed(ctx context.Context, id int64, closed bool, actor models.ClosureActor, reason string) ([]int64, error) {
 	return r.set(ctx, ClosureChapter, `UPDATE chapters SET closed = $2 WHERE id = $1 RETURNING title`,
-		`SELECT work_id FROM chapters WHERE id = $1`, id, closed, actor, reason)
+		chapterSubtreeWorkIDs+` ORDER BY work_id`, id, closed, actor, reason)
 }
 
 func (r *ClosedRepository) SetWorkScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error) {
 	return r.setScope(ctx, ClosureWork, "scans", `UPDATE works SET scans_hidden = $2 WHERE id = $1 RETURNING title`,
-		`WITH RECURSIVE affected AS (
-			SELECT id FROM works WHERE id = $1
-			UNION SELECT w.id FROM works w JOIN affected a ON w.parent_work_id = a.id
-		) SELECT id FROM affected ORDER BY id`, id, hidden, actor, reason)
-}
-
-func (r *ClosedRepository) SetEditionScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error) {
-	return r.setScope(ctx, ClosureEdition, "scans", `UPDATE editions SET scans_hidden = $2 WHERE id = $1 RETURNING title`,
-		`WITH RECURSIVE affected AS (
-			SELECT id FROM works WHERE edition_id = $1
-			UNION SELECT w.id FROM works w JOIN affected a ON w.parent_work_id = a.id
-		) SELECT id FROM affected ORDER BY id`, id, hidden, actor, reason)
-}
-
-func (r *ClosedRepository) SetJournalScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error) {
-	return r.setScope(ctx, ClosureJournal, "scans", `UPDATE journals SET scans_hidden = $2 WHERE id = $1 RETURNING title`,
-		`WITH RECURSIVE affected AS (
-			SELECT work_id AS id FROM journal_issues WHERE journal_id = $1
-			UNION SELECT w.id FROM works w JOIN affected a ON w.parent_work_id = a.id
-		) SELECT id FROM affected ORDER BY id`, id, hidden, actor, reason)
-}
-
-func (r *ClosedRepository) SetChapterScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error) {
-	return r.setScope(ctx, ClosureChapter, "scans", `UPDATE chapters SET scans_hidden = $2 WHERE id = $1 RETURNING title`,
-		`SELECT work_id FROM chapters WHERE id = $1`, id, hidden, actor, reason)
+		`SELECT id FROM works WHERE id = $1`, id, hidden, actor, reason)
 }
 
 // set пишет признак, строку журнала и собирает затронутые работы одной
@@ -240,6 +219,12 @@ func (r *ClosedRepository) setScope(ctx context.Context, kind, scope, update, af
 	defer func() { _ = tx.Rollback(ctx) }()
 	if scope == "scans" {
 		if err := lockScanStructure(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	if kind == ClosureChapter && scope == "full" {
+		if _, err := tx.Exec(ctx, `SELECT id FROM works WHERE id IN (`+chapterSubtreeWorkIDs+`)
+			ORDER BY id FOR NO KEY UPDATE`, id); err != nil {
 			return nil, err
 		}
 	}
@@ -308,24 +293,38 @@ func (r *ClosedRepository) ClosedSpans(ctx context.Context, workID int64) ([]mod
 	return spans[workID], nil
 }
 
+func (r *ClosedRepository) ClosedSpansIn(ctx context.Context, workID int64, start, end int) ([]models.PageSpan, error) {
+	spans, err := r.closedSpans(ctx, []int64{workID}, start, end)
+	return spans[workID], err
+}
+
 func (r *ClosedRepository) ClosedSpansMany(ctx context.Context, ids []int64) (map[int64][]models.PageSpan, error) {
+	return r.closedSpans(ctx, ids, -2147483648, 2147483647)
+}
+
+func (r *ClosedRepository) closedSpans(ctx context.Context, ids []int64, start, end int) (map[int64][]models.PageSpan, error) {
 	spans := make(map[int64][]models.PageSpan)
 	if len(ids) == 0 {
 		return spans, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT work_id, start_page, end_page FROM closed_chapters
-		WHERE work_id = ANY($1::bigint[]) ORDER BY work_id, start_page, end_page`, ids)
+	rows, err := r.pool.Query(ctx, `SELECT work_id, page_number FROM hidden_pages
+		WHERE work_id = ANY($1::bigint[]) AND page_number BETWEEN $2 AND $3 ORDER BY work_id, page_number`, ids, start, end)
 	if err != nil {
 		return nil, fmt.Errorf("closed spans: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var s models.PageSpan
-		if err := rows.Scan(&id, &s.Start, &s.End); err != nil {
+		var number int
+		if err := rows.Scan(&id, &number); err != nil {
 			return nil, err
 		}
-		spans[id] = append(spans[id], s)
+		ranges := spans[id]
+		if last := len(ranges) - 1; last >= 0 && ranges[last].End+1 == number {
+			ranges[last].End = number
+		} else {
+			spans[id] = append(ranges, models.PageSpan{Start: number, End: number})
+		}
 	}
 	return spans, rows.Err()
 }
@@ -349,26 +348,6 @@ func (r *ClosedRepository) ClosedChapterIDs(ctx context.Context, workID int64) (
 	return ids, rows.Err()
 }
 
-func (r *ClosedRepository) ScansHiddenChapterIDs(ctx context.Context, workID int64) (map[int64]bool, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id FROM scans_hidden_chapters WHERE work_id = $1`, workID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	ids := map[int64]bool{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids[id] = true
-	}
-	return ids, rows.Err()
-}
-
-// ClosuresGeneration — поколение закрытий: наибольший номер строки журнала
-// (0 — журнал пуст). Сдвигается любым закрытием и открытием; краулерская
-// половина подмешивает его в ETag (seo.Source.Closures).
 func (r *ClosedRepository) ClosuresGeneration(ctx context.Context) (int64, error) {
 	var gen int64
 	if err := r.pool.QueryRow(ctx, `SELECT coalesce(max(id), 0) FROM closures`).Scan(&gen); err != nil {
@@ -425,9 +404,7 @@ func (r *ClosedRepository) ListActiveClosures(ctx context.Context, limit, offset
 	const query = `WITH work_flags AS (
 		SELECT w.id, w.title, w.closed, w.scans_hidden,
 			(coalesce(p.closed, false) OR coalesce(pe.closed, false)
-			 OR coalesce(e.closed, false) OR coalesce(j.closed, false)) AS inherited_full,
-			(coalesce(work_scans_hidden_by(w.parent_work_id), '') <> ''
-			 OR coalesce(e.scans_hidden, false) OR coalesce(j.scans_hidden, false)) AS inherited_scans
+			 OR coalesce(e.closed, false) OR coalesce(j.closed, false)) AS inherited_full
 		FROM works w
 		LEFT JOIN works p ON p.id = w.parent_work_id
 		LEFT JOIN editions pe ON pe.id = p.edition_id
@@ -436,51 +413,46 @@ func (r *ClosedRepository) ListActiveClosures(ctx context.Context, limit, offset
 		LEFT JOIN journals j ON j.id = ji.journal_id
 		WHERE w.closed OR w.scans_hidden
 	), chapter_flags AS (
-		SELECT c.id, c.work_id, c.title, c.closed, c.scans_hidden,
-			(coalesce(a.closed, false) OR coalesce(work_closed_by(c.work_id), '') <> '') AS inherited_full,
-			(coalesce(a.scans_hidden, false) OR coalesce(work_scans_hidden_by(c.work_id), '') <> '') AS inherited_scans
+		SELECT c.id, c.work_id, c.title, c.closed,
+			(coalesce(a.closed, false) OR coalesce(work_closed_by(c.work_id), '') <> '') AS inherited_full
 		FROM chapters c
 		LEFT JOIN LATERAL (
 			WITH RECURSIVE ancestors AS (
-				SELECT p.id, p.parent_id, p.closed, p.scans_hidden
+				SELECT p.id, p.parent_id, p.closed
 				FROM chapters p WHERE p.id = c.parent_id AND p.id <> c.id
 				UNION
-				SELECT p.id, p.parent_id, p.closed, p.scans_hidden
+				SELECT p.id, p.parent_id, p.closed
 				FROM chapters p JOIN ancestors a ON p.id = a.parent_id
 				WHERE p.id <> c.id
 			)
-			SELECT bool_or(closed) AS closed, bool_or(scans_hidden) AS scans_hidden FROM ancestors
+			SELECT bool_or(closed) AS closed FROM ancestors
 		) a ON true
-		WHERE c.closed OR c.scans_hidden
+		WHERE c.closed
 	), flags AS (
 		SELECT 'work' AS kind, 'full' AS scope, id AS entity_id, title,
 			NULL::bigint AS work_id, NULL::text AS slug, inherited_full AS inherited
 		FROM work_flags WHERE closed
 		UNION ALL
-		SELECT 'work', 'scans', id, title, NULL::bigint, NULL::text, inherited_scans
+		SELECT 'work', 'scans', id, title, NULL::bigint, NULL::text, false
 		FROM work_flags WHERE scans_hidden
 		UNION ALL
 		SELECT 'edition', 'full', id, title, NULL::bigint, NULL::text, false
 		FROM editions WHERE closed
 		UNION ALL
-		SELECT 'edition', 'scans', id, title, NULL::bigint, NULL::text, false
-		FROM editions WHERE scans_hidden
-		UNION ALL
 		SELECT 'journal', 'full', id, title, NULL::bigint, slug, false
 		FROM journals WHERE closed
-		UNION ALL
-		SELECT 'journal', 'scans', id, title, NULL::bigint, slug, false
-		FROM journals WHERE scans_hidden
 		UNION ALL
 		SELECT 'chapter', 'full', id, title, work_id, NULL::text, inherited_full
 		FROM chapter_flags WHERE closed
 		UNION ALL
-		SELECT 'chapter', 'scans', id, title, work_id, NULL::text, inherited_scans
-		FROM chapter_flags WHERE scans_hidden
+		SELECT 'page', 'full', k.id, 'Страница ' || k.page_number, k.work_id, NULL::text,
+			EXISTS (SELECT 1 FROM closed_chapters cc WHERE cc.work_id = k.work_id
+				AND k.page_number BETWEEN cc.start_page AND cc.end_page)
+		FROM hidden_pages k WHERE ` + pageManualRestriction + `
 	)
 	SELECT f.kind, f.scope, f.entity_id, f.title, f.work_id, f.slug,
-		a.created_at, coalesce(a.reason, ''), coalesce(a.actor_name, ''), f.inherited
-	FROM flags f
+		a.created_at, coalesce(a.reason, ''), coalesce(a.actor_name, ''), f.inherited, k.page_number
+	FROM flags f LEFT JOIN page_keys k ON f.kind = 'page' AND k.id = f.entity_id
 	LEFT JOIN LATERAL (
 		SELECT created_at, reason, actor_name FROM closures
 		WHERE entity_kind = f.kind AND entity_id = f.entity_id
@@ -498,7 +470,7 @@ func (r *ClosedRepository) ListActiveClosures(ctx context.Context, limit, offset
 	for rows.Next() {
 		var c models.ActiveClosure
 		if err := rows.Scan(&c.Kind, &c.Scope, &c.EntityID, &c.Title, &c.WorkID,
-			&c.Slug, &c.At, &c.Reason, &c.ActorName, &c.Inherited); err != nil {
+			&c.Slug, &c.At, &c.Reason, &c.ActorName, &c.Inherited, &c.PageNumber); err != nil {
 			return nil, fmt.Errorf("scan active closure: %w", err)
 		}
 		out = append(out, c)

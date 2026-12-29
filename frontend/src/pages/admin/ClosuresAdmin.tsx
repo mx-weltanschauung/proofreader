@@ -1,15 +1,25 @@
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { chaptersApi, closuresApi, editionsApi, journalsApi, worksApi } from '../../services/api';
+import {
+  chaptersApi,
+  closuresApi,
+  editionsApi,
+  journalsApi,
+  pagesApi,
+  worksApi,
+} from '../../services/api';
 import type { ActiveClosure, ClosureEntry } from '../../types';
 import { apiErrorMessage } from '../../utils/apiError';
-import { chapterPath, editionPath, journalPath, workPath } from '../../utils/paths';
+import { chapterPath, editionPath, journalPath, pagePath, workPath } from '../../utils/paths';
 import './ClosuresAdmin.css';
 
 const PAGE = 100;
 
 function entityHref(row: ClosureEntry | ActiveClosure): string | null {
+  if ('page_number' in row && row.kind === 'page' && row.work_id && row.page_number) {
+    return pagePath({ id: row.work_id }, row.page_number);
+  }
   if (row.kind === 'work') return workPath({ id: row.entity_id });
   if (row.kind === 'edition') return editionPath({ id: row.entity_id });
   if ('slug' in row && row.kind === 'journal' && row.slug) return journalPath({ slug: row.slug });
@@ -30,17 +40,21 @@ function displayDate(at: string | null, format: Intl.DateTimeFormat): string {
 }
 
 async function openClosure(row: ActiveClosure, reason: string): Promise<void> {
-  const closed = false;
+  if (row.kind === 'page' && row.work_id !== null) {
+    await pagesApi.setClosed(row.work_id, row.entity_id, false, reason);
+    return;
+  }
   if (row.kind === 'chapter') {
     if (row.work_id === null) throw new Error('Missing volume for chapter');
-    if (row.scope === 'scans')
-      await chaptersApi.setScansHidden(row.work_id, row.entity_id, closed, reason);
-    else await chaptersApi.setClosed(row.work_id, row.entity_id, closed, reason);
+    await chaptersApi.setClosed(row.work_id, row.entity_id, false, reason);
+    return;
+  }
+  if (row.kind === 'work' && row.scope === 'scans') {
+    await worksApi.setScansHidden(row.entity_id, false, reason);
     return;
   }
   const api = row.kind === 'work' ? worksApi : row.kind === 'edition' ? editionsApi : journalsApi;
-  if (row.scope === 'scans') await api.setScansHidden(row.entity_id, closed, reason);
-  else await api.setClosed(row.entity_id, closed, reason);
+  await api.setClosed(row.entity_id, false, reason);
 }
 
 export const ClosuresAdmin: React.FC = () => {

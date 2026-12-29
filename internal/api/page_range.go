@@ -54,5 +54,10 @@ func (h *ChapterHandler) ReadPageRange(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	refs := h.crossReferences.published(w, r, workID, int(from), int(to))
-	writeJSONStatus(w, http.StatusOK, h.renderChapterPages(pages, refs, mark))
+	spans, err := hiddenSpansIn(ctx, h.pageRepo, workID, int(from), int(to))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось собрать страницы")
+		return
+	}
+	writeJSONStatus(w, http.StatusOK, renderChapterPages(h.renderer, pages, refs, mark, spans))
 }

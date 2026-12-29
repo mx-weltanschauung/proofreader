@@ -4,7 +4,7 @@ import { i18n as interfaceI18n } from '../i18n';
 import { ReadingModeControls } from './ReadingModeControls';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { ChapterPage } from '../types';
+import type { ChapterPage, PageSpan } from '../types';
 import 'katex/dist/katex.min.css';
 import './ReadingSurface.css';
 import { useNoteXrefs } from '../hooks/useNoteXrefs';
@@ -15,6 +15,7 @@ import { useVisiblePage } from '../hooks/useVisiblePage';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
 import { useKatex } from '../hooks/useKatex';
+import { PagesWithGaps } from './PagesWithGaps';
 import { ClosedPageNote } from './ClosedPageNote';
 import { NoteScans, type NoteScanWork } from './NoteScans';
 import { usePageSeams, useSeamLanguage } from '../hooks/usePageSeams';
@@ -53,6 +54,7 @@ export interface ReadingWork {
 
 export interface ReadingSurfaceProps {
   pages: ChapterPage[];
+  hiddenSpans?: PageSpan[];
   footnotesHtml: string;
   /** Работа-источник: нужна для печатных колонцифр и указателя примечаний. */
   work: ReadingWork;
@@ -157,6 +159,7 @@ export interface ReadingSurfaceProps {
  */
 export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   pages,
+  hiddenSpans,
   footnotesHtml,
   work,
   noteScanWork = work,
@@ -304,10 +307,15 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   const quotePageNumber = quoteReady ? anchorPage : undefined;
   const hasQuoteAddress =
     anchorPage !== undefined && (!!quote.start || quote.cutHash !== undefined);
+  const hiddenQuote =
+    hasQuoteAddress &&
+    hiddenSpans?.some(
+      ({ start, end }) => end >= anchorPage && start <= (quote.endPage ?? anchorPage),
+    );
   useHashAnchor(pages, !quoteReady || hasQuoteAddress);
   const quoteMatch = useQuoteHighlight(
     contentRef,
-    quote,
+    hiddenQuote ? EMPTY_QUOTE : quote,
     quotePageNumber,
     [pages, footnotesHtml],
     `${key}:${pathname}${hash}`,
@@ -341,11 +349,11 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   const stitched = useMemo(
     () =>
       stitchPages(
-        pages.map(({ page_number, html, blank, closed_chapter, paragraph_start }) => ({
+        pages.map(({ page_number, html, blank, closed_chapter, paragraph_start, hidden }) => ({
           pageNumber: page_number,
           html,
           blank,
-          closed: Boolean(closed_chapter),
+          closed: Boolean(closed_chapter || hidden),
           paragraphStart: work.electronic ? 'new_paragraph' : paragraph_start,
         })),
         { href: pageHref, label: pageLabel, text: pageNumberText },
@@ -475,7 +483,13 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
 
         {nav}
 
-        <QuoteNotice match={quoteMatch} />
+        {hiddenQuote ? (
+          <div className="quote-notice quote-notice-miss" role="status">
+            {t('reading.hiddenQuote')}
+          </div>
+        ) : (
+          <QuoteNotice match={quoteMatch} />
+        )}
 
         {/* Слой полей стоит вплотную перед колонкой: на широком окне карточки
             висят в нём на высоте своих цитат, на узком уходят под абзацы. */}
@@ -501,61 +515,72 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
           dir={textLanguage === 'ru' ? undefined : 'auto'}
         >
           {pages.length === 0 ? (
-            <div className="empty-state">{emptyState ?? <p>{t('reading.empty')}</p>}</div>
+            <div className="empty-state">
+              {hiddenSpans?.length ? (
+                <p>{t('reading.allChapterPagesHidden')}</p>
+              ) : (
+                (emptyState ?? <p>{t('reading.empty')}</p>)
+              )}
+            </div>
           ) : (
-            pages.map((page, i) => {
-              const { html, seamed } = stitched[i];
-              const sectionTitle = work.electronic
-                ? (sectionTitleFor ?? citation?.sectionTitleFor)?.(page.page_number)
-                : undefined;
-              // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
-              // маркер уже стоят на шве.
-              if (seamed && html === '') return null;
-              return (
-                <div
-                  key={page.page_number}
-                  // У склеенной полосы якорь на шве — второй такой же id в
-                  // документе увёл бы прокрутку оглавления на абзац ниже
-                  // настоящего начала страницы.
-                  id={seamed ? undefined : pageAnchorId(page.page_number)}
-                  className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
-                  // data-page ставится и на склеенной секции: её остаток
-                  // текста принадлежит этой же полосе, а id у неё уже занят
-                  // швом. По этому атрибуту выделение цитаты узнаёт полосу —
-                  // то же, что уже делает шов.
-                  data-page={page.page_number}
-                  tabIndex={-1}
-                >
-                  {/* A blank page renders nothing, which makes its section a
+            <PagesWithGaps
+              pages={pages}
+              spans={hiddenSpans}
+              label={pageNumberText}
+              renderPage={(page, i) => {
+                const { html, seamed } = stitched[i];
+                const sectionTitle = work.electronic
+                  ? (sectionTitleFor ?? citation?.sectionTitleFor)?.(page.page_number)
+                  : undefined;
+                // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
+                // маркер уже стоят на шве.
+                if (seamed && html === '') return null;
+                return (
+                  <div
+                    key={page.page_number}
+                    // У склеенной полосы якорь на шве — второй такой же id в
+                    // документе увёл бы прокрутку оглавления на абзац ниже
+                    // настоящего начала страницы.
+                    id={seamed ? undefined : pageAnchorId(page.page_number)}
+                    className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
+                    // data-page ставится и на склеенной секции: её остаток
+                    // текста принадлежит этой же полосе, а id у неё уже занят
+                    // швом. По этому атрибуту выделение цитаты узнаёт полосу —
+                    // то же, что уже делает шов.
+                    data-page={page.page_number}
+                    tabIndex={-1}
+                  >
+                    {/* A blank page renders nothing, which makes its section a
                     self-collapsing box: zero height, margins collapsed away,
                     top edge coinciding with the next section's. Its marker
                     would land exactly on top of the next page's number, so
                     blank pages go unnumbered rather than move the text. */}
-                  {sectionTitle && sectionTitle !== headingTitle && <h2>{sectionTitle}</h2>}
-                  {!work.electronic && !seamed && !page.blank && (
-                    // Не <Link>: маркер — метка места, а не переход. Настоящая
-                    // ссылка с адресом нужна ради контекстного меню
-                    // («копировать адрес ссылки») и модификаторов — их
-                    // обычный клик и пропускает, см. isPlainClick.
-                    <a
-                      href={pageHref(page.page_number)}
-                      className="page-marker"
-                      aria-label={pageLabel(page.page_number)}
-                      lang={i18n.language}
-                      onClick={(event) => {
-                        if (!isPlainClick(event)) return;
-                        event.preventDefault();
-                        markPlace(pageHref(page.page_number));
-                      }}
-                    >
-                      {pageNumberText(page.page_number)}
-                    </a>
-                  )}
-                  <ClosedPageNote chapter={page.closed_chapter} />
-                  <div className="page-html-content" dangerouslySetInnerHTML={{ __html: html }} />
-                </div>
-              );
-            })
+                    {sectionTitle && sectionTitle !== headingTitle && <h2>{sectionTitle}</h2>}
+                    {!work.electronic && !seamed && !page.blank && (
+                      // Не <Link>: маркер — метка места, а не переход. Настоящая
+                      // ссылка с адресом нужна ради контекстного меню
+                      // («копировать адрес ссылки») и модификаторов — их
+                      // обычный клик и пропускает, см. isPlainClick.
+                      <a
+                        href={pageHref(page.page_number)}
+                        className="page-marker"
+                        aria-label={pageLabel(page.page_number)}
+                        lang={i18n.language}
+                        onClick={(event) => {
+                          if (!isPlainClick(event)) return;
+                          event.preventDefault();
+                          markPlace(pageHref(page.page_number));
+                        }}
+                      >
+                        {pageNumberText(page.page_number)}
+                      </a>
+                    )}
+                    <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
+                    <div className="page-html-content" dangerouslySetInnerHTML={{ __html: html }} />
+                  </div>
+                );
+              }}
+            />
           )}
         </div>
 

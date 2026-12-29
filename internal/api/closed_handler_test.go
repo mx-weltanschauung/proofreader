@@ -220,6 +220,9 @@ func TestScansHiddenRoutesAdminOnlyAndReason(t *testing.T) {
 		}{{"", 401}, {readerToken(t), 403}, {editorToken(t), 403}, {adminToken(t), 200}} {
 			before := w.calls
 			req := httptest.NewRequest(http.MethodPut, path, bytes.NewBufferString(`{"scans_hidden":true,"reason":"письмо"}`))
+			if c.want == http.StatusOK && path != paths[0] {
+				c.want = http.StatusGone
+			}
 			if c.token != "" {
 				req.Header.Set("Authorization", "Bearer "+c.token)
 			}
@@ -282,7 +285,7 @@ func TestCreateScansHiddenRequiresAdmin(t *testing.T) {
 		editionRec := httptest.NewRecorder()
 		NewEditionHandler(editionStore).Create(editionRec,
 			asRole(journalRequest(http.MethodPost, "/api/editions", `{"title":"С","slug":"s","scans_hidden":true}`, nil), role))
-		if editionRec.Code != want || (editionStore.created != nil && !editionStore.created.ScansHidden) {
+		if editionRec.Code != http.StatusBadRequest || (editionStore.created != nil && !editionStore.created.ScansHidden) {
 			t.Errorf("edition role=%s: code=%d created=%+v", role, editionRec.Code, editionStore.created)
 		}
 
@@ -290,7 +293,7 @@ func TestCreateScansHiddenRequiresAdmin(t *testing.T) {
 		journalRec := httptest.NewRecorder()
 		NewJournalHandler(journalStore).Create(journalRec,
 			asRole(journalRequest(http.MethodPost, "/api/journals", `{"title":"Ж","slug":"j","scans_hidden":true}`, nil), role))
-		if journalRec.Code != want || (journalStore.journal != nil && !journalStore.journal.ScansHidden) {
+		if journalRec.Code != http.StatusBadRequest || (journalStore.journal != nil && !journalStore.journal.ScansHidden) {
 			t.Errorf("journal role=%s: code=%d created=%+v", role, journalRec.Code, journalStore.journal)
 		}
 
@@ -309,7 +312,7 @@ func TestCreateScansHiddenRequiresAdmin(t *testing.T) {
 		chapterReq := journalRequest(http.MethodPost, "/api/works/7/chapters",
 			`{"title":"Г","type":"chapter","start_page":1,"end_page":2,"scans_hidden":true}`, map[string]string{"workId": "7"})
 		NewChapterHandler(chapterStore, nil, nil, nil).Create(chapterRec, asRole(chapterReq, role))
-		if chapterRec.Code != want || (created != nil && !created.ScansHidden) {
+		if chapterRec.Code != http.StatusBadRequest || (created != nil && !created.ScansHidden) {
 			t.Errorf("chapter role=%s: code=%d created=%+v", role, chapterRec.Code, created)
 		}
 	}

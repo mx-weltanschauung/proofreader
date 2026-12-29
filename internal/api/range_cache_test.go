@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -71,8 +72,17 @@ func TestListPagesMissFillsCache(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("код %d, ожидался 200", rec.Code)
 	}
-	if _, _, ok := store.Open(pagecache.Key{WorkID: 47, Start: 1, End: 2}); !ok {
-		t.Error("после промаха файл в кэше не появился")
+	stored, _, ok := store.Open(pagecache.Key{WorkID: 47, Start: 1, End: 2})
+	if !ok {
+		t.Fatal("после промаха файл в кэше не появился")
+	}
+	defer stored.Close()
+	compressed, err := io.ReadAll(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(compressed, rec.Body.Bytes()) {
+		t.Fatal("первый ответ должен совпадать со сжатым файлом кэша")
 	}
 }
 
@@ -374,7 +384,7 @@ func TestChapterPagesFullRouterServesCachedBytesUnchanged(t *testing.T) {
 	warmReq := httptest.NewRequest(http.MethodGet, "/api/works/47/chapters/5/pages", nil)
 	mr.ServeHTTP(httptest.NewRecorder(), warmReq)
 
-	cachedPath := filepath.Join(dir, "w47", "1-2.json.gz")
+	cachedPath := filepath.Join(dir, "w47", "1-2-v0.json.gz")
 	want, err := os.ReadFile(cachedPath)
 	if err != nil {
 		t.Fatalf("файл кэша %s не появился: %v", cachedPath, err)

@@ -76,7 +76,7 @@ func TestReadLaterShelfAcrossSessions(t *testing.T) {
 		t.Fatalf("unexpected shelf: %+v", got)
 	}
 
-	if _, err := pool.Exec(context.Background(), "UPDATE chapters SET scans_hidden=true WHERE id=$1", f.ch.article); err != nil {
+	if _, err := pool.Exec(context.Background(), "UPDATE works SET scans_hidden=true WHERE id=(SELECT work_id FROM chapters WHERE id=$1)", f.ch.article); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(f.readerTok); len(got) != 3 {

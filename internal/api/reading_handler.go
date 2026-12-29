@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"proofreader/internal/models"
+	"proofreader/internal/repository"
 	"proofreader/pkg/markdown"
 )
 
@@ -24,6 +26,7 @@ const (
 // текст, свои сноски и один бит «рисовать ли маркер номера». На томе в 742
 // страницы полная модель страницы стоила бы мегабайты.
 type ReadingPage struct {
+	Hidden         bool                  `json:"hidden,omitempty"`
 	PageNumber     int                   `json:"page_number"`
 	HTML           string                `json:"html"`
 	NotesHTML      string                `json:"notes_html"`
@@ -37,7 +40,8 @@ type ReadingPage struct {
 // ReadingWindowResponse — окно страниц работы и указание, откуда брать
 // следующее.
 type ReadingWindowResponse struct {
-	Pages []ReadingPage `json:"pages"`
+	HiddenSpans []models.PageSpan `json:"hidden_spans"`
+	Pages       []ReadingPage     `json:"pages"`
 	// Номер первой страницы следующего окна; nil — работа кончилась.
 	NextFrom   *int `json:"next_from"`
 	TotalPages int  `json:"total_pages"`
@@ -91,6 +95,16 @@ func readingIntParam(r *http.Request, name string, fallback, min, max int) int {
 	return value
 }
 
+func readingLastPage(ctx context.Context, pages PageStore, workID int64) (int, error) {
+	if view, ok := pages.(*ViewPages); ok {
+		if repo, ok := view.pages.(*repository.PageRepository); ok {
+			_, last, _, err := repo.PageAddressRange(ctx, workID)
+			return last, err
+		}
+	}
+	return pages.MaxPageNumber(ctx, workID)
+}
+
 // Window returns a run of rendered pages starting at ?from=, and where the
 // next run starts. With ?before= it returns up to count preceding page
 // numbers, keeping any gaps and leaving next_from empty.
@@ -108,7 +122,7 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	total, err := h.pageRepo.MaxPageNumber(ctx, workID)
+	total, err := readingLastPage(ctx, h.pageRepo, workID)
 	if err != nil {
 		http.Error(w, "Failed to retrieve work length", http.StatusInternalServerError)
 		return
@@ -122,7 +136,12 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	end := from + count
+	hidden, err := hiddenSpansOf(ctx, h.pageRepo, workID)
+	if err != nil {
+		http.Error(w, "Failed to retrieve pages", http.StatusInternalServerError)
+		return
+	}
+	end := min(from+count, total)
 	if before > 0 {
 		// Для входа в абзац нужен точный диапазон: ни разведчика, ни
 		// добора за закрытой главой. ViewPages сохраняет пропуски.
@@ -130,11 +149,6 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 	} else {
 		// Разведчик за окном сообщает, откуда грузить дальше.
 		// Закрытые полосы в прямом потоке не расходуют размер окна.
-		hidden, err := hiddenSpansOf(ctx, h.pageRepo, workID)
-		if err != nil {
-			http.Error(w, "Failed to retrieve pages", http.StatusInternalServerError)
-			return
-		}
 		if len(hidden) > 0 {
 			end = visibleWindowEnd(from, count+1, total, hidden)
 		}
@@ -150,6 +164,7 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 		next := pages[count].PageNumber
 		nextFrom = &next
 		pages = pages[:count]
+		end = next - 1
 	}
 
 	// Сотруднику — пометка закрытой главы на её полосах.
@@ -184,6 +199,7 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 		// от чего не зависит.
 		html, notes := renderPageRange(h.renderer, []*models.Page{page}, refs)
 		result[i] = ReadingPage{
+			Hidden:         page.Hidden,
 			PageNumber:     page.PageNumber,
 			ParagraphStart: page.ParagraphStart,
 			HTML:           html[0],
@@ -196,9 +212,10 @@ func (h *ReadingHandler) Window(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := ReadingWindowResponse{
-		Pages:      result,
-		NextFrom:   nextFrom,
-		TotalPages: total,
+		HiddenSpans: clipHiddenSpans(hidden, from, end),
+		Pages:       result,
+		NextFrom:    nextFrom,
+		TotalPages:  total,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

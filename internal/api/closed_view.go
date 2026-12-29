@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"proofreader/internal/models"
+	"proofreader/internal/repository"
 )
 
 // Обёртки чтения полос и глав по зрителю. Закрытая полоса — та, что попадает
@@ -27,7 +28,7 @@ import (
 // Тексты отказов — те же, что у репозиториев: обработчики переводят их в 404
 // прежними ветками, и закрытое неотличимо от несуществующего.
 var (
-	errHiddenPage    = errors.New("page not found")
+	errHiddenPage    = repository.ErrPageNotFound
 	errHiddenChapter = errors.New("chapter not found")
 )
 
@@ -102,6 +103,18 @@ func (v *ViewPages) HasClosedIn(ctx context.Context, workID int64, start, end in
 	return spansOverlap(spans, start, end), nil
 }
 
+func (v *ViewPages) repositoryContext(ctx context.Context) context.Context {
+	if staffContext(ctx) {
+		return repository.WithHiddenPages(ctx)
+	}
+	return ctx
+}
+
+func (v *ViewPages) storedVisibility() bool {
+	_, ok := v.pages.(*repository.PageRepository)
+	return ok
+}
+
 func (v *ViewPages) filter(ctx context.Context, workID int64, pages []*models.Page) ([]*models.Page, error) {
 	spans, err := v.HiddenSpans(ctx, workID)
 	if err != nil {
@@ -135,7 +148,10 @@ func (v *ViewPages) one(ctx context.Context, page *models.Page) (*models.Page, e
 }
 
 func (v *ViewPages) GetByID(ctx context.Context, id int64) (*models.Page, error) {
-	page, err := v.pages.GetByID(ctx, id)
+	page, err := v.pages.GetByID(v.repositoryContext(ctx), id)
+	if v.storedVisibility() {
+		return page, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +159,10 @@ func (v *ViewPages) GetByID(ctx context.Context, id int64) (*models.Page, error)
 }
 
 func (v *ViewPages) GetByWorkAndPageNumber(ctx context.Context, workID int64, pageNumber int) (*models.Page, error) {
-	page, err := v.pages.GetByWorkAndPageNumber(ctx, workID, pageNumber)
+	page, err := v.pages.GetByWorkAndPageNumber(v.repositoryContext(ctx), workID, pageNumber)
+	if v.storedVisibility() {
+		return page, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +170,10 @@ func (v *ViewPages) GetByWorkAndPageNumber(ctx context.Context, workID int64, pa
 }
 
 func (v *ViewPages) GetPageRange(ctx context.Context, workID int64, startPage, endPage int) ([]*models.Page, error) {
-	pages, err := v.pages.GetPageRange(ctx, workID, startPage, endPage)
+	pages, err := v.pages.GetPageRange(v.repositoryContext(ctx), workID, startPage, endPage)
+	if v.storedVisibility() {
+		return pages, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +181,10 @@ func (v *ViewPages) GetPageRange(ctx context.Context, workID int64, startPage, e
 }
 
 func (v *ViewPages) GetPagesByNumbers(ctx context.Context, workID int64, numbers []int) ([]*models.Page, error) {
-	pages, err := v.pages.GetPagesByNumbers(ctx, workID, numbers)
+	pages, err := v.pages.GetPagesByNumbers(v.repositoryContext(ctx), workID, numbers)
+	if v.storedVisibility() {
+		return pages, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +192,10 @@ func (v *ViewPages) GetPagesByNumbers(ctx context.Context, workID int64, numbers
 }
 
 func (v *ViewPages) ListByWork(ctx context.Context, workID int64) ([]*models.Page, error) {
-	pages, err := v.pages.ListByWork(ctx, workID)
+	pages, err := v.pages.ListByWork(v.repositoryContext(ctx), workID)
+	if v.storedVisibility() {
+		return pages, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +203,10 @@ func (v *ViewPages) ListByWork(ctx context.Context, workID int64) ([]*models.Pag
 }
 
 func (v *ViewPages) ListPageMap(ctx context.Context, workID int64) ([]models.PageMapEntry, error) {
-	entries, err := v.pages.ListPageMap(ctx, workID)
+	entries, err := v.pages.ListPageMap(v.repositoryContext(ctx), workID)
+	if v.storedVisibility() {
+		return entries, err
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +230,10 @@ func (v *ViewPages) ListPageMap(ctx context.Context, workID int64) ([]models.Pag
 // своей длины. Нумерация в базе сплошная, поэтому шаг на полосу перед
 // закрытым диапазоном и есть последняя видимая.
 func (v *ViewPages) MaxPageNumber(ctx context.Context, workID int64) (int, error) {
-	n, err := v.pages.MaxPageNumber(ctx, workID)
+	n, err := v.pages.MaxPageNumber(v.repositoryContext(ctx), workID)
+	if v.storedVisibility() {
+		return n, err
+	}
 	if err != nil || n == 0 {
 		return n, err
 	}
@@ -350,6 +384,15 @@ func (v *ViewChapters) FindByPage(ctx context.Context, workID int64, pageNumber 
 	if chapterIsClosed(c) {
 		return nil, nil
 	}
+	if scoped, ok := v.closed.(interface {
+		ClosedSpansIn(context.Context, int64, int, int) ([]models.PageSpan, error)
+	}); ok {
+		spans, err := scoped.ClosedSpansIn(ctx, workID, pageNumber, pageNumber)
+		if len(spans) > 0 || err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
 	if v.closed != nil {
 		spans, err := v.closed.ClosedSpans(ctx, workID)
 		if err != nil {
@@ -444,15 +487,50 @@ func hiddenSpansOf(ctx context.Context, pages PageStore, workID int64) ([]models
 	return cr.HiddenSpans(ctx, workID)
 }
 
+func hiddenSpansIn(ctx context.Context, pages PageStore, workID int64, first, last int) ([]models.PageSpan, error) {
+	if staffContext(ctx) {
+		return []models.PageSpan{}, nil
+	}
+	if v, ok := pages.(*ViewPages); ok {
+		if store, ok := v.closed.(interface {
+			ClosedSpansIn(context.Context, int64, int, int) ([]models.PageSpan, error)
+		}); ok {
+			spans, err := store.ClosedSpansIn(ctx, workID, first, last)
+			if spans == nil {
+				spans = []models.PageSpan{}
+			}
+			return spans, err
+		}
+	}
+	hidden, err := hiddenSpansOf(ctx, pages, workID)
+	return clipHiddenSpans(hidden, first, last), err
+}
+
+func clipHiddenSpans(hidden []models.PageSpan, first, last int) []models.PageSpan {
+	spans := []models.PageSpan{}
+	for _, span := range hidden {
+		start, end := max(first, span.Start), min(last, span.End)
+		if start <= end {
+			spans = append(spans, models.PageSpan{Start: start, End: end})
+		}
+	}
+	return spans
+}
+
 // visibleWindowEnd — номер, на котором диапазон от from набирает want
 // номеров вне hidden (или total, если раньше кончается том).
 func visibleWindowEnd(from, want, total int, hidden []models.PageSpan) int {
-	n := from - 1
-	for want > 0 && n < total {
-		n++
-		if !inSpans(hidden, n) {
-			want--
+	next := from
+	for _, span := range hidden {
+		if span.End < next {
+			continue
 		}
+		before := max(0, span.Start-next)
+		if before >= want {
+			break
+		}
+		want -= before
+		next = span.End + 1
 	}
-	return n
+	return min(total, next+want-1)
 }

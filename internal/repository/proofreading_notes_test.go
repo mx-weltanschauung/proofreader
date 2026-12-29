@@ -195,7 +195,7 @@ func TestProofreadingNotesAPIAndDownload(t *testing.T) {
 	contains(workArchive["proofreading-notes.md"], "Открыта", true)
 	contains(workArchive["proofreading-notes.md"], personalText, false)
 
-	if _, err := pool.Exec(ctx, "DELETE FROM pages WHERE id = $1", firstPage); err != nil {
+	if _, err := pool.Exec(ctx, "DELETE FROM page_keys WHERE id = $1", firstPage); err != nil {
 		t.Fatal(err)
 	}
 	addPage(2)

@@ -40,11 +40,12 @@ type ArticleCredit struct {
 
 // Journal — журнал («Под знаменем марксизма»).
 type Journal struct {
-	ID          int64  `json:"id"`
-	Slug        string `json:"slug"`
-	Title       string `json:"title"`
-	Subtitle    string `json:"subtitle"`
-	Description string `json:"description"`
+	LegacyScanReview bool   `json:"legacy_scan_review,omitempty"`
+	ID               int64  `json:"id"`
+	Slug             string `json:"slug"`
+	Title            string `json:"title"`
+	Subtitle         string `json:"subtitle"`
+	Description      string `json:"description"`
 	// Closed — журнал закрыт: его номера видят только сотрудники. Общий
 	// Update колонку не пишет, меняет её ClosedRepository.SetJournalClosed.
 	Closed            bool      `json:"closed"`

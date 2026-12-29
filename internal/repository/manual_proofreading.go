@@ -369,6 +369,12 @@ func lockManualPage(ctx context.Context, tx pgx.Tx, id int64) (manualPage, error
 	var p manualPage
 	// После ожидания блокировки отдельный запрос увидит и полосу, и
 	// снимок, созданный редактором в той же транзакции.
+	if err := lockPageWork(ctx, tx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return p, ErrManualNotFound
+		}
+		return p, err
+	}
 	var lockedID int64
 	err := tx.QueryRow(ctx, `SELECT id FROM pages WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&lockedID)
 	if err == nil {

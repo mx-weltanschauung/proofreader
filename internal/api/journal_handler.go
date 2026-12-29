@@ -125,14 +125,10 @@ func (h *JournalHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	scanReason, ok := requireAdminToHideScans(w, r, req.ScansHidden, req.ScansHiddenReason)
-	if !ok {
+	if rejectLegacyScanFields(w, req.ScansHidden, req.ScansHiddenReason) {
 		return
 	}
-	if !req.Closed {
-		closeReason = scanReason
-	}
-	j := &models.Journal{ID: req.ID, Slug: req.Slug, Title: req.Title, Subtitle: req.Subtitle, Description: req.Description, Closed: req.Closed, ScansHidden: req.ScansHidden, ScanClosureReason: scanReason}
+	j := &models.Journal{ID: req.ID, Slug: req.Slug, Title: req.Title, Subtitle: req.Subtitle, Description: req.Description, Closed: req.Closed}
 	if err := h.store.Create(r.Context(), j, closureActor(r), closeReason); err != nil {
 		h.writeStoreError(w, err, "Не удалось завести журнал")
 		return
@@ -163,7 +159,7 @@ func (h *JournalHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, err, "Не удалось сохранить журнал")
 		return
 	}
-	j := &models.Journal{ID: id, Slug: req.Slug, Title: req.Title, Subtitle: req.Subtitle, Description: req.Description, Closed: stored.Closed, ScansHidden: stored.ScansHidden}
+	j := &models.Journal{ID: id, Slug: req.Slug, Title: req.Title, Subtitle: req.Subtitle, Description: req.Description, Closed: stored.Closed, LegacyScanReview: stored.LegacyScanReview}
 	if err := h.store.Update(r.Context(), j); err != nil {
 		h.writeStoreError(w, err, "Не удалось сохранить журнал")
 		return
@@ -235,9 +231,6 @@ func (h *JournalHandler) CreateIssue(w http.ResponseWriter, r *http.Request) {
 	scanReason, ok := requireAdminToHideScans(w, r, req.ScansHidden, req.ScansHiddenReason)
 	if !ok {
 		return
-	}
-	if !req.Closed {
-		closeReason = scanReason
 	}
 	j, err := h.store.GetByID(r.Context(), journalID)
 	if err != nil {

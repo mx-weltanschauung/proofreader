@@ -22,7 +22,7 @@ describe('ScansHiddenToggle', () => {
 
   it('доступен только администратору', () => {
     asRole('editor');
-    render(<ScansHiddenToggle kind="work" hidden={false} onToggle={vi.fn()} />);
+    render(<ScansHiddenToggle hidden={false} onToggle={vi.fn()} />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -30,37 +30,16 @@ describe('ScansHiddenToggle', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.spyOn(window, 'prompt').mockReturnValue('  письмо  ');
     const onToggle = vi.fn().mockResolvedValue(undefined);
-    render(<ScansHiddenToggle kind="work" hidden={false} onToggle={onToggle} />);
+    render(<ScansHiddenToggle hidden={false} onToggle={onToggle} />);
     await userEvent.click(screen.getByRole('button', { name: 'Скрыть сканы' }));
     expect(confirm.mock.calls[0][0]).toMatch(/выданные ссылки|скачанные файлы/i);
     expect(onToggle).toHaveBeenCalledWith(true, 'письмо');
   });
 
-  it('не отправляет действие без причины', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    vi.spyOn(window, 'prompt').mockReturnValue('  ');
-    const onToggle = vi.fn();
-    render(<ScansHiddenToggle kind="chapter" hidden={false} onToggle={onToggle} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Скрыть сканы' }));
-    expect(onToggle).not.toHaveBeenCalled();
-  });
-
-  it('при наследовании показывает источник и запрещает открытие здесь', () => {
-    render(<ScansHiddenToggle kind="work" hidden hiddenBy="edition" onToggle={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Открыть сканы' })).toBeDisabled();
-    expect(screen.getByText(/издания/)).toBeInTheDocument();
-  });
-
-  it('главе объясняет скрытие сканов всего тома', () => {
-    render(<ScansHiddenToggle kind="chapter" hidden={false} hiddenBy="work" onToggle={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Открыть сканы' })).toBeDisabled();
-    expect(screen.getByText(/у тома/)).toBeInTheDocument();
-  });
-
-  it('даёт снять собственный флаг главы при одновременно скрытом томе', async () => {
+  it('возвращает сканы работы после подтверждения причины', async () => {
     vi.spyOn(window, 'prompt').mockReturnValue('открыть свой флаг');
     const onToggle = vi.fn().mockResolvedValue(undefined);
-    render(<ScansHiddenToggle kind="chapter" hidden hiddenBy="chapter" onToggle={onToggle} />);
+    render(<ScansHiddenToggle hidden onToggle={onToggle} />);
     await userEvent.click(screen.getByRole('button', { name: 'Открыть сканы' }));
     expect(onToggle).toHaveBeenCalledWith(false, 'открыть свой флаг');
   });

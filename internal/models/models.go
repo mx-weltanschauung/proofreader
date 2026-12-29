@@ -257,6 +257,8 @@ type EventOrganizationSummary struct {
 
 // Page represents a page of a work
 type Page struct {
+	ManuallyHidden  bool           `json:"manually_hidden,omitempty"`
+	Hidden          bool           `json:"hidden,omitempty"`
 	ID              int64          `json:"id" db:"id"`
 	WorkID          int64          `json:"work_id" db:"work_id"`
 	PageNumber      int            `json:"page_number" db:"page_number"`
@@ -307,10 +309,13 @@ type PageVersion struct {
 
 // Chapter represents a chapter or part of a work
 type Chapter struct {
-	ID       int64  `json:"id" db:"id"`
-	WorkID   int64  `json:"work_id" db:"work_id"`
-	ParentID *int64 `json:"parent_id,omitempty" db:"parent_id"`
-	Title    string `json:"title" db:"title"`
+	PageVisibilityVersion int64  `json:"-"`
+	FirstVisiblePage      *int   `json:"first_visible_page"`
+	VisiblePageCount      int    `json:"visible_page_count"`
+	ID                    int64  `json:"id" db:"id"`
+	WorkID                int64  `json:"work_id" db:"work_id"`
+	ParentID              *int64 `json:"parent_id,omitempty" db:"parent_id"`
+	Title                 string `json:"title" db:"title"`
 	// Slug — хвост адреса главы; пуст у главы-нумератора («2», «II»).
 	// Ключом не является, считается на чтении из заголовка.
 	Slug        string `json:"slug" db:"-"`
@@ -376,16 +381,17 @@ type Closure struct {
 // ActiveClosure — собственное действующее ограничение объекта; сведения о
 // последнем закрытии могут отсутствовать, если признак был записан вне журнала.
 type ActiveClosure struct {
-	Kind      string     `json:"kind"`
-	Scope     string     `json:"scope"`
-	EntityID  int64      `json:"entity_id"`
-	Title     string     `json:"title"`
-	WorkID    *int64     `json:"work_id"`
-	Slug      *string    `json:"slug"`
-	At        *time.Time `json:"at"`
-	Reason    string     `json:"reason"`
-	ActorName string     `json:"actor_name"`
-	Inherited bool       `json:"inherited"`
+	PageNumber *int       `json:"page_number,omitempty"`
+	Kind       string     `json:"kind"`
+	Scope      string     `json:"scope"`
+	EntityID   int64      `json:"entity_id"`
+	Title      string     `json:"title"`
+	WorkID     *int64     `json:"work_id"`
+	Slug       *string    `json:"slug"`
+	At         *time.Time `json:"at"`
+	Reason     string     `json:"reason"`
+	ActorName  string     `json:"actor_name"`
+	Inherited  bool       `json:"inherited"`
 }
 
 // Document represents a markdown document with embedded page content
@@ -455,9 +461,10 @@ type PersonLink struct {
 }
 
 type Edition struct {
-	ID    int64  `json:"id" db:"id"`
-	Title string `json:"title" db:"title"`
-	Slug  string `json:"slug" db:"slug"`
+	LegacyScanReview bool   `json:"legacy_scan_review,omitempty"`
+	ID               int64  `json:"id" db:"id"`
+	Title            string `json:"title" db:"title"`
+	Slug             string `json:"slug" db:"slug"`
 	// URLSlug — короткий слаг для адресов читальни (lenin, mae). Пусто —
 	// адрес откатывается на Slug. Slug при этом трогать нельзя: он ключ
 	// журнала публикации.

@@ -1,4 +1,4 @@
-import type { ReadingPage } from '../types';
+import type { PageSpan, ReadingPage } from '../types';
 import {
   appendStitchedPages,
   type SeamMarker,
@@ -10,6 +10,7 @@ import {
 export interface LoadedWindow {
   from: number;
   pages: ReadingPage[];
+  hiddenSpans?: PageSpan[];
   leadingParagraphOnly?: boolean;
 }
 
@@ -31,7 +32,7 @@ export function readingPageSource(page: ReadingPage): StitchablePage {
   return {
     pageNumber: page.page_number,
     html: page.html,
-    closed: Boolean(page.closed_chapter),
+    closed: Boolean(page.closed_chapter || page.hidden),
     blank: page.blank,
     paragraphStart: page.paragraph_start,
   };

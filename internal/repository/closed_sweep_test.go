@@ -841,6 +841,7 @@ func closedSweepSilent() map[string]string {
 		"/api/admin/releases":                                     admin,
 		"/api/cache/stats":                                        admin,
 		"/api/admin/compositions":                                 admin,
+		"/api/works/{id}/hidden-pages":                            admin,
 		"/api/admin/closures":                                     admin,
 		"/api/admin/closures/active":                              admin,
 		"/api/works/{workId}/chapters/{id}/closed-plan":           admin,
@@ -1240,7 +1241,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		}
 	}
 
-	closeSweepChapter(t, router, f, cache)
+	closeSweepChapter(t, router, f, cache, pool)
 	for _, token := range []string{"", f.readerTok, f.editorTok, f.adminTok} {
 		path := fmt.Sprintf("/api/collections/podborka/meetings/%d/download", f.meetings[0])
 		archive := sweepDo(t, router, path, token)
@@ -1284,7 +1285,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 		}
 	}
 
-	// Сотрудник видит закрытое — и заодно прогревает кэш главы, который
+	// Сотрудник видит закрытое. Отдельно проверяем старый файл кэша, который
 	// анониму обязан не достаться.
 	selfCh := itoa(f.chapters[f.self])
 	staffSees := []string{
@@ -1352,12 +1353,15 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 			t.Errorf("сотрудник: %s (%d, %q) — ждали 302 на %s", path, res.code, res.loc, key)
 		}
 	}
-	for _, w := range f.closedWorks() {
-		rc, _, ok := cache.Open(pagecache.Key{WorkID: w, Start: 1, End: 2})
-		if !ok {
-			t.Fatalf("глава закрытой работы %d не легла в кэш — проверка кэша ничего не значит", w)
+	for _, workID := range f.closedWorks() {
+		key := pagecache.Key{WorkID: workID, Start: 1, End: 2}
+		if rc, _, ok := cache.Open(key); ok {
+			rc.Close()
+			t.Fatalf("сотрудник заполнил публичный кэш закрытой работы %d", workID)
 		}
-		rc.Close()
+		if err := cache.Put(key, []byte(`{"pages":[{"html":"ЗАКРЫТО-7f3a"}]}`)); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	vars := closedSweepVars(f)
@@ -1458,7 +1462,7 @@ func TestClosedNeverReachesOutsiders(t *testing.T) {
 // маршрутом, а потом устаревший файл главы-родителя кладётся в кэш обратно:
 // так выглядел бы файл, переживший сброс (другой процесс, гонка). Проверка
 // закрытости обязана идти раньше кэша, а не надеяться на сброс.
-func closeSweepChapter(t *testing.T, router http.Handler, f *closedSweep, cache *pagecache.Store) {
+func closeSweepChapter(t *testing.T, router http.Handler, f *closedSweep, cache *pagecache.Store, pool *pgxpool.Pool) {
 	t.Helper()
 	c := f.ch
 	vol := "/api/works/" + itoa(c.work)
@@ -1495,7 +1499,11 @@ func closeSweepChapter(t *testing.T, router http.Handler, f *closedSweep, cache 
 		etags[final] = etag
 	}
 
-	parentKey := pagecache.Key{WorkID: c.work, Start: 1, End: 4}
+	version, err := repository.NewClosedRepository(pool).PageVisibilityVersion(t.Context(), c.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentKey := pagecache.Key{WorkID: c.work, Start: 1, End: 4, VisibilityVersion: version}
 	rc, _, ok := cache.Open(parentKey)
 	if !ok {
 		t.Fatal("глава-родитель не легла в кэш до закрытия — проверка кэша ничего не значит")
@@ -2055,4 +2063,169 @@ func TestLeakInDecodesAroundStrayPercent(t *testing.T) {
 	if leak := leakIn(f, "скидка 50% и %zz, ничего закрытого"); leak != "" {
 		t.Errorf("ложная находка: %s", leak)
 	}
+}
+
+func TestHiddenPageVisibilityAcrossRolesAndRangeCache(t *testing.T) {
+	pool := repository.SharedTestPool(t)
+	router, service, cache := closedSweepRouter(t, pool)
+	ctx := t.Context()
+	token := func(role models.UserRole) string {
+		t.Helper()
+		value, err := service.GenerateToken(&models.User{ID: 1, Role: role, Email: "page-test@example.org"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	admin, editor, reader := token(models.RoleAdministrator), token(models.RoleEditor), token(models.RoleReader)
+	var work, chapter, page int64
+	if err := pool.QueryRow(ctx, `INSERT INTO works (title, file_path, owner_id, author, language, country)
+		VALUES ('Книга', 'works/example/original/book.pdf', 1, 'Автор', 'ru', 'ru') RETURNING id`).Scan(&work); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page)
+		VALUES ($1, 'Глава', 'chapter', 1, 10, 18) RETURNING id`, work).Scan(&chapter); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO pages(work_id, page_number, content_markdown, preview_path)
+		SELECT $1, n, CASE WHEN n = 12 THEN 'СЕКРЕТНАЯ-СТРАНИЦА' ELSE 'Текст страницы' END,
+		       'works/example/pages/' || n || '.webp' FROM generate_series(10,18) n`, work); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT id FROM page_keys WHERE work_id=$1 AND page_number=12`, work).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+
+	root := fmt.Sprintf("/api/works/%d", work)
+	rangePath := fmt.Sprintf("%s/chapters/%d/pages", root, chapter)
+	numberPath := root + "/pages/by-number/12"
+	idPath := fmt.Sprintf("%s/pages/%d", root, page)
+	mutate := func(closed bool, by string) sweepResponse {
+		return sweepSend(t, router, "PUT", idPath+"/closed", by,
+			fmt.Sprintf(`{"closed":%t,"reason":"Проверка видимости"}`, closed))
+	}
+	const marker = "СЕКРЕТНАЯ-СТРАНИЦА"
+	check := func(by, path, text string, status int) {
+		t.Helper()
+		got := sweepDo(t, router, path, by)
+		if got.code != status || (text != "" && !strings.Contains(got.text, text)) {
+			t.Fatalf("%s: ожидали %d и %q, получили %+v", path, status, text, got)
+		}
+	}
+	check(admin, rangePath, marker, 200)
+	check(reader, rangePath, marker, 200)
+	version, err := repository.NewClosedRepository(pool).PageVisibilityVersion(ctx, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := pagecache.Key{WorkID: work, Start: 10, End: 18, VisibilityVersion: version}
+	file, _, exists := cache.Open(key)
+	if !exists {
+		t.Fatal("публичный кэш не прогрет")
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for by, code := range map[string]int{"": 401, reader: 403, editor: 403} {
+		if got := mutate(true, by); got.code != code {
+			t.Fatalf("скрытие без полномочий: %+v", got)
+		}
+	}
+	if got := mutate(true, admin); got.code != 200 {
+		t.Fatalf("скрытие: %+v", got)
+	}
+	// A stale file surviving invalidation must never be selected again.
+	if err := cache.Put(key, []byte(`{"pages":[{"html":"СЕКРЕТНАЯ-СТРАНИЦА"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range []string{"", reader} {
+		check(by, root, "/original/book.pdf", 200)
+		check(by, root+"/pages/by-number/11", "/pages/11.webp", 200)
+		check(by, root+"/pages/by-number/13", "/pages/13.webp", 200)
+		check(by, numberPath, "", 404)
+		check(by, idPath, "", 404)
+		got := sweepDo(t, router, rangePath, by)
+		if got.code != 200 || strings.Contains(got.text, marker) || !strings.Contains(got.text, `"hidden_spans":[{"start":12,"end":12}]`) {
+			t.Fatalf("публичный диапазон: %+v", got)
+		}
+		check(by, root+"/reading?from=10&count=2", `"hidden_spans":[{"start":12,"end":12}]`, 200)
+		check(by, root+"/reading?from=13&count=2", `"hidden_spans":[]`, 200)
+	}
+	for _, by := range []string{editor, admin} {
+		check(by, rangePath, marker, 200)
+		check(by, idPath, `"hidden":true`, 200)
+	}
+	if got := sweepSend(t, router, "PUT", root+"/scans-hidden", admin, `{"scans_hidden":true,"reason":"Независимый запрет"}`); got.code != 200 {
+		t.Fatalf("скрытие скана работы: %+v", got)
+	}
+	if got := mutate(false, admin); got.code != 200 {
+		t.Fatalf("возврат страницы: %+v", got)
+	}
+	check(reader, rangePath, marker, 200)
+	check(reader, idPath, `"scan_restricted":true`, 200)
+	if got := sweepDo(t, router, root, reader); strings.Contains(got.text, "book.pdf") {
+		t.Fatalf("возврат страницы открыл скан: %+v", got)
+	}
+}
+
+func TestWorkOutlineQueryCountDoesNotGrow(t *testing.T) {
+	fixture := repository.SharedTestPool(t)
+	ctx := t.Context()
+	var workID int64
+	if err := fixture.QueryRow(ctx, `INSERT INTO works (title, author, language, country, file_path, owner_id)
+		VALUES ('Том', 'Автор', 'ru', 'ru', '', 1) RETURNING id`).Scan(&workID); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PROOFREADER_TEST_DB_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracer := &outlineTracer{}
+	cfg.ConnConfig.Tracer = tracer
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	router, _, _ := closedSweepRouter(t, pool)
+	if _, err := fixture.Exec(ctx, `INSERT INTO pages(work_id,page_number,preview_path,content_markdown)
+		SELECT $1,n,'','Текст' FROM generate_series(1,500) n`, workID); err != nil {
+		t.Fatal(err)
+	}
+
+	measure := func(size int) [2]int {
+		t.Helper()
+		var result [2]int
+		for i, path := range []string{
+			fmt.Sprintf("/api/works/%d", workID),
+			fmt.Sprintf("/api/works/%d/chapters", workID),
+		} {
+			tracer.queries = 0
+			view := sweepDo(t, router, path, "")
+			if view.code != 200 {
+				t.Fatalf("%s: %+v", path, view)
+			}
+			if i == 1 && strings.Count(view.text, `"first_visible_page":`) != size {
+				t.Fatalf("ожидали %d глав в ответе", size)
+			}
+			result[i] = tracer.queries
+		}
+		return result
+	}
+	insert := func(first, last int) {
+		t.Helper()
+		_, err := fixture.Exec(ctx, `INSERT INTO chapters (work_id,title,type,order_number,start_page,end_page)
+			SELECT $1,'Глава ' || n,'chapter',n,n,n FROM generate_series($2::int,$3::int) n`, workID, first, last)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(1, 1)
+	small := measure(1)
+	insert(2, 500)
+	large := measure(500)
+	if small != large {
+		t.Fatalf("карточка и оглавление: 1 глава %v запросов, 500 глав %v", small, large)
+	}
+	t.Logf("карточка и оглавление, 1 и 500 глав: %v SQL-запросов", large)
 }

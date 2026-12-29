@@ -71,7 +71,10 @@ export function flattenText(root: HTMLElement, strict = false): FlatText {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => {
       const parent = node.parentElement;
-      if (!parent || parent.closest('script, style, .katex, .page-marker, .margin-note-host'))
+      if (
+        !parent ||
+        parent.closest('script, style, .katex, .page-marker, .margin-note-host, .reading-gap')
+      )
         return NodeFilter.FILTER_REJECT;
       if (
         strict &&

@@ -50,9 +50,10 @@ const (
 // конца часа получал бы чужой кусок тома. `/chapters/{id}/move` границ не
 // трогает — он правит только parent_id и order_number.
 type Key struct {
-	WorkID int64
-	Start  int
-	End    int
+	WorkID            int64
+	Start             int
+	End               int
+	VisibilityVersion int64
 }
 
 func (k Key) workDir() string {
@@ -60,7 +61,7 @@ func (k Key) workDir() string {
 }
 
 func (k Key) rel() string {
-	return filepath.Join(k.workDir(), fmt.Sprintf("%d-%d.json.gz", k.Start, k.End))
+	return filepath.Join(k.workDir(), fmt.Sprintf("%d-%d-v%d.json.gz", k.Start, k.End, k.VisibilityVersion))
 }
 
 // Store — кэш готовых сжатых тел на диске.
