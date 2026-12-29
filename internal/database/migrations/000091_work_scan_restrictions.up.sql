@@ -24,7 +24,7 @@ WITH materialized AS (
     RETURNING w.id, w.title
 )
 INSERT INTO closures (entity_kind, scope, entity_id, title_snapshot, closed, reason, actor_name)
-SELECT 'work', 'scans', id, title, true, 'Перенос действующего ограничения на работу', 'Миграция 000090'
+SELECT 'work', 'scans', id, title, true, 'Перенос действующего ограничения на работу', 'Миграция 000091'
 FROM materialized;
 
 ALTER TABLE editions RENAME COLUMN scans_hidden TO legacy_scan_review;

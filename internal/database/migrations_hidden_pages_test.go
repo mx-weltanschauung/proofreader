@@ -39,7 +39,7 @@ func TestHiddenPageMigrations(t *testing.T) {
 		}
 	}
 
-	at(88)
+	at(89)
 	exec(`
 		INSERT INTO users (id,email,password_hash,role) VALUES (710,'migration@test.local','x','administrator');
 		INSERT INTO editions (id,title,slug,scans_hidden) VALUES (711,'Издание','migration',true);
@@ -60,7 +60,7 @@ func TestHiddenPageMigrations(t *testing.T) {
 		    VALUES (712,3,'1',ARRAY[4]);
 	`)
 
-	at(89)
+	at(90)
 	var preserved bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM hidden_pages h JOIN page_keys k USING (id,work_id,page_number)
@@ -94,10 +94,10 @@ func TestHiddenPageMigrations(t *testing.T) {
 			t.Fatalf("%s: expected %q, got %v", name, message, err)
 		}
 	}
-	refuses("000089_hidden_pages.down.sql", "hidden pages")
-	refuses("000090_work_scan_restrictions.up.sql", "Work IDs: 713")
+	refuses("000090_hidden_pages.down.sql", "hidden pages")
+	refuses("000091_work_scan_restrictions.up.sql", "Work IDs: 713")
 	exec("UPDATE chapters SET scans_hidden=false WHERE id=717")
-	at(91)
+	at(92)
 	var ids []int64
 	if err := pool.QueryRow(ctx, "SELECT array_agg(id ORDER BY id) FROM works WHERE scans_hidden").Scan(&ids); err != nil ||
 		len(ids) != 2 || ids[0] != 712 || ids[1] != 714 {
