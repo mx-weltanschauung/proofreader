@@ -16,6 +16,7 @@ import {
   searchApi,
 } from '../services/api';
 import { catalogApi } from '../services/catalog';
+import { probeDuration } from '../services/audioUpload';
 import { compositionsApi } from '../services/compositions';
 import { translationsApi } from '../services/translations';
 import { card } from '../test/compositionFixture';
@@ -26,6 +27,8 @@ import { RECENT_KEY, readRecent, storageKey } from '../hooks/useReadingProgress'
 // есть setState: роль в тестах подменяется прямо на нём, без vi.mock (тот же
 // приём, что и в Dashboard.test.tsx).
 import { useAuth } from '../hooks/useAuth';
+
+vi.mock('../services/audioUpload', { spy: true });
 
 vi.mock('../services/translations', () => ({
   translationsApi: { list: vi.fn(async () => ({ data: [] })) },
@@ -1884,15 +1887,17 @@ describe('звук', () => {
       .mockImplementationOnce(() => ok({ tracks: [], recordings: [] }))
       .mockImplementation(() => Promise.reject(new Error('сеть')));
     vi.spyOn(audioApi, 'queue').mockImplementation(() => ok({ items: [], stale: [] }));
-    vi.spyOn(audioApi, 'recordingUploadURL').mockImplementation(() =>
-      Promise.reject(new Error('обрыв')),
-    );
+    vi.mocked(probeDuration).mockResolvedValueOnce(12);
+    const upload = vi
+      .spyOn(audioApi, 'recordingUploadURL')
+      .mockImplementation(() => Promise.reject(new Error('обрыв')));
     renderChapter();
     await userEvent.click(await screen.findByRole('button', { name: 'Слушать' }));
     await userEvent.upload(screen.getByLabelText('Прикрепить запись'), [
       new File(['abc'], 'a.mp3'),
     ]);
     expect(await screen.findByText(/Звук не перечитался/)).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledOnce();
     expect(screen.getByText(/^a\.mp3: /)).toBeInTheDocument();
     expect(screen.queryByText(/Звук не загрузился/)).toBeNull();
   });
