@@ -41,21 +41,22 @@ func deleteAllEvents(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 func clearDownRefusals(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	openAllClosed(ctx, t, pool)
-	// Некоторые круговые тесты останавливаются до 000046: там колонок ещё нет.
-	var hasScanFlag bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
-		WHERE table_schema='public' AND table_name='works' AND column_name='scans_hidden')`).Scan(&hasScanFlag); err != nil {
-		t.Fatalf("check scans_hidden schema: %v", err)
-	}
-	if hasScanFlag {
-		for _, table := range []string{"works", "chapters", "editions", "journals"} {
-			if _, err := pool.Exec(ctx, "UPDATE "+table+" SET scans_hidden=false WHERE scans_hidden"); err != nil {
-				t.Fatalf("clear scans_hidden %s: %v", table, err)
-			}
-		}
-		if _, err := pool.Exec(ctx, `DELETE FROM closures WHERE scope='scans'`); err != nil {
-			t.Fatalf("clear scan history: %v", err)
-		}
+	// 000046 добавляет флаг на четырёх таблицах, 000091 оставляет его на works.
+	if _, err := pool.Exec(ctx, `DO $$
+	DECLARE target text;
+	BEGIN
+		FOR target IN SELECT table_name FROM information_schema.columns
+			WHERE table_schema = 'public' AND column_name = 'scans_hidden'
+			AND table_name IN ('works', 'chapters', 'editions', 'journals')
+		LOOP
+			EXECUTE format('UPDATE public.%I SET scans_hidden = false WHERE scans_hidden', target);
+		END LOOP;
+		IF EXISTS (SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'closures' AND column_name = 'scope') THEN
+			DELETE FROM closures WHERE scope = 'scans';
+		END IF;
+	END $$`); err != nil {
+		t.Fatalf("clear scan restrictions: %v", err)
 	}
 	deleteAllEvents(ctx, t, pool)
 	deleteAllMarginNotes(ctx, t, pool)
