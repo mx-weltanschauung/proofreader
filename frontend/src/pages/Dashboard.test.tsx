@@ -385,6 +385,9 @@ describe('Dashboard', () => {
     renderDashboard();
     const link = await screen.findByRole('link', { name: /Продолжить/ });
     expect(link).toHaveAttribute('href', '/works/8/chapters/55');
+    expect(
+      screen.queryByRole('button', { name: 'Показать другие места чтения' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/Восемнадцатое брюмера/)).toBeInTheDocument();
     expect(screen.getByText(/214/)).toBeInTheDocument();
   });
@@ -411,24 +414,37 @@ describe('Dashboard', () => {
 
     beforeEach(() => localStorage.setItem(RECENT_KEY, JSON.stringify(RECENT)));
 
-    it('показывает все, свежую первой', async () => {
+    it('сразу предлагает свежее место, остальные раскрывает кнопкой', async () => {
+      const user = userEvent.setup();
       renderDashboard();
       const block = await screen.findByRole('region', { name: 'Продолжить чтение' });
-      const links = within(block).getAllByRole('link');
-      expect(links.map((a) => a.getAttribute('href'))).toEqual([
-        '/works/8/chapters/55',
-        '/works/3/chapters/10',
-      ]);
-      // Имя ссылки несёт главу: две одинаковые «Продолжить» подряд читалка
-      // экрана не различила бы.
-      expect(links[1]).toHaveAccessibleName('Продолжить: Немецкая идеология');
-      // Номера страницы нет — хвоста «стр.» тоже.
-      expect(within(block).getByText('Том 3')).toBeInTheDocument();
+      const history = within(block);
+      const latest = history.getByRole('link', { name: 'Продолжить: Восемнадцатое брюмера' });
+      expect(latest).toHaveAttribute('href', '/works/8/chapters/55');
+      expect(history.getAllByRole('link')).toEqual([latest]);
+      const toggle = history.getByRole('button', { name: 'Показать другие места чтения' });
+      expect(history.getAllByRole('button')).toEqual([toggle]);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      latest.focus();
+      await user.tab();
+      expect(toggle).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(toggle).toHaveAccessibleName('Скрыть другие места чтения');
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const older = history.getByRole('link', { name: 'Немецкая идеология Том 3' });
+      expect(older).toHaveAttribute('href', '/works/3/chapters/10');
+      expect(history.getAllByRole('link')).toEqual([latest, older]);
+
+      await user.keyboard(' ');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(history.getAllByRole('link')).toEqual([latest]);
     });
 
     it('крестик снимает строку и с экрана, и из хранилища', async () => {
       const user = userEvent.setup();
       renderDashboard();
+      await user.click(await screen.findByRole('button', { name: 'Показать другие места чтения' }));
       await user.click(
         await screen.findByRole('button', { name: 'Убрать «Восемнадцатое брюмера» из списка' }),
       );
@@ -438,6 +454,9 @@ describe('Dashboard', () => {
           .getAllByRole('link')
           .map((a) => a.getAttribute('href')),
       ).toEqual(['/works/3/chapters/10']);
+      expect(
+        within(block).getByRole('link', { name: 'Продолжить: Немецкая идеология' }),
+      ).toBeInTheDocument();
       expect(readRecent().map((e) => e.chapterId)).toEqual([10]);
     });
 

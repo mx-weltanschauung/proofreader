@@ -310,6 +310,8 @@
   "home.continue": "Continue reading",
   "home.continueButton": "Continue",
   "home.continueAt": "Continue reading {{title}}",
+  "home.showOtherPlaces": "Show other reading positions",
+  "home.hideOtherPlaces": "Hide other reading positions",
   "home.progress": "{{title}}, p. {{page}}",
   "home.removeProgress": "Remove “{{title}}” from the list",
   "home.remove": "Remove from the list",

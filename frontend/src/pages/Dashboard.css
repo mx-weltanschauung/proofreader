@@ -68,6 +68,32 @@
   border-top: 1px solid var(--color-card-border);
 }
 
+.continue-reading-actions {
+  display: flex;
+  flex: none;
+  gap: 0.4rem;
+}
+
+.continue-reading-toggle {
+  justify-content: center;
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding-inline: 0;
+}
+
+.continue-reading-toggle::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-0.15rem) rotate(45deg);
+  content: '';
+}
+
+.continue-reading-toggle[aria-expanded='true']::after {
+  transform: translateY(0.15rem) rotate(225deg);
+}
+
 /* Крестик тише кнопки: снять строку — действие редкое, продолжить — главное.
    Размер под палец, а не под значок. */
 .continue-reading-forget {
@@ -95,6 +121,7 @@
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .continue-reading-text strong {
@@ -106,6 +133,17 @@
 .continue-reading-text span {
   font-size: 0.8rem;
   color: var(--color-text-tertiary);
+}
+
+@media (max-width: 480px) {
+  .continue-reading-item:first-child {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .continue-reading-item:first-child .continue-reading-text {
+    flex-basis: 100%;
+  }
 }
 
 /* Работа, не приписанная ни к одному собранию, книгой в штабеле быть не может:
