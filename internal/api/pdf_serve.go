@@ -118,7 +118,6 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 	defer stopReady()
 	for attempt := 0; attempt < 2; attempt++ {
 		job, file, failure := p.submit(input.key, b)
-		b = nil // joined readers must not retain their copies of the book
 		if failure.status != 0 {
 			writePDFFailure(w, r, failure)
 			return
@@ -132,8 +131,7 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 				writePDFFailure(w, r, failure)
 				return
 			}
-			var current pdfInput
-			b, current, err = p.build(ready, build, target, conditional, input)
+			nextBook, current, err := p.build(ready, build, target, conditional, input)
 			if err != nil {
 				release()
 				writePDFBuildError(w, r, err)
@@ -141,11 +139,10 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 			}
 			if input.key != current.key || input.filename != current.filename {
 				release()
-				input = current
+				b, input = nextBook, current
 				continue
 			}
 			input = current
-			b = nil
 		}
 
 		defer release()
