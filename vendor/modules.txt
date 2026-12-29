@@ -110,8 +110,8 @@ github.com/dop251/goja/ftoa/internal/fast
 github.com/dop251/goja/parser
 github.com/dop251/goja/token
 github.com/dop251/goja/unistring
-# github.com/getsentry/sentry-go v0.50.0
-## explicit; go 1.25.0
+# github.com/getsentry/sentry-go v0.50.1
+## explicit; go 1.26.0
 github.com/getsentry/sentry-go
 github.com/getsentry/sentry-go/attribute
 github.com/getsentry/sentry-go/internal/debug
