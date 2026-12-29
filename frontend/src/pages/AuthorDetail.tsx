@@ -3,132 +3,27 @@ import { AuthorPublications } from '../components/AuthorPublications';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { editionsApi, personsApi } from '../services/api';
-import { useAuthorPortraits } from '../services/site';
-import type { AuthorEdition, Person, PersonDetail, VolumeSummary } from '../types';
+import { personsApi } from '../services/api';
+import { useAuthorPortraits, useAuthorProfile } from '../services/site';
+import type { AuthorEdition, Person, PersonDetail } from '../types';
 import { useAuth, canEdit as canEditUser } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { apiErrorMessage } from '../utils/apiError';
 import { articleKindLabel } from '../utils/credits';
-import { chapterPath, editionPath, journalPath, workPath } from '../utils/paths';
+import { chapterPath, journalPath } from '../utils/paths';
 import { issueDesignation } from '../utils/issueDesignation';
 import { pageRange } from '../utils/pageRange';
-import { splitEditionVolumes } from '../utils/editionStats';
-import { shownVolumeNumber } from '../utils/shownVolume';
-import { spineNumberParts, volumeLabel, volumeName } from '../utils/volumeLabel';
 import { ReadLaterButton } from '../components/ReadLaterButton';
 import { AuthorBibliography } from '../components/AuthorBibliography';
 import { AuthorEvents } from '../components/AuthorEvents';
+import { AuthorEditions } from '../components/AuthorEditions';
+import { AuthorHeader } from '../components/AuthorHeader';
+import { authorBibliographyApi } from '../services/authorBibliography';
+import './CatalogDetail.css';
 import './AuthorDetail.css';
 
-const tabs = ['works', 'editions', 'events', 'journals'] as const;
-
-const shelfLimit = 16;
-
-function AuthorVolumeShelf({ volumes }: { volumes: VolumeSummary[] }) {
-  const { t } = useTranslation();
-  const [peek, setPeek] = useState<number>();
-  useEffect(() => {
-    if (!peek) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPeek(undefined);
-    };
-    document.addEventListener('keydown', dismiss);
-    return () => document.removeEventListener('keydown', dismiss);
-  }, [peek]);
-
-  const accessibleName = (volume: VolumeSummary) => {
-    const label = volumeLabel(volume, t);
-    const name = volumeName(volume, t);
-    return label ? `${name}. ${label}` : name;
-  };
-  const hovered = volumes.find(({ id }) => id === peek);
-  return (
-    <div className="author-volume-shelf">
-      {hovered && (
-        <span className="author-volume-peek" aria-hidden="true">
-          {accessibleName(hovered)}
-        </span>
-      )}
-      {volumes.map((volume) => {
-        const { number, part } = spineNumberParts(volume, t);
-        const name = accessibleName(volume);
-        return (
-          <Link
-            key={volume.id}
-            className="author-volume"
-            to={workPath(volume)}
-            aria-label={name}
-            onPointerEnter={(event) => {
-              if (event.pointerType !== 'touch') setPeek(volume.id);
-            }}
-            onPointerLeave={() => setPeek(undefined)}
-            onFocus={(event) => {
-              if (event.currentTarget.matches(':focus-visible')) setPeek(volume.id);
-            }}
-            onBlur={() => setPeek(undefined)}
-          >
-            <span aria-hidden="true">{number}</span>
-            {part && (
-              <span className="author-volume-part" aria-hidden="true">
-                {part}
-              </span>
-            )}
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
-function AuthorEditionRow({
-  edition,
-  showVolumes,
-  worksLink,
-}: {
-  edition: AuthorEdition;
-  showVolumes: boolean;
-  worksLink?: string;
-}) {
-  const { t } = useTranslation('catalog');
-  const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
-  useEffect(() => {
-    if (!showVolumes) return;
-    let active = true;
-    void editionsApi.volumes(edition.id).then(
-      ({ data }) => {
-        if (!active) return;
-        const { shelf } = splitEditionVolumes(data ?? []);
-        if (shelf.every((volume) => shownVolumeNumber(volume) !== undefined)) setVolumes(shelf);
-      },
-      () => {
-        // Ссылка на собрание и список публикаций доступны без ряда корешков.
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [edition.id, showVolumes]);
-
-  return (
-    <li>
-      <Link to={editionPath(edition)} className="author-edition-link">
-        <span className="author-edition-title">{edition.title}</span>
-        {showVolumes && (
-          <span className="author-edition-action">
-            {t(volumes.length > shelfLimit ? 'author.allVolumes' : 'author.openEdition')}
-          </span>
-        )}
-      </Link>
-      {volumes.length > 0 && <AuthorVolumeShelf volumes={volumes.slice(0, shelfLimit)} />}
-      {worksLink && (
-        <Link className="author-edition-works" to={worksLink}>
-          {t('author.worksInEdition')}
-        </Link>
-      )}
-    </li>
-  );
-}
+const tabs = ['works', 'editions', 'publications', 'events', 'journals'] as const;
+const noEditions: AuthorEdition[] = [];
 
 export function AuthorDetail() {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -138,7 +33,7 @@ export function AuthorDetail() {
 
 function AuthorProfile({ slug }: { slug: string }) {
   const { user } = useAuth();
-  const { t } = useTranslation('catalog');
+  const { t, i18n } = useTranslation('catalog');
   const [params] = useSearchParams();
   const portraits = useAuthorPortraits();
   const canEdit = canEditUser(user);
@@ -147,9 +42,27 @@ function AuthorProfile({ slug }: { slug: string }) {
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Person[]>([]);
   const [name, setName] = useState('');
-  useDocumentTitle(detail?.person.name);
+  const profile = useAuthorProfile(detail?.person.slug ?? slug);
+  useDocumentTitle(profile?.name ?? detail?.person.name);
 
+  const editions = detail?.editions ?? noEditions;
+  const hasEditions = editions.length > 0;
   const [reloadKey, setReloadKey] = useState(0);
+  const [publicationCount, setPublicationCount] = useState<number | 'error'>();
+  useEffect(() => {
+    if (!hasEditions) return;
+    const controller = new AbortController();
+    void authorBibliographyApi.publications(slug, 'count_only=1', controller.signal).then(
+      ({ data }) => {
+        if (!controller.signal.aborted) setPublicationCount(data.total);
+      },
+      () => {
+        if (!controller.signal.aborted) setPublicationCount('error');
+      },
+    );
+    return () => controller.abort();
+  }, [slug, hasEditions, reloadKey]);
+
   const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
@@ -232,21 +145,37 @@ function AuthorProfile({ slug }: { slug: string }) {
     else groups.push({ slug: a.journal_slug, title: a.journal_title, items: [a] });
   }
 
-  const editions = detail.editions ?? [];
   const portrait = portraits.get(detail.person.slug);
-  const singleEdition = editions.length === 1;
+  const requested = params.get('tab');
+  const hasPublicationFilters = [...params.keys()].some((key) => key.startsWith('pub_'));
+  // До появления отдельной вкладки результаты были на странице томов.
+  const legacyPublications = (!requested || requested === 'editions') && hasPublicationFilters;
+  const wanted = legacyPublications
+    ? 'publications'
+    : requested === 'volumes'
+      ? 'editions'
+      : requested;
+  const journalCount = new Set(detail.articles.map(({ chapter_id }) => chapter_id)).size;
+  const formatCount = new Intl.NumberFormat(i18n.language);
+  const counts = {
+    publications: typeof publicationCount === 'number' ? publicationCount : undefined,
+    journals: journalCount,
+  };
   const available = {
     works:
       detail.has_compositions || editions.some(({ id }) => String(id) === params.get('edition_id')),
-    editions: editions.length > 0,
+    editions: hasEditions,
+    publications:
+      hasEditions &&
+      (wanted === 'publications' || (publicationCount !== undefined && publicationCount !== 0)),
     events: detail.has_events,
     journals: groups.length > 0,
   };
   const visibleTabs = tabs.filter((id) => available[id]);
-  const active = visibleTabs.find((id) => id === params.get('tab')) ?? visibleTabs[0];
+  const active = visibleTabs.find((id) => id === wanted) ?? visibleTabs[0];
   const tabLink = (tab: string, edition?: number) => {
     const next = new URLSearchParams(params);
-    next.set('tab', tab);
+    next.set('tab', tab === 'editions' && hasPublicationFilters ? 'volumes' : tab);
     if (edition !== undefined) {
       next.set('edition_id', String(edition));
       next.delete('membership');
@@ -256,51 +185,35 @@ function AuthorProfile({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="author-page">
-      <header className="author-header">
-        <h1 className="author-name">{detail.person.name}</h1>
-        <div className="author-header-actions">
-          <Link
-            className="author-catalog-link"
-            to={`/catalog?${new URLSearchParams({ author: detail.person.name })}`}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              <path
-                d="m10.5 10.5 3.5 3.5"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            </svg>
-            {t('author.catalog')}
-          </Link>
-          {canEdit && (
-            <Link
-              className="btn btn-secondary btn-sm"
-              to={`/compositions/new?person_id=${detail.person.id}`}
-            >
-              {t('catalog:createComposition')}
-            </Link>
-          )}
-        </div>
-      </header>
-      {portrait && (
-        <details className="author-portrait-credit">
-          <summary>{t('author.portrait')}</summary>
-          <p>
-            {portrait.caption} {portrait.rights}{' '}
-            <a href={portrait.source}>{t('author.portraitLink')}</a>
-          </p>
-        </details>
-      )}
+    <div className="author-page catalog-detail">
+      <AuthorHeader
+        key={reloadKey}
+        person={detail.person}
+        profile={profile}
+        portrait={portrait}
+        editions={editions}
+        canEdit={canEdit}
+      />
       {visibleTabs.length > 0 && (
         <nav className="author-tabs" aria-label={t('author.materials')}>
-          {visibleTabs.map((id) => (
-            <Link key={id} to={tabLink(id)} aria-current={active === id ? 'page' : undefined}>
-              {t(`author.${id}`)}
-            </Link>
-          ))}
+          {visibleTabs.map((id) => {
+            const count = id === 'publications' || id === 'journals' ? counts[id] : undefined;
+            return (
+              <Link key={id} to={tabLink(id)} aria-current={active === id ? 'page' : undefined}>
+                {id === 'publications' ? (
+                  <>
+                    <span className="author-tab-wide">{t('author.publications')}</span>
+                    <span className="author-tab-short">{t('author.publicationsShort')}</span>
+                  </>
+                ) : (
+                  t(id === 'editions' && editions.length === 1 ? 'author.volumes' : `author.${id}`)
+                )}
+                {count !== undefined && (
+                  <span className="author-tab-count">{formatCount.format(count)}</span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
       )}
       {active === 'works' && (
@@ -315,19 +228,15 @@ function AuthorProfile({ slug }: { slug: string }) {
         <AuthorEvents key={reloadKey} slug={slug} name={detail.person.name} />
       )}
       {active === 'editions' && (
-        <>
-          <ul className="author-editions">
-            {editions.map((edition) => (
-              <AuthorEditionRow
-                key={`${edition.id}:${singleEdition}`}
-                edition={edition}
-                showVolumes={singleEdition}
-                worksLink={detail.has_compositions ? tabLink('works', edition.id) : undefined}
-              />
-            ))}
-          </ul>
-          <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
-        </>
+        <AuthorEditions
+          key={reloadKey}
+          editions={editions}
+          profiles={profile?.editions}
+          worksLink={detail.has_compositions ? (id) => tabLink('works', id) : undefined}
+        />
+      )}
+      {active === 'publications' && (
+        <AuthorPublications key={reloadKey} slug={slug} editions={editions} />
       )}
       {!active && <p>{t('author.empty')}</p>}
       {active === 'journals' &&

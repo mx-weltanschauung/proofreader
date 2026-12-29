@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { editionsApi } from '../services/api';
+import { useAuthorProfiles } from '../services/site';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -17,9 +18,11 @@ import { SearchTrigger } from '../components/SearchTrigger';
 import { ClosedBadge } from '../components/ClosedBadge';
 import { ClosedToggle } from '../components/ClosedToggle';
 import { ShareButton } from '../components/ShareButton';
+import { VolumeContents } from '../components/VolumeContents';
 import { VolumeShelf } from '../components/VolumeShelf';
 import { VolumeTable } from '../components/VolumeTable';
 import { authorPath, editionPath, numericId } from '../utils/paths';
+import './CatalogDetail.css';
 import './EditionDetail.css';
 
 export const EditionDetail: React.FC = () => {
@@ -35,6 +38,7 @@ export const EditionDetail: React.FC = () => {
   const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
   const [highlights, setHighlights] = useState<EditionHighlight[]>([]);
   const [view, setView] = useState<VolumeView>(() => readVolumeView());
+  const profiles = useAuthorProfiles();
   const [isLoading, setIsLoading] = useState(true);
   const [failure, setFailure] = useState<{ cause: unknown }>();
 
@@ -145,8 +149,12 @@ export const EditionDetail: React.FC = () => {
     );
   }
 
+  const volumeLabels = edition.authors
+    ?.map(({ slug }) => profiles.get(slug)?.editions.get(edition.slug)?.volumes)
+    .find((labels) => labels?.size);
+
   return (
-    <div className="edition-list-container">
+    <div className="edition-list-container catalog-detail">
       <Link to="/" className="back-link">
         {t('backHome')}
       </Link>
@@ -211,22 +219,17 @@ export const EditionDetail: React.FC = () => {
         <div className="edition-toolbar">
           {shelf.length > 0 && (
             <div className="edition-view-switch" role="group" aria-label={t('edition.view')}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                aria-pressed={view === 'spines'}
-                onClick={() => chooseView('spines')}
-              >
-                {t('edition.spines')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                aria-pressed={view === 'list'}
-                onClick={() => chooseView('list')}
-              >
-                {t('edition.list')}
-              </button>
+              {(['contents', 'spines', 'list'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  aria-pressed={view === mode}
+                  onClick={() => chooseView(mode)}
+                >
+                  {t(`edition.${mode}`)}
+                </button>
+              ))}
             </div>
           )}
 
@@ -265,6 +268,8 @@ export const EditionDetail: React.FC = () => {
         <div className="empty-state">
           <p>{t('edition.empty')}</p>
         </div>
+      ) : view === 'contents' ? (
+        <VolumeContents volumes={shelf} labels={volumeLabels} showReadLater />
       ) : view === 'spines' ? (
         <VolumeShelf volumes={shelf} volumesPlanned={edition.volumes_planned} />
       ) : (

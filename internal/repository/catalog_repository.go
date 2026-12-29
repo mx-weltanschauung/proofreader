@@ -45,10 +45,12 @@ const publicationJoins = `
 	CROSS JOIN (SELECT CASE WHEN $1 THEN '{}'::int8multirange ELSE ` + closedSpansSQL + ` END AS spans) cs
 `
 
-var publicationColumns = `SELECT ` + publicationFields + ` FROM catalog_publications p ` + publicationJoins + `
+const publicationFrom = ` FROM catalog_publications p ` + publicationJoins + `
 	WHERE (w.role <> 'journal_issue' OR j.id IS NOT NULL)
 	  AND ($1 OR (` + publicationOpenSQL + `))
 `
+
+var publicationColumns = `SELECT ` + publicationFields + publicationFrom
 
 func scanPublication(row rowScanner, extra ...any) (models.Publication, error) {
 	var p models.Publication

@@ -75,7 +75,11 @@ func (r *SearchRepository) begin(ctx context.Context) (pgx.Tx, error) {
 }
 
 func beginSearch(ctx context.Context, pool *pgxpool.Pool) (pgx.Tx, error) {
-	tx, err := pool.Begin(ctx)
+	return beginSearchWithOptions(ctx, pool, pgx.TxOptions{})
+}
+
+func beginSearchWithOptions(ctx context.Context, pool *pgxpool.Pool, options pgx.TxOptions) (pgx.Tx, error) {
+	tx, err := pool.BeginTx(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("failed to begin search transaction: %w", err)
 	}

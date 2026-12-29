@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
 import { editionsApi, readLaterApi, shelfApi } from '../services/api';
+import * as site from '../services/site';
 import { useAuth } from '../hooks/useAuth';
 import type { Edition, EditionHighlight, VolumeSummary } from '../types';
 import { EditionDetail } from './EditionDetail';
@@ -71,6 +72,7 @@ describe('EditionDetail', () => {
     useAuth.setState({ user: null, token: null, isAuthenticated: false, isLoading: false });
     // По умолчанию избранного нет; тесты строки избранного подменяют это сами.
     vi.spyOn(editionsApi, 'highlights').mockImplementation(() => ok([]));
+    vi.spyOn(site, 'useAuthorProfiles').mockReturnValue(new Map());
   });
 
   afterEach(() => {
@@ -103,14 +105,27 @@ describe('EditionDetail', () => {
     }
   });
 
-  it('показывает сводку и полку корешков', async () => {
+  it('по умолчанию показывает оглавление с частями томов и названиями книг без номера', async () => {
     vi.spyOn(editionsApi, 'get').mockImplementation(() => ok(EDITION));
     vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
 
-    const { container } = renderDetail();
+    renderDetail();
 
     expect(await screen.findByRole('heading', { name: EDITION.title })).toBeInTheDocument();
-    expect(container.querySelectorAll('.volume-slab')).toHaveLength(WORKS.length);
+    const contents = screen.getByRole('list', { name: 'Оглавление' });
+    expect(
+      within(contents)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Том 4', '/works/4'],
+      ['Том 25·I', '/works/25'],
+      ['Предметный указатель А—М', '/works/90'],
+    ]);
+    expect(screen.getByRole('button', { name: 'Оглавление' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     // Гостю правка избранного не предлагается.
     expect(screen.queryByRole('link', { name: 'Избранное' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Сверка отсылок' })).toBeNull();
@@ -119,6 +134,38 @@ describe('EditionDetail', () => {
     // полосу пропуска («Тома 12—15 ещё не сняты»), которая к обрезке
     // отношения не имеет и на неполном собрании законна.
     expect(screen.queryByText(/ещё\s+\d+/)).toBeNull();
+  });
+
+  it('использует подписи томов из профиля автора собрания', async () => {
+    const author = { id: 7, name: 'Автор', slug: 'writer' };
+    vi.mocked(site.useAuthorProfiles).mockReturnValue(
+      new Map([
+        [
+          author.slug,
+          {
+            biography: [],
+            editions: new Map([
+              [EDITION.slug, { volumes: new Map([['volume-four', 'Письма и дневники']]) }],
+            ]),
+          },
+        ],
+      ]),
+    );
+    vi.spyOn(editionsApi, 'get').mockImplementation(() => ok({ ...EDITION, authors: [author] }));
+    vi.spyOn(editionsApi, 'volumes').mockImplementation(() =>
+      ok([
+        { ...WORKS[0], slug: 'volume-four', shelf_label: 'Письма' },
+        { ...WORKS[1], volume_order_only: true, title: 'Доклады' },
+      ]),
+    );
+
+    renderDetail();
+
+    expect(await screen.findByRole('link', { name: 'Том 4 Письма и дневники' })).toHaveAttribute(
+      'href',
+      '/works/4-volume-four',
+    );
+    expect(screen.getByRole('link', { name: 'Доклады' })).toBeVisible();
   });
 
   // Избранное собрания показывается над полкой — тем же компонентом, что
@@ -138,13 +185,13 @@ describe('EditionDetail', () => {
     vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
     vi.spyOn(editionsApi, 'highlights').mockImplementation(() => ok([capital]));
 
-    const { container } = renderDetail();
+    renderDetail();
 
     const link = await screen.findByRole('link', { name: 'Капитал, т. I, т. 23' });
     expect(link).toHaveAttribute('href', '/works/47-mae-t23/chapters/2066-kapital');
     // Строка стоит раньше полки, а не под ней.
     const list = screen.getByRole('list', { name: 'Избранные работы' });
-    const shelf = container.querySelector('.shelf')!;
+    const shelf = screen.getByRole('list', { name: 'Оглавление' });
     expect(list.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -165,10 +212,12 @@ describe('EditionDetail', () => {
     vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
     vi.spyOn(editionsApi, 'highlights').mockImplementation(() => Promise.reject(new Error('404')));
 
-    const { container } = renderDetail();
+    renderDetail();
 
     expect(await screen.findByRole('heading', { name: EDITION.title })).toBeInTheDocument();
-    expect(container.querySelectorAll('.volume-slab')).toHaveLength(WORKS.length);
+    expect(
+      within(screen.getByRole('list', { name: 'Оглавление' })).getAllByRole('link'),
+    ).toHaveLength(WORKS.length);
     expect(screen.queryByText(/Не удалось/)).toBeNull();
   });
 
@@ -220,29 +269,32 @@ describe('EditionDetail', () => {
     expect(localStorage.getItem('volume-view')).toBe('list');
   });
 
-  it.each(['Корешки', 'Список'])('показывает значки закладок в режиме «%s»', async (view) => {
-    useAuth.setState({
-      user: { id: 5, email: '', role: 'reader' },
-      isAuthenticated: true,
-    });
-    vi.spyOn(editionsApi, 'get').mockImplementation(() => ok(EDITION));
-    vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
-    vi.spyOn(readLaterApi, 'list').mockImplementation(() => ok([]));
-    const client = new QueryClient();
-    renderDetail({
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
+  it.each(['Оглавление', 'Корешки', 'Список'])(
+    'показывает значки закладок в режиме «%s»',
+    async (view) => {
+      useAuth.setState({
+        user: { id: 5, email: '', role: 'reader' },
+        isAuthenticated: true,
+      });
+      vi.spyOn(editionsApi, 'get').mockImplementation(() => ok(EDITION));
+      vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
+      vi.spyOn(readLaterApi, 'list').mockImplementation(() => ok([]));
+      const client = new QueryClient();
+      renderDetail({
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      });
 
-    await userEvent.click(await screen.findByRole('button', { name: view }));
-    const bookmarks = screen.getAllByRole('button', { name: /^Отложить:/ });
-    expect(bookmarks).toHaveLength(WORKS.length);
-    for (const bookmark of bookmarks) {
-      expect(bookmark.querySelector('svg')).toBeInTheDocument();
-      expect(bookmark.textContent).toBe('');
-    }
-  });
+      await userEvent.click(await screen.findByRole('button', { name: view }));
+      const bookmarks = screen.getAllByRole('button', { name: /^Отложить:/ });
+      expect(bookmarks).toHaveLength(WORKS.length);
+      for (const bookmark of bookmarks) {
+        expect(bookmark.querySelector('svg')).toBeInTheDocument();
+        expect(bookmark.textContent).toBe('');
+      }
+    },
+  );
 
   it('редактору даёт добавить том и править собрание', async () => {
     useAuth.setState({
@@ -313,13 +365,14 @@ describe('EditionDetail', () => {
     vi.spyOn(editionsApi, 'get').mockImplementation(() => ok(EDITION));
     vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(works));
 
-    const { container } = renderDetail();
+    renderDetail();
 
     expect(
       await screen.findByRole('link', { name: /Предисловие ко второму изданию/ }),
     ).toBeInTheDocument();
-    // Книга одна: предваряющая работа в штабель не ложится.
-    expect(container.querySelectorAll('.volume-slab')).toHaveLength(1);
+    expect(
+      within(screen.getByRole('list', { name: 'Оглавление' })).getAllByRole('link'),
+    ).toHaveLength(1);
     // И в сводку собрания она не входит — иначе у Маркса стало бы 52 тома.
     expect(screen.getByText(/1 том(?!а)/)).toBeInTheDocument();
   });

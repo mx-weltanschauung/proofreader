@@ -805,10 +805,11 @@ export const editionsApi = {
 
   get: (id: number) => api.get<Edition>(`/editions/${id}`),
 
-  volumes: (editionId: number) => api.get<VolumeSummary[] | null>(`/editions/${editionId}/works`),
+  volumes: (editionId: number, signal?: AbortSignal) =>
+    api.get<VolumeSummary[] | null>(`/editions/${editionId}/works`, { signal }),
 
-  highlights: (editionId: number) =>
-    api.get<EditionHighlight[]>(`/editions/${editionId}/highlights`),
+  highlights: (editionId: number, signal?: AbortSignal) =>
+    api.get<EditionHighlight[]>(`/editions/${editionId}/highlights`, { signal }),
 
   // Список целиком: перестановка, добавление и удаление — один запрос.
   saveHighlights: (editionId: number, items: { chapter_id: number; label: string }[]) =>

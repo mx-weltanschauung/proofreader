@@ -1,4 +1,4 @@
-export type VolumeView = 'spines' | 'list';
+export type VolumeView = 'contents' | 'spines' | 'list';
 
 const KEY = 'volume-view';
 
@@ -12,9 +12,10 @@ const KEY = 'volume-view';
  */
 export function readVolumeView(): VolumeView {
   try {
-    return localStorage.getItem(KEY) === 'list' ? 'list' : 'spines';
+    const saved = localStorage.getItem(KEY);
+    return saved === 'spines' || saved === 'list' ? saved : 'contents';
   } catch {
-    return 'spines';
+    return 'contents';
   }
 }
 

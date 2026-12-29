@@ -324,9 +324,10 @@ describe('клиенты понятий и собраний', () => {
       .spyOn(api, 'get')
       .mockResolvedValue({ data: [] } as unknown as AxiosResponse<unknown>);
 
-    await editionsApi.volumes(1);
+    const { signal } = new AbortController();
+    await editionsApi.volumes(1, signal);
 
-    expect(get).toHaveBeenCalledWith('/editions/1/works');
+    expect(get).toHaveBeenCalledWith('/editions/1/works', { signal });
   });
 
   it('запрашивает список собраний', async () => {

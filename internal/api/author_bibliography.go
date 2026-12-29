@@ -143,15 +143,22 @@ func (h *PersonHandler) Publications(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	edition, ok := authorFilterID(r, "edition_id")
+	edition, editionOK := authorFilterID(r, "edition_id")
+	work, workOK := authorFilterID(r, "work_id")
+	countOnly, countOK := authorFlag(r.URL.Query().Get("count_only"))
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	authorship := r.URL.Query().Get("authorship")
-	if !ok || utf8.RuneCountInString(q) > 300 || (authorship != "" && authorship != "solo" && authorship != "joint") {
+	if !editionOK || !workOK || !countOK || utf8.RuneCountInString(q) > 300 || (authorship != "" && authorship != "solo" && authorship != "joint") {
 		writeError(w, http.StatusBadRequest, "Проверьте фильтры публикаций")
 		return
 	}
+	limit := catalogPageSize
+	if countOnly {
+		limit = 0
+	}
+	filter := models.AuthorPublicationFilter{EditionID: edition, WorkID: work, Query: q, Authorship: authorship}
 	h.authorPage(w, r, func(id int64, staff bool) (any, error) {
-		result, err := h.bibliography.AuthorPublications(r.Context(), id, edition, q, authorship, staff, catalogPageSize, offset)
+		result, err := h.bibliography.AuthorPublications(r.Context(), id, filter, staff, limit, offset)
 		for i, p := range result.Publications {
 			result.Publications[i].Path = publicationPath(p)
 		}

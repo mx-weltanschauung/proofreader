@@ -41,3 +41,15 @@ type PublicationSearchResult struct {
 	Publications []Publication `json:"publications"`
 	More         bool          `json:"more"`
 }
+
+type AuthorPublicationFilter struct {
+	EditionID  int64
+	WorkID     int64
+	Query      string
+	Authorship string
+}
+
+type AuthorPublicationResult struct {
+	PublicationSearchResult
+	Total int `json:"total"`
+}
