@@ -34,6 +34,9 @@ export const Dashboard: React.FC = () => {
     failure?: { cause: unknown };
   }>();
   const [recent, setRecent] = useState<LastRead[]>(() => readRecent());
+  const [recentExpanded, setRecentExpanded] = useState(false);
+  const hasOtherPlaces = recent.length > 1;
+  const recentToggleLabel = t(recentExpanded ? 'home.hideOtherPlaces' : 'home.showOtherPlaces');
   const { user } = useAuth();
   const canEdit = user?.role === 'administrator' || user?.role === 'editor';
 
@@ -111,50 +114,67 @@ export const Dashboard: React.FC = () => {
           где он остановился. Второму размер корпуса уже известен, а первому
           некуда продолжать. */}
       {recent.length > 0 ? (
-        // Читатель ведёт несколько книг разом, поэтому мест здесь столько,
-        // сколько начато, а не одно последнее. Первое — свежее и главное, у
-        // него кнопка в полный рост.
         <section className="continue-reading" aria-label={t('home.continue')}>
           <ul className="continue-reading-list">
-            {recent.map((entry, i) => {
+            {(recentExpanded ? recent : recent.slice(0, 1)).map((entry, i) => {
+              const latest = i === 0;
               const title = entry.chapterTitle || entry.workTitle;
+              // В истории сохраняются числовые идентификаторы работы и главы.
+              const path = chapterPath({ id: entry.workId }, { id: entry.chapterId });
+              const label = (
+                <>
+                  <strong>{title}</strong>{' '}
+                  <span>
+                    {entry.pageNumber === null
+                      ? entry.workTitle
+                      : t('home.progress', { title: entry.workTitle, page: entry.pageNumber })}
+                  </span>
+                </>
+              );
               return (
                 <li key={`${entry.workId}:${entry.chapterId}`} className="continue-reading-item">
-                  <div className="continue-reading-text">
-                    <strong>{title}</strong>
-                    <span>
-                      {entry.pageNumber === null
-                        ? entry.workTitle
-                        : t('home.progress', { title: entry.workTitle, page: entry.pageNumber })}
-                    </span>
-                  </div>
-                  <Link
-                    // Строка списка не хранит слаги работы и главы (LastRead в
-                    // useReadingProgress.ts) — числовой сегмент здесь
-                    // законен, а не запасной вариант: слага для него в
-                    // хранилище просто нет.
-                    to={chapterPath({ id: entry.workId }, { id: entry.chapterId })}
-                    className={i === 0 ? 'btn btn-primary' : 'btn btn-secondary btn-sm'}
-                    // Пять одинаковых «Продолжить» подряд читалка экрана не
-                    // различила бы — имя несёт главу.
-                    aria-label={t('home.continueAt', { title })}
-                  >
-                    {t('home.continueButton')}
-                  </Link>
-                  {/* Дочитанное список не убирает сам — по прокрутке «дочитал»
-                      не определить. Лишнее читатель снимает крестиком. */}
-                  <button
-                    type="button"
-                    className="continue-reading-forget"
-                    aria-label={t('home.removeProgress', { title })}
-                    title={t('home.remove')}
-                    onClick={() => {
-                      forgetRead(entry.workId, entry.chapterId);
-                      setRecent(readRecent());
-                    }}
-                  >
-                    ×
-                  </button>
+                  {latest ? (
+                    <>
+                      <div className="continue-reading-text">{label}</div>
+                      <div className="continue-reading-actions">
+                        <Link
+                          to={path}
+                          className="btn btn-primary"
+                          aria-label={t('home.continueAt', { title })}
+                        >
+                          {t('home.continueButton')}
+                        </Link>
+                        {hasOtherPlaces && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary continue-reading-toggle"
+                            aria-expanded={recentExpanded}
+                            aria-label={recentToggleLabel}
+                            title={recentToggleLabel}
+                            onClick={() => setRecentExpanded((expanded) => !expanded)}
+                          />
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <Link to={path} className="continue-reading-text">
+                      {label}
+                    </Link>
+                  )}
+                  {(recentExpanded || !hasOtherPlaces) && (
+                    <button
+                      type="button"
+                      className="continue-reading-forget"
+                      aria-label={t('home.removeProgress', { title })}
+                      title={t('home.remove')}
+                      onClick={() => {
+                        forgetRead(entry.workId, entry.chapterId);
+                        setRecent(readRecent());
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
                 </li>
               );
             })}

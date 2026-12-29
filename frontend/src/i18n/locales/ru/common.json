@@ -310,6 +310,8 @@
   "home.continue": "Продолжить чтение",
   "home.continueButton": "Продолжить",
   "home.continueAt": "Продолжить: {{title}}",
+  "home.showOtherPlaces": "Показать другие места чтения",
+  "home.hideOtherPlaces": "Скрыть другие места чтения",
   "home.progress": "{{title}}, стр. {{page}}",
   "home.removeProgress": "Убрать «{{title}}» из списка",
   "home.remove": "Убрать из списка",
