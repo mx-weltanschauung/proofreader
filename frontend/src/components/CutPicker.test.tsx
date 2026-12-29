@@ -140,7 +140,7 @@ beforeEach(() => {
 
 interface RenderOpts {
   createCut?: ReturnType<typeof vi.fn>;
-  onInsert?: ReturnType<typeof vi.fn>;
+  onInsert?: (cutId: number) => void;
 }
 
 /**

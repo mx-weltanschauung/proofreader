@@ -8,14 +8,14 @@ import { jumpToAnchor } from './anchorNav';
 // прокрутки не знает, поэтому scrollend здесь шлётся руками.
 describe('jumpToAnchor', () => {
   let target: HTMLElement;
-  let scroll: ReturnType<typeof vi.fn>;
+  let scroll: ReturnType<typeof vi.fn<Element['scrollIntoView']>>;
 
   beforeEach(() => {
     target = document.createElement('div');
     target.id = 'chapter-page-7';
     target.tabIndex = -1;
     document.body.appendChild(target);
-    scroll = vi.fn();
+    scroll = vi.fn<Element['scrollIntoView']>();
     target.scrollIntoView = scroll;
   });
 

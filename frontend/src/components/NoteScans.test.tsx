@@ -39,7 +39,7 @@ function renderChunk(fixture = pages) {
     marker,
   ).windows[0];
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <ReadingChunk
         data={data}
         work={{ id: 903, page_offset: 0 }}

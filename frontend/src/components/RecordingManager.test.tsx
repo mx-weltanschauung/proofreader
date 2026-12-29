@@ -1,4 +1,4 @@
-import { AudioUploadError } from '../services/audioUpload';
+import { AudioUploadError, probeDuration, putWithProgress } from '../services/audioUpload';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -35,11 +35,11 @@ function file(name: string) {
 }
 
 function deps(
-  overrides: Partial<{ put: ReturnType<typeof vi.fn>; probe: ReturnType<typeof vi.fn> }> = {},
+  overrides: Partial<{ put: typeof putWithProgress; probe: typeof probeDuration }> = {},
 ) {
   return {
-    put: overrides.put ?? vi.fn().mockResolvedValue(undefined),
-    probe: overrides.probe ?? vi.fn().mockResolvedValue(62.5),
+    put: overrides.put ?? vi.fn<typeof putWithProgress>().mockResolvedValue(undefined),
+    probe: overrides.probe ?? vi.fn<typeof probeDuration>().mockResolvedValue(62.5),
   };
 }
 
@@ -102,7 +102,7 @@ describe('RecordingManager', () => {
       );
     vi.spyOn(audioApi, 'registerRecording').mockImplementation(() => ok(rec(1, 1)));
     const probe = vi
-      .fn()
+      .fn<typeof probeDuration>()
       .mockRejectedValueOnce(
         new AudioUploadError('probeDuration', 'браузер не определил длительность файла'),
       )
@@ -139,7 +139,7 @@ describe('RecordingManager', () => {
       .spyOn(audioApi, 'registerRecording')
       .mockImplementation(() => ok(rec(1, 1)));
     const put = vi
-      .fn()
+      .fn<typeof putWithProgress>()
       .mockRejectedValueOnce(new AudioUploadError('interrupted', 'заливка оборвалась'))
       .mockResolvedValue(undefined);
     render(
@@ -223,14 +223,12 @@ describe('RecordingManager', () => {
     );
     vi.spyOn(audioApi, 'registerRecording').mockImplementation(() => ok(rec(1, 1)));
     const put = vi
-      .fn()
+      .fn<typeof putWithProgress>()
       .mockRejectedValueOnce(new AudioUploadError('interrupted', 'заливка оборвалась'))
-      .mockImplementation(
-        (_u: string, _f: File, _t: string, onProgress: (l: number, t: number) => void) => {
-          onProgress(1, 2);
-          return Promise.resolve();
-        },
-      );
+      .mockImplementation((_u, _f, _t, onProgress) => {
+        onProgress(1, 2);
+        return Promise.resolve();
+      });
     const onChanged = vi.fn().mockResolvedValue(undefined);
     render(
       <RecordingManager

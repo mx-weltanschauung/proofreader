@@ -119,7 +119,7 @@ describe('useFootnotePreview', () => {
 describe('useFootnotePreview на тач-экране', () => {
   let container: HTMLDivElement;
   let marker: HTMLAnchorElement;
-  let scrollIntoView: ReturnType<typeof vi.fn>;
+  let scrollIntoView: ReturnType<typeof vi.fn<Element['scrollIntoView']>>;
 
   const sheet = () => document.querySelector('.note-sheet');
   // jsdom не знает PointerEvent, а хук решает по типу указателя: мышь получает
@@ -138,7 +138,7 @@ describe('useFootnotePreview на тач-экране', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    scrollIntoView = vi.fn();
+    scrollIntoView = vi.fn<Element['scrollIntoView']>();
     Element.prototype.scrollIntoView = scrollIntoView;
     container = document.createElement('div');
     container.innerHTML = `
