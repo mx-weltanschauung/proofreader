@@ -73,6 +73,50 @@ func getShelf(t *testing.T, h *ShelfHandler) *httptest.ResponseRecorder {
 	return rec
 }
 
+type testHomeArticleLister func(context.Context, time.Time) ([]models.HomeArticle, error)
+
+func (f testHomeArticleLister) HomeArticles(ctx context.Context, now time.Time) ([]models.HomeArticle, error) {
+	return f(ctx, now)
+}
+
+func TestCachedHomeShelfReadsArticlesOnEveryRequest(t *testing.T) {
+	editions := &fakeShelfEditions{}
+	h := NewShelfHandler(editions, &fakeShelfWorks{})
+	h.configureCache(time.Minute, func(context.Context) (int64, error) { return 1, nil }, nil)
+	stamp := time.Date(2026, 12, 29, 23, 59, 59, 0, time.UTC)
+	h.now = func() time.Time { return stamp }
+	var calls int
+	h.WithHomeArticles(testHomeArticleLister(func(_ context.Context, now time.Time) ([]models.HomeArticle, error) {
+		calls++
+		if calls == 2 {
+			return nil, errors.New("статьи временно недоступны")
+		}
+		return []models.HomeArticle{{Title: now.UTC().Format("2006-01-02")}}, nil
+	}))
+	for i, want := range []string{"2026-12-29", "", "2026-12-30"} {
+		if i == 1 {
+			stamp = stamp.Add(time.Second)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/shelf?view=home", nil)
+		rec := httptest.NewRecorder()
+		h.Get(rec, req)
+		var shelf models.Shelf
+		if err := json.Unmarshal(rec.Body.Bytes(), &shelf); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("read %d: status=%d err=%v", i, rec.Code, err)
+		}
+		got := ""
+		if len(shelf.HomeArticles) != 0 {
+			got = shelf.HomeArticles[0].Title
+		}
+		if got != want {
+			t.Fatalf("read %d: article=%q, want %q", i, got, want)
+		}
+	}
+	if calls != 3 || editions.calls != 1 {
+		t.Fatalf("got %d article reads, %d base builds; want 3 and 1", calls, editions.calls)
+	}
+}
+
 // Главная берёт сводки всех собраний одним вызовом и раскладывает их по
 // полкам сама. Порядок собраний — тот, что отдал List; порядок томов внутри
 // полки — тот, что отдал запрос сводок: он и есть порядок издания.
