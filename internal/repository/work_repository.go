@@ -247,6 +247,20 @@ const standaloneAuthorsJoinSQL = `
 	JOIN persons person ON person.id=a.person_id`
 const standaloneAuthorVisibleSQL = `(` + compositionPublicStateSQL + `) AND (` + compositionVisibleSQL + `)`
 
+// Сначала ограничиваем главы подтверждёнными привязками. Затем собираем
+// каждую пару «издание — автор» один раз, даже если у автора несколько глав.
+const standaloneAuthorsCTE = `
+	WITH pub AS MATERIALIZED (
+		SELECT p.id, p.work_id, p.title, p.start_page, p.end_page, p.type, p.is_apparatus, p.article_kind
+		FROM chapters p
+		WHERE p.id IN (SELECT chapter_id FROM composition_publications)
+	), authors AS MATERIALIZED (
+		SELECT DISTINCT w.id AS work_id, person.id, person.name, person.slug, person.sort_key
+		FROM works w JOIN pub p ON p.work_id=w.id` + standaloneAuthorsJoinSQL + `
+		WHERE ` + standaloneWorkSQL + ` AND ` + standaloneAuthorVisibleSQL + `
+	)
+`
+
 // ListWithoutEdition возвращает все работы вне собраний. Видимость определяет
 // вызывающий код (подбор источников, OPDS, статическая читальня).
 func (r *WorkRepository) ListWithoutEdition(ctx context.Context) ([]models.ShelfWork, error) {
@@ -259,15 +273,11 @@ func (r *WorkRepository) ListStandaloneWorks(ctx context.Context, includeClosed 
 }
 
 func (r *WorkRepository) listStandaloneWorks(ctx context.Context, includeClosed bool, limit *int, offset int) ([]models.ShelfWork, error) {
-	query := `
+	query := standaloneAuthorsCTE + `
 		SELECT w.id, w.title, coalesce(w.author, ''), coalesce((
 			SELECT jsonb_agg(jsonb_build_object('id', author.id, 'name', author.name,
 				'slug', author.slug, 'sort_key', author.sort_key) ORDER BY author.id)
-			FROM (
-				SELECT DISTINCT person.id, person.name, person.slug, person.sort_key
-				FROM chapters p` + standaloneAuthorsJoinSQL + `
-				WHERE p.work_id=w.id AND ` + standaloneAuthorVisibleSQL + `
-			) author
+			FROM authors author WHERE author.work_id=w.id
 		), '[]'::jsonb)
 		FROM works w
 		WHERE ` + standaloneWorkSQL + ` AND ` + standaloneWorkVisibleSQL + `
@@ -298,12 +308,11 @@ func (r *WorkRepository) listStandaloneWorks(ctx context.Context, includeClosed 
 
 // ListStandaloneAuthors считает для каждого автора все его отдельные издания.
 func (r *WorkRepository) ListStandaloneAuthors(ctx context.Context) ([]models.StandaloneAuthor, error) {
-	query := `
-		SELECT person.id, person.name, person.slug, person.sort_key, count(DISTINCT w.id)
-		FROM works w JOIN chapters p ON p.work_id=w.id` + standaloneAuthorsJoinSQL + `
-		WHERE ` + standaloneWorkSQL + ` AND ` + standaloneAuthorVisibleSQL + `
-		GROUP BY person.id
-		ORDER BY person.id
+	query := standaloneAuthorsCTE + `
+		SELECT id, name, slug, sort_key, count(*)
+		FROM authors
+		GROUP BY id, name, slug, sort_key
+		ORDER BY id
 	`
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {

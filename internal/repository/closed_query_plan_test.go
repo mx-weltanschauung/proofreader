@@ -60,6 +60,14 @@ func TestWorkSummariesDoNotCallScanRestrictionPerWork(t *testing.T) {
 	}
 }
 
+func TestJournalListDoesNotCallWorkClosurePerIssue(t *testing.T) {
+	pool := testPool(t)
+	plan := explainClosedQuery(t, pool, "VERBOSE "+listJournalsQuery, false)
+	if strings.Contains(plan, "work_closed_by(") {
+		t.Fatalf("journal list calls the per-work closure function:\n%s", plan)
+	}
+}
+
 type closedPlanNode struct {
 	Relation    string `json:"Relation Name"`
 	Alias       string
