@@ -241,8 +241,10 @@ docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml config --q
 docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml up -d --build
 ```
 
-Эта конфигурация задаёт `PDF_RENDERER_URL=http://book-renderer:8080`
-только бэкенду. Оба контейнера подключены к внутренней сети `pdf`.
+Дополнительный файл передаёт бэкенду `PDF_RENDERER_URL`. Если переменная
+не задана или пуста, как в копии `env.example`, бэкенд получает адрес
+`http://book-renderer:8080`. Указанный непустой адрес сохраняется.
+Оба контейнера подключены к внутренней сети `pdf`.
 Генератор запускается без прав root и принимает запросы на этой сети.
 Бэкенд может запуститься при выключенном генераторе.
 

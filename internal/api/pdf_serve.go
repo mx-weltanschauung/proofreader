@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
 	"proofreader/pkg/book"
@@ -258,10 +260,12 @@ func (h *DownloadHandler) pdfWorkView(ctx context.Context, target pdfTarget) (in
 	if closedBy != "" {
 		return 0, ErrNotFound
 	}
-	if versions, ok := h.closed.(interface {
-		PageVisibilityVersion(context.Context, int64) (int64, error)
-	}); ok {
-		return versions.PageVisibilityVersion(ctx, target.workID)
+	if versions, ok := h.closed.(pageVisibilityVersionStore); ok {
+		version, err := versions.PageVisibilityVersion(ctx, target.workID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		return version, err
 	}
 	return 0, nil
 }

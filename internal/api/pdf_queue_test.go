@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/jackc/pgx/v5"
+
 	"proofreader/internal/auth"
 	"proofreader/internal/middleware"
 	"proofreader/internal/models"
@@ -277,8 +279,9 @@ func TestPDFFileBudget(t *testing.T) {
 
 type pdfVisibility struct {
 	fakeClosedStore
-	closed  atomic.Bool
-	version atomic.Int64
+	closed       atomic.Bool
+	version      atomic.Int64
+	versionError func() error
 }
 
 func (v *pdfVisibility) ClosedBy(context.Context, int64) (string, error) {
@@ -289,6 +292,9 @@ func (v *pdfVisibility) ClosedBy(context.Context, int64) (string, error) {
 }
 
 func (v *pdfVisibility) PageVisibilityVersion(context.Context, int64) (int64, error) {
+	if v.versionError != nil {
+		return v.version.Load(), v.versionError()
+	}
 	return v.version.Load(), nil
 }
 
@@ -373,6 +379,62 @@ func TestPDFRevalidatesContentAndAccess(t *testing.T) {
 		!strings.Contains(open.Body.String(), "Третье название") {
 		t.Fatalf("работу открыли повторно: %d %v", open.Code, open.Header())
 	}
+}
+
+func TestPDFRevalidatesDeletedWork(t *testing.T) {
+	entered, resume := make(chan struct{}, 2), make(chan struct{})
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entered <- struct{}{}
+		select {
+		case <-resume:
+			mockPDF(w)
+		case <-r.Context().Done():
+		}
+	}))
+	defer up.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var deleted atomic.Bool
+	h := downloadHandler()
+	h.pdf = newPDFRenderer(up.URL)
+	h.open = h.source
+	h.closed = &pdfVisibility{versionError: func() error {
+		if deleted.Load() {
+			return pgx.ErrNoRows
+		}
+		return nil
+	}}
+	router := newTestRouter(t)
+	router.downloadHandler = h
+	handler := router.Setup()
+	work := concurrentPDF(handler, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/works/1/download?format=pdf", nil))
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("генерация PDF работы не началась")
+	}
+	chapter := concurrentPDF(handler, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/works/1/chapters/10/download?format=pdf", nil))
+	waitPDF(t, func() bool {
+		h.pdf.mu.Lock()
+		defer h.pdf.mu.Unlock()
+		return h.pdf.queue.Len() == 1
+	})
+	deleted.Store(true)
+	close(resume)
+
+	t.Run("work removed during rendering", func(t *testing.T) {
+		rec := readPDFResponse(t, work)
+		if rec.Code != http.StatusNotFound || rec.Header().Get("ETag") != "" || rec.Header().Get("Content-Disposition") != "" {
+			t.Fatalf("HTTP %d: %v", rec.Code, rec.Header())
+		}
+	})
+	t.Run("work removed while chapter queued", func(t *testing.T) {
+		rec := readPDFResponse(t, chapter)
+		if rec.Code != http.StatusNotFound || rec.Header().Get("ETag") != "" || rec.Header().Get("Content-Disposition") != "" {
+			t.Fatalf("HTTP %d: %v", rec.Code, rec.Header())
+		}
+	})
 }
 
 func TestPDFQueueTimeoutAndShutdown(t *testing.T) {
