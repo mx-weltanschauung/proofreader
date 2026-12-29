@@ -179,7 +179,9 @@ export const ReadingChunk = memo(function ReadingChunk({
                   {marker.text?.(page.page_number) ?? page.page_number}
                 </a>
               )}
-              <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
+              {(page.closed_chapter || page.hidden) && (
+                <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
+              )}
               <PageText
                 html={initialHtml[i]}
                 updatedParagraph={updatedParagraphs?.[page.page_number]}

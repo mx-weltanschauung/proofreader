@@ -120,7 +120,7 @@ export const CollectionRead: React.FC = () => {
   // Маркер полосы — якорь на её начало в читаемой сейчас записи подборки:
   // голый фрагмент, который и <Link>, и браузер разворачивают в полный адрес.
   // Отдельный экран полосы переехал в панель чтения (ReadingSurface).
-  const sectionTitles = useMemo(() => {
+  const sectionTitleFor = useMemo(() => {
     const titles = new Map<number, string>();
     const visit = (nodes: CollectionTocNode[]) => {
       for (const node of nodes) {
@@ -129,7 +129,7 @@ export const CollectionRead: React.FC = () => {
       }
     };
     if (entry?.children && electronic) visit(entry.children);
-    return titles;
+    return (pageNumber: number) => titles.get(pageNumber);
   }, [entry?.children, electronic]);
   const pageHref = useCallback((pageNumber: number) => `#${pageAnchorId(pageNumber)}`, []);
 
@@ -241,7 +241,7 @@ export const CollectionRead: React.FC = () => {
         // колонцифры вдвое.
         work={readingWork}
         headingTitle={entry.title}
-        sectionTitleFor={(pageNumber) => sectionTitles.get(pageNumber)}
+        sectionTitleFor={sectionTitleFor}
         noteScanWork={loadedItemId === entry.id ? { id: readingWork.id } : null}
         progressPercent={progress}
         toolbarRef={toolbarRef}

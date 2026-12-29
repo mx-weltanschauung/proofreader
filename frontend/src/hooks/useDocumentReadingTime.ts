@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { countReadingWords } from '../utils/readingTime';
+import { countBlockWords } from '../utils/readingTime';
 import { useReadingTime } from './useReadingTime';
 
 const excluded =
@@ -15,9 +15,7 @@ function collectBlocks(root: HTMLDivElement) {
   );
   return blocks.flatMap((element) => {
     if (element.matches(excluded)) return [];
-    const copy = element.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll(excluded).forEach((node) => node.remove());
-    const words = countReadingWords(copy.textContent ?? '');
+    const words = countBlockWords(element, excluded);
     return words > 0 ? [{ element, words }] : [];
   });
 }

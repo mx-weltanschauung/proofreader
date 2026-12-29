@@ -42,6 +42,8 @@ export function DocumentBody({
   const touchStart = useRef<number>();
   useKatex(contentRef, [article, domVersion]);
 
+  const slug = documentKey?.slug;
+  const nickname = documentKey?.nickname;
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
@@ -62,11 +64,12 @@ export function DocumentBody({
       .forEach((link) => {
         link.dataset.documentLinkTooltip = t('cut.newTab');
       });
+    const current = slug === undefined ? undefined : { slug, nickname };
     root.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((link) => {
       const decorated =
         !link.closest(
           '.document-cut, .footnotes, .footnote-ref, .notes-group, .document-author-notes, button, [role="button"], nav',
-        ) && articleLinkDescription(link.getAttribute('href') ?? '', documentKey);
+        ) && articleLinkDescription(link.getAttribute('href') ?? '', current);
       const descriptions = (link.getAttribute('aria-describedby') ?? '')
         .split(/\s+/)
         .filter((id) => id && id !== descriptionId);
@@ -83,7 +86,7 @@ export function DocumentBody({
     root.querySelectorAll<HTMLElement>('.document-cut-expand-error').forEach((notice) => {
       notice.textContent = apiErrorMessage(cutErrors?.current?.get(notice), t('cut.expandFailed'));
     });
-  }, [article, contentRef, cutErrors, descriptionId, documentKey, domVersion, t]);
+  }, [article, contentRef, cutErrors, descriptionId, slug, nickname, domVersion, t]);
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!isPlainClick(event) || !(event.target instanceof Element)) return;

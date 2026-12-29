@@ -342,10 +342,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
     [printedPageNumbers, work],
   );
 
-  // Склейка полос разбирает и пересобирает html всей главы, поэтому считается
-  // мемоизированно. Отсюда же требование к pageHref (см. проп): нестабильная
-  // функция означала бы пересборку на каждый кадр прокрутки, потому что
-  // ChapterView перерисовывается на каждый её кадр (useReadingProgress).
+  // Склейка разбирает HTML всей главы. Стабильный pageHref позволяет
+  // сохранить результат при обновлении прогресса чтения.
   const stitched = useMemo(
     () =>
       stitchPages(
@@ -362,6 +360,80 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   );
 
   useSeamLanguage(contentRef, stitched, pageLabel, i18n.language);
+  // При прокрутке меняется панель, а разметка полос остаётся прежней.
+  const titleForPage = work.electronic ? (sectionTitleFor ?? citation?.sectionTitleFor) : undefined;
+  const pageSections = useMemo(
+    () => (
+      <PagesWithGaps
+        pages={pages}
+        spans={hiddenSpans}
+        label={pageNumberText}
+        renderPage={(page, i) => {
+          const { html, seamed } = stitched[i];
+          const sectionTitle = titleForPage?.(page.page_number);
+          // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
+          // маркер уже стоят на шве.
+          if (seamed && html === '') return null;
+          return (
+            <div
+              key={page.page_number}
+              // У склеенной полосы якорь на шве — второй такой же id в
+              // документе увёл бы прокрутку оглавления на абзац ниже
+              // настоящего начала страницы.
+              id={seamed ? undefined : pageAnchorId(page.page_number)}
+              className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
+              // data-page ставится и на склеенной секции: её остаток
+              // текста принадлежит этой же полосе, а id у неё уже занят
+              // швом. По этому атрибуту выделение цитаты узнаёт полосу —
+              // то же, что уже делает шов.
+              data-page={page.page_number}
+              tabIndex={-1}
+            >
+              {/* У пустой полосы нулевая высота. Её номер наложился бы на следующий. */}
+              {sectionTitle && sectionTitle !== headingTitle && <h2>{sectionTitle}</h2>}
+              {!work.electronic && !seamed && !page.blank && (
+                // Не <Link>: маркер — метка места, а не переход. Настоящая
+                // ссылка с адресом нужна ради контекстного меню
+                // («копировать адрес ссылки») и модификаторов — их
+                // обычный клик и пропускает, см. isPlainClick.
+                <a
+                  href={pageHref(page.page_number)}
+                  className="page-marker"
+                  aria-label={pageLabel(page.page_number)}
+                  lang={i18n.language}
+                  onClick={(event) => {
+                    if (!isPlainClick(event)) return;
+                    event.preventDefault();
+                    markPlace(pageHref(page.page_number));
+                  }}
+                >
+                  {pageNumberText(page.page_number)}
+                </a>
+              )}
+              {(page.closed_chapter || page.hidden) && (
+                <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
+              )}
+              <div className="page-html-content" dangerouslySetInnerHTML={{ __html: html }} />
+            </div>
+          );
+        }}
+      />
+    ),
+    [
+      pages,
+      hiddenSpans,
+      pageNumberText,
+      stitched,
+      titleForPage,
+      headingTitle,
+      work.electronic,
+      pageHref,
+      pageLabel,
+      i18n.language,
+      markPlace,
+    ],
+  );
+
   const percent = new Intl.NumberFormat(i18n.language, { style: 'percent' });
   return (
     <div
@@ -523,64 +595,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               )}
             </div>
           ) : (
-            <PagesWithGaps
-              pages={pages}
-              spans={hiddenSpans}
-              label={pageNumberText}
-              renderPage={(page, i) => {
-                const { html, seamed } = stitched[i];
-                const sectionTitle = work.electronic
-                  ? (sectionTitleFor ?? citation?.sectionTitleFor)?.(page.page_number)
-                  : undefined;
-                // Полоса уехала в предыдущую целиком: рисовать нечего, а якорь и
-                // маркер уже стоят на шве.
-                if (seamed && html === '') return null;
-                return (
-                  <div
-                    key={page.page_number}
-                    // У склеенной полосы якорь на шве — второй такой же id в
-                    // документе увёл бы прокрутку оглавления на абзац ниже
-                    // настоящего начала страницы.
-                    id={seamed ? undefined : pageAnchorId(page.page_number)}
-                    className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
-                    // data-page ставится и на склеенной секции: её остаток
-                    // текста принадлежит этой же полосе, а id у неё уже занят
-                    // швом. По этому атрибуту выделение цитаты узнаёт полосу —
-                    // то же, что уже делает шов.
-                    data-page={page.page_number}
-                    tabIndex={-1}
-                  >
-                    {/* A blank page renders nothing, which makes its section a
-                    self-collapsing box: zero height, margins collapsed away,
-                    top edge coinciding with the next section's. Its marker
-                    would land exactly on top of the next page's number, so
-                    blank pages go unnumbered rather than move the text. */}
-                    {sectionTitle && sectionTitle !== headingTitle && <h2>{sectionTitle}</h2>}
-                    {!work.electronic && !seamed && !page.blank && (
-                      // Не <Link>: маркер — метка места, а не переход. Настоящая
-                      // ссылка с адресом нужна ради контекстного меню
-                      // («копировать адрес ссылки») и модификаторов — их
-                      // обычный клик и пропускает, см. isPlainClick.
-                      <a
-                        href={pageHref(page.page_number)}
-                        className="page-marker"
-                        aria-label={pageLabel(page.page_number)}
-                        lang={i18n.language}
-                        onClick={(event) => {
-                          if (!isPlainClick(event)) return;
-                          event.preventDefault();
-                          markPlace(pageHref(page.page_number));
-                        }}
-                      >
-                        {pageNumberText(page.page_number)}
-                      </a>
-                    )}
-                    <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
-                    <div className="page-html-content" dangerouslySetInnerHTML={{ __html: html }} />
-                  </div>
-                );
-              }}
-            />
+            pageSections
           )}
         </div>
 

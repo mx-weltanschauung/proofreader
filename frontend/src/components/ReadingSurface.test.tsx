@@ -90,6 +90,29 @@ describe('ReadingSurface', () => {
     expect(notes[0].closest('[data-page]')).toHaveAttribute('data-page', '11');
   });
 
+  it('не строит полосы повторно при обновлении прогресса', () => {
+    const props = {
+      pages: [page(1, '<p>Текст</p>')],
+      work: { id: 41, page_offset: 0 },
+      header: null,
+      footnotesHtml: '',
+      pageHref: vi.fn((n: number) => `#chapter-page-${n}`),
+    };
+    const view = (progress: number) => (
+      <MemoryRouter>
+        <ReadingPreferencesProvider>
+          <ReadingSurface {...props} progressPercent={progress} />
+        </ReadingPreferencesProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(10));
+    expect(props.pageHref).toHaveBeenCalledWith(1);
+    props.pageHref.mockClear();
+    rerender(view(11));
+    expect(screen.getByText('11 %')).toBeInTheDocument();
+    expect(props.pageHref).not.toHaveBeenCalled();
+  });
+
   it('называет долю прочитанного в панели', () => {
     renderSurface([page(265, '<p>текст</p>')], { progressPercent: 42 });
     expect(screen.getByText('42 %')).toBeInTheDocument();
