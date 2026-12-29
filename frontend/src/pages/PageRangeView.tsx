@@ -103,6 +103,7 @@ export function PageRangeView({ workId, address }: { workId: number; address: st
     <ReadingSurface
       work={work}
       pages={range.pages}
+      hiddenSpans={range.hidden_spans}
       footnotesHtml={range.footnotes_html}
       pageHref={pageHref}
       printedPageNumbers

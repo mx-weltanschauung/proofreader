@@ -84,7 +84,7 @@ func isolatedPolicyPool(ctx context.Context, t *testing.T, dsn string) *pgxpool.
 	}
 	defer admin.Close()
 	views := map[string]string{}
-	for _, v := range []string{"closed_works", "closed_chapters", "closed_pages"} {
+	for _, v := range []string{"closed_works", "closed_chapters", "closed_pages", "all_pages"} {
 		var def string
 		if err := admin.QueryRow(ctx, `SELECT pg_get_viewdef($1::regclass)`, "public."+v).Scan(&def); err != nil {
 			t.Fatal(err)
@@ -93,8 +93,10 @@ func isolatedPolicyPool(ctx context.Context, t *testing.T, dsn string) *pgxpool.
 	}
 	schema := fmt.Sprintf("static_policy_%d", time.Now().UnixNano())
 	stmts := []string{fmt.Sprintf(`CREATE SCHEMA %s`, schema)}
-	for _, table := range []string{"works", "editions", "journals", "journal_issues", "pages", "chapters"} {
+	for _, table := range []string{"works", "editions", "journals", "journal_issues", "pages", "hidden_pages", "chapters"} {
 		stmts = append(stmts, fmt.Sprintf(`CREATE TABLE %s.%s (LIKE public.%s INCLUDING DEFAULTS)`, schema, table, table))
+		stmts = append(stmts, fmt.Sprintf(`CREATE SEQUENCE %s.%s_id_seq`, schema, table),
+			fmt.Sprintf(`ALTER TABLE %s.%s ALTER COLUMN id SET DEFAULT nextval('%s.%s_id_seq')`, schema, table, schema, table))
 	}
 	for _, s := range stmts {
 		if _, err := admin.Exec(ctx, s); err != nil {
@@ -122,7 +124,7 @@ func isolatedPolicyPool(ctx context.Context, t *testing.T, dsn string) *pgxpool.
 	t.Cleanup(pool.Close)
 	// Определение снято с public при search_path по умолчанию — имена в нём
 	// не уточнены и теперь находят таблицы своей схемы.
-	for _, v := range []string{"closed_works", "closed_chapters", "closed_pages"} {
+	for _, v := range []string{"closed_works", "closed_chapters", "closed_pages", "all_pages"} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`CREATE VIEW %s.%s AS %s`, schema, v, views[v])); err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +147,11 @@ func policyWorld(ctx context.Context, t *testing.T, dsn string) (int64, *pgxpool
 		t.Fatal(err)
 	}
 	for n := 1; n <= 6; n++ {
-		if _, err := pool.Exec(ctx, `INSERT INTO pages (work_id, page_number, content_markdown, status)
+		table := "pages"
+		if n == 4 || n == 5 {
+			table = "hidden_pages"
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (work_id, page_number, content_markdown, status)
 			VALUES ($1, $2, 'т', 'не_вычитана')`, id, n); err != nil {
 			t.Fatal(err)
 		}

@@ -6,7 +6,7 @@ import { lazy, useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { pagesApi, worksApi } from '../services/api';
 import { ManualStarterToggle } from '../components/ManualProofreadingLinks';
-import { useAuth, canEdit } from '../hooks/useAuth';
+import { useAuth, canEdit, isAdmin } from '../hooks/useAuth';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import type { Work } from '../types';
@@ -28,6 +28,8 @@ import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { PageConcepts } from '../components/PageConcepts';
 import { PagePager } from '../components/PagePager';
 import { ScanViewer } from '../components/ScanViewer';
+import { PageVisibilityControl } from '../components/PageVisibilityControl';
+import { ClosedPageNote } from '../components/ClosedPageNote';
 import { NoteScans } from '../components/NoteScans';
 import { CiteButton } from '../components/CiteButton';
 import { QuoteNotice } from '../components/QuoteNotice';
@@ -327,6 +329,11 @@ const SinglePageView: React.FC = () => {
         </h1>
         {editable && !work.electronic && (
           <ManualStarterToggle key={page.id} target="page" id={page.id} />
+        )}
+        {isAdmin(user) ? (
+          <PageVisibilityControl key={page.id} page={page} work={work} />
+        ) : (
+          <ClosedPageNote hidden={page.hidden} />
         )}
         <div className="page-meta">
           <div className="meta-item">

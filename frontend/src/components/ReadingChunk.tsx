@@ -12,6 +12,7 @@ import './ReadingSurface.css';
 import './ReadingChunk.css';
 
 import type { ReadingChunkData } from '../utils/readingLayout';
+import { PagesWithGaps } from './PagesWithGaps';
 import { ClosedPageNote } from './ClosedPageNote';
 import { NoteScans } from './NoteScans';
 import { useKatex } from '../hooks/useKatex';
@@ -85,7 +86,7 @@ function followFootnote(event: React.MouseEvent): void {
 
 /** Эффекты окна обновляются, когда меняется HTML его незавершённого абзаца. */
 export const ReadingChunk = memo(function ReadingChunk({
-  data: { pages, stitched, initialHtml, updatedParagraphs },
+  data: { pages, stitched, initialHtml, updatedParagraphs, hiddenSpans },
   work,
   marker,
   sectionTitleFor,
@@ -130,66 +131,74 @@ export const ReadingChunk = memo(function ReadingChunk({
       lang={textLanguage}
       dir={textLanguage === 'ru' ? undefined : 'auto'}
     >
-      {pages.map((page, i) => {
-        const { html, seamed } = stitched[i];
-        // Полоса уехала в предыдущую целиком, и своих сносок у неё нет:
-        // рисовать нечего, якорь и маркер уже стоят на шве.
-        if (seamed && html === '' && !page.notes_html) return null;
-        return (
-          <div
-            key={page.page_number}
-            // У склеенной полосы якорь на шве: второй такой же id увёл бы
-            // прокрутку на абзац ниже настоящего начала страницы.
-            id={seamed ? undefined : pageAnchorId(page.page_number)}
-            className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
-            // data-page ставится и на склеенной секции: её остаток текста
-            // принадлежит этой же полосе, а id у неё уже занят швом. По
-            // этому атрибуту выделение цитаты узнаёт полосу — то же, что
-            // уже делает шов.
-            data-page={page.page_number}
-            tabIndex={-1}
-          >
-            {/* Пустая полоса не рисует ничего, и её секция схлопывается в
+      <PagesWithGaps
+        pages={pages}
+        spans={hiddenSpans}
+        label={(number) => marker.text?.(number) || String(number)}
+        renderPage={(page, i) => {
+          const { html, seamed } = stitched[i];
+          // Полоса уехала в предыдущую целиком, и своих сносок у неё нет:
+          // рисовать нечего, якорь и маркер уже стоят на шве.
+          if (seamed && html === '' && !page.notes_html) return null;
+          return (
+            <div
+              key={page.page_number}
+              // У склеенной полосы якорь на шве: второй такой же id увёл бы
+              // прокрутку на абзац ниже настоящего начала страницы.
+              id={seamed ? undefined : pageAnchorId(page.page_number)}
+              className={`chapter-page-section ${seamed ? 'is-seamed' : ''}`}
+              // data-page ставится и на склеенной секции: её остаток текста
+              // принадлежит этой же полосе, а id у неё уже занят швом. По
+              // этому атрибуту выделение цитаты узнаёт полосу — то же, что
+              // уже делает шов.
+              data-page={page.page_number}
+              tabIndex={-1}
+            >
+              {/* Пустая полоса не рисует ничего, и её секция схлопывается в
               нулевую высоту: маркер сел бы ровно на номер следующей
               страницы. Поэтому пустые остаются без номера, а не двигают
               текст. */}
-            {work.electronic && sectionTitleFor?.(page.page_number) && (
-              <h2>{sectionTitleFor(page.page_number)}</h2>
-            )}
-            {!work.electronic && !page.blank && !seamed && (
-              // Не <Link>: переход остался бы переходом. Настоящая ссылка с
-              // адресом нужна ради контекстного меню («копировать адрес
-              // ссылки») и модификаторов — их обычный клик и пропускает.
-              <a
-                href={marker.href(page.page_number)}
-                className="page-marker"
-                aria-label={marker.label(page.page_number)}
-                lang={language}
-                onClick={(event) => {
-                  if (!isPlainClick(event)) return;
-                  event.preventDefault();
-                  markPlace(marker.href(page.page_number));
-                }}
-              >
-                {marker.text?.(page.page_number) ?? page.page_number}
-              </a>
-            )}
-            <ClosedPageNote chapter={page.closed_chapter} />
-            <PageText
-              html={initialHtml[i]}
-              updatedParagraph={updatedParagraphs?.[page.page_number]}
-            />
-            {page.notes_html && (
-              // chapter-footnotes — тот же класс, что у блока сносок внизу
-              // главы: всё их оформление (кегль заголовка, список без
-              // буллетов, отбивка обратной ссылки, scroll-margin-top под
-              // липкой панелью) написано в ReadingSurface.css от него.
-              // Своё имя остаётся только ради положения блока.
-              <PageHtml className="reading-chunk-notes chapter-footnotes" html={page.notes_html} />
-            )}
-          </div>
-        );
-      })}
+              {work.electronic && sectionTitleFor?.(page.page_number) && (
+                <h2>{sectionTitleFor(page.page_number)}</h2>
+              )}
+              {!work.electronic && !page.blank && !seamed && (
+                // Не <Link>: переход остался бы переходом. Настоящая ссылка с
+                // адресом нужна ради контекстного меню («копировать адрес
+                // ссылки») и модификаторов — их обычный клик и пропускает.
+                <a
+                  href={marker.href(page.page_number)}
+                  className="page-marker"
+                  aria-label={marker.label(page.page_number)}
+                  lang={language}
+                  onClick={(event) => {
+                    if (!isPlainClick(event)) return;
+                    event.preventDefault();
+                    markPlace(marker.href(page.page_number));
+                  }}
+                >
+                  {marker.text?.(page.page_number) ?? page.page_number}
+                </a>
+              )}
+              <ClosedPageNote chapter={page.closed_chapter} hidden={page.hidden} />
+              <PageText
+                html={initialHtml[i]}
+                updatedParagraph={updatedParagraphs?.[page.page_number]}
+              />
+              {page.notes_html && (
+                // chapter-footnotes — тот же класс, что у блока сносок внизу
+                // главы: всё их оформление (кегль заголовка, список без
+                // буллетов, отбивка обратной ссылки, scroll-margin-top под
+                // липкой панелью) написано в ReadingSurface.css от него.
+                // Своё имя остаётся только ради положения блока.
+                <PageHtml
+                  className="reading-chunk-notes chapter-footnotes"
+                  html={page.notes_html}
+                />
+              )}
+            </div>
+          );
+        }}
+      />
       <NoteScans containerRef={rootRef} work={work} revision={stitched} />
     </div>
   );

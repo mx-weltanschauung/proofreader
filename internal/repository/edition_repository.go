@@ -59,9 +59,9 @@ func (r *EditionRepository) Create(ctx context.Context, edition *models.Edition,
 	if edition.VolumeNumbering == "" {
 		edition.VolumeNumbering = models.VolumeNumberingPrinted
 	}
-	cols := []string{"title", "slug", "url_slug", "description", "volumes_planned", "volume_numbering", "shelf_group", "closed", "scans_hidden"}
+	cols := []string{"title", "slug", "url_slug", "description", "volumes_planned", "volume_numbering", "shelf_group", "closed"}
 	args := []any{edition.Title, edition.Slug, edition.URLSlug, edition.Description, edition.VolumesPlanned,
-		edition.VolumeNumbering, edition.ShelfGroup, edition.Closed, edition.ScansHidden}
+		edition.VolumeNumbering, edition.ShelfGroup, edition.Closed}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -83,7 +83,7 @@ func (r *EditionRepository) Create(ctx context.Context, edition *models.Edition,
 // GetByID retrieves an edition by ID
 func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edition, error) {
 	query := `
-		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at, ` + editionAuthorsSQL + `
+		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, legacy_scan_review, created_at, updated_at, ` + editionAuthorsSQL + `
 		FROM editions
 		WHERE id = $1
 	`
@@ -91,7 +91,7 @@ func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edit
 	var edition models.Edition
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&edition.ID, &edition.Title, &edition.Slug, &edition.URLSlug, &edition.Description,
-		&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
+		&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.LegacyScanReview, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
 	)
 
 	if err != nil {
@@ -107,7 +107,7 @@ func (r *EditionRepository) GetByID(ctx context.Context, id int64) (*models.Edit
 // List retrieves all editions
 func (r *EditionRepository) List(ctx context.Context) ([]*models.Edition, error) {
 	query := `
-		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, scans_hidden, created_at, updated_at, ` + editionAuthorsSQL + `
+		SELECT id, title, slug, url_slug, description, volumes_planned, volume_numbering, shelf_group, closed, legacy_scan_review, created_at, updated_at, ` + editionAuthorsSQL + `
 		FROM editions
 		ORDER BY title
 	`
@@ -123,7 +123,7 @@ func (r *EditionRepository) List(ctx context.Context) ([]*models.Edition, error)
 		var edition models.Edition
 		err := rows.Scan(
 			&edition.ID, &edition.Title, &edition.Slug, &edition.URLSlug, &edition.Description,
-			&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.ScansHidden, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
+			&edition.VolumesPlanned, &edition.VolumeNumbering, &edition.ShelfGroup, &edition.Closed, &edition.LegacyScanReview, &edition.CreatedAt, &edition.UpdatedAt, &edition.Authors,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan edition: %w", err)
@@ -186,7 +186,7 @@ var ErrEditionScansHidden = errors.New("edition scans are hidden")
 // иначе открыло бы тома всё равно. Ноль удалённых строк различается
 // дочитыванием: издание есть и закрыто — ErrEditionClosed, нет — «не найдено».
 func (r *EditionRepository) Delete(ctx context.Context, id int64) error {
-	query := `DELETE FROM editions WHERE id = $1 AND NOT closed AND NOT scans_hidden`
+	query := `DELETE FROM editions WHERE id = $1 AND NOT closed `
 
 	result, err := r.pool.Exec(ctx, query, id)
 	if err != nil {
@@ -194,14 +194,11 @@ func (r *EditionRepository) Delete(ctx context.Context, id int64) error {
 	}
 
 	if result.RowsAffected() == 0 {
-		var closed, scansHidden bool
-		err := r.pool.QueryRow(ctx, `SELECT closed, scans_hidden FROM editions WHERE id = $1`, id).Scan(&closed, &scansHidden)
+		var closed bool
+		err := r.pool.QueryRow(ctx, `SELECT closed FROM editions WHERE id = $1`, id).Scan(&closed)
 		if err == nil {
 			if closed {
 				return ErrEditionClosed
-			}
-			if scansHidden {
-				return ErrEditionScansHidden
 			}
 		}
 		return fmt.Errorf("edition not found")
@@ -265,21 +262,7 @@ func (r *EditionRepository) ListWorks(ctx context.Context, editionID int64) ([]*
 // не двумя копиями, обязательно: шестьдесят строк CTE, разъехавшиеся между
 // главной и страницей собрания, дали бы разные цифры в двух местах читальни.
 const workSummariesQueryTemplate = `
-	WITH RECURSIVE scan_restriction_sources (work_id, source_id) AS (
-	    -- Как в scans_hidden_works, идём от скрытых сканов к потомкам.
-	    -- Источник нужен, чтобы собственное ограничение, пришедшее через
-	    -- цикл родителей, не считалось унаследованным. UNION гасит циклы.
-	    SELECT w.id, w.id
-	    FROM works w
-	    LEFT JOIN editions e ON e.id = w.edition_id
-	    LEFT JOIN journal_issues ji ON ji.work_id = w.id
-	    LEFT JOIN journals j ON j.id = ji.journal_id
-	    WHERE w.scans_hidden OR e.scans_hidden OR j.scans_hidden
-	    UNION
-	    SELECT w.id, s.source_id
-	    FROM works w JOIN scan_restriction_sources s ON w.parent_work_id = s.work_id
-	),
-	page_stats AS (
+	WITH page_stats AS (
 	    SELECT work_id,
 	           SUM(cnt)::int AS pages_total,
 	           jsonb_object_agg(status, cnt) AS by_status
@@ -338,13 +321,7 @@ const workSummariesQueryTemplate = `
 	       w.owner_id, w.created_at, w.updated_at,
 	       %[3]s,
 	       w.closed, %[4]s, w.scans_hidden,
-	       CASE
-	           WHEN w.scans_hidden THEN 'work'
-	           WHEN w.id IN (SELECT work_id FROM scan_restriction_sources WHERE work_id <> source_id) THEN 'parent'
-	           WHEN cb_e.scans_hidden THEN 'edition'
-	           WHEN cb_j.scans_hidden THEN 'journal'
-	           ELSE ''
-	       END,
+	       CASE WHEN w.scans_hidden THEN 'work' ELSE '' END,
 	       COALESCE(ps.pages_total, 0),
 	       COALESCE(ps.by_status, '{}'::jsonb),
 	       COALESCE(cs.chapters_total, 0),

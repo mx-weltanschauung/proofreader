@@ -239,8 +239,8 @@ test_scans_only_body_and_routes() {
   b="$(visibility_body false 'открыть' 1)"
   assert_eq false "$(jq -r .scans_hidden <<<"$b")" "открытие сканов"
   assert_eq '/api/works/145/scans-hidden' "$(visibility_path volume 145 '' 1)" "том"
-  assert_eq '/api/works/145/chapters/9923/scans-hidden' "$(visibility_path chapter 145 9923 1)" "глава"
-  assert_eq '/api/works/145/chapters/9923/scans-hidden' "$(visibility_path apparatus 145 9923 1)" "аппарат"
+  ! visibility_path chapter 145 9923 1 >/dev/null || fail "скрытие скана главы ещё доступно"
+  ! visibility_path apparatus 145 9923 1 >/dev/null || fail "скрытие сканов аппарата ещё доступно"
   assert_eq '/api/works/45/closed' "$(visibility_path volume 45 '' 0)" "обычное снятие"
 }
 

@@ -384,13 +384,10 @@ func TestStaffWarmedNeighborNotServedWithSharedPage(t *testing.T) {
 			t.Errorf("%s: общая полоса в ответе", name)
 		}
 	}
-	if _, _, ok := f.cache.Open(pagecache.Key{WorkID: 1, Start: 6, End: 9}); ok {
-		t.Error("диапазон с закрытой полосой лёг в кэш")
+	if got := staff.HiddenSpans; len(got) != 0 {
+		t.Errorf("сотрудник получил пропуски: %v", got)
 	}
-	f.get(t, "/api/works/1/chapters/1/pages", "")
-	if _, _, ok := f.cache.Open(pagecache.Key{WorkID: 1, Start: 1, End: 3}); !ok {
-		t.Error("открытая глава не легла в кэш: проверка выше ничего не доказывает")
-	}
+
 }
 
 func TestStaffSeesClosedChapterMarker(t *testing.T) {

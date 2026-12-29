@@ -213,6 +213,7 @@
   "closures.reasonPrompt": "Причина открытия (обязательно): письмо, от кого, о чём",
   "closures.journalFailed": "Не удалось прочитать журнал закрытий",
   "closures.activeFailed": "Не удалось прочитать действующие закрытия",
+  "closures.kind.page": "страница",
   "closures.kind.chapter": "глава",
   "closures.kind.journal": "журнал",
   "closures.kind.edition": "собрание",

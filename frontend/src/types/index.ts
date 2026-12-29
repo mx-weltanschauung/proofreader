@@ -531,6 +531,8 @@ export interface StaticArchive extends StaticArchiveFile {
 export type ParagraphStart = 'auto' | 'continue' | 'new_paragraph';
 
 export interface Page {
+  hidden?: boolean;
+  manually_hidden?: boolean;
   id: number;
   work_id: number;
   page_number: number;
@@ -569,6 +571,8 @@ export interface PageVersion {
 }
 
 export interface Chapter {
+  first_visible_page?: number | null;
+  visible_page_count?: number;
   article_kind?: ArticleKind | null;
   credits?: ArticleCredit[];
   composition_id?: number;
@@ -610,7 +614,7 @@ export interface ClosureLatest {
   reason: string;
 }
 
-export type ClosureKind = 'work' | 'edition' | 'journal' | 'chapter';
+export type ClosureKind = 'work' | 'edition' | 'journal' | 'chapter' | 'page';
 
 /** Строка журнала закрытий (`GET /admin/closures`). */
 export interface ClosureEntry {
@@ -626,6 +630,7 @@ export interface ClosureEntry {
 
 /** Собственный действующий признак, а не строка журнала. */
 export interface ActiveClosure {
+  page_number?: number;
   kind: ClosureKind;
   scope: 'full' | 'scans';
   entity_id: number;
@@ -1034,12 +1039,27 @@ export interface ConceptBacklink {
  * Ни markdown-источника, ни id, ни статуса: полная модель страницы везла бы
  * рядом с вёрсткой тот же текст ещё раз и удваивала сырой ответ.
  */
+export interface PageSpan {
+  start: number;
+  end: number;
+}
+
+export interface PageVisibility {
+  id: number;
+  page_number: number;
+  hidden: boolean;
+  manual: boolean;
+  closed_chapter: boolean;
+}
+
 export interface ChapterPagesResponse {
+  hidden_spans?: PageSpan[];
   pages: ChapterPage[];
   footnotes_html: string;
 }
 
 export interface ChapterPage {
+  hidden?: boolean;
   page_number: number;
   html: string;
   /** Пустая полоса: маркер номера ей не рисуют, иначе он сядет на номер соседа. */
@@ -1051,6 +1071,7 @@ export interface ChapterPage {
 
 /** Одна страница окна потокового чтения. */
 export interface ReadingPage {
+  hidden?: boolean;
   page_number: number;
   html: string;
   /**
@@ -1067,6 +1088,7 @@ export interface ReadingPage {
 
 /** Окно страниц работы и указание, откуда брать следующее. */
 export interface ReadingWindow {
+  hidden_spans?: PageSpan[];
   pages: ReadingPage[];
   /** Первая страница следующего окна; null — работа кончилась. */
   next_from: number | null;

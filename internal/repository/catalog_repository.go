@@ -177,14 +177,14 @@ var journalSearchQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq),
 	hits AS MATERIALIZED (
 	  SELECT pg.id, i.year, i.label, i.number_from
-	  FROM journal_issues i JOIN pages pg ON pg.work_id = i.work_id CROSS JOIN q
+	  FROM journal_issues i JOIN all_pages pg ON pg.work_id = i.work_id CROSS JOIN q
 	  WHERE i.journal_id = $2 AND i.year BETWEEN $3 AND $4
 	    AND pg.search_vector @@ q.tsq AND ($5 OR ` + pageOpenSQL + `)
 	  ORDER BY i.year, i.number_from, i.work_id, pg.page_number
 	  LIMIT $6 OFFSET $7
 	)
 	SELECT w.id, w.title, w.numbering_style, hits.year, hits.label, ` + pageHitColumns + `
-	FROM hits JOIN pages pg ON pg.id = hits.id
+	FROM hits JOIN all_pages pg ON pg.id = hits.id
 	JOIN works w ON w.id = pg.work_id CROSS JOIN q ` + pageHitChapterJoin + `
 	ORDER BY hits.year, hits.number_from, w.id, pg.page_number
 `

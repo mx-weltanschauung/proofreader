@@ -50,8 +50,8 @@ const marginNoteColumns = `
 
 const marginAnchorJoins = `
 	LEFT JOIN ` + worksWithSlug + ` ON works.id = mn.work_id
-	LEFT JOIN pages sp ON sp.id = mn.start_page_id
-	LEFT JOIN pages ep ON ep.id = mn.end_page_id
+	LEFT JOIN page_keys sp ON sp.id = mn.start_page_id
+	LEFT JOIN page_keys ep ON ep.id = mn.end_page_id
 	LEFT JOIN LATERAL (
 		SELECT c.title FROM chapters c
 		WHERE c.work_id = mn.work_id AND sp.page_number BETWEEN c.start_page AND c.end_page
@@ -70,12 +70,18 @@ const marginNoteSelect = marginNoteFields + ` FROM margin_notes mn` + marginAnch
 const marginNoteOpen = `
  AND NOT EXISTS (SELECT 1 FROM closed_works w WHERE w.id=mn.work_id)
  AND NOT EXISTS (
+   SELECT 1 FROM hidden_pages h WHERE h.work_id = mn.work_id
+   AND h.page_number BETWEEN
+     COALESCE((SELECT page_number FROM page_keys WHERE id=mn.start_page_id), mn.start_page_number)
+     AND COALESCE((SELECT page_number FROM page_keys WHERE id=mn.end_page_id), mn.end_page_number)
+ )
+ AND NOT EXISTS (
   WITH RECURSIVE ancestors AS (
    SELECT c.id,c.parent_id,c.closed FROM chapters c
    WHERE c.work_id=mn.work_id AND (
     c.id=mn.chapter_id OR (
-     c.start_page <= COALESCE((SELECT page_number FROM pages WHERE id=mn.end_page_id),mn.end_page_number)
-     AND c.end_page >= COALESCE((SELECT page_number FROM pages WHERE id=mn.start_page_id),mn.start_page_number)
+     c.start_page <= COALESCE((SELECT page_number FROM page_keys WHERE id=mn.end_page_id),mn.end_page_number)
+     AND c.end_page >= COALESCE((SELECT page_number FROM page_keys WHERE id=mn.start_page_id),mn.start_page_number)
     )
    )
    UNION

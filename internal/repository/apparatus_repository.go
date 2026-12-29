@@ -66,7 +66,7 @@ const apparatusPagesCond = `
 // его можно только ДО сноса полос — после него условие не найдёт ничего.
 const apparatusTracksCond = `
 	t.work_id = $1 AND EXISTS (
-		SELECT 1 FROM pages p WHERE` + apparatusPagesCond + `
+		SELECT 1 FROM page_keys p WHERE` + apparatusPagesCond + `
 		  AND p.page_number BETWEEN t.start_page AND t.end_page
 	)`
 
@@ -82,7 +82,7 @@ func (r *ApparatusRepository) Plan(ctx context.Context, workID int64) (models.Ap
 // разошлась бы с первой при первой же правке.
 func (r *ApparatusRepository) PageNumbers(ctx context.Context, workID int64) ([]int, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT p.page_number FROM pages p WHERE`+apparatusPagesCond+` ORDER BY p.page_number`, workID)
+		`SELECT p.page_number FROM all_pages p WHERE`+apparatusPagesCond+` ORDER BY p.page_number`, workID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read apparatus pages: %w", err)
 	}
@@ -115,6 +115,9 @@ func (r *ApparatusRepository) Remove(ctx context.Context, workID int64) (models.
 		return plan, err
 	}
 
+	if _, err := tx.Exec(ctx, `SELECT id FROM works WHERE id = $1 FOR NO KEY UPDATE`, workID); err != nil {
+		return plan, err
+	}
 	plan, err = apparatusPlan(ctx, tx, workID)
 	if err != nil {
 		return plan, err
@@ -160,7 +163,7 @@ func (r *ApparatusRepository) Remove(ctx context.Context, workID int64) (models.
 	}
 	plan.TrackPaths = trackKeys
 	plan.TrackCount = len(trackKeys)
-	if _, err := tx.Exec(ctx, `DELETE FROM pages p WHERE`+apparatusPagesCond, workID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM page_keys p WHERE`+apparatusPagesCond, workID); err != nil {
 		return plan, fmt.Errorf("failed to delete apparatus pages: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
@@ -301,11 +304,8 @@ func apparatusPlan(ctx context.Context, q runner, workID int64) (models.Apparatu
 		), children AS (
 			SELECT id FROM works WHERE parent_work_id = $1
 		)
-		SELECT (SELECT count(*) FROM scans_hidden_chapters c
-		        WHERE c.id IN (SELECT id FROM gone)
-		           OR c.work_id IN (SELECT id FROM children))
-		     + (SELECT count(*) FROM works w WHERE w.id IN (SELECT id FROM children)
-		        AND w.scans_hidden)`, workID,
+		SELECT count(*) FROM works w
+		WHERE w.parent_work_id = $1 AND w.scans_hidden`, workID,
 	).Scan(&plan.ScansHiddenEntities); err != nil {
 		return plan, fmt.Errorf("failed to count scan-restricted apparatus: %w", err)
 	}
@@ -313,7 +313,7 @@ func apparatusPlan(ctx context.Context, q runner, workID int64) (models.Apparatu
 	// Полосы: счёт и ключи превью одним проходом. Ключи нужны обработчику —
 	// каскад Postgres про хранилище не знает.
 	pageRows, err := q.Query(ctx,
-		`SELECT p.preview_path FROM pages p WHERE`+apparatusPagesCond+` ORDER BY p.page_number`, workID)
+		`SELECT p.preview_path FROM all_pages p WHERE`+apparatusPagesCond+` ORDER BY p.page_number`, workID)
 	if err != nil {
 		return plan, fmt.Errorf("failed to read apparatus pages: %w", err)
 	}

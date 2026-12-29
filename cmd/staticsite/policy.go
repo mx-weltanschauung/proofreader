@@ -137,10 +137,10 @@ func loadPolicy(ctx context.Context, pool *pgxpool.Pool, excludeFile, onlyFile, 
 	return p, nil
 }
 
-// addLocalClosedPages кладёт в closedPages полосы закрытых глав локальной
-// базы. Полосы закрытых работ не берутся: работа и так в exclude целиком.
+// addLocalClosedPages собирает скрытые полосы для проверки статического архива.
+// Закрытые работы уже исключены целиком.
 func (p *policy) addLocalClosedPages(ctx context.Context, pool *pgxpool.Pool) error {
-	rows, err := pool.Query(ctx, `SELECT cp.work_id, cp.page_number FROM closed_pages cp
+	rows, err := pool.Query(ctx, `SELECT cp.work_id, cp.page_number FROM hidden_pages cp
 		WHERE cp.work_id NOT IN (SELECT id FROM closed_works) ORDER BY 1, 2`)
 	if err != nil {
 		return fmt.Errorf("закрытые полосы: %w", err)

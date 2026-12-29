@@ -87,8 +87,8 @@ func TestStaffWarmedChapterCacheNotServedToAnonymous(t *testing.T) {
 	if code := f.get(path, editorToken(t)); code != http.StatusOK {
 		t.Fatalf("редактор: код %d, ждали 200", code)
 	}
-	if _, _, ok := f.cache.Open(pagecache.Key{WorkID: 7, Start: 1, End: 2}); !ok {
-		t.Fatal("после запроса редактора файл в кэше не появился")
+	if _, _, ok := f.cache.Open(pagecache.Key{WorkID: 7, Start: 1, End: 2}); ok {
+		t.Fatal("редакторский ответ попал в публичный кэш")
 	}
 	if code := f.get(path, ""); code != http.StatusNotFound {
 		t.Errorf("аноним: код %d, ждали 404", code)

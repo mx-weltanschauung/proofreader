@@ -11,7 +11,6 @@ import { issueDesignation } from '../utils/issueDesignation';
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge } from '../components/ClosedBadge';
 import { ClosedToggle } from '../components/ClosedToggle';
-import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
 import { JournalSearch } from '../components/JournalSearch';
 import { HelpContext } from '../components/help/HelpContext';
 import './JournalDetail.css';
@@ -81,22 +80,7 @@ export function JournalDetail() {
             }}
           />
         )}
-        {canEdit(user) && (
-          <ScansHiddenToggle
-            kind="journal"
-            hidden={!!journal.scans_hidden}
-            onToggle={async (next, reason) => {
-              try {
-                await journalsApi.setScansHidden(journal.id, next, reason);
-                const { data } = await journalsApi.get(slug);
-                setDetail(data);
-                toast.success(next ? t('journal.scansHidden') : t('journal.scansVisible'));
-              } catch (err: unknown) {
-                toast.error(apiErrorMessage(err, t('journal.scansFailed')));
-              }
-            }}
-          />
-        )}
+
         {journal.subtitle && <p className="journal-subtitle">{journal.subtitle}</p>}
         {journal.description && <p className="journal-description">{journal.description}</p>}
       </header>

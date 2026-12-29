@@ -93,7 +93,7 @@ func TestDocumentReaderCommentIsScopedAndClosesAllReads(t *testing.T) {
 		t.Fatalf("ветка открылась из другой статьи: %v", err)
 	}
 	actor := models.ClosureActor{Name: "тест"}
-	if _, err := f.closed.SetChapterScansHidden(ctx, middle.ID, true, actor, "скрыть скан"); err != nil {
+	if _, err := f.closed.SetWorkScansHidden(ctx, middle.WorkID, true, actor, "скрыть скан"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.Thread(ctx, viewer, c.ID); err != nil {

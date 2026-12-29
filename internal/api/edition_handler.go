@@ -172,26 +172,20 @@ func (h *EditionHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	scanReason, ok := requireAdminToHideScans(w, r, req.ScansHidden, req.ScansHiddenReason)
-	if !ok {
+	if rejectLegacyScanFields(w, req.ScansHidden, req.ScansHiddenReason) {
 		return
-	}
-	if !req.Closed {
-		closeReason = scanReason
 	}
 
 	edition := &models.Edition{
-		ID:                req.ID,
-		Title:             req.Title,
-		Slug:              req.Slug,
-		URLSlug:           req.URLSlug,
-		Description:       req.Description,
-		VolumesPlanned:    req.VolumesPlanned,
-		VolumeNumbering:   numbering,
-		Closed:            req.Closed,
-		ScansHidden:       req.ScansHidden,
-		ScanClosureReason: scanReason,
-		AuthorIDs:         req.AuthorIDs,
+		ID:              req.ID,
+		Title:           req.Title,
+		Slug:            req.Slug,
+		URLSlug:         req.URLSlug,
+		Description:     req.Description,
+		VolumesPlanned:  req.VolumesPlanned,
+		VolumeNumbering: numbering,
+		Closed:          req.Closed,
+		AuthorIDs:       req.AuthorIDs,
 	}
 	if shelfGroup != nil {
 		edition.ShelfGroup = *shelfGroup

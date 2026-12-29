@@ -29,15 +29,10 @@ func NewChapterRepository(pool *pgxpool.Pool) *ChapterRepository {
 // не функцией на строку.
 const chapterColumns = `c.id, c.work_id, c.parent_id, c.title, c.type, c.order_number,
 	c.start_page, c.end_page, c.is_apparatus, c.article_kind, c.created_at, c.updated_at,
-	c.closed, CASE WHEN c.closed THEN 'chapter' WHEN cc.id IS NOT NULL THEN 'parent' ELSE '' END,
-	c.scans_hidden, CASE WHEN c.scans_hidden THEN 'chapter'
-	                     WHEN shc.id IS NOT NULL THEN 'parent'
-	                     WHEN shw.id IS NOT NULL THEN 'work' ELSE '' END`
+	c.closed, CASE WHEN c.closed THEN 'chapter' WHEN cc.id IS NOT NULL THEN 'parent' ELSE '' END, w.page_visibility_version`
 
-const chapterFrom = `FROM chapters c
-	LEFT JOIN closed_chapters cc ON cc.id = c.id
-	LEFT JOIN scans_hidden_chapters shc ON shc.id = c.id
-	LEFT JOIN scans_hidden_works shw ON shw.id = c.work_id`
+const chapterFrom = `FROM chapters c JOIN works w ON w.id = c.work_id
+	LEFT JOIN closed_chapters cc ON cc.id = c.id`
 
 // scanChapter — единственный разбор строки главы. Заведён вместо пяти копий
 // подряд: слаг считается здесь, и любая забытая копия оставила бы главу без
@@ -47,7 +42,7 @@ func scanChapter(row rowScanner) (*models.Chapter, error) {
 	err := row.Scan(
 		&c.ID, &c.WorkID, &c.ParentID, &c.Title, &c.Type, &c.OrderNumber,
 		&c.StartPage, &c.EndPage, &c.IsApparatus, &c.ArticleKind, &c.CreatedAt, &c.UpdatedAt,
-		&c.Closed, &c.ClosedBy, &c.ScansHidden, &c.ScansHiddenBy,
+		&c.Closed, &c.ClosedBy, &c.PageVisibilityVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -65,68 +60,61 @@ func scanChapter(row rowScanner) (*models.Chapter, error) {
 // аппарат, как бы он ни назывался. Поставить
 // аппаратной главе false осознанно можно правкой: Update пишет значение как
 // есть, и ручная поправка спорного случая переживает всё остальное.
+var ErrClosedChapterStructure = errors.New("closed chapter prevents structural change")
+
 func (r *ChapterRepository) Create(ctx context.Context, chapter *models.Chapter) error {
-	return r.create(ctx, chapter, nil, "")
-}
-
-func (r *ChapterRepository) CreateWithScanRestriction(ctx context.Context, chapter *models.Chapter, actor models.ClosureActor, reason string) error {
-	return r.create(ctx, chapter, &actor, reason)
-}
-
-func (r *ChapterRepository) create(ctx context.Context, chapter *models.Chapter, actor *models.ClosureActor, reason string) error {
-	if !chapter.IsApparatus {
-		chapter.IsApparatus = models.IsApparatusTitle(chapter.Title, chapter.ParentID == nil)
-	}
-	if !chapter.IsApparatus && chapter.ParentID != nil {
-		var parentApparatus bool
-		err := r.pool.QueryRow(ctx,
-			`SELECT is_apparatus FROM chapters WHERE id = $1`, *chapter.ParentID,
-		).Scan(&parentApparatus)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("failed to read parent chapter: %w", err)
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT id FROM works WHERE id = $1 FOR NO KEY UPDATE`, chapter.WorkID); err != nil {
+			return err
 		}
-		chapter.IsApparatus = parentApparatus
-	}
+		if err := guardChapterStructure(ctx, tx, nil, chapter.ParentID); err != nil {
+			return err
+		}
+		if !chapter.IsApparatus {
+			chapter.IsApparatus = models.IsApparatusTitle(chapter.Title, chapter.ParentID == nil)
+		}
+		if !chapter.IsApparatus && chapter.ParentID != nil {
+			err := tx.QueryRow(ctx, `SELECT is_apparatus FROM chapters WHERE id = $1`, *chapter.ParentID).
+				Scan(&chapter.IsApparatus)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("failed to read parent chapter: %w", err)
+			}
+		}
 
-	query := `
-		INSERT INTO chapters (work_id, parent_id, title, type, order_number, start_page, end_page, is_apparatus, article_kind, scans_hidden)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id, created_at, updated_at
-	`
-	if chapter.ScansHidden && actor == nil {
-		return fmt.Errorf("scan restriction requires actor")
-	}
-	var row pgx.Row
-	var tx pgx.Tx
-	if chapter.ScansHidden {
-		var err error
-		tx, err = r.pool.Begin(ctx)
+		err := tx.QueryRow(ctx, `
+			INSERT INTO chapters (work_id, parent_id, title, type, order_number, start_page, end_page, is_apparatus, article_kind)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			RETURNING id, created_at, updated_at`, chapter.WorkID, chapter.ParentID, chapter.Title,
+			chapter.Type, chapter.OrderNumber, chapter.StartPage, chapter.EndPage, chapter.IsApparatus,
+			chapter.ArticleKind).Scan(&chapter.ID, &chapter.CreatedAt, &chapter.UpdatedAt)
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to create chapter: %w", err)
 		}
-		defer tx.Rollback(ctx) //nolint:errcheck
-		if err := lockScanStructure(ctx, tx); err != nil {
-			return err
-		}
-		row = tx.QueryRow(ctx, query,
-			chapter.WorkID, chapter.ParentID, chapter.Title, chapter.Type, chapter.OrderNumber, chapter.StartPage, chapter.EndPage, chapter.IsApparatus, chapter.ArticleKind, chapter.ScansHidden)
-	} else {
-		row = r.pool.QueryRow(ctx, query,
-			chapter.WorkID, chapter.ParentID, chapter.Title, chapter.Type, chapter.OrderNumber, chapter.StartPage, chapter.EndPage, chapter.IsApparatus, chapter.ArticleKind, chapter.ScansHidden)
-	}
-	err := row.Scan(&chapter.ID, &chapter.CreatedAt, &chapter.UpdatedAt)
+		return nil
+	})
+}
 
+func guardChapterStructure(ctx context.Context, tx pgx.Tx, root, parent *int64) error {
+	var closed bool
+	err := tx.QueryRow(ctx, `WITH RECURSIVE subtree(id) AS (
+		SELECT id FROM chapters WHERE id = $1
+		UNION SELECT c.id FROM chapters c JOIN subtree s ON c.parent_id = s.id
+	) SELECT EXISTS (
+		SELECT 1 FROM closed_chapters WHERE id = $2 OR id IN (SELECT id FROM subtree)
+	)`, root, parent).Scan(&closed)
 	if err != nil {
-		return fmt.Errorf("failed to create chapter: %w", err)
+		return err
 	}
-	if chapter.ScansHidden {
-		if err := insertClosureScopeTx(ctx, tx, ClosureChapter, "scans", chapter.ID, chapter.Title, true, *actor, reason); err != nil {
-			return err
-		}
-		return tx.Commit(ctx)
+	if closed {
+		return ErrClosedChapterStructure
 	}
-
 	return nil
+}
+
+func lockChapterWork(ctx context.Context, tx pgx.Tx, chapterID int64) error {
+	var workID int64
+	return tx.QueryRow(ctx, `SELECT w.id FROM works w JOIN chapters c ON c.work_id = w.id
+		WHERE c.id = $1 FOR NO KEY UPDATE OF w`, chapterID).Scan(&workID)
 }
 
 // GetByID retrieves a chapter by ID
@@ -280,24 +268,31 @@ func (r *ChapterRepository) Update(ctx context.Context, chapter *models.Chapter)
 		return fmt.Errorf("begin chapter update: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockScanStructure(ctx, tx); err != nil {
+	if err := lockChapterWork(ctx, tx, chapter.ID); err != nil {
 		return err
 	}
-	var changesRestrictedRange, hidden bool
-	err = tx.QueryRow(ctx, `SELECT c.parent_id IS DISTINCT FROM $2::bigint
-		OR c.start_page IS DISTINCT FROM $3::int OR c.end_page IS DISTINCT FROM $4::int,
-		(c.scans_hidden OR shc.id IS NOT NULL OR work_scans_hidden_by(c.work_id) <> '')
-		FROM chapters c LEFT JOIN scans_hidden_chapters shc ON shc.id = c.id
-		WHERE c.id = $1`, chapter.ID, chapter.ParentID, chapter.StartPage, chapter.EndPage).
-		Scan(&changesRestrictedRange, &hidden)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("chapter not found")
-	}
+	var changesRange bool
+	err = tx.QueryRow(ctx, `SELECT parent_id IS DISTINCT FROM $2::bigint
+			OR start_page IS DISTINCT FROM $3::int OR end_page IS DISTINCT FROM $4::int
+			FROM chapters WHERE id = $1`, chapter.ID, chapter.ParentID, chapter.StartPage, chapter.EndPage).
+		Scan(&changesRange)
 	if err != nil {
-		return fmt.Errorf("check chapter scan restriction: %w", err)
+		return err
 	}
-	if changesRestrictedRange && hidden {
-		return ErrScansHiddenStructure
+	root := &chapter.ID
+	if !changesRange {
+		var closed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM closed_chapters WHERE id = $1)`,
+			chapter.ID).Scan(&closed); err != nil {
+			return err
+		}
+		if closed {
+			return ErrClosedChapterStructure
+		}
+		root = nil
+	}
+	if err := guardChapterStructure(ctx, tx, root, chapter.ParentID); err != nil {
+		return err
 	}
 	query := `
 		UPDATE chapters
@@ -331,19 +326,15 @@ func (r *ChapterRepository) Move(ctx context.Context, chapterID int64, newParent
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
-	if err := lockScanStructure(ctx, tx); err != nil {
+	if err := lockChapterWork(ctx, tx, chapterID); err != nil {
 		return err
 	}
 
 	var workID int64
 	var oldParentID *int64
 	var oldOrder int
-	var hidden bool
-	err = tx.QueryRow(ctx, `SELECT c.work_id, c.parent_id, c.order_number,
-		(c.scans_hidden OR shc.id IS NOT NULL OR work_scans_hidden_by(c.work_id) <> '')
-		FROM chapters c LEFT JOIN scans_hidden_chapters shc ON shc.id = c.id
-		WHERE c.id = $1`, chapterID).
-		Scan(&workID, &oldParentID, &oldOrder, &hidden)
+	err = tx.QueryRow(ctx, `SELECT work_id, parent_id, order_number FROM chapters WHERE id = $1`, chapterID).
+		Scan(&workID, &oldParentID, &oldOrder)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("chapter not found")
@@ -358,8 +349,8 @@ func (r *ChapterRepository) Move(ctx context.Context, chapterID int64, newParent
 
 	sameParent := (oldParentID == nil && newParentID == nil) ||
 		(oldParentID != nil && newParentID != nil && *oldParentID == *newParentID)
-	if !sameParent && hidden {
-		return ErrScansHiddenStructure
+	if err := guardChapterStructure(ctx, tx, &chapterID, newParentID); err != nil {
+		return err
 	}
 
 	_, err = tx.Exec(ctx, `UPDATE chapters SET order_number = -1 WHERE id = $1`, chapterID)
@@ -494,20 +485,11 @@ func (r *ChapterRepository) Delete(ctx context.Context, id int64) error {
 		return fmt.Errorf("begin chapter deletion: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockScanStructure(ctx, tx); err != nil {
+	if err := lockChapterWork(ctx, tx, id); err != nil {
 		return err
 	}
-	var hidden bool
-	err = tx.QueryRow(ctx, `WITH RECURSIVE subtree AS (
-		SELECT id, work_id FROM chapters WHERE id = $1
-		UNION SELECT c.id, c.work_id FROM chapters c JOIN subtree s ON c.parent_id = s.id
-	) SELECT COALESCE(work_scans_hidden_by((SELECT work_id FROM subtree LIMIT 1)) <> '', false)
-		OR EXISTS (SELECT 1 FROM scans_hidden_chapters WHERE id IN (SELECT id FROM subtree))`, id).Scan(&hidden)
-	if err != nil {
-		return fmt.Errorf("check chapter deletion: %w", err)
-	}
-	if hidden {
-		return ErrScansHiddenStructure
+	if err := guardChapterStructure(ctx, tx, &id, nil); err != nil {
+		return err
 	}
 	query := `DELETE FROM chapters WHERE id = $1`
 	result, err := tx.Exec(ctx, query, id)

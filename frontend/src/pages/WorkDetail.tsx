@@ -3,13 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { worksApi, chaptersApi, editionsApi } from '../services/api';
-import { useAuth, canEdit } from '../hooks/useAuth';
+import { useAuth, canEdit, isAdmin } from '../hooks/useAuth';
 import { useCanonicalPath } from '../hooks/useCanonicalPath';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { VolumeMasthead } from '../components/VolumeMasthead';
 import { VolumeScale } from '../components/VolumeScale';
 import { VolumeTranslationSummary } from '../components/VolumeTranslationSummary';
 import { VolumeOutline } from '../components/VolumeOutline';
+import { HiddenPagesList } from '../components/PageVisibilityControl';
 import { VolumeManagePanel } from '../components/VolumeManagePanel';
 import { VolumeAudio } from '../components/VolumeAudio';
 import { TargetNotes } from '../components/TargetNotes';
@@ -221,21 +222,6 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
       toast.success(next ? t('volume.scansHidden') : t('volume.scansVisible'));
     } catch (err: unknown) {
       setFailure({ cause: err, key: 'volume.scansFailed' });
-    }
-  };
-
-  const handleToggleChapterScansHidden = async (
-    chapterId: number,
-    next: boolean,
-    reason: string,
-  ) => {
-    if (!work) return;
-    try {
-      await chaptersApi.setScansHidden(work.id, chapterId, next, reason);
-      await loadWorkDetail();
-      toast.success(next ? t('chapter.scansHidden') : t('chapter.scansVisible'));
-    } catch (err: unknown) {
-      toast.error(apiErrorMessage(err, t('chapter.scansFailed')));
     }
   };
 
@@ -453,6 +439,7 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
         />
       )}
 
+      {isAdmin(user) && <HiddenPagesList work={currentWork} />}
       {editable && (
         <VolumeManagePanel
           work={currentWork}
@@ -465,7 +452,6 @@ function WorkDetailScreen({ id, user }: { id: number | null; user: User | null }
           onToggleClosed={handleToggleClosed}
           onToggleScansHidden={handleToggleScansHidden}
           onToggleChapterClosed={handleToggleChapterClosed}
-          onToggleChapterScansHidden={handleToggleChapterScansHidden}
           onDeleteChapter={handleDeleteChapter}
           onMoveChapter={handleMoveChapter}
           reordering={reordering}

@@ -81,9 +81,9 @@ func TestManualProofreading(t *testing.T) {
 	if page != 21 {
 		t.Fatal("skipped starter was withheld from the next reader")
 	}
-	exec(`UPDATE chapters SET scans_hidden=true WHERE id=11`)
+	exec(`UPDATE works SET scans_hidden=true WHERE id=(SELECT work_id FROM chapters WHERE id=11)`)
 	call("POST", taskPath(clean), second, body("clean", ""), 409)
-	exec(`UPDATE chapters SET scans_hidden=false WHERE id=11`)
+	exec(`UPDATE works SET scans_hidden=false WHERE id=(SELECT work_id FROM chapters WHERE id=11)`)
 	for range 2 {
 		call("POST", taskPath(clean), second, body("clean", ""), 200)
 	}
@@ -268,9 +268,9 @@ func TestManualProofreadingChapterStarter(t *testing.T) {
 	toggle(chapter, true)
 	exec(`UPDATE chapters SET start_page=3, end_page=5 WHERE id=11`)
 	action(reader, claim(reader, 25), "release")
-	exec(`UPDATE chapters SET scans_hidden=true WHERE id=11`)
+	exec(`UPDATE works SET scans_hidden=true WHERE id=(SELECT work_id FROM chapters WHERE id=11)`)
 	claim(reader, 0)
-	exec(`UPDATE chapters SET scans_hidden=false, closed=true WHERE id=11`)
+	exec(`UPDATE works SET scans_hidden=false WHERE id=(SELECT work_id FROM chapters WHERE id=11); UPDATE chapters SET closed=true WHERE id=11`)
 	call("GET", chapter, editor, "", 404)
 	claim(reader, 0)
 	claim(editor, 21)

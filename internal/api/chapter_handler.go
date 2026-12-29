@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -34,10 +35,7 @@ type ChapterHandler struct {
 	compositions interface {
 		PublicChapterCompositionIDs(ctx context.Context, workID int64) (map[int64]int64, error)
 	}
-	closed      ClosedSpansStore
-	scansHidden interface {
-		ScansHiddenChapterIDs(context.Context, int64) (map[int64]bool, error)
-	}
+	closed ClosedSpansStore
 }
 
 // RecordingCounter — сколько записей человека у главы и её подглав.
@@ -58,13 +56,6 @@ func (h *ChapterHandler) WithClosedChapters(s ClosedSpansStore) *ChapterHandler 
 	return h
 }
 
-func (h *ChapterHandler) WithScansHiddenChapters(s interface {
-	ScansHiddenChapterIDs(context.Context, int64) (map[int64]bool, error)
-}) *ChapterHandler {
-	h.scansHidden = s
-	return h
-}
-
 // reads — хранилище глав за обёрткой зрителя: не-сотруднику закрытых глав
 // нет. Строится здесь, а не приходит снаружи, — так запись не получит обёртку
 // по ошибке проводки.
@@ -78,33 +69,18 @@ const chapterClosedMessage = "Глава закрыта — сначала от�
 // множестве закрытых главы workID. Ошибка проверки — 500: молча пропустить
 // правку нельзя.
 func (h *ChapterHandler) refuseClosed(ctx context.Context, w http.ResponseWriter, workID int64, ids ...*int64) bool {
-	if h.closed == nil && h.scansHidden == nil {
+	if h.closed == nil {
 		return false
 	}
-	if h.closed != nil {
-		set, err := h.closed.ClosedChapterIDs(ctx, workID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Не удалось проверить закрытость главы")
-			return true
-		}
-		for _, id := range ids {
-			if id != nil && set[*id] {
-				writeError(w, http.StatusConflict, chapterClosedMessage)
-				return true
-			}
-		}
+	set, err := h.closed.ClosedChapterIDs(ctx, workID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Не удалось проверить закрытость главы")
+		return true
 	}
-	if h.scansHidden != nil {
-		set, err := h.scansHidden.ScansHiddenChapterIDs(ctx, workID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Не удалось проверить ограничение сканов главы")
+	for _, id := range ids {
+		if id != nil && set[*id] {
+			writeError(w, http.StatusConflict, chapterClosedMessage)
 			return true
-		}
-		for _, id := range ids {
-			if id != nil && set[*id] {
-				writeError(w, http.StatusConflict, "Сканы главы скрыты — сначала откройте их")
-				return true
-			}
 		}
 	}
 	return false
@@ -112,7 +88,7 @@ func (h *ChapterHandler) refuseClosed(ctx context.Context, w http.ResponseWriter
 
 // subtreeHasClosed — есть ли среди глав поддерева корня id закрытая.
 func (h *ChapterHandler) subtreeHasClosed(ctx context.Context, w http.ResponseWriter, workID, id int64) bool {
-	if h.closed == nil && h.scansHidden == nil {
+	if h.closed == nil {
 		return false
 	}
 	tree, err := h.chapterRepo.ListByWorkHierarchical(ctx, workID)
@@ -255,11 +231,46 @@ func (h *ChapterHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.attachVisiblePages(ctx, workID, chapters); err != nil {
+		http.Error(w, "Failed to retrieve chapter pages", http.StatusInternalServerError)
+		return
+	}
 	h.attachCredits(ctx, workID, chapters)
 	h.attachCompositionLinks(ctx, workID, chapters)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(chapters)
+}
+
+func (h *ChapterHandler) attachVisiblePages(ctx context.Context, workID int64, tree []*models.Chapter) error {
+	view, ok := h.pageRepo.(*ViewPages)
+	if !ok {
+		return nil
+	}
+	pages, ok := view.pages.(*repository.PageRepository)
+	if !ok {
+		return nil
+	}
+	numbers, err := pages.PageNumbers(view.repositoryContext(ctx), workID)
+	if err != nil {
+		return err
+	}
+	var visit func([]*models.Chapter)
+	visit = func(chapters []*models.Chapter) {
+		for _, chapter := range chapters {
+			lo := sort.SearchInts(numbers, chapter.StartPage)
+			hi := sort.Search(len(numbers), func(i int) bool { return numbers[i] > chapter.EndPage })
+			chapter.FirstVisiblePage = nil
+			chapter.VisiblePageCount = max(0, hi-lo)
+			if chapter.VisiblePageCount > 0 {
+				first := numbers[lo]
+				chapter.FirstVisiblePage = &first
+			}
+			visit(chapter.Children)
+		}
+	}
+	visit(tree)
+	return nil
 }
 
 // chapterTitleMaxRunes — сколько знаков вмещает `chapters.title`
@@ -313,7 +324,6 @@ func (h *ChapterHandler) Create(w http.ResponseWriter, r *http.Request) {
 		OrderNumber: req.OrderNumber,
 		StartPage:   req.StartPage,
 		EndPage:     req.EndPage,
-		ScansHidden: req.ScansHidden,
 	}
 	if req.IsApparatus != nil {
 		chapter.IsApparatus = *req.IsApparatus
@@ -334,24 +344,14 @@ func (h *ChapterHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if h.refuseClosed(ctx, w, workID, req.ParentID) {
 		return
 	}
-	scanReason, ok := requireAdminToHideScans(w, r, req.ScansHidden, req.ScansHiddenReason)
-	if !ok {
+	if rejectLegacyScanFields(w, req.ScansHidden, req.ScansHiddenReason) {
 		return
 	}
-	var createErr error
-	if req.ScansHidden {
-		if creator, ok := h.chapterRepo.(interface {
-			CreateWithScanRestriction(context.Context, *models.Chapter, models.ClosureActor, string) error
-		}); ok {
-			createErr = creator.CreateWithScanRestriction(ctx, chapter, closureActor(r), scanReason)
-		} else {
-			writeError(w, http.StatusInternalServerError, "Запись ограничения сканов не подключена")
+	if err := h.chapterRepo.Create(ctx, chapter); err != nil {
+		if errors.Is(err, repository.ErrClosedChapterStructure) {
+			writeError(w, http.StatusConflict, chapterClosedMessage)
 			return
 		}
-	} else {
-		createErr = h.chapterRepo.Create(ctx, chapter)
-	}
-	if err := createErr; err != nil {
 		http.Error(w, "Failed to create chapter", http.StatusInternalServerError)
 		return
 	}
@@ -383,6 +383,10 @@ func (h *ChapterHandler) Get(w http.ResponseWriter, r *http.Request) {
 	chapter, err := h.reads().GetByID(ctx, chapterID)
 	if err != nil || !chapterInPathWork(r, chapter) {
 		http.Error(w, "Chapter not found", http.StatusNotFound)
+		return
+	}
+	if err := h.attachVisiblePages(ctx, chapter.WorkID, []*models.Chapter{chapter}); err != nil {
+		http.Error(w, "Failed to retrieve chapter pages", http.StatusInternalServerError)
 		return
 	}
 	h.attachCredits(ctx, chapter.WorkID, []*models.Chapter{chapter})
@@ -446,8 +450,8 @@ func (h *ChapterHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.chapterRepo.Update(ctx, chapter); err != nil {
-		if errors.Is(err, repository.ErrScansHiddenStructure) {
-			writeError(w, http.StatusConflict, "Сканы главы скрыты — сначала откройте их")
+		if errors.Is(err, repository.ErrClosedChapterStructure) {
+			writeError(w, http.StatusConflict, chapterClosedMessage)
 			return
 		}
 		http.Error(w, "Failed to update chapter", http.StatusInternalServerError)
@@ -496,8 +500,8 @@ func (h *ChapterHandler) Move(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.chapterRepo.Move(ctx, chapterID, req.ParentID, req.OrderNumber); err != nil {
-		if errors.Is(err, repository.ErrScansHiddenStructure) {
-			writeError(w, http.StatusConflict, "Сканы главы скрыты — сначала откройте их")
+		if errors.Is(err, repository.ErrClosedChapterStructure) {
+			writeError(w, http.StatusConflict, chapterClosedMessage)
 			return
 		}
 		http.Error(w, "Failed to move chapter", http.StatusInternalServerError)
@@ -524,7 +528,7 @@ func (h *ChapterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := context.Background()
-	if h.closed != nil || h.scansHidden != nil {
+	if h.closed != nil {
 		chapter, err := h.chapterRepo.GetByID(ctx, chapterID)
 		if err != nil {
 			http.Error(w, "Chapter not found", http.StatusNotFound)
@@ -550,8 +554,8 @@ func (h *ChapterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.chapterRepo.Delete(ctx, chapterID); err != nil {
-		if errors.Is(err, repository.ErrScansHiddenStructure) {
-			writeError(w, http.StatusConflict, "Сканы главы скрыты — сначала откройте их")
+		if errors.Is(err, repository.ErrClosedChapterStructure) {
+			writeError(w, http.StatusConflict, chapterClosedMessage)
 			return
 		}
 		http.Error(w, "Failed to delete chapter", http.StatusInternalServerError)
@@ -566,6 +570,7 @@ func (h *ChapterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // модель страницы везла бы рядом с вёрсткой тот же текст ещё раз и удваивала
 // сырой ответ (на главе в 222 полосы — 1.9 МБ вместо 0.97).
 type ChapterPage struct {
+	Hidden         bool                  `json:"hidden,omitempty"`
 	PageNumber     int                   `json:"page_number"`
 	HTML           string                `json:"html"`
 	Blank          bool                  `json:"blank"`
@@ -577,8 +582,9 @@ type ChapterPage struct {
 
 // ChapterPagesResponse represents the response for chapter pages with aggregated footnotes
 type ChapterPagesResponse struct {
-	Pages         []ChapterPage `json:"pages"`
-	FootnotesHTML string        `json:"footnotes_html"`
+	HiddenSpans   []models.PageSpan `json:"hidden_spans"`
+	Pages         []ChapterPage     `json:"pages"`
+	FootnotesHTML string            `json:"footnotes_html"`
 }
 
 // chapterPagesFromRange собирает слим-полосы из отрендеренного диапазона.
@@ -591,6 +597,7 @@ func chapterPagesFromRange(pages []*models.Page, pageHTML []string, mark func(pa
 	result := make([]ChapterPage, len(pages))
 	for i, page := range pages {
 		result[i] = ChapterPage{
+			Hidden:         page.Hidden,
 			PageNumber:     page.PageNumber,
 			ParagraphStart: page.ParagraphStart,
 			HTML:           pageHTML[i],
@@ -622,44 +629,22 @@ func (h *ChapterHandler) ListPages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Диапазон с закрытыми полосами собирается мимо кэша для любого
-	// зрителя: не-сотрудник иначе получил бы файл, прогретый сотрудником, а
-	// сотрудник — файл с дырой. Сотруднику на нём — пометки закрытой главы.
-	hasClosed, err := rangeHasClosed(ctx, h.pageRepo, chapter.WorkID, chapter.StartPage, chapter.EndPage)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось собрать страницы")
-		return
-	}
-	cache := h.cache
+	key := pagecache.Key{WorkID: chapter.WorkID, Start: chapter.StartPage, End: chapter.EndPage,
+		VisibilityVersion: chapter.PageVisibilityVersion}
 	var mark func(int) string
-	if hasClosed {
-		cache = nil
-		if staffContext(ctx) {
-			if mark, err = closedMarkers(ctx, h.chapterRepo, chapter.WorkID); err != nil {
+	if staffContext(ctx) {
+		hasClosed, err := rangeHasClosed(ctx, h.pageRepo, key.WorkID, key.Start, key.End)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Не удалось собрать страницы")
+			return
+		}
+		if hasClosed {
+			if mark, err = closedMarkers(ctx, h.chapterRepo, key.WorkID); err != nil {
 				writeError(w, http.StatusInternalServerError, "Не удалось собрать страницы")
 				return
 			}
 		}
 	}
-
-	key := pagecache.Key{WorkID: chapter.WorkID, Start: chapter.StartPage, End: chapter.EndPage}
-	refs := h.crossReferences.published(w, r, chapter.WorkID, chapter.StartPage, chapter.EndPage)
-	if len(refs) > 0 {
-		cache = nil
-	}
-	cache.Serve(w, r, key, func() (any, error) {
-		pages, err := h.pageRepo.GetPageRange(ctx, chapter.WorkID, chapter.StartPage, chapter.EndPage)
-		if err != nil {
-			return nil, err
-		}
-		return h.renderChapterPages(pages, refs, mark), nil
-	})
-}
-
-func (h *ChapterHandler) renderChapterPages(pages []*models.Page, refs publishedByPage, mark func(int) string) ChapterPagesResponse {
-	pageHTML, notes := renderPageRange(h.renderer, pages, refs)
-	return ChapterPagesResponse{
-		Pages:         chapterPagesFromRange(pages, pageHTML, mark),
-		FootnotesHTML: markdown.RenderNotes(notes),
-	}
+	refs := h.crossReferences.published(w, r, key.WorkID, key.Start, key.End)
+	servePageRange(w, r, h.cache, h.pageRepo, h.renderer, key, refs, mark)
 }

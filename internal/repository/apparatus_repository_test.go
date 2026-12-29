@@ -107,7 +107,7 @@ func TestApparatusRemoveTakesRangesAndLeavesBody(t *testing.T) {
 			done.PageCount, done.ChapterCount, plan.PageCount, plan.ChapterCount)
 	}
 
-	left, err := pages.ListByWork(ctx, vol.ID)
+	left, err := pages.ListByWork(WithHiddenPages(ctx), vol.ID)
 	if err != nil {
 		t.Fatalf("ListByWork: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestApparatusRemoveRefusesClosedChapter(t *testing.T) {
 	if _, err := apparatus.Remove(ctx, vol.ID); !errors.Is(err, ErrApparatusClosed) {
 		t.Fatalf("Remove с закрытой главой: %v, ждали ErrApparatusClosed", err)
 	}
-	left, err := pages.ListByWork(ctx, vol.ID)
+	left, err := pages.ListByWork(WithHiddenPages(ctx), vol.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestApparatusRemoveRefusesClosedChapter(t *testing.T) {
 	if _, err := closed.SetChapterClosed(ctx, title.ID, false, actor, "проба"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := closed.SetChapterScansHidden(ctx, notes, true, actor, "сканы аппарата"); err != nil {
+	if _, err := closed.SetWorkScansHidden(ctx, front.ID, true, actor, "сканы аппарата"); err != nil {
 		t.Fatal(err)
 	}
 	if plan, err := apparatus.Plan(ctx, vol.ID); err != nil || plan.ScansHiddenEntities == 0 {
@@ -225,7 +225,7 @@ func TestApparatusRemoveRefusesClosedChapter(t *testing.T) {
 	if _, err := apparatus.Remove(ctx, vol.ID); !errors.Is(err, ErrApparatusScansHidden) {
 		t.Fatalf("Remove со скрытыми сканами: %v, ждали ErrApparatusScansHidden", err)
 	}
-	if _, err := closed.SetChapterScansHidden(ctx, notes, false, actor, "открыть сканы"); err != nil {
+	if _, err := closed.SetWorkScansHidden(ctx, front.ID, false, actor, "открыть сканы"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := apparatus.Remove(ctx, vol.ID); err != nil {
@@ -337,7 +337,7 @@ func TestApparatusPlanCountsPagesOutsideEveryChapter(t *testing.T) {
 	if _, err := apparatus.Remove(ctx, vol.ID); err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
-	left, err := pages.ListByWork(ctx, vol.ID)
+	left, err := pages.ListByWork(WithHiddenPages(ctx), vol.ID)
 	if err != nil {
 		t.Fatalf("ListByWork: %v", err)
 	}

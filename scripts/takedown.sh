@@ -92,7 +92,10 @@ visibility_body() {
 
 visibility_path() {
   local kind="$1" id="$2" chapter="$3" scans_only="$4" suffix=closed
-  [[ "$scans_only" == 1 ]] && suffix=scans-hidden
+  if [[ "$scans_only" == 1 ]]; then
+    [[ "$kind" == volume ]] || return 1
+    suffix=scans-hidden
+  fi
   if [[ "$kind" == volume ]]; then
     printf '/api/works/%s/%s\n' "$id" "$suffix"
   else
@@ -227,7 +230,7 @@ usage() {
 
   --reason T  причина (обязательна, и при открытии тоже)
   --open      обратный ход: открыть то же самое
-  --scans-only скрыть только изображения, оставив текст открытым
+  --scans-only скрыть оригинал и превью работы (только volume)
   --plan      только показать, что закроется; ничего не менять
   --prod      против боевой читальни (умолчание — локальный API)
   --yes       без подтверждения (для неинтерактивных прогонов)
@@ -340,7 +343,7 @@ volume_plan() {
   printf '  полос:      %s\n' "$pages"
   printf '  глав:       %s\n' "$chapters"
   if (( ${SCANS_ONLY:-0} )); then
-    printf '  служебных:  %s (их сканы скрываются вместе с томом)\n' "$(jq -r '(.children // []) | length' <<<"$apparatus")"
+    printf '  служебных:  %s (у каждой работы своя настройка скана)\n' "$(jq -r '(.children // []) | length' <<<"$apparatus")"
   else
     printf '  служебных:  %s (закрываются вместе с томом)\n' "$(jq -r '(.children // []) | length' <<<"$apparatus")"
   fi
@@ -491,6 +494,10 @@ main() {
       *) die "неизвестный ключ: $1" ;;
     esac
   done
+
+  if (( scans_only )) && [[ "$kind" != "volume" ]]; then
+    die "Ключ --scans-only действует только для работы. Используйте volume с её номером."
+  fi
 
   command -v jq >/dev/null || die "нужен jq"
   # Причина — до входа и до сети. План ничего не меняет и причины не просит.

@@ -222,7 +222,7 @@ func TestCompositionVersionsVisibility(t *testing.T) {
 	search("Брошюра", f.editorTok, 1)
 	exec("UPDATE chapters SET closed=true WHERE id=$1", second)
 	exec("UPDATE chapters SET title='Изменённый текст' WHERE id=$1", third)
-	exec("UPDATE chapters SET scans_hidden=true WHERE id=$1", first)
+	exec("UPDATE works SET scans_hidden=true WHERE id=(SELECT work_id FROM chapters WHERE id=$1)", first)
 	preview := read(path+"?preview=1", f.editorTok, 200)
 	for _, secret := range []string{"Секретное издание", "Устаревшее издание", "Скрытая справка", `"checked"`, `"evidence"`, `"revision"`} {
 		if strings.Contains(preview, secret) {

@@ -8,8 +8,7 @@ import { chaptersApi, worksApi, cacheApi, closuresApi, proofreadAPI } from '../s
 import { useAuth, canEdit } from '../hooks/useAuth';
 import { ClosedBadge, type BadgeClosure } from '../components/ClosedBadge';
 import { ClosedToggle } from '../components/ClosedToggle';
-import { ScansHiddenToggle } from '../components/ScansHiddenToggle';
-import type { Chapter, ChapterPage, Work } from '../types';
+import type { Chapter, ChapterPage, PageSpan, Work } from '../types';
 import { ChapterTocDrawer } from '../components/ChapterTocDrawer';
 import { ChapterBreadcrumb } from '../components/ChapterBreadcrumb';
 import { QuoteContextLink } from '../components/QuoteContextLink';
@@ -98,6 +97,7 @@ export const ChapterView: React.FC = () => {
   const [allChapters, setAllChapters] = useState<Chapter[]>([]);
   const [pagesWithHtml, setPagesWithHtml] = useState<ChapterPage[]>([]);
   const [footnotesHtml, setFootnotesHtml] = useState('');
+  const [hiddenSpans, setHiddenSpans] = useState<PageSpan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [failure, setFailure] = useState<{ cause: unknown }>();
   const [isDroppingCache, setIsDroppingCache] = useState(false);
@@ -195,6 +195,7 @@ export const ChapterView: React.FC = () => {
         setChapter(chapterResponse.data);
         setWork(workResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
+        setHiddenSpans(pagesResponse.data?.hidden_spans ?? []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
       } catch (err: unknown) {
@@ -250,26 +251,12 @@ export const ChapterView: React.FC = () => {
         setClosure(null);
         setChapter(chapterResponse.data);
         setPagesWithHtml(pagesResponse.data?.pages || []);
+        setHiddenSpans(pagesResponse.data?.hidden_spans ?? []);
         setFootnotesHtml(pagesResponse.data?.footnotes_html || '');
         setAllChapters(chaptersResponse.data || []);
         toast.success(next ? t('chapter.closed') : t('chapter.opened'));
       } catch (err: unknown) {
         toast.error(apiErrorMessage(err, t('chapter.accessFailed')));
-      }
-    },
-    [workId, chapterId, t],
-  );
-
-  const toggleChapterScansHidden = useCallback(
-    async (next: boolean, reason: string) => {
-      if (workId === null || chapterId === null) return;
-      try {
-        await chaptersApi.setScansHidden(workId, chapterId, next, reason);
-        const { data } = await chaptersApi.get(workId, chapterId);
-        setChapter(data);
-        toast.success(next ? t('chapter.scansHidden') : t('chapter.scansVisible'));
-      } catch (err: unknown) {
-        toast.error(apiErrorMessage(err, t('chapter.scansFailed')));
       }
     },
     [workId, chapterId, t],
@@ -289,6 +276,7 @@ export const ChapterView: React.FC = () => {
       await cacheApi.purgeChapter(workId, chapterId);
       const pagesResponse = await chaptersApi.listPages(workId, chapterId);
       setPagesWithHtml(pagesResponse.data.pages || []);
+      setHiddenSpans(pagesResponse.data.hidden_spans ?? []);
       setFootnotesHtml(pagesResponse.data.footnotes_html || '');
       toast.success(t('chapter.cacheCleared'));
     } catch (err: unknown) {
@@ -380,7 +368,7 @@ export const ChapterView: React.FC = () => {
   // первую полосу. Точность до полосы: своего id у заголовка подглавы в
   // вёрстке нет, подглава может начинаться и в середине печатной полосы.
   const subChapterHref = useCallback(
-    (target: Chapter) => `#${pageAnchorId(target.start_page)}`,
+    (target: Chapter) => `#${pageAnchorId(target.first_visible_page ?? target.start_page)}`,
     [],
   );
 
@@ -426,12 +414,12 @@ export const ChapterView: React.FC = () => {
   // список подглав реконсилился бы всё равно.
   const jumpToSubChapter = useCallback(
     (target: Chapter) => {
-      const anchor = pageAnchorId(target.start_page);
+      const anchor = pageAnchorId(target.first_visible_page ?? target.start_page);
       // jumpToAnchor переносит фокус на секцию вместе с прокруткой: шторка
       // размонтируется вместе с кнопкой-переключателем, на которой стоял
       // фокус, и без переноса клавиатурный читатель теряет позицию, а
       // скринридер не получает сигнала, что страница прокрутилась.
-      if (!jumpToAnchor(anchor)) {
+      if (target.first_visible_page === null || !jumpToAnchor(anchor)) {
         // Выше раннего возврата: work ещё не сужен типом до не-null, поэтому
         // адрес строится из того, что уже известно — тот же приём, что и в
         // chapterCrumbs ниже.
@@ -457,6 +445,9 @@ export const ChapterView: React.FC = () => {
       if (!work || workId === null) return { missingPage: input.trim() };
       const pageNumber = parsePrintedPage(input, work);
       if (pageNumber === null) return { missingPage: input.trim() };
+      if (hiddenSpans.some(({ start, end }) => start <= pageNumber && pageNumber <= end)) {
+        return { missingPage: input.trim() };
+      }
       const target = resolvePageJump(pageNumber, allChapters, (n) =>
         pagesWithHtml.some((page) => page.page_number === n),
       );
@@ -482,7 +473,7 @@ export const ChapterView: React.FC = () => {
       navigate(pagePath(work, pageNumber));
       return null;
     },
-    [work, workId, allChapters, pagesWithHtml, navigate],
+    [work, workId, allChapters, hiddenSpans, pagesWithHtml, navigate],
   );
 
   const activeSubChapter = useMemo(
@@ -496,7 +487,10 @@ export const ChapterView: React.FC = () => {
   // больше половины: страница у неё одна, и стоит видимой странице стать
   // следующей, как активной становится уже следующая подглава.
   const activeAnchorId = useMemo(
-    () => (activeSubChapter ? pageAnchorId(activeSubChapter.start_page) : null),
+    () =>
+      activeSubChapter && activeSubChapter.first_visible_page !== null
+        ? pageAnchorId(activeSubChapter.first_visible_page ?? activeSubChapter.start_page)
+        : null,
     [activeSubChapter],
   );
   const subChapterStartAboveFold = useAnchorAboveFold(activeAnchorId, toolbarRef);
@@ -658,6 +652,7 @@ export const ChapterView: React.FC = () => {
       <AnnotationChooser navigation={annotationNavigation} />
       <ReadingSurface
         pages={pagesWithHtml}
+        hiddenSpans={hiddenSpans}
         footnotesHtml={footnotesHtml}
         work={work}
         progressPercent={progress}
@@ -667,12 +662,18 @@ export const ChapterView: React.FC = () => {
         noteChapterId={chapter.id}
         readerComments={readerComments}
         annotationNavigation={annotationNavigation}
-        pageJump={{
-          currentLabel:
-            visiblePage !== null ? (printedFolio(visiblePage, work) ?? String(visiblePage)) : null,
-          onJump: jumpToPage,
-          roman: work.numbering_style === 'roman',
-        }}
+        pageJump={
+          pagesWithHtml.length === 0 && hiddenSpans.length > 0
+            ? undefined
+            : {
+                currentLabel:
+                  visiblePage !== null
+                    ? (printedFolio(visiblePage, work) ?? String(visiblePage))
+                    : null,
+                onJump: jumpToPage,
+                roman: work.numbering_style === 'roman',
+              }
+        }
         toolbarRef={toolbarRef}
         onVisiblePageChange={setVisiblePage}
         pageHref={pageHref}
@@ -807,9 +808,14 @@ export const ChapterView: React.FC = () => {
                     </Link>
                   )
                 ))}
-              <Link to={readPath(work, chapter.start_page)} className="btn btn-secondary">
-                {t('chapter.stream')}
-              </Link>
+              {(pagesWithHtml.length > 0 || hiddenSpans.length === 0) && (
+                <Link
+                  to={readPath(work, chapter.first_visible_page ?? chapter.start_page)}
+                  className="btn btn-secondary"
+                >
+                  {t('chapter.stream')}
+                </Link>
+              )}
               {(hasAudio || canEdit(user)) && (
                 <button
                   type="button"
@@ -823,17 +829,19 @@ export const ChapterView: React.FC = () => {
               {/* Бэкенд строго числовой (см. спеку) — адрес API строится из
                   разобранного workId, а не из сырого сегмента маршрута
                   (workParam несёт слаг: /works/49-lenin-t06/chapters/...). */}
-              <DownloadMenu
-                href={`/api/works/${workId}/chapters/${chapter.id}/download`}
-                electronic={work.electronic}
-                audio={hasAudio}
-                risHref={
-                  work.journal_issue && chapter.article_kind && !chapter.is_apparatus
-                    ? `/api/works/${work.id}/chapters/${chapter.id}/ris`
-                    : undefined
-                }
-                withToken={chapterClosedInEffect || !!work?.closed_by}
-              />
+              {(pagesWithHtml.length > 0 || hiddenSpans.length === 0) && (
+                <DownloadMenu
+                  href={`/api/works/${workId}/chapters/${chapter.id}/download`}
+                  electronic={work.electronic}
+                  audio={hasAudio}
+                  risHref={
+                    work.journal_issue && chapter.article_kind && !chapter.is_apparatus
+                      ? `/api/works/${work.id}/chapters/${chapter.id}/ris`
+                      : undefined
+                  }
+                  withToken={chapterClosedInEffect || !!work?.closed_by}
+                />
+              )}
               <AskAiButton prompt={() => askAiPrompt(work, chapter, window.location.origin)} />
               {/* Глава целиком, а не видимая полоса — ту отдаёт «Ссылка» в
                   панели чтения. Автор у томов корпуса пуст и стоит в самом
@@ -851,14 +859,7 @@ export const ChapterView: React.FC = () => {
                   onToggle={toggleChapterClosed}
                 />
               )}
-              {workId != null && chapterId != null && (
-                <ScansHiddenToggle
-                  kind="chapter"
-                  hidden={!!chapter.scans_hidden}
-                  hiddenBy={chapter.scans_hidden_by || work?.scans_hidden_by}
-                  onToggle={toggleChapterScansHidden}
-                />
-              )}
+
               {canEdit(user) && (
                 <>
                   <button

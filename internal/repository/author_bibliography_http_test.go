@@ -112,7 +112,7 @@ func TestAuthorBibliographyHTTP(t *testing.T) {
 		t.Fatalf("picker=%s, catalog=%s, staff catalog=%s", picker.text, browse.text, staffBrowse.text)
 	}
 
-	exec(`UPDATE chapters SET closed=false,scans_hidden=true WHERE id=91`)
+	exec(`UPDATE chapters SET closed=false WHERE id=91; UPDATE works SET scans_hidden=true WHERE id IN (SELECT work_id FROM chapters WHERE id=91)`)
 	if body := get("belov/events?kind_id=91", "", 200); !strings.Contains(body, "Закрытая речь") || strings.Contains(body, "secret.") {
 		t.Fatalf("reopened target: %s", body)
 	}

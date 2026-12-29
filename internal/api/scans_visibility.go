@@ -7,10 +7,9 @@ import (
 	"proofreader/internal/models"
 )
 
-// ScanVisibilityStore reports both inherited work restrictions and chapter spans.
+// ScanVisibilityStore reports scan restrictions on a work.
 type ScanVisibilityStore interface {
 	ScansHiddenBy(context.Context, int64) (string, error)
-	ScansHiddenSpans(context.Context, int64) ([]models.PageSpan, error)
 	WorksWithHiddenScans(context.Context) (map[int64]bool, error)
 }
 
@@ -19,20 +18,12 @@ func scanAdministrator(ctx context.Context) bool {
 	return ok && claims != nil && claims.Role == models.RoleAdministrator
 }
 
-// scanAccess checks the restriction once per response, including shared pages.
-func scanAccess(ctx context.Context, store ScanVisibilityStore, workID int64) (bool, []models.PageSpan, error) {
+func scanAccess(ctx context.Context, store ScanVisibilityStore, workID int64) (bool, error) {
 	if store == nil || scanAdministrator(ctx) {
-		return false, nil, nil
+		return false, nil
 	}
 	by, err := store.ScansHiddenBy(ctx, workID)
-	if err != nil {
-		return false, nil, err
-	}
-	if by != "" {
-		return true, nil, nil
-	}
-	spans, err := store.ScansHiddenSpans(ctx, workID)
-	return false, spans, err
+	return by != "", err
 }
 
 func redactPageScan(page *models.Page, restricted bool) *models.Page {

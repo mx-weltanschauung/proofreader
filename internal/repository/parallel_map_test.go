@@ -65,7 +65,7 @@ func TestParallelMapConcurrentSave(t *testing.T) {
 	if _, err := repo.SaveParallelMap(ctx, id, 101, 202, 1, save); !errors.Is(err, ErrParallelConflict) {
 		t.Fatalf("closure: %v", err)
 	}
-	compositionExec(t, `UPDATE chapters SET closed=false,scans_hidden=true WHERE id=203`)
+	compositionExec(t, `UPDATE chapters SET closed=false WHERE id=203; UPDATE works SET scans_hidden=true WHERE id IN (SELECT work_id FROM chapters WHERE id=203)`)
 	if got := get(false); got.Status != "ready" || len(got.Points) != 1 {
 		t.Fatalf("hidden scans: %+v", got)
 	}

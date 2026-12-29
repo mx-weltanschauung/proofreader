@@ -22,7 +22,6 @@ interface Props {
   onToggleClosed: (next: boolean, reason: string) => Promise<void>;
   onToggleScansHidden?: (next: boolean, reason: string) => Promise<void>;
   onToggleChapterClosed?: (chapterId: number, next: boolean, reason: string) => Promise<void>;
-  onToggleChapterScansHidden?: (chapterId: number, next: boolean, reason: string) => Promise<void>;
   reordering: boolean;
   onReorderingChange: (on: boolean) => void;
 }
@@ -40,7 +39,6 @@ export const VolumeManagePanel: React.FC<Props> = ({
   onToggleClosed,
   onToggleScansHidden,
   onToggleChapterClosed,
-  onToggleChapterScansHidden,
   reordering,
   onReorderingChange,
 }) => {
@@ -133,7 +131,6 @@ export const VolumeManagePanel: React.FC<Props> = ({
               onMove={onMoveChapter}
               onDelete={onDeleteChapter}
               onToggleClosed={onToggleChapterClosed}
-              onToggleScansHidden={onToggleChapterScansHidden}
             />
           )}
         </section>
@@ -149,12 +146,7 @@ export const VolumeManagePanel: React.FC<Props> = ({
             onToggle={onToggleClosed}
           />
           {onToggleScansHidden && (
-            <ScansHiddenToggle
-              kind="work"
-              hidden={!!work.scans_hidden}
-              hiddenBy={work.scans_hidden_by}
-              onToggle={onToggleScansHidden}
-            />
+            <ScansHiddenToggle hidden={!!work.scans_hidden} onToggle={onToggleScansHidden} />
           )}
           <button
             type="button"

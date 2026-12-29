@@ -63,6 +63,7 @@ import type {
   ClosureKind,
   ClosureLatest,
   ChapterPagesResponse,
+  PageVisibility,
   NoteIndexEntry,
   AdminUser,
   AdminReader,
@@ -356,6 +357,11 @@ export const worksApi = {
 
 // Pages API
 export const pagesApi = {
+  hidden: (workId: number) => api.get<PageVisibility[]>(`/works/${workId}/hidden-pages`),
+
+  setClosed: (workId: number, pageId: number, closed: boolean, reason: string) =>
+    api.put<PageVisibility>(`/works/${workId}/pages/${pageId}/closed`, { closed, reason }),
+
   list: (workId: number) => api.get<Page[]>(`/works/${workId}/pages`),
 
   get: (workId: number, pageId: number) => api.get<Page>(`/works/${workId}/pages/${pageId}`),
@@ -416,12 +422,6 @@ export const chaptersApi = {
   /** Закрыть/открыть главу — только администратор, причина обязательна. */
   setClosed: (workId: number, chapterId: number, closed: boolean, reason: string) =>
     api.put<ClosedResult>(`/works/${workId}/chapters/${chapterId}/closed`, { closed, reason }),
-
-  setScansHidden: (workId: number, chapterId: number, scansHidden: boolean, reason: string) =>
-    api.put<ScansHiddenResult>(`/works/${workId}/chapters/${chapterId}/scans-hidden`, {
-      scans_hidden: scansHidden,
-      reason,
-    }),
 
   /** Что закроется вместе с главой и у кого пропадут общие полосы. */
   closedPlan: (workId: number, chapterId: number) =>
@@ -812,12 +812,6 @@ export const editionsApi = {
 
   setClosed: (id: number, closed: boolean, reason: string) =>
     api.put<ClosedResult>(`/editions/${id}/closed`, { closed, reason }),
-
-  setScansHidden: (id: number, scansHidden: boolean, reason: string) =>
-    api.put<ScansHiddenResult>(`/editions/${id}/scans-hidden`, {
-      scans_hidden: scansHidden,
-      reason,
-    }),
 };
 
 function crossReferencesPath(editionId: number, workId: number): string {
@@ -844,11 +838,6 @@ export const journalsApi = {
   get: (slug: string) => api.get<JournalDetail>(`/journals/${encodeURIComponent(slug)}`),
   setClosed: (id: number, closed: boolean, reason: string) =>
     api.put<ClosedResult>(`/journals/${id}/closed`, { closed, reason }),
-  setScansHidden: (id: number, scansHidden: boolean, reason: string) =>
-    api.put<ScansHiddenResult>(`/journals/${id}/scans-hidden`, {
-      scans_hidden: scansHidden,
-      reason,
-    }),
 };
 
 export const eventsApi = {

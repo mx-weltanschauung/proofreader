@@ -54,7 +54,7 @@ func scanPages(rows interface {
 		var p models.Page
 		if err := rows.Scan(
 			&p.ID, &p.WorkID, &p.PageNumber, &p.PreviewPath, &p.ContentMarkdown,
-			&p.Status, &p.ChapterID, &p.CreatedAt, &p.UpdatedAt,
+			&p.Status, &p.ChapterID, &p.CreatedAt, &p.UpdatedAt, &p.Hidden,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan page: %w", err)
 		}
@@ -240,17 +240,26 @@ func (r *DocumentCutRepository) PagesOfCut(ctx context.Context, cut *models.Docu
 	query := `
 		WITH bounds AS (
 			SELECT
-				(SELECT page_number FROM pages WHERE id = $2) AS lo,
-				(SELECT page_number FROM pages WHERE id = $3) AS hi
+				(SELECT page_number FROM page_keys WHERE id = $2) AS lo,
+				(SELECT page_number FROM page_keys WHERE id = $3) AS hi
 		)
-		SELECT ` + pageColumns + `
-		FROM pages, bounds
+		SELECT ` + pageColumns + `, hidden
+		FROM all_pages, bounds
 		WHERE work_id = $1
 		  AND page_number BETWEEN LEAST(bounds.lo, bounds.hi) AND GREATEST(bounds.lo, bounds.hi)
 		ORDER BY page_number
 	`
 	if r.readLock {
-		query += " FOR SHARE OF pages"
+		query = `WITH bounds AS (
+			SELECT
+				(SELECT page_number FROM page_keys WHERE id = $2) AS lo,
+				(SELECT page_number FROM page_keys WHERE id = $3) AS hi
+		), locked AS MATERIALIZED (
+			SELECT k.id FROM page_keys k CROSS JOIN bounds
+			WHERE k.work_id = $1 AND k.page_number BETWEEN LEAST(bounds.lo, bounds.hi) AND GREATEST(bounds.lo, bounds.hi)
+			ORDER BY k.id FOR SHARE OF k
+		) SELECT ` + pageColumns + `, hidden FROM all_pages
+		WHERE id IN (SELECT id FROM locked) ORDER BY page_number`
 	}
 	rows, err := r.pool.Query(ctx, query, *cut.WorkID, cut.StartPageID, cut.EndPageID)
 	if err != nil {

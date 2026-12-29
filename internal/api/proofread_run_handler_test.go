@@ -165,9 +165,9 @@ func (f *runHTTPFixture) assertSkip(t *testing.T, reason, code string) {
 }
 func TestWorkerSkipsUnavailableScan(t *testing.T) {
 	f := newRunHTTPFixture(t)
-	f.visibility.spans = []models.PageSpan{{Start: 1, End: 1}}
+	f.visibility.whole = "work"
 	f.assertSkip(t, "Скан недоступен", "scan_unavailable")
-	f.visibility.spans = nil
+	f.visibility.whole = ""
 	f.page.PreviewPath = "deleted.png"
 	f.assertSkip(t, "Скан недоступен", "scan_unavailable")
 }
@@ -370,7 +370,7 @@ func TestProofreadRunMarksStaleOnlyOnVisiblePage(t *testing.T) {
 			f.page.ContentMarkdown = "новая версия"
 		}
 		if test.hidden {
-			f.visibility.spans = []models.PageSpan{{Start: 1, End: 1}}
+			f.visibility.whole = "work"
 		}
 		w := f.call("GET", "proofread-runs/7", f.reader, "")
 		if w.Code != 200 || strings.Contains(w.Body.String(), `"stale":true`) != test.want {

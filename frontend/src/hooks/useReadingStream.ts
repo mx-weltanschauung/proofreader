@@ -99,7 +99,10 @@ export function useReadingStream(
           if (prev.key !== key) return prev;
           return {
             ...prev,
-            windows: [...prev.windows, { from: requested, pages: res.data.pages }],
+            windows: [
+              ...prev.windows,
+              { from: requested, pages: res.data.pages, hiddenSpans: res.data.hidden_spans },
+            ],
             totalPages: res.data.total_pages,
             // Откуда следующее окно, знает только что пришедший ответ; null
             // закрывает hasMore. Само по себе это загрузку не запускает —

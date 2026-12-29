@@ -374,7 +374,7 @@ func TestChapterPagesFullRouterServesCachedBytesUnchanged(t *testing.T) {
 	warmReq := httptest.NewRequest(http.MethodGet, "/api/works/47/chapters/5/pages", nil)
 	mr.ServeHTTP(httptest.NewRecorder(), warmReq)
 
-	cachedPath := filepath.Join(dir, "w47", "1-2.json.gz")
+	cachedPath := filepath.Join(dir, "w47", "1-2-v0.json.gz")
 	want, err := os.ReadFile(cachedPath)
 	if err != nil {
 		t.Fatalf("файл кэша %s не появился: %v", cachedPath, err)

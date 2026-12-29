@@ -32,7 +32,7 @@ func (h *PageHandler) NoteScans(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	whole, restricted, err := scanAccess(ctx, h.scans, workID)
+	whole, err := scanAccess(ctx, h.scans, workID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Не удалось проверить доступ к сканам")
 		return
@@ -62,7 +62,7 @@ func (h *PageHandler) NoteScans(w http.ResponseWriter, r *http.Request) {
 	}
 	visible := make(map[int]bool, len(pages))
 	for _, page := range pages {
-		visible[page.PageNumber] = page.PreviewPath != "" && !inSpans(restricted, page.PageNumber)
+		visible[page.PageNumber] = page.PreviewPath != ""
 	}
 
 	for _, source := range sources {

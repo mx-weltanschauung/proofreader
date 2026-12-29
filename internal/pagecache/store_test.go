@@ -52,7 +52,7 @@ func TestPutUsesRangeAddressedPath(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	want := filepath.Join(dir, "w55", "10-231.json.gz")
+	want := filepath.Join(dir, "w55", "10-231-v0.json.gz")
 	if _, err := os.Stat(want); err != nil {
 		t.Errorf("ожидался файл %s: %v", want, err)
 	}
@@ -68,7 +68,7 @@ func TestOpenMissesExpiredFile(t *testing.T) {
 	if err := s.Put(key, raw); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	path := filepath.Join(dir, "w1", "1-2.json.gz")
+	path := filepath.Join(dir, "w1", "1-2-v0.json.gz")
 	old := time.Now().Add(-TTL - time.Minute)
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatalf("Chtimes: %v", err)
@@ -115,12 +115,12 @@ func TestPutLeavesNoTempFileBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir: %v", err)
 	}
-	if len(entries) != 1 || entries[0].Name() != "5-6.json.gz" {
+	if len(entries) != 1 || entries[0].Name() != "5-6-v0.json.gz" {
 		names := make([]string, len(entries))
 		for i, e := range entries {
 			names[i] = e.Name()
 		}
-		t.Errorf("в каталоге %v, ожидался ровно 5-6.json.gz", names)
+		t.Errorf("в каталоге %v, ожидался ровно 5-6-v0.json.gz", names)
 	}
 }
 
@@ -248,7 +248,7 @@ func TestStatsCountsFilesAndOldest(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 	old := time.Now().Add(-30 * time.Minute)
-	if err := os.Chtimes(filepath.Join(dir, "w1", "1-2.json.gz"), old, old); err != nil {
+	if err := os.Chtimes(filepath.Join(dir, "w1", "1-2-v0.json.gz"), old, old); err != nil {
 		t.Fatalf("Chtimes: %v", err)
 	}
 
@@ -294,7 +294,7 @@ func TestSweepRemovesExpiredAndTempLeftovers(t *testing.T) {
 		}
 	}
 	old := time.Now().Add(-TTL - time.Minute)
-	if err := os.Chtimes(filepath.Join(dir, "w1", "3-4.json.gz"), old, old); err != nil {
+	if err := os.Chtimes(filepath.Join(dir, "w1", "3-4-v0.json.gz"), old, old); err != nil {
 		t.Fatalf("Chtimes: %v", err)
 	}
 	// Хвост от записи, упавшей на полпути.
@@ -340,7 +340,7 @@ func TestSweepEvictsOldestWhenOverMaxBytes(t *testing.T) {
 	}
 
 	pathOf := func(k Key) string {
-		return filepath.Join(dir, k.workDir(), fmt.Sprintf("%d-%d.json.gz", k.Start, k.End))
+		return filepath.Join(dir, k.workDir(), fmt.Sprintf("%d-%d-v%d.json.gz", k.Start, k.End, k.VisibilityVersion))
 	}
 	info, err := os.Stat(pathOf(oldest))
 	if err != nil {

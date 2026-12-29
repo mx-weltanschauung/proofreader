@@ -16,30 +16,26 @@ import (
 )
 
 type fakeScanVisibility struct {
-	whole     string
-	spans     []models.PageSpan
-	works     map[int64]bool
-	spanCalls int
+	whole string
+	works map[int64]bool
+	calls int
 }
 
 func (f *fakeScanVisibility) ScansHiddenBy(context.Context, int64) (string, error) {
+	f.calls++
 	return f.whole, nil
-}
-func (f *fakeScanVisibility) ScansHiddenSpans(context.Context, int64) ([]models.PageSpan, error) {
-	f.spanCalls++
-	return f.spans, nil
 }
 func (f *fakeScanVisibility) WorksWithHiddenScans(context.Context) (map[int64]bool, error) {
 	return f.works, nil
 }
 
-func TestScanVisibilityRolesAndSharedPage(t *testing.T) {
+func TestScanVisibilityRoles(t *testing.T) {
 	page := &models.Page{ID: 4, WorkID: 1, PageNumber: 5, ContentMarkdown: "открытый текст", PreviewPath: "works/1/pages/5.png"}
 	store := &fakePageStore{
 		getByIDFn:    func(context.Context, int64) (*models.Page, error) { return page, nil },
 		listByWorkFn: func(context.Context, int64) ([]*models.Page, error) { return []*models.Page{page, page}, nil },
 	}
-	visibility := &fakeScanVisibility{spans: []models.PageSpan{{Start: 5, End: 5}}}
+	visibility := &fakeScanVisibility{whole: "work"}
 	h := NewPageHandler(store, nil, nil, nil, nil, storage.NewMemoryStorage(), time.Minute).WithScans(visibility)
 	for _, role := range []models.UserRole{"", models.RoleReader, models.RoleEditor, models.RoleAdministrator} {
 		req := httptest.NewRequest(http.MethodGet, "/api/works/1/pages/4", nil)
@@ -69,13 +65,13 @@ func TestScanVisibilityRolesAndSharedPage(t *testing.T) {
 	if page.PreviewPath == "" {
 		t.Fatal("redaction mutated stored page")
 	}
-	visibility.spanCalls = 0
+	visibility.calls = 0
 	req := httptest.NewRequest(http.MethodGet, "/api/works/1/pages", nil)
 	req = mux.SetURLVars(req, map[string]string{"workId": "1"})
 	rec := httptest.NewRecorder()
 	h.List(rec, req)
-	if rec.Code != 200 || visibility.spanCalls != 1 || strings.Contains(rec.Body.String(), "works/1/pages/5.png") {
-		t.Fatalf("list: code=%d calls=%d body=%s", rec.Code, visibility.spanCalls, rec.Body.String())
+	if rec.Code != 200 || visibility.calls != 1 || strings.Contains(rec.Body.String(), "works/1/pages/5.png") {
+		t.Fatalf("list: code=%d calls=%d body=%s", rec.Code, visibility.calls, rec.Body.String())
 	}
 }
 

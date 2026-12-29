@@ -51,7 +51,9 @@ func TestOfflineJournalPolicy(t *testing.T) {
 		VALUES (11,10,'chapter','Доклад',1,1,2,'статья',false),
 		       (12,10,'chapter','Снятая статья',2,2,3,'статья',true);
 		INSERT INTO pages (work_id,page_number,content_markdown,status)
-		VALUES (10,1,'Текст','не_вычитана'),(10,2,'Общая полоса','не_вычитана'),
+		VALUES (10,1,'Текст','не_вычитана');
+		INSERT INTO hidden_pages (work_id,page_number,content_markdown,status)
+		VALUES (10,2,'Общая полоса','не_вычитана'),
 		       (10,3,'Снятая полоса','не_вычитана');
 	`)
 	if err != nil {

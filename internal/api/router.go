@@ -935,6 +935,8 @@ func (rt *Router) Setup() *mux.Router {
 	admin.HandleFunc("/works/{id}/closed", rt.closedHandler.Work).Methods("PUT")
 	admin.HandleFunc("/journals/{id}/closed", rt.closedHandler.Journal).Methods("PUT")
 	admin.HandleFunc("/works/{workId}/chapters/{id}/closed", rt.closedHandler.Chapter).Methods("PUT")
+	admin.HandleFunc("/works/{workId}/pages/{pageId}/closed", rt.closedHandler.Page).Methods("PUT")
+	admin.HandleFunc("/works/{id}/hidden-pages", rt.closedHandler.HiddenPages).Methods("GET")
 	admin.HandleFunc("/editions/{id}/scans-hidden", rt.closedHandler.EditionScans).Methods("PUT")
 	admin.HandleFunc("/works/{id}/scans-hidden", rt.closedHandler.WorkScans).Methods("PUT")
 	admin.HandleFunc("/journals/{id}/scans-hidden", rt.closedHandler.JournalScans).Methods("PUT")

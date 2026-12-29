@@ -182,7 +182,7 @@ func TestVerifiedCrossReferences(t *testing.T) {
 	exec(`UPDATE pages SET content_markdown = $2 WHERE id = $1`, f.pages[f.open], source)
 	checkLink(true)
 
-	exec(`DELETE FROM pages WHERE id = $1`, f.ch.pages[2])
+	exec(`DELETE FROM page_keys WHERE id = $1`, f.ch.pages[2])
 	exec(`INSERT INTO pages (work_id, page_number, content_markdown) VALUES ($1, 2, 'Новая полоса')`, f.ch.work)
 	checkLink(false)
 	if rows := list("confirmed"); len(rows) != 1 || rows[0].Issue != "stale" || rows[0].TargetPageID != nil {

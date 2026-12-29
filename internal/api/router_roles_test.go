@@ -402,6 +402,8 @@ var routeAccess = map[string]access{
 	"PUT /api/works/{id}/closed":                         accessAdmin,
 	"PUT /api/works/{id}/scans-hidden":                   accessAdmin,
 	"PUT /api/works/{workId}/chapters/{id}/closed":       accessAdmin,
+	"PUT /api/works/{workId}/pages/{pageId}/closed":      accessAdmin,
+	"GET /api/works/{id}/hidden-pages":                   accessAdmin,
 	"PUT /api/works/{workId}/chapters/{id}/scans-hidden": accessAdmin,
 	"GET /api/works/{workId}/chapters/{id}/closed-plan":  accessAdmin,
 	"GET /api/admin/compositions":                        accessAdmin,

@@ -107,13 +107,13 @@ func (h *ProofreadHandler) page(ctx context.Context, c *models.Chapter, s models
 		skipped.SkipReasonCode = "blank_page"
 		return skipped, nil
 	}
-	whole, spans, err := scanAccess(ctx, h.scans, c.WorkID)
+	whole, err := scanAccess(ctx, h.scans, c.WorkID)
 	if err != nil {
 		return skipped, err
 	}
 	skipped.SkipReason = "Скан недоступен"
 	skipped.SkipReasonCode = "scan_unavailable"
-	if whole || inSpans(spans, p.PageNumber) || p.PreviewPath == "" {
+	if whole || p.PreviewPath == "" {
 		return skipped, nil
 	}
 	if _, _, err := h.storage.Head(ctx, p.PreviewPath); err != nil {

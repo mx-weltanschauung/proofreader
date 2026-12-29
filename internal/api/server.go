@@ -100,7 +100,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	chapterHandler := NewChapterHandler(chapterRepo, viewPages, markdownRenderer, rangeCache).
 		WithRecordings(audioRecordingRepo).
 		WithCredits(personRepo).
-		WithClosedChapters(closedRepo).WithScansHiddenChapters(closedRepo)
+		WithClosedChapters(closedRepo)
 	eventRepo := repository.NewEventRepository(pool)
 	readingHandler := NewReadingHandler(viewPages, markdownRenderer).WithClosedMarkers(viewChapters)
 	crossReferences := &CrossReferenceHandler{
@@ -184,6 +184,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// и его половину тоже: снос тома обязан уносить и готовые главы с диска, и
 	// страницы с карточками, которые краулерская половина держит в памяти.
 	servingCache := NewServingCache(pageCache, seoHandler)
+	servingCache.ranges = rangeCache
 	apparatusRepo := repository.NewApparatusRepository(pool)
 	workHandler := NewWorkHandler(
 		workRepo, viewPages, markdownRenderer, scans, cfg.S3.PresignTTL,
@@ -306,7 +307,7 @@ func NewServer(d ServerDeps) *mux.Router {
 		WithSettings(NewSettingsHandler(suggestionLimit, settingsRepo)).
 		WithOPDS(opdsHandler).
 		WithClosed(closedRepo).
-		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo)).
+		WithClosedWriter(NewClosedHandler(closedRepo, servingCache).WithChapters(chapterRepo).WithLog(closedRepo).WithPageVisibility(closedRepo)).
 		WithReadLater(&ReadLaterHandler{shelf: repository.NewReadLaterRepository(pool)}).
 		WithDocumentCatalog(documentCatalog).
 		WithMarginNotes(NewMarginNoteHandler(marginNotes, workRepo, viewPages, viewChapters).WithDocuments(documentHandler)).

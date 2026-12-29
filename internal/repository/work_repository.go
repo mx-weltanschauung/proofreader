@@ -357,21 +357,6 @@ func (r *WorkRepository) Update(ctx context.Context, work *models.Work) error {
 	if err := lockScanStructure(ctx, tx); err != nil {
 		return err
 	}
-	var moving, ownScansHidden bool
-	var scansHiddenBy string
-	err = tx.QueryRow(ctx, `SELECT edition_id IS DISTINCT FROM $2::bigint
-		OR parent_work_id IS DISTINCT FROM $3::bigint, scans_hidden,
-		work_scans_hidden_by(id) FROM works WHERE id = $1`,
-		work.ID, work.EditionID, work.ParentWorkID).Scan(&moving, &ownScansHidden, &scansHiddenBy)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("work not found")
-	}
-	if err != nil {
-		return fmt.Errorf("check work scan restriction: %w", err)
-	}
-	if moving && scansHiddenBy != "" && !ownScansHidden {
-		return ErrScansHiddenStructure
-	}
 	query := `
 		UPDATE works
 		SET title = $2, author = $3, publication_date = $4, language = $5,

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -51,7 +50,7 @@ func TestScansHiddenSweep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/api/works/%d/chapters/%d/scans-hidden", workID, chapterID)
+	path := fmt.Sprintf("/api/works/%d/scans-hidden", workID)
 	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != 200 {
 		t.Fatalf("set scans: %d %s", res.code, res.text)
 	}
@@ -312,117 +311,6 @@ func TestScansHiddenSweep(t *testing.T) {
 	}
 }
 
-func TestNewWorkInHiddenEditionInheritsScansAtCreation(t *testing.T) {
-	pool := repository.SharedTestPool(t)
-	router, authService, _ := closedSweepRouter(t, pool)
-	ctx := context.Background()
-	var editionID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO editions (title, slug, scans_hidden)
-		VALUES ('Скрытое издание', 'hidden-at-create', true) RETURNING id`).Scan(&editionID); err != nil {
-		t.Fatal(err)
-	}
-	editor, err := authService.GenerateToken(&models.User{ID: 1, Role: models.RoleEditor, Email: "editor@example.org"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	created := sweepSend(t, router, "POST", "/api/works", editor,
-		fmt.Sprintf(`{"title":"Новый том","status":"draft","edition_id":%d,"volume_number":1,"require_inherited_scans":true}`, editionID))
-	if created.code != 201 || !strings.Contains(created.text, `"scans_hidden":false`) {
-		t.Fatalf("новый том должен создаться без собственного флага: %d %s", created.code, created.text)
-	}
-	var workID int64
-	if err := pool.QueryRow(ctx, `SELECT id FROM works WHERE title = 'Новый том'`).Scan(&workID); err != nil {
-		t.Fatal(err)
-	}
-	if work := sweepDo(t, router, fmt.Sprintf("/api/works/%d", workID), editor); work.code != 200 || !strings.Contains(work.text, `"scans_hidden_by":"edition"`) {
-		t.Fatalf("созданный том не наследует скрытие: %d %s", work.code, work.text)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO pages (work_id, page_number, content_markdown, preview_path)
-		VALUES ($1, 1, 'Открытый текст', 'works/hidden-at-create/page.png')`, workID); err != nil {
-		t.Fatal(err)
-	}
-	pagePath := fmt.Sprintf("/api/works/%d/pages/by-number/1", workID)
-	if page := sweepDo(t, router, pagePath, ""); page.code != 200 || !strings.Contains(page.text, "Открытый текст") || strings.Contains(page.text, "page.png") {
-		t.Fatalf("созданный том раскрыл скан: %d %s", page.code, page.text)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE editions SET scans_hidden = false WHERE id = $1`, editionID); err != nil {
-		t.Fatal(err)
-	}
-	if page := sweepDo(t, router, pagePath, ""); page.code != 200 || !strings.Contains(page.text, "page.png") {
-		t.Fatalf("после открытия издания скан должен открыться: %d %s", page.code, page.text)
-	}
-	rejected := sweepSend(t, router, "POST", "/api/works", editor,
-		fmt.Sprintf(`{"title":"Недопустимый том","status":"draft","edition_id":%d,"volume_number":2,"require_inherited_scans":true}`, editionID))
-	if rejected.code != 409 {
-		t.Fatalf("создание без ожидаемого наследования должно быть отклонено: %d %s", rejected.code, rejected.text)
-	}
-	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM works WHERE title = 'Недопустимый том'`).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("отклонённая работа осталась в базе: count=%d err=%v", count, err)
-	}
-}
-
-func TestScansHiddenStructuralRecheckAfterStaleRead(t *testing.T) {
-	pool := repository.SharedTestPool(t)
-	ctx := context.Background()
-	var editionID, workID, chapterID, parentID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO editions (title, slug) VALUES ('Ограниченное издание', 'scans-structural-stale') RETURNING id`).Scan(&editionID); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO works (title, author, language, country, file_path, owner_id, edition_id)
-		VALUES ('Том', 'Автор', 'ru', 'ru', 'works/stale.pdf', 1, $1) RETURNING id`, editionID).Scan(&workID); err != nil {
-		t.Fatal(err)
-	}
-	works := repository.NewWorkRepository(pool)
-	chapters := repository.NewChapterRepository(pool)
-	closed := repository.NewClosedRepository(pool)
-	staleWork, err := works.GetByID(ctx, workID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actor := models.ClosureActor{Name: "администратор"}
-	if _, err := closed.SetEditionScansHidden(ctx, editionID, true, actor, "письмо"); err != nil {
-		t.Fatal(err)
-	}
-	staleWork.EditionID = nil
-	if err := works.Update(ctx, staleWork); !errors.Is(err, repository.ErrScansHiddenStructure) {
-		t.Fatalf("stale work move: %v", err)
-	}
-	if _, err := closed.SetWorkScansHidden(ctx, workID, true, actor, "сохранить ограничение"); err != nil {
-		t.Fatal(err)
-	}
-	if err := works.Update(ctx, staleWork); err != nil {
-		t.Fatalf("own hidden work can move without exposing scans: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page)
-		VALUES ($1, 'Скрытая глава', 'chapter', 1, 1, 2) RETURNING id`, workID).Scan(&chapterID); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO chapters (work_id, title, type, order_number, start_page, end_page)
-		VALUES ($1, 'Родитель', 'chapter', 2, 3, 4) RETURNING id`, workID).Scan(&parentID); err != nil {
-		t.Fatal(err)
-	}
-	staleChapter, err := chapters.GetByID(ctx, chapterID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := closed.SetChapterScansHidden(ctx, chapterID, true, actor, "письмо"); err != nil {
-		t.Fatal(err)
-	}
-	staleChapter.EndPage = 3
-	if err := chapters.Update(ctx, staleChapter); !errors.Is(err, repository.ErrScansHiddenStructure) {
-		t.Fatalf("stale chapter range: %v", err)
-	}
-	if err := chapters.Move(ctx, chapterID, &parentID, 1); !errors.Is(err, repository.ErrScansHiddenStructure) {
-		t.Fatalf("stale chapter move: %v", err)
-	}
-	if err := chapters.Delete(ctx, chapterID); !errors.Is(err, repository.ErrScansHiddenStructure) {
-		t.Fatalf("stale chapter delete: %v", err)
-	}
-}
-
-// The same public page and work routes must respect every parent level. Full
-// closure can be switched independently without clearing the scan restriction.
 func TestScansHiddenSweepParentsAndFullClosure(t *testing.T) {
 	pool := repository.SharedTestPool(t)
 	router, authService, _ := closedSweepRouter(t, pool)
@@ -497,7 +385,11 @@ func TestScansHiddenSweepParentsAndFullClosure(t *testing.T) {
 			t.Errorf("work %d: scan visibility = %t, want %t: %s", work, got, wantScan, page.text)
 		}
 		original := sweepDo(t, router, fmt.Sprintf("/api/works/%d", work), token)
-		if got := strings.Contains(original.text, ".pdf"); got != wantScan {
+		var row struct {
+			FileURL string `json:"file_url"`
+		}
+		_ = json.Unmarshal([]byte(original.text), &row)
+		if got := row.FileURL != ""; got != wantScan {
 			t.Errorf("work %d: original visibility = %t, want %t: %s", work, got, wantScan, original.text)
 		}
 	}
@@ -505,42 +397,25 @@ func TestScansHiddenSweepParentsAndFullClosure(t *testing.T) {
 	editionScans := fmt.Sprintf("/api/editions/%d/scans-hidden", editionID)
 	journalScans := fmt.Sprintf("/api/journals/%d/scans-hidden", journalID)
 	issueScans := fmt.Sprintf("/api/works/%d/scans-hidden", issueID)
-	for _, item := range []struct {
-		path string
-		work int64
-	}{
-		{volumeScans, volumeID}, {editionScans, volumeID},
-		{journalScans, issueID}, {issueScans, issueID},
-	} {
-		check(item.work, "", true, true)
-		set(item.path, true, "scans_hidden")
-		if item.path == editionScans {
-			deletePath := fmt.Sprintf("/api/editions/%d", editionID)
-			res := sweepSend(t, router, "DELETE", deletePath, editor, "")
-			if res.code != 409 {
-				t.Errorf("editor removed scan-restricted edition: %d %s", res.code, res.text)
-			}
-			for _, listPath := range []string{fmt.Sprintf("/api/editions/%d/works", editionID), "/api/shelf"} {
-				list := sweepDo(t, router, listPath, "")
-				if list.code != 200 || strings.Contains(list.text, "volume.pdf") || !strings.Contains(list.text, `"scans_hidden_by":"edition"`) {
-					t.Errorf("restricted edition summary leaked or lost flag: %s: %d %s", listPath, list.code, list.text)
-				}
-			}
-		}
-		check(item.work, "", false, true)
-		check(item.work, editor, false, true)
-		check(item.work, admin, true, true)
-		if item.path == journalScans {
-			check(issueChildID, "", false, true)
-			check(issueGrandchildID, "", false, true)
-		}
-		set(item.path, false, "scans_hidden")
-		check(item.work, "", true, true)
-		if item.path == journalScans {
-			check(issueChildID, "", true, true)
-			check(issueGrandchildID, "", true, true)
+
+	for _, path := range []string{editionScans, journalScans} {
+		res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"архивный маршрут"}`)
+		if res.code != 410 {
+			t.Fatalf("PUT %s: %d %s", path, res.code, res.text)
 		}
 	}
+	for path, workID := range map[string]int64{volumeScans: volumeID, issueScans: issueID} {
+		check(workID, "", true, true)
+		set(path, true, "scans_hidden")
+		check(workID, "", false, true)
+		check(workID, editor, false, true)
+		check(workID, admin, true, true)
+		check(issueChildID, "", true, true)
+		check(issueGrandchildID, "", true, true)
+		set(path, false, "scans_hidden")
+		check(workID, "", true, true)
+	}
+
 	set(volumeScans, true, "scans_hidden")
 	full := fmt.Sprintf("/api/works/%d/closed", volumeID)
 	set(full, true, "closed")

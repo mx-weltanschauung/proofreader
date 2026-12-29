@@ -145,7 +145,7 @@ func TestTranslationOutlineAccess(t *testing.T) {
 	check(22, models.RoleReader, 200, outlineEmpty)
 	exec("UPDATE works SET closed=false WHERE id=11; UPDATE chapters SET closed=true WHERE id=102")
 	check(11, "", 200, `{"items":[`+strings.Replace(outlineHosted, `,{"number":9}`, "", 1)+","+outlineForward+"["+outlineSpan+"]}]}")
-	exec("UPDATE chapters SET closed=false, scans_hidden=true WHERE id IN (102,203); DELETE FROM translations WHERE id=76")
+	exec("UPDATE chapters SET closed=false WHERE id IN (102,203); UPDATE works SET scans_hidden=true WHERE id IN (SELECT work_id FROM chapters WHERE id IN (102,203)); DELETE FROM translations WHERE id=76")
 	fresh := `{"items":[` + outlineHosted + "," + outlineForward + "[" + outlineChapter + outlineCard + "}," + outlineSpan + "]}]}"
 	check(11, "", 200, fresh)
 	exec("UPDATE translations SET published=false WHERE id=71")
@@ -199,7 +199,7 @@ func TestTranslationOutlineQueries(t *testing.T) {
 	}
 	defer pool.Close()
 	router, _, _ := closedSweepRouter(t, pool)
-	exec("UPDATE chapters SET start_page=19 WHERE id=203")
+	exec("UPDATE chapters SET closed=false WHERE id=203; UPDATE chapters SET start_page=19, closed=true WHERE id=203")
 
 	for _, size := range []int{1, 500} {
 		if size > 1 {

@@ -44,7 +44,7 @@ type latestClosureResponse struct {
 func (h *ClosedHandler) Latest(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	switch kind {
-	case repository.ClosureWork, repository.ClosureEdition, repository.ClosureJournal, repository.ClosureChapter:
+	case repository.ClosureWork, repository.ClosureEdition, repository.ClosureJournal, repository.ClosureChapter, "page":
 	default:
 		writeError(w, http.StatusBadRequest, "Неверный вид")
 		return

@@ -29,6 +29,7 @@ type crawlerCaches interface {
 // резолвит границы главы из базы, а строки нет.
 type ServingCache struct {
 	pages   *pagecache.Store
+	ranges  *RangeCache
 	crawler crawlerCaches
 }
 
@@ -53,7 +54,9 @@ func (c *ServingCache) DropWork(workID int64) {
 	if c == nil {
 		return
 	}
-	if c.pages != nil {
+	if c.ranges != nil {
+		c.ranges.invalidateWork(workID)
+	} else if c.pages != nil {
 		files, bytes, err := c.pages.PurgeWork(workID)
 		if err != nil {
 			log.Printf("сброс файлового кэша работы %d: %v", workID, err)

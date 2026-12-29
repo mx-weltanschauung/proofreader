@@ -52,7 +52,10 @@ func findParallelPair(ctx context.Context, tx pgx.Tx, id, a, b int64, staff bool
 	}
 	// Общая полоса закрытой соседней главы недоступна на обеих страницах чтения.
 	var suspended bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM closed_chapters cc
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hidden_pages p
+		WHERE (p.work_id=$1 AND p.page_number BETWEEN $2 AND $3)
+		   OR (p.work_id=$4 AND p.page_number BETWEEN $5 AND $6))
+		OR EXISTS (SELECT 1 FROM closed_chapters cc
 		WHERE (cc.work_id=$1 AND cc.start_page<=$3 AND $2<=cc.end_page)
 		   OR (cc.work_id=$4 AND cc.start_page<=$6 AND $5<=cc.end_page))`,
 		pair[0].WorkID, pair[0].Start, pair[0].End, pair[1].WorkID, pair[1].Start, pair[1].End).Scan(&suspended)
