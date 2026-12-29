@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, type RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import type { AxiosResponse } from 'axios';
-import { editionsApi, shelfApi } from '../services/api';
+import { editionsApi, readLaterApi, shelfApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import type { Edition, EditionHighlight, VolumeSummary } from '../types';
 import { EditionDetail } from './EditionDetail';
@@ -53,13 +54,14 @@ const WORKS = [
   volume({ id: 90, title: 'Предметный указатель А—М' }),
 ];
 
-function renderDetail() {
+function renderDetail(options?: RenderOptions) {
   return render(
     <MemoryRouter initialEntries={['/editions/1']}>
       <Routes>
         <Route path="/editions/:id" element={<EditionDetail />} />
       </Routes>
     </MemoryRouter>,
+    options,
   );
 }
 
@@ -216,6 +218,30 @@ describe('EditionDetail', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Список' })).toHaveAttribute('aria-pressed', 'true');
     expect(localStorage.getItem('volume-view')).toBe('list');
+  });
+
+  it.each(['Корешки', 'Список'])('показывает значки закладок в режиме «%s»', async (view) => {
+    useAuth.setState({
+      user: { id: 5, email: '', role: 'reader' },
+      isAuthenticated: true,
+    });
+    vi.spyOn(editionsApi, 'get').mockImplementation(() => ok(EDITION));
+    vi.spyOn(editionsApi, 'volumes').mockImplementation(() => ok(WORKS));
+    vi.spyOn(readLaterApi, 'list').mockImplementation(() => ok([]));
+    const client = new QueryClient();
+    renderDetail({
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: view }));
+    const bookmarks = screen.getAllByRole('button', { name: /^Отложить:/ });
+    expect(bookmarks).toHaveLength(WORKS.length);
+    for (const bookmark of bookmarks) {
+      expect(bookmark.querySelector('svg')).toBeInTheDocument();
+      expect(bookmark.textContent).toBe('');
+    }
   });
 
   it('редактору даёт добавить том и править собрание', async () => {

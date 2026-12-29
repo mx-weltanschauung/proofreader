@@ -256,7 +256,6 @@ export const Dashboard: React.FC = () => {
                   // Страница собрания (EditionDetail) об этом не просит: за
                   // списком томов туда и приходят.
                   collapse
-                  readLaterIcon
                 />
               )}
             </section>
