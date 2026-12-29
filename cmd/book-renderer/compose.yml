@@ -1,7 +1,7 @@
 services:
   backend:
     environment:
-      PDF_RENDERER_URL: ${PDF_RENDERER_URL-http://book-renderer:8080}
+      PDF_RENDERER_URL: ${PDF_RENDERER_URL:-http://book-renderer:8080}
       PDF_CACHE_MAX_BYTES: ${PDF_CACHE_MAX_BYTES:-0}
       PDF_TEMP_DIR: /var/spool/proofreader-pdf
     tmpfs:

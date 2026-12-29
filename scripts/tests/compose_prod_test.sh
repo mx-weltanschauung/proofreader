@@ -162,4 +162,39 @@ test_image_names_default_and_registry() {
     fail "имена из реестра: $got"
 }
 
+assert_pdf_config() {
+  local expected="$1" json
+  shift
+  json="$(env -u PDF_RENDERER_URL docker compose --project-directory "$TMPROOT" \
+    -f "$TMPROOT/docker-compose.yml" "$@" config --format json)" ||
+    { fail "не удалось прочитать конфигурацию PDF"; return; }
+  jq -e --arg url "$expected" '
+    (.services.backend.environment.PDF_RENDERER_URL // "") == $url
+    and (.services | has("book-renderer")) == ($url != "")
+  ' <<<"$json" >/dev/null ||
+    fail "ожидался адрес PDF '$expected', получено: $(jq -c '[.services.backend.environment.PDF_RENDERER_URL, (.services | has("book-renderer"))]' <<<"$json")"
+}
+
+test_self_hosted_pdf_renderer() {
+  cp "$ROOT/docker-compose.yml" "$TMPROOT/"
+  cp "$ROOT/env.example" "$TMPROOT/.env"
+  assert_pdf_config ""
+  assert_pdf_config http://book-renderer:8080 -f "$ROOT/cmd/book-renderer/compose.yml"
+  sed -i '/^PDF_RENDERER_URL=/d' "$TMPROOT/.env"
+  assert_pdf_config http://book-renderer:8080 -f "$ROOT/cmd/book-renderer/compose.yml"
+  printf 'PDF_RENDERER_URL=http://renderer.example.org:8080\n' >> "$TMPROOT/.env"
+  assert_pdf_config http://renderer.example.org:8080 -f "$ROOT/cmd/book-renderer/compose.yml"
+  assert_pdf_config ""
+}
+
+test_prod_pdf_renderer_compose_selection() {
+  prod_project external
+  local prod_file="$TMPROOT/docker-compose.prod.yml"
+  assert_pdf_config "" -f "$prod_file"
+  printf 'PDF_RENDERER_URL=http://book-renderer:8080\n' >> "$TMPROOT/.env"
+  assert_pdf_config http://book-renderer:8080 -f "$prod_file" -f "$ROOT/cmd/book-renderer/compose.yml"
+  sed -i 's|^PDF_RENDERER_URL=.*|PDF_RENDERER_URL=|' "$TMPROOT/.env"
+  assert_pdf_config "" -f "$prod_file"
+}
+
 run_tests

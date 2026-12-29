@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/jackc/pgx/v5"
+
 	"proofreader/internal/models"
 	"proofreader/pkg/book"
 )
@@ -27,6 +30,33 @@ func mockPDF(w http.ResponseWriter) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(samplePDF)))
 	w.Header().Set("X-PDF-Layout-Version", book.PDFLayoutVersion())
 	_, _ = io.WriteString(w, samplePDF)
+}
+
+func TestPDFMissingWorkAndVisibilityErrors(t *testing.T) {
+	h := downloadHandler()
+	h.pdf = newPDFRenderer("http://unused.example")
+	router := newTestRouter(t)
+	router.downloadHandler = h
+	handler := router.Setup()
+	for _, tc := range []struct {
+		name string
+		path string
+		err  error
+		want int
+	}{
+		{"missing work", "/api/works/999/download", pgx.ErrNoRows, http.StatusNotFound},
+		{"chapter under missing work", "/api/works/999/chapters/10/download", pgx.ErrNoRows, http.StatusNotFound},
+		{"database error", "/api/works/1/download", errors.New("сбой запроса"), http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h.closed = &pdfVisibility{versionError: func() error { return tc.err }}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path+"?format=pdf", nil))
+			if rec.Code != tc.want {
+				t.Fatalf("HTTP %d, ожидался %d: %s", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
 }
 
 func TestPDFRendererETagAndIsolation(t *testing.T) {
