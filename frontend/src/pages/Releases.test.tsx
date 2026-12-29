@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Footer } from '../components/Footer';
@@ -49,7 +49,7 @@ describe('Что нового', () => {
     const article = await screen.findByRole('article');
     expect(article).toHaveAttribute('id', note.slug);
     expect(article).toHaveAttribute('tabindex', '-1');
-    expect(article).toHaveFocus();
+    await waitFor(() => expect(article).toHaveFocus());
     expect(within(article).getByRole('link', { name: 'ссылкой' })).toHaveAttribute('href', '/help');
     expect(
       await within(screen.getByRole('contentinfo')).findByRole('link', { name: 'Что нового' }),

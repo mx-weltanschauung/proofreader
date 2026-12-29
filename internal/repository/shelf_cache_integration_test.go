@@ -112,7 +112,7 @@ func TestHomeShelfAcrossServersAndRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, "UPDATE works SET title='Временная правка' WHERE id=$1", fixture.open); err != nil {
 		t.Fatal(err)
 	}

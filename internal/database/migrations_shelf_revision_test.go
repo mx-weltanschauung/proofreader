@@ -55,6 +55,12 @@ func TestShelfRevisionMigration(t *testing.T) {
 		}
 		return tx
 	}
+	rollback := func(tx pgx.Tx) {
+		t.Helper()
+		if err := tx.Rollback(context.Background()); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("rollback: %v", err)
+		}
+	}
 	finish := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -100,8 +106,8 @@ func TestShelfRevisionMigration(t *testing.T) {
 				func() {
 					exec(pool, "UPDATE works SET closed = FALSE WHERE id = $1", second)
 					importer, editor := begin(), begin()
-					defer importer.Rollback(context.Background())
-					defer editor.Rollback(context.Background())
+					defer rollback(importer)
+					defer rollback(editor)
 					exec(importer, `INSERT INTO works (title, file_path, owner_id)
 						VALUES ('Импорт', 'shelf-revision-import', $1)`, owner)
 
@@ -144,8 +150,8 @@ func TestShelfRevisionMigration(t *testing.T) {
 			// A writes first and B must commit while A is open. An observer
 			// uses a third connection for every read of the revision.
 			a, b := begin(), begin()
-			defer a.Rollback(context.Background())
-			defer b.Rollback(context.Background())
+			defer rollback(a)
+			defer rollback(b)
 			var before int64
 			if version == 94 {
 				before = read()
@@ -175,7 +181,7 @@ func TestShelfRevisionMigration(t *testing.T) {
 	{
 		before := read()
 		tx := begin()
-		defer tx.Rollback(context.Background())
+		defer rollback(tx)
 		exec(tx, rename, first)
 		want(before)
 		finish(tx.Rollback(ctx))
@@ -196,7 +202,7 @@ func TestShelfRevisionMigration(t *testing.T) {
 
 		before = read()
 		tx = begin()
-		defer tx.Rollback(context.Background())
+		defer rollback(tx)
 		exec(tx, "TRUNCATE pages")
 		want(before)
 		finish(tx.Commit(ctx))
@@ -221,7 +227,7 @@ func TestShelfRevisionMigration(t *testing.T) {
 	{
 		before := read()
 		fold := begin()
-		defer fold.Rollback(context.Background())
+		defer rollback(fold)
 		var moved int64
 		finish(fold.QueryRow(ctx, "SELECT fold_shelf_revision()").Scan(&moved))
 		if moved != before || moved == 0 {
