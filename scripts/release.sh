@@ -39,6 +39,7 @@ PLATFORM=linux/amd64
 IMAGE_BACKEND=proofreader-backend:latest
 IMAGE_MIGRATE=proofreader-migrate:latest
 IMAGE_FRONTEND=proofreader-frontend:latest
+IMAGE_BOOK_RENDERER=proofreader-book-renderer:latest
 
 TARGET=""; REF="HEAD"; DO_BACKUP=""; DRY_RUN=""
 # Глобальная, а не local в main: ловушка EXIT срабатывает уже после возврата
@@ -81,11 +82,25 @@ release_verify_cmd() {
   printf '%s\n' 'docker run --rm --network proofreader_default curlimages/curl -sS -f http://backend:8080/api/version'
 }
 
-# release_remote_script <sha> <бэкап?> — текст скрипта, который выполнится на
+# Compose resolves the instance's .env. Return only the selection flag.
+release_pdf_mode_cmd() {
+  cat <<CMD
+set -o pipefail
+docker compose --project-directory "$REMOTE_ROOT/app" \\
+  -f "$REMOTE_ROOT/app/docker-compose.yml" -f "$REMOTE_ROOT/app/docker-compose.prod.yml" \\
+  config --environment | awk '\$0=="PDF_RENDERER_URL=http://book-renderer:8080" {on=1} END {print on+0}'
+CMD
+}
+
+# release_remote_script <sha> <бэкап?> [<Rust PDF?>] — текст скрипта, который выполнится на
 # сервере. Отдельной функцией, чтобы его можно было проверить тестами, не
 # заходя на сервер.
 release_remote_script() {
-  local sha="$1" do_backup="$2"
+  local sha="$1" do_backup="$2" with_pdf="${3:-}"
+  local pdf_file=
+  if [[ -n "$with_pdf" ]]; then
+    pdf_file=' -f "$APP/cmd/book-renderer/compose.yml"'
+  fi
   cat <<REMOTE
 set -Eeuo pipefail
 APP=$REMOTE_ROOT/app
@@ -93,7 +108,7 @@ BUNDLE=$REMOTE_ROOT/update.bundle
 
 compose() {
   docker compose --project-directory "\$APP" \\
-    -f "\$APP/docker-compose.yml" -f "\$APP/docker-compose.prod.yml" "\$@"
+    -f "\$APP/docker-compose.yml" -f "\$APP/docker-compose.prod.yml"$pdf_file "\$@"
 }
 
 # Режим хранилища — свойство сервера, а не релиза: решает S3_ENDPOINT его
@@ -120,6 +135,15 @@ if [ -n "\$dirty" ]; then
   exit 1
 fi
 
+$( if [[ -n "$with_pdf" ]]; then
+  cat <<CHECK_PDF
+if [[ "\$($(release_pdf_mode_cmd))" != 1 ]]; then
+  echo "ERROR: настройка PDF_RENDERER_URL изменилась во время выкладки" >&2
+  exit 1
+fi
+docker image inspect "$IMAGE_BOOK_RENDERER" >/dev/null
+CHECK_PDF
+fi )
 git -C "\$APP" remote set-url origin "\$BUNDLE"
 git -C "\$APP" fetch --quiet origin
 git -C "\$APP" checkout --detach $sha
@@ -133,6 +157,22 @@ $( [[ -n "$do_backup" ]] && printf '%s\n' \
 # скомпилировать Go/Vite на боевом (2 ядра, 3.8 ГБ, без swap) уже укладывала
 # машину на 45 минут. Если образа нет или тег не совпал — явный отказ вместо
 # тихой компиляции.
+$( if [[ -n "$with_pdf" ]]; then
+  cat <<'START_PDF'
+compose up -d --no-build --no-deps book-renderer
+for attempt in {1..10}; do
+  if docker run --rm --network proofreader_pdf curlimages/curl -fsS --max-time 3 \
+      http://book-renderer:8080/healthz >/dev/null; then
+    break
+  fi
+  if (( attempt == 10 )); then
+    echo "ERROR: генератор PDF не прошёл проверку готовности" >&2
+    exit 1
+  fi
+  sleep 1
+done
+START_PDF
+fi )
 # seaweedfs — явным именем при местном хранилище: явно названный сервис
 # compose поднимает и под профилем, даже если COMPOSE_PROFILES в .env забыт.
 if [ -n "\$external" ]; then
@@ -169,11 +209,11 @@ REMOTE
 # frontend/ в корень архива, потому что frontend/Dockerfile пишет COPY
 # относительно своего каталога, а не корня репозитория.
 
-# release_build_script <sha> <ref> — текст локальной сборки образов.
+# release_build_script <sha> <ref> [<Rust PDF?>] — текст локальной сборки образов.
 # Отдельная функция ровно по той же причине, что и release_remote_script:
 # проверяется грепом, без реального docker build.
 release_build_script() {
-  local sha="$1" ref="$2"
+  local sha="$1" ref="$2" with_pdf="${3:-}"
   cat <<BUILD
 set -Eeuo pipefail
 cd "$REPO_ROOT"
@@ -191,6 +231,11 @@ git archive --format=tar $ref:frontend | docker build --platform $PLATFORM -t $I
 # приходит из Go module proxy, — поэтому в stdin идёт один Dockerfile из ref.
 # Слои закэшированы, со второй выкатки сборка мгновенная.
 git show $ref:docker/mc/Dockerfile | docker build --platform $PLATFORM -t $MC_IMAGE -
+$( if [[ -n "$with_pdf" ]]; then
+  cat <<BUILD_PDF
+git archive --format=tar $ref cmd/book-renderer pkg/book/pdf-layout-version.txt pkg/book/pdf_font | docker build --platform $PLATFORM -f cmd/book-renderer/Dockerfile -t $IMAGE_BOOK_RENDERER -
+BUILD_PDF
+fi )
 BUILD
 }
 
@@ -213,7 +258,7 @@ release_check_arch() {
     die "архитектура сервера ($remote_arch) не совпадает с локальной ($local_arch) — образы собраны под $PLATFORM и на другой архитектуре не запустятся"
 }
 
-# release_transfer_cmd <цель> — команда одним потоком: docker save | gzip |
+# release_transfer_cmd <цель> [<Rust PDF?>] — команда одним потоком: docker save | gzip |
 # ssh | gunzip | docker load. Ни локального, ни серверного временного файла:
 # на сервере 59 ГБ диска, которые он не должен тратить ещё и на архив, а на
 # локальной машине временный файл архива тоже не нужен ради одной передачи.
@@ -222,6 +267,9 @@ release_check_arch() {
 release_transfer_cmd() {
   local target="$1"
   local imgs="$IMAGE_BACKEND $IMAGE_MIGRATE $IMAGE_FRONTEND $MC_IMAGE"
+  if [[ -n "${2:-}" ]]; then
+    imgs+=" $IMAGE_BOOK_RENDERER"
+  fi
   if command -v pv >/dev/null 2>&1; then
     printf 'docker save %s | gzip | pv -N "передача образов" | ssh %s '\''gunzip | docker load'\''\n' \
       "$imgs" "$target"
@@ -285,7 +333,7 @@ release_check_version() {
 main() {
   release_parse_args "$@"
 
-  local sha
+  local sha with_pdf="" ref_has_pdf=""
   sha="$(git -C "$REPO_ROOT" rev-parse --short "$REF")" || die "неизвестный ref: $REF"
   [[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] ||
     log "ВНИМАНИЕ: в рабочем дереве есть незакоммиченные правки — на сервер уедет только закоммиченное ($sha)"
@@ -303,6 +351,11 @@ main() {
   git -C "$REPO_ROOT" bundle create "$tmp/update.bundle" --all >/dev/null 2>&1 ||
     die "не собрался git bundle"
 
+  if git -C "$REPO_ROOT" cat-file -e "$sha:cmd/book-renderer/compose.yml" 2>/dev/null &&
+     git -C "$REPO_ROOT" cat-file -e "$sha:cmd/book-renderer/Dockerfile" 2>/dev/null; then
+    ref_has_pdf=1
+  fi
+
   if [[ -n "$DRY_RUN" ]]; then
     log "--dry-run: сервер не потрогаю. План:"
     log "1) сверить архитектуру $TARGET (uname -m) с локальной ($(uname -m))"
@@ -313,6 +366,12 @@ main() {
     log "оценка объёма потока: $(release_transfer_estimate)"
     log "4) выполнить на сервере:"
     release_remote_script "$sha" "$DO_BACKUP"
+    if [[ -n "$ref_has_pdf" ]]; then
+      log "При PDF_RENDERER_URL=http://book-renderer:8080 в .env сервера используются следующие команды:"
+      release_build_script "$sha" "$sha" 1
+      release_transfer_cmd "$TARGET" 1
+      release_remote_script "$sha" "$DO_BACKUP" 1
+    fi
     return 0
   fi
 
@@ -324,18 +383,29 @@ main() {
   remote_arch="$(ssh "$TARGET" uname -m)" || die "не достучался до $TARGET, чтобы сверить архитектуру"
   release_check_arch "$local_arch" "$remote_arch"
 
+  if [[ -n "$ref_has_pdf" ]]; then
+    local pdf_mode
+    pdf_mode="$(ssh "$TARGET" "$(release_pdf_mode_cmd)")" ||
+      die "не удалось прочитать режим PDF на сервере"
+    case "$pdf_mode" in
+      0) ;;
+      1) with_pdf=1; log "генератор PDF: Rust" ;;
+      *) die "не удалось определить режим PDF на сервере" ;;
+    esac
+  fi
+
   log "собираю образы локально ($PLATFORM, COMMIT=$sha)"
-  bash -c "$(release_build_script "$sha" "$sha")" || die "не собрались образы"
+  bash -c "$(release_build_script "$sha" "$sha" "$with_pdf")" || die "не собрались образы"
 
   log "везу бандл на $TARGET"
   scp -q "$tmp/update.bundle" "$TARGET:$REMOTE_ROOT/update.bundle" ||
     die "не удалось скопировать бандл"
 
   log "везу образы на $TARGET"
-  bash -c "$(release_transfer_cmd "$TARGET")" || die "не удалось перекачать образы"
+  bash -c "$(release_transfer_cmd "$TARGET" "$with_pdf")" || die "не удалось перекачать образы"
 
   log "выкатываю"
-  release_remote_script "$sha" "$DO_BACKUP" | ssh "$TARGET" bash -s ||
+  release_remote_script "$sha" "$DO_BACKUP" "$with_pdf" | ssh "$TARGET" bash -s ||
     die "выкатка на сервере не удалась"
 
   # Проверка не по коду ответа, а по коммиту: собранный, но не поднявшийся

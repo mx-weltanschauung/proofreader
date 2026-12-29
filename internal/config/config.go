@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"proofreader/internal/site"
 	"strconv"
@@ -62,6 +63,10 @@ type ServerConfig struct {
 	// титульный лист каждой выгрузки (см. internal/api/download_source.go),
 	// поэтому не обязан совпадать с Host/Port внутри контейнера.
 	PublicBaseURL string
+	// PDFRendererURL включает внешний генератор PDF.
+	PDFRendererURL   string
+	PDFTempDir       string
+	PDFCacheMaxBytes int64
 	// TrustProxyHeaders — верить ли X-Real-IP при определении адреса
 	// читателя. Включается там, где перед бэкендом стоит прокси, который
 	// этот заголовок перезаписывает (compose и боевой); при прямом запуске
@@ -160,6 +165,8 @@ func Load() (*Config, error) {
 		Server: ServerConfig{
 			Host:                               getEnv("SERVER_HOST", "0.0.0.0"),
 			Port:                               getEnvAsInt("SERVER_PORT", 8080),
+			PDFRendererURL:                     strings.TrimSpace(os.Getenv("PDF_RENDERER_URL")),
+			PDFTempDir:                         strings.TrimSpace(os.Getenv("PDF_TEMP_DIR")),
 			PublicBaseURL:                      getEnv("PUBLIC_BASE_URL", "http://localhost:3100"),
 			TrustProxyHeaders:                  getEnvAsBool("TRUST_PROXY_HEADERS", false),
 			MetricsAddr:                        getEnv("METRICS_ADDR", ""),
@@ -225,6 +232,21 @@ func Load() (*Config, error) {
 
 	if cfg.S3.FallbackRegion == "" {
 		cfg.S3.FallbackRegion = cfg.S3.Region
+	}
+
+	if raw := cfg.Server.PDFRendererURL; raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+			u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") {
+			return nil, fmt.Errorf("PDF_RENDERER_URL: требуется HTTP(S)-адрес без учётных данных, запроса и фрагмента")
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("PDF_CACHE_MAX_BYTES")); raw != "" {
+		size, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || size < 0 || size > 64<<20 {
+			return nil, fmt.Errorf("PDF_CACHE_MAX_BYTES: требуется целое число от 0 до 67108864")
+		}
+		cfg.Server.PDFCacheMaxBytes = size
 	}
 
 	return cfg, nil

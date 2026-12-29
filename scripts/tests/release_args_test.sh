@@ -456,7 +456,7 @@ $script"
 # над подставным сервером: /opt/proofreader подменён на $TMPROOT, git и docker
 # подставные, их вызовы — в $TMPROOT/calls. Код возврата — скрипта.
 run_remote() {
-  local env="$1" do_backup="$2" script
+  local env="$1" do_backup="$2" with_pdf="${3:-}" script
   mkdir -p "$TMPROOT/app" "$TMPROOT/bin"
   : > "$TMPROOT/calls"
   printf '%s\n' "$env" > "$TMPROOT/app/.env"
@@ -467,9 +467,12 @@ FAKE
   cat > "$TMPROOT/bin/docker" <<FAKE
 #!/usr/bin/env bash
 printf 'docker %s\n' "\$*" >> "$TMPROOT/calls"
+case "\$*" in
+  *"config --environment") cat "$TMPROOT/app/.env" ;;
+esac
 FAKE
   chmod +x "$TMPROOT/bin/git" "$TMPROOT/bin/docker"
-  script="$(release_remote_script abc1234 "$do_backup")"
+  script="$(release_remote_script abc1234 "$do_backup" "$with_pdf")"
   script="${script//\/opt\/proofreader/$TMPROOT}"
   PATH="$TMPROOT/bin:$PATH" bash -c "$script" >/dev/null 2>"$TMPROOT/stderr"
 }
@@ -500,6 +503,44 @@ test_remote_script_refuses_a_backup_with_external_storage_before_checkout() {
     fail "отказ обязан прийти ДО переключения кода: $(cat "$TMPROOT/calls")"
   grep -q 'внешн' "$TMPROOT/stderr" || fail "в отказе нет причины: $(cat "$TMPROOT/stderr")"
   return 0
+}
+
+test_pdf_image_is_built_and_transferred_only_when_enabled() {
+  local build transfer
+  build="$(release_build_script abc1234 abc1234)"
+  transfer="$(release_transfer_cmd root@203.0.113.4)"
+  [[ "$build $transfer" != *proofreader-book-renderer* ]] ||
+    fail "обычная выкатка не должна собирать и доставлять образ Rust PDF"
+  build="$(release_build_script abc1234 abc1234 1)"
+  transfer="$(release_transfer_cmd root@203.0.113.4 1)"
+  grep -q '^git archive --format=tar abc1234 .*docker build .* -f cmd/book-renderer/Dockerfile -t proofreader-book-renderer:latest -$' <<<"$build" ||
+    fail "образ Rust PDF должен собираться из того же коммита"
+  [[ "$transfer" == *proofreader-book-renderer:latest* ]] ||
+    fail "образ Rust PDF должен ехать с остальными образами"
+}
+
+test_run_with_pdf_starts_the_isolated_renderer_before_the_backend() {
+  local startup health api
+  run_remote $'S3_ENDPOINT=https://s3.example.org\nPDF_RENDERER_URL=http://book-renderer:8080' "" 1 ||
+    { fail "релиз упал: $(cat "$TMPROOT/stderr")"; return 0; }
+  startup=$(awk '/compose.*up -d --no-build --no-deps book-renderer$/ {print NR}' "$TMPROOT/calls")
+  health=$(awk '/run .*--network proofreader_pdf .*book-renderer:8080\/healthz$/ {print NR}' "$TMPROOT/calls")
+  api=$(awk '/compose.*up -d --no-build postgres migrate backend frontend caddy$/ {print NR}' "$TMPROOT/calls")
+  [[ -n "$startup" && -n "$health" && -n "$api" ]] ||
+    { fail "нет запуска, проверки Rust PDF или запуска API"; return 0; }
+  (( startup < health && health < api )) ||
+    fail "API должен запускаться после готовности Rust PDF"
+  grep -q 'cmd/book-renderer/compose.yml' <<< "$(up_line)" ||
+    fail "сеть и настройки Rust PDF берутся из дополнительного Compose"
+}
+
+test_remote_script_refuses_pdf_if_server_mode_changed() {
+  local rc=0
+  run_remote 'S3_ENDPOINT=https://s3.example.org' "" 1 || rc=$?
+  (( rc != 0 )) || fail "изменение режима PDF должно остановить выкатку"
+  if grep -q 'checkout' "$TMPROOT/calls"; then
+    fail "проверка режима PDF должна идти до переключения кода"
+  fi
 }
 
 run_tests
