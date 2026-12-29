@@ -71,8 +71,11 @@ func (c *RangeCache) Serve(
 		return
 	}
 
-	// Несжатыми: сжатие возьмёт на себя middleware.Gzip — ровно как сегодня,
-	// без кэша. Первый читатель платит столько же, сколько платил бы всегда.
+	// Сборка уже записала gzip-файл. Можем отдать его и первому читателю,
+	// который запросил gzip. При сбросе кэша или сбое записи остаётся JSON.
+	if acceptsGzip(r) && c.serveFromFile(w, r, key) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if _, err := w.Write(raw); err != nil {
 		log.Printf("отдача диапазона %+v прервана: %v", key, err)
