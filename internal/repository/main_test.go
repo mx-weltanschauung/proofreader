@@ -122,4 +122,7 @@ func resetDB(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `INSERT INTO site_settings (id, suggestions_per_hour) VALUES (1, 5)`); err != nil {
 		t.Fatalf("не удалось восстановить настройки: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `INSERT INTO shelf_revision_checkpoint DEFAULT VALUES`); err != nil {
+		t.Fatalf("не удалось восстановить версию полки: %v", err)
+	}
 }
