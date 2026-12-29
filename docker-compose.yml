@@ -118,7 +118,12 @@ services:
         # значение передаёт он: COMMIT=<sha> docker compose build backend
         COMMIT: ${COMMIT:-unknown}
     container_name: proofreader-backend
-    environment: *backend_env
+    environment:
+      <<: *backend_env
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-}
     ports:
       - "8080:8080"
     volumes:

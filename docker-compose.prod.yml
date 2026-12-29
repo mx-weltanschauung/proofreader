@@ -72,7 +72,9 @@ services:
   backend:
     restart: unless-stopped
     ports: !reset []
-    environment: *prod_backend_env
+    environment:
+      <<: *prod_backend_env
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
     volumes:
       - page_cache:/var/cache/proofreader
     # !override, а не слияние: базовый файл ждёт здоровый seaweedfs, а при
