@@ -44,13 +44,6 @@ const RU_WORD_SEGMENTER = (() => {
 // построчный, который считается за доли миллисекунды.
 const MAX_EDIT_LENGTH = 1000;
 
-// Типы @types/diff обещают Change[] и про undefined не знают, хотя оно
-// документировано у самого maxEditLength («jsdiff will return undefined
-// instead of a diff») и проверено замером. Отсюда приведение на обоих
-// вызовах: без него ветка «jsdiff сдался» выглядела бы недостижимой, и
-// сборка бы её выбросила.
-type BoundedDiff = Change[] | undefined;
-
 type WordDiffMode = 'words' | 'whitespace' | 'lines' | 'lines-error';
 
 export function boundedWordDiff(
@@ -60,16 +53,14 @@ export function boundedWordDiff(
   parts?: Change[];
   mode: WordDiffMode;
 } {
-  let wordParts: BoundedDiff;
+  let wordParts: Change[] | undefined;
   try {
     wordParts = diffWords(before, after, {
       intlSegmenter: RU_WORD_SEGMENTER,
       maxEditLength: MAX_EDIT_LENGTH,
-    }) as BoundedDiff;
+    });
   } catch {
-    // diff@7 может выбросить исключение при обработке пробелов между
-    // правкой и сносками (например, перед «\n\n[^s31]»). Показываем
-    // построчный дифф, чтобы предложение оставалось доступно редактору.
+    // При сбое пословного сравнения редактор всё равно должен видеть правку.
     return { mode: 'lines-error' };
   }
   if (!wordParts) {
@@ -87,7 +78,7 @@ export function boundedWordDiff(
   if (!hasVisibleDiff && before !== after) {
     const spaceParts = diffWordsWithSpace(before, after, {
       maxEditLength: MAX_EDIT_LENGTH,
-    }) as BoundedDiff;
+    });
     if (!spaceParts) {
       return { mode: 'lines' };
     }

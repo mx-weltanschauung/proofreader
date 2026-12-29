@@ -43,10 +43,7 @@ async function openTask() {
   vi.spyOn(api, 'get').mockResolvedValue({ data: task });
   const { container } = render(
     <ReadingPreferencesProvider>
-      <MemoryRouter
-        initialEntries={['/proofread/tasks/4']}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
+      <MemoryRouter initialEntries={['/proofread/tasks/4']}>
         <Routes>
           <Route path="/proofread/tasks/:taskId" element={<ManualProofreading />} />
         </Routes>
@@ -139,10 +136,7 @@ function renderChapter(role: User['role']) {
     data: path === starter ? { enabled: false } : { work_id: 10, title: 'Глава', pages: [] },
   }));
   render(
-    <MemoryRouter
-      initialEntries={['/proofread/chapters/11']}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-    >
+    <MemoryRouter initialEntries={['/proofread/chapters/11']}>
       <Routes>
         <Route path="/proofread/chapters/:chapterId" element={<ManualProofreading />} />
       </Routes>

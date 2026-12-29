@@ -29,7 +29,7 @@ func TestScansHiddenMigrationDownRefusesHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = m.Close() })
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+	if err := m.Migrate(46); err != nil && err != migrate.ErrNoChange {
 		t.Fatal(err)
 	}
 	clearDownRefusals(ctx, t, pool)
@@ -80,7 +80,7 @@ func TestScansHiddenMigrationDownRefusesHistory(t *testing.T) {
 	if err := m.Migrate(45); err != nil {
 		t.Fatalf("down after removing scan history: %v", err)
 	}
-	if err := m.Up(); err != nil {
+	if err := m.Migrate(46); err != nil {
 		t.Fatalf("restore migration: %v", err)
 	}
 }

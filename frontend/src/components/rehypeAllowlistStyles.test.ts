@@ -154,7 +154,7 @@ describe('rehypeAllowlistStyles — вёрстка KaTeX цела', () => {
   it('формула рендерится со своими инлайновыми стилями, svg и path', () => {
     const html = render('Формула $x^2 + \\sqrt{y}$ рядом');
     expect(html).toContain('class="katex"');
-    expect(html).toMatch(/<span class="strut" style="height:[^"]*vertical-align:[^"]*"/);
+    expect(html).toMatch(/<span class="katex-strut" style="height:[^"]*vertical-align:[^"]*"/);
     expect(html).toContain('<svg');
     expect(html).toContain('<path');
     // Инлайновых стилей в формуле — не один-два, а вся вёрстка.

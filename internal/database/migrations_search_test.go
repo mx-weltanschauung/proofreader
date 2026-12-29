@@ -113,9 +113,7 @@ func TestSearchMigrationRoundTrip(t *testing.T) {
 		fixturePageID = 900000001
 	)
 	t.Cleanup(func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM pages WHERE id = $1`, fixturePageID); err != nil {
-			t.Errorf("cleanup: delete fixture page: %v", err)
-		}
+		// Удаление тома каскадно удаляет постоянный адрес полосы и её текст.
 		if _, err := pool.Exec(ctx, `DELETE FROM works WHERE id = $1`, fixtureWorkID); err != nil {
 			t.Errorf("cleanup: delete fixture work: %v", err)
 		}

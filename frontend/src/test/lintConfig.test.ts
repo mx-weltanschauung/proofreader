@@ -16,7 +16,7 @@ describe('конфигурация ESLint', () => {
   it('ESLint считает конфиг для файла из src', async () => {
     const eslint = new ESLint({ cwd: FRONTEND_ROOT });
     const config = await eslint.calculateConfigForFile(join(FRONTEND_ROOT, 'src', 'App.tsx'));
-    expect(config.rules).toBeDefined();
+    expect(config?.rules).toBeDefined();
   });
 
   // Второй способ сломаться — не потерять конфиг, а обесценить его: выключить
@@ -34,10 +34,8 @@ describe('конфигурация ESLint', () => {
       '@typescript-eslint/no-floating-promises',
     ];
     const disabled = required.filter((name) => {
-      const entry = config.rules?.[name];
-      if (entry === undefined) return true;
-      const severity = Array.isArray(entry) ? entry[0] : entry;
-      return severity === 'off' || severity === 0;
+      const severity = config?.rules?.[name]?.[0];
+      return severity !== 1 && severity !== 2;
     });
     expect(disabled, `правила выключены или отсутствуют: ${disabled.join(', ')}`).toEqual([]);
   });

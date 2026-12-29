@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as diff from 'diff';
 import { render, screen } from '@testing-library/react';
 import { MarkdownDiff } from './MarkdownDiff';
+
+vi.mock('diff', { spy: true });
 
 describe('MarkdownDiff', () => {
   it('выделяет изменённое слово, а не строку целиком', () => {
@@ -90,17 +93,38 @@ describe('MarkdownDiff', () => {
     expect(screen.getByTestId('diff-added').textContent).toBe('слов0');
   });
 
-  it('показывает построчный дифф, если пословный падает на пустых строках перед сноской', () => {
-    render(
-      <MarkdownDiff
-        before={'текст\n\n\n[^s31]: Примечание'}
-        after={'тек,ст\n\n\n[^s31]: Примечание'}
-      />,
-    );
+  it('сохраняет оба текста и сноску при пословном сравнении', () => {
+    const before = 'текст\n\n\n[^s31]: Примечание';
+    const after = 'тек,ст\n\n\n[^s31]: Примечание';
+    const { container } = render(<MarkdownDiff before={before} after={after} />);
 
-    expect(screen.getByText(/пословный дифф не удалось построить/i)).toBeInTheDocument();
-    expect(screen.getByTestId('diff-removed').textContent).toBe('текст\n');
-    expect(screen.getByTestId('diff-added').textContent).toBe('тек,ст\n');
-    expect(screen.getByText(/\[\^s31\]: Примечание/)).toBeInTheDocument();
+    expect(screen.queryByText(/пословный дифф не удалось построить/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('diff-removed')).toHaveTextContent('текст');
+    expect(screen.getByTestId('diff-added')).toHaveTextContent('тек,ст');
+    const read = (selector: string) =>
+      Array.from(container.querySelectorAll(selector), (node) => node.textContent).join('');
+    expect(read('.markdown-diff > span, .markdown-diff > del')).toBe(before);
+    expect(read('.markdown-diff > span, .markdown-diff > ins')).toBe(after);
+  });
+
+  it('показывает построчный дифф при исключении в пословном сравнении', () => {
+    const words = vi.mocked(diff.diffWords).mockImplementationOnce(() => {
+      throw new Error('Сбой пословного сравнения');
+    });
+    try {
+      render(
+        <MarkdownDiff
+          before={'текст\n\n\n[^s31]: Примечание'}
+          after={'тек,ст\n\n\n[^s31]: Примечание'}
+        />,
+      );
+
+      expect(screen.getByText(/пословный дифф не удалось построить/i)).toBeInTheDocument();
+      expect(screen.getByTestId('diff-removed').textContent).toBe('текст\n');
+      expect(screen.getByTestId('diff-added').textContent).toBe('тек,ст\n');
+      expect(screen.getByText(/\[\^s31\]: Примечание/)).toBeInTheDocument();
+    } finally {
+      words.mockRestore();
+    }
   });
 });

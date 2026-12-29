@@ -41,12 +41,16 @@ const DEFAULT_HTML =
   '<p class="document-cut document-cut--stale" data-cut-id="3">Ленин. Уехавшая ' +
   '<a href="/works/1/pages/7">Читать в томе</a></p>';
 
+type CutFixture = (
+  ...args: Parameters<typeof documentsApi.cut>
+) => Promise<Pick<Awaited<ReturnType<typeof documentsApi.cut>>, 'data'>>;
+
 interface DocumentViewFixtureOpts {
   edition?: 'draft' | 'published';
   version?: string;
   catalog?: Awaited<ReturnType<typeof documentsApi.view>>['data']['catalog'];
   html_content?: string;
-  cut?: ReturnType<typeof vi.fn>;
+  cut?: CutFixture;
   annotations?: boolean;
   author_nickname?: string;
   owner_id?: number | null;
@@ -82,8 +86,11 @@ function renderViewWith(opts: DocumentViewFixtureOpts = {}, path = '/documents/r
       }),
     );
   vi.mocked(documentsApi.cut).mockReset();
-  if (opts.cut) {
-    vi.mocked(documentsApi.cut).mockImplementation(opts.cut);
+  const cut = opts.cut;
+  if (cut) {
+    vi.mocked(documentsApi.cut).mockImplementation(async (...args) =>
+      ok((await cut(...args)).data),
+    );
   }
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -261,7 +268,7 @@ describe('DocumentView — вклейки', () => {
     '</p></div>';
 
   it('«Развернуть здесь» догружает остаток и второй раз не спрашивает', async () => {
-    const cut = vi.fn().mockResolvedValue({
+    const cut = vi.fn<CutFixture>().mockResolvedValue({
       data: { html: '<div class="document-cut" data-cut-id="1">полный текст вклейки</div>' },
     });
     renderViewWith({ cut, html_content: TRIMMED_CUT_HTML });
@@ -280,7 +287,7 @@ describe('DocumentView — вклейки', () => {
   // этот узел, — не проверялся ни разу. Текст сообщения обязан прийти из
   // {"message": …} тела ответа (apiErrorMessage), а не из запасной фразы.
   it('раскрывает две копии одной вклейки независимо', async () => {
-    const cut = vi.fn().mockResolvedValue({
+    const cut = vi.fn<CutFixture>().mockResolvedValue({
       data: { html: '<div class="document-cut">Полный текст вклейки</div>' },
     });
     renderViewWith({
@@ -301,7 +308,7 @@ describe('DocumentView — вклейки', () => {
   });
 
   it('«Развернуть здесь» отвечает отказом сервера и возвращает кнопку', async () => {
-    const cut = vi.fn().mockRejectedValue({
+    const cut = vi.fn<CutFixture>().mockRejectedValue({
       response: { status: 500, data: { message: 'вклейка снята вместе с томом' } },
     });
     renderViewWith({ cut, html_content: TRIMMED_CUT_HTML });
@@ -525,7 +532,7 @@ describe('DocumentView — прогресс чтения', () => {
       ${expandable ? `<p class="document-cut-actions"><button class="document-cut-expand" data-cut-id="1">Развернуть здесь</button></p>` : ''}
     </div>`;
     renderViewWith({
-      cut: vi.fn().mockResolvedValue({ data: { html: quote(540) } }),
+      cut: vi.fn<CutFixture>().mockResolvedValue({ data: { html: quote(540) } }),
       html_content: quote(180, true),
     });
 
@@ -695,7 +702,9 @@ describe('DocumentView — оглавление', () => {
         html_content:
           headingHtml.replace('Текст статьи.', articleText) +
           cut('<button class="document-cut-expand" data-cut-id="1">Развернуть здесь</button>'),
-        cut: vi.fn().mockResolvedValue({ data: { html: cut('<h2>Заголовок из вклейки</h2>') } }),
+        cut: vi
+          .fn<CutFixture>()
+          .mockResolvedValue({ data: { html: cut('<h2>Заголовок из вклейки</h2>') } }),
       },
       '/documents/razbor#fn:a-1',
     );
@@ -832,7 +841,7 @@ describe('Навигация по записям в опубликованной
   });
 
   it('после раскрытия размечает ровно цитату и умеет снова показать карточку', async () => {
-    const cut = vi.fn().mockResolvedValue({ data: { html: full } });
+    const cut = vi.fn<CutFixture>().mockResolvedValue({ data: { html: full } });
     const view = renderViewWith({ html_content: hidden, cut, annotations: true });
     const controls = within(
       await screen.findByRole('group', { name: /^Комментарии и\s+заметки$/ }),
@@ -875,7 +884,7 @@ describe('Навигация по записям в опубликованной
 
   it('при запоздалом раскрытии пересчитывает координату выбранной записи', async () => {
     let finish!: (value: { data: { html: string } }) => void;
-    const cut = vi.fn(
+    const cut = vi.fn<CutFixture>(
       () =>
         new Promise((resolve) => {
           finish = resolve;

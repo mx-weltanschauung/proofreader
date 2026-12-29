@@ -185,9 +185,14 @@ func TestDocumentCutHandlerFullReturnsWholeCutForOwnDocument(t *testing.T) {
 	}
 
 	trimmed := renderDocumentCut(markdown.NewRenderer(), cut, pages, 1, nil, firstCutPage(cut, pages), true, false)
-	if strings.Count(got.HTML, `class="document-cut-citation"`) != 1 ||
-		!strings.Contains(got.HTML, `target="_blank" rel="noopener noreferrer"`) {
-		t.Fatal("полный ответ должен содержать одну библиографическую ссылку")
+	var citations []map[string]string
+	for _, link := range documentLinkAttributes(t, got.HTML) {
+		if link["class"] == "document-cut-citation" {
+			citations = append(citations, link)
+		}
+	}
+	if len(citations) != 1 || citations[0]["target"] != "_blank" || citations[0]["rel"] != "noopener noreferrer" {
+		t.Fatalf("полный ответ должен содержать одну библиографическую ссылку в новую вкладку: %v", citations)
 	}
 	if len(got.HTML) <= len(trimmed) {
 		t.Fatalf("догрузка не длиннее подрезанной версии: %d против %d", len(got.HTML), len(trimmed))

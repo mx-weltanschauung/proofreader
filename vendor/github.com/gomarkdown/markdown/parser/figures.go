@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/gomarkdown/markdown/ast"
+	"github.com/gomarkdown/markdown/internal/textutil"
 )
 
 // sFigureLine checks if there's a figure line (e.g., !--- ) at the beginning of data,
@@ -47,7 +48,7 @@ func sFigureLine(data []byte, oldmarker string) (end int, marker string) {
 
 	// there is no syntax modifier although it might be an idea to re-use this space for something?
 
-	i = skipChar(data, i, ' ')
+	i = textutil.SkipChar(data, i, ' ')
 	if i >= n || data[i] != '\n' {
 		if i == n {
 			return i, marker
@@ -71,7 +72,7 @@ func (p *Parser) figureBlock(data []byte, doRender bool) int {
 	for {
 		// safe to assume beg < len(data)
 
-		// check for the end of the code block
+		// check for the end of the figure block
 		figEnd, _ := sFigureLine(data[beg:], marker)
 		if figEnd != 0 {
 			beg += figEnd
@@ -103,9 +104,8 @@ func (p *Parser) figureBlock(data []byte, doRender bool) int {
 
 	defer p.Finalize(figure)
 
-	if captionContent, id, consumed := p.caption(data[beg:], []byte("Figure: ")); consumed > 0 {
-		caption := &ast.Caption{}
-		p.Inline(caption, captionContent)
+	if captionContent, id, consumed := parseCaption(data[beg:], []byte("Figure: ")); consumed > 0 {
+		caption := &ast.Caption{Container: ast.Container{Content: captionContent}}
 
 		figure.HeadingID = id
 

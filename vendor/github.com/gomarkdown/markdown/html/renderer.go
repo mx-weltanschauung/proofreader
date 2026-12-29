@@ -3,336 +3,56 @@ package html
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"io"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gomarkdown/markdown/ast"
-	"github.com/gomarkdown/markdown/parser"
+	"github.com/gomarkdown/markdown/internal/textutil"
 )
-
-// Flags control optional behavior of HTML renderer.
-type Flags int
-
-// IDTag is the tag used for tag identification, it defaults to "id", some renderers
-// may wish to override this and use e.g. "anchor".
-var IDTag = "id"
-
-// HTML renderer configuration options.
-const (
-	FlagsNone               Flags = 0
-	SkipHTML                Flags = 1 << iota // Skip preformatted HTML blocks
-	SkipImages                                // Skip embedded images
-	SkipLinks                                 // Skip all links
-	Safelink                                  // Only link to trusted protocols
-	NofollowLinks                             // Only link with rel="nofollow"
-	NoreferrerLinks                           // Only link with rel="noreferrer"
-	NoopenerLinks                             // Only link with rel="noopener"
-	HrefTargetBlank                           // Add a blank target
-	CompletePage                              // Generate a complete HTML page
-	UseXHTML                                  // Generate XHTML output instead of HTML
-	FootnoteReturnLinks                       // Generate a link at the end of a footnote to return to the source
-	FootnoteNoHRTag                           // Do not output an HR after starting a footnote list.
-	Smartypants                               // Enable smart punctuation substitutions
-	SmartypantsFractions                      // Enable smart fractions (with Smartypants)
-	SmartypantsDashes                         // Enable smart dashes (with Smartypants)
-	SmartypantsLatexDashes                    // Enable LaTeX-style dashes (with Smartypants)
-	SmartypantsAngledQuotes                   // Enable angled double quotes (with Smartypants) for double quotes rendering
-	SmartypantsQuotesNBSP                     // Enable « French guillemets » (with Smartypants)
-	TOC                                       // Generate a table of contents
-	LazyLoadImages                            // Include loading="lazy" with images
-
-	CommonFlags Flags = Smartypants | SmartypantsFractions | SmartypantsDashes | SmartypantsLatexDashes
-)
-
-var (
-	htmlTagRe = regexp.MustCompile("(?i)^" + htmlTag)
-)
-
-const (
-	htmlTag = "(?:" + openTag + "|" + closeTag + "|" + htmlComment + "|" +
-		processingInstruction + "|" + declaration + "|" + cdata + ")"
-	closeTag              = "</" + tagName + "\\s*[>]"
-	openTag               = "<" + tagName + attribute + "*" + "\\s*/?>"
-	attribute             = "(?:" + "\\s+" + attributeName + attributeValueSpec + "?)"
-	attributeValue        = "(?:" + unquotedValue + "|" + singleQuotedValue + "|" + doubleQuotedValue + ")"
-	attributeValueSpec    = "(?:" + "\\s*=" + "\\s*" + attributeValue + ")"
-	attributeName         = "[a-zA-Z_:][a-zA-Z0-9:._-]*"
-	cdata                 = "<!\\[CDATA\\[[\\s\\S]*?\\]\\]>"
-	declaration           = "<![A-Z]+" + "\\s+[^>]*>"
-	doubleQuotedValue     = "\"[^\"]*\""
-	htmlComment           = "<!---->|<!--(?:-?[^>-])(?:-?[^-])*-->"
-	processingInstruction = "[<][?].*?[?][>]"
-	singleQuotedValue     = "'[^']*'"
-	tagName               = "[A-Za-z][A-Za-z0-9-]*"
-	unquotedValue         = "[^\"'=<>`\\x00-\\x20]+"
-)
-
-// RenderNodeFunc allows reusing most of Renderer logic and replacing
-// rendering of some nodes. If it returns false, Renderer.RenderNode
-// will execute its logic. If it returns true, Renderer.RenderNode will
-// skip rendering this node and will return WalkStatus
-type RenderNodeFunc func(w io.Writer, node ast.Node, entering bool) (ast.WalkStatus, bool)
-
-// RendererOptions is a collection of supplementary parameters tweaking
-// the behavior of various parts of HTML renderer.
-type RendererOptions struct {
-	// Prepend this text to each relative URL.
-	AbsolutePrefix string
-	// Add this text to each footnote anchor, to ensure uniqueness.
-	FootnoteAnchorPrefix string
-	// Show this text inside the <a> tag for a footnote return link, if the
-	// FootnoteReturnLinks flag is enabled. If blank, the string
-	// <sup>[return]</sup> is used.
-	FootnoteReturnLinkContents string
-	// CitationFormatString defines how a citation is rendered. If blank, the string
-	// <sup>[%s]</sup> is used. Where %s will be substituted with the citation target.
-	CitationFormatString string
-	// If set, add this text to the front of each Heading ID, to ensure uniqueness.
-	HeadingIDPrefix string
-	// If set, add this text to the back of each Heading ID, to ensure uniqueness.
-	HeadingIDSuffix string
-	// can over-write <p> for paragraph tag
-	ParagraphTag string
-
-	Title string // Document title (used if CompletePage is set)
-	CSS   string // Optional CSS file URL (used if CompletePage is set)
-	Icon  string // Optional icon file URL (used if CompletePage is set)
-	Head  []byte // Optional head data injected in the <head> section (used if CompletePage is set)
-
-	Flags Flags // Flags allow customizing this renderer's behavior
-
-	// if set, called at the start of RenderNode(). Allows replacing
-	// rendering of some nodes
-	RenderNodeHook RenderNodeFunc
-
-	// Comments is a list of comments the renderer should detect when
-	// parsing code blocks and detecting callouts.
-	Comments [][]byte
-
-	// Generator is a meta tag that is inserted in the generated HTML so show what rendered it. It should not include the closing tag.
-	// Defaults (note content quote is not closed) to `  <meta name="GENERATOR" content="github.com/gomarkdown/markdown markdown processor for Go`
-	Generator string
-}
-
-// Renderer implements Renderer interface for HTML output.
-//
-// Do not create this directly, instead use the NewRenderer function.
-type Renderer struct {
-	Opts RendererOptions
-
-	closeTag string // how to end singleton tags: either " />" or ">"
-
-	// Track heading IDs to prevent ID collision in a single generation.
-	headingIDs map[string]int
-
-	lastOutputLen int
-
-	// if > 0, will strip html tags in Out and Outs
-	DisableTags int
-
-	// IsSafeURLOverride allows overriding the default URL matcher. URL is
-	// safe if the overriding function returns true. Can be used to extend
-	// the default list of safe URLs.
-	IsSafeURLOverride func(url []byte) bool
-
-	sr *SPRenderer
-
-	documentMatter ast.DocumentMatters // keep track of front/main/back matter.
-}
-
-// Escaper defines how to escape HTML special characters
-var Escaper = [256][]byte{
-	'&': []byte("&amp;"),
-	'<': []byte("&lt;"),
-	'>': []byte("&gt;"),
-	'"': []byte("&quot;"),
-}
-
-// EscapeHTML writes html-escaped d to w. It escapes &, <, > and " characters.
-func EscapeHTML(w io.Writer, d []byte) {
-	var start, end int
-	n := len(d)
-	for end < n {
-		escSeq := Escaper[d[end]]
-		if escSeq != nil {
-			w.Write(d[start:end])
-			w.Write(escSeq)
-			start = end + 1
-		}
-		end++
-	}
-	if start < n && end <= n {
-		w.Write(d[start:end])
-	}
-}
-
-func EscLink(w io.Writer, text []byte) {
-	unesc := html.UnescapeString(string(text))
-	EscapeHTML(w, []byte(unesc))
-}
-
-// Escape writes the text to w, but skips the escape character.
-func Escape(w io.Writer, text []byte) {
-	esc := false
-	for i := 0; i < len(text); i++ {
-		if text[i] == '\\' {
-			esc = !esc
-		}
-		if esc && text[i] == '\\' {
-			continue
-		}
-		w.Write([]byte{text[i]})
-	}
-}
-
-// NewRenderer creates and configures an Renderer object, which
-// satisfies the Renderer interface.
-func NewRenderer(opts RendererOptions) *Renderer {
-	// configure the rendering engine
-	closeTag := ">"
-	if opts.Flags&UseXHTML != 0 {
-		closeTag = " />"
-	}
-
-	if opts.FootnoteReturnLinkContents == "" {
-		opts.FootnoteReturnLinkContents = `<sup>[return]</sup>`
-	}
-	if opts.CitationFormatString == "" {
-		opts.CitationFormatString = `<sup>[%s]</sup>`
-	}
-	if opts.Generator == "" {
-		opts.Generator = `  <meta name="GENERATOR" content="github.com/gomarkdown/markdown markdown processor for Go`
-	}
-
-	return &Renderer{
-		Opts: opts,
-
-		closeTag:   closeTag,
-		headingIDs: make(map[string]int),
-
-		sr: NewSmartypantsRenderer(opts.Flags),
-	}
-}
-
-func isRelativeLink(link []byte) (yes bool) {
-	// empty links considerd relative
-	if len(link) == 0 {
-		return true
-	}
-
-	// a tag begin with '#'
-	if link[0] == '#' {
-		return true
-	}
-
-	// link begin with '/' but not '//', the second maybe a protocol relative link
-	if len(link) >= 2 && link[0] == '/' && link[1] != '/' {
-		return true
-	}
-
-	// only the root '/'
-	if len(link) == 1 && link[0] == '/' {
-		return true
-	}
-
-	// current directory : begin with "./"
-	if bytes.HasPrefix(link, []byte("./")) {
-		return true
-	}
-
-	// parent directory : begin with "../"
-	if bytes.HasPrefix(link, []byte("../")) {
-		return true
-	}
-
-	return false
-}
-
-func AddAbsPrefix(link []byte, prefix string) []byte {
-	if len(link) == 0 || len(prefix) == 0 {
-		return link
-	}
-	if isRelativeLink(link) && link[0] != '.' {
-		newDest := prefix
-		if link[0] != '/' {
-			newDest += "/"
-		}
-		newDest += string(link)
-		return []byte(newDest)
-	}
-	return link
-}
-
-func appendLinkAttrs(attrs []string, flags Flags, link []byte) []string {
-	if isRelativeLink(link) {
-		return attrs
-	}
-	var val []string
-	if flags&NofollowLinks != 0 {
-		val = append(val, "nofollow")
-	}
-	if flags&NoreferrerLinks != 0 {
-		val = append(val, "noreferrer")
-	}
-	if flags&NoopenerLinks != 0 {
-		val = append(val, "noopener")
-	}
-	if flags&HrefTargetBlank != 0 {
-		attrs = append(attrs, `target="_blank"`)
-	}
-	if len(val) == 0 {
-		return attrs
-	}
-	attr := fmt.Sprintf("rel=%q", strings.Join(val, " "))
-	return append(attrs, attr)
-}
-
-func isMailto(link []byte) bool {
-	return bytes.HasPrefix(link, []byte("mailto:"))
-}
-
-func needSkipLink(r *Renderer, dest []byte) bool {
-	flags := r.Opts.Flags
-	if flags&SkipLinks != 0 {
-		return true
-	}
-	isSafeURL := r.IsSafeURLOverride
-	if isSafeURL == nil {
-		isSafeURL = parser.IsSafeURL
-	}
-	return flags&Safelink != 0 && !isSafeURL(dest) && !isMailto(dest)
-}
-
-func appendLanguageAttr(attrs []string, info []byte) []string {
-	if len(info) == 0 {
-		return attrs
-	}
-	endOfLang := bytes.IndexAny(info, "\t ")
-	if endOfLang < 0 {
-		endOfLang = len(info)
-	}
-	s := `class="language-` + string(info[:endOfLang]) + `"`
-	return append(attrs, s)
-}
 
 func (r *Renderer) OutTag(w io.Writer, name string, attrs []string) {
-	s := name
-	if len(attrs) > 0 {
-		s += " " + strings.Join(attrs, " ")
-	}
-	io.WriteString(w, s+">")
-	r.lastOutputLen = 1
+	r.Outs(w, TagWithAttributes(name, attrs))
 }
 
 func FootnoteRef(prefix string, node *ast.Link) string {
 	urlFrag := prefix + string(Slugify(node.Destination))
-	nStr := strconv.Itoa(node.NoteID)
+	return footnoteRef(urlFrag, urlFrag, node.NoteID)
+}
+
+func footnoteRef(urlFrag, refFrag string, noteID int) string {
+	nStr := strconv.Itoa(noteID)
 	anchor := `<a href="#fn:` + urlFrag + `">` + nStr + `</a>`
-	return `<sup class="footnote-ref" id="fnref:` + urlFrag + `">` + anchor + `</sup>`
+	return `<sup class="footnote-ref" id="fnref:` + refFrag + `">` + anchor + `</sup>`
+}
+
+// footnoteRef renders a footnote reference, giving a footnote that is
+// referenced again a suffixed fnref id (fnref:x-2, fnref:x-3, ...) so the
+// document does not repeat an id. The href still points at the one note,
+// and the return link in the note still points at the first reference.
+func (r *Renderer) footnoteRef(node *ast.Link) string {
+	urlFrag := r.Opts.FootnoteAnchorPrefix + string(Slugify(node.Destination))
+	if r.footnoteRefIDs == nil {
+		r.footnoteRefIDs = make(map[string]int)
+	}
+	refFrag := urlFrag
+	if n, taken := r.footnoteRefIDs[urlFrag]; taken {
+		// start at the suffix after the last one this id got
+		n = max(n, 2)
+		for {
+			refFrag = urlFrag + "-" + strconv.Itoa(n)
+			n++
+			if _, taken := r.footnoteRefIDs[refFrag]; !taken {
+				break
+			}
+		}
+		r.footnoteRefIDs[urlFrag] = n
+	}
+	r.footnoteRefIDs[refFrag] = 0
+	if _, seen := r.footnoteFirstRef[urlFrag]; !seen {
+		textutil.MapSet(&r.footnoteFirstRef, urlFrag, refFrag)
+	}
+	return footnoteRef(urlFrag, refFrag, node.NoteID)
 }
 
 func FootnoteItem(prefix string, slug []byte) string {
@@ -353,20 +73,15 @@ func ListItemOpenCR(listItem *ast.ListItem) bool {
 
 func SkipParagraphTags(para *ast.Paragraph) bool {
 	parent := para.Parent
-	grandparent := parent.GetParent()
-	if grandparent == nil || !IsList(grandparent) {
-		return false
-	}
-	isParentTerm := IsListItemTerm(parent)
-	grandparentListData := grandparent.(*ast.List)
-	tightOrTerm := grandparentListData.Tight || isParentTerm
-	return tightOrTerm
+	list, ok := parent.GetParent().(*ast.List)
+	return ok && (list.Tight || IsListItemTerm(parent))
 }
 
 // Out is a helper to write data to writer
 func (r *Renderer) Out(w io.Writer, d []byte) {
 	r.lastOutputLen = len(d)
-	if r.DisableTags > 0 {
+	// htmlTagRe matches only at the start, and each tag starts with '<'
+	if r.DisableTags > 0 && len(d) > 0 && d[0] == '<' {
 		d = htmlTagRe.ReplaceAll(d, []byte{})
 	}
 	w.Write(d)
@@ -375,7 +90,8 @@ func (r *Renderer) Out(w io.Writer, d []byte) {
 // Outs is a helper to write data to writer
 func (r *Renderer) Outs(w io.Writer, s string) {
 	r.lastOutputLen = len(s)
-	if r.DisableTags > 0 {
+	// htmlTagRe matches only at the start, and each tag starts with '<'
+	if r.DisableTags > 0 && len(s) > 0 && s[0] == '<' {
 		s = htmlTagRe.ReplaceAllString(s, "")
 	}
 	io.WriteString(w, s)
@@ -388,43 +104,102 @@ func (r *Renderer) CR(w io.Writer) {
 	}
 }
 
-var (
-	openHTags  = []string{"<h1", "<h2", "<h3", "<h4", "<h5"}
-	closeHTags = []string{"</h1>", "</h2>", "</h3>", "</h4>", "</h5>"}
-)
+// crIf writes a new line, as CR does, if cond is true.
+func (r *Renderer) crIf(w io.Writer, cond bool) {
+	if cond {
+		r.CR(w)
+	}
+}
+
+func normalizedHeadingLevel(level int) int {
+	if level < 1 || level > 6 {
+		return 6
+	}
+	return level
+}
 
 func HeadingOpenTagFromLevel(level int) string {
-	if level < 1 || level > 5 {
-		return "<h6"
-	}
-	return openHTags[level-1]
+	return "<h" + strconv.Itoa(normalizedHeadingLevel(level))
 }
 
 func HeadingCloseTagFromLevel(level int) string {
-	if level < 1 || level > 5 {
-		return "</h6>"
-	}
-	return closeHTags[level-1]
+	return "</h" + strconv.Itoa(normalizedHeadingLevel(level)) + ">"
 }
 
 func (r *Renderer) OutHRTag(w io.Writer, attrs []string) {
-	hr := TagWithAttributes("<hr", attrs)
-	r.OutOneOf(w, r.Opts.Flags&UseXHTML == 0, hr, "<hr />")
+	hr := tagStart("<hr", attrs)
+	if r.Opts.Flags&UseXHTML != 0 {
+		r.Outs(w, hr+" />")
+		return
+	}
+	r.Outs(w, hr+">")
+}
+
+// smartPrevByte returns ' ' when text starts a block/span or immediately
+// follows a line break or non-breaking space (ignoring empty text nodes that
+// the legacy parser leaves around inline constructs), and 0 otherwise.
+func smartPrevByte(text *ast.Text) byte {
+	if text.Parent == nil {
+		return 0
+	}
+	prev := ast.GetPrevNode(text)
+	for {
+		t, ok := prev.(*ast.Text)
+		if !ok || len(t.Literal) > 0 {
+			break
+		}
+		prev = ast.GetPrevNode(t)
+	}
+	switch prev.(type) {
+	case nil, *ast.Softbreak, *ast.Hardbreak, *ast.NonBlockingSpace, *ast.Checkbox:
+		return ' '
+	}
+	return 0
+}
+
+// isBeforeMarkup reports whether text ends with a quote that emphasis, code, a
+// link or the like follows on the same line. A footnote mark doesn't count: it
+// comes after a quoted text, not in it.
+func isBeforeMarkup(text *ast.Text) bool {
+	n := len(text.Literal)
+	if n == 0 || strings.IndexByte("\"'`", text.Literal[n-1]) < 0 || text.Parent == nil {
+		return false
+	}
+	next := ast.GetNextNode(text)
+	for {
+		t, ok := next.(*ast.Text)
+		if !ok || len(t.Literal) > 0 {
+			break
+		}
+		next = ast.GetNextNode(t)
+	}
+	switch next := next.(type) {
+	case nil, *ast.Softbreak, *ast.Hardbreak, *ast.NonBlockingSpace:
+		return false
+	case *ast.Link:
+		return next.NoteID == 0
+	}
+	return true
 }
 
 // Text writes ast.Text node
 func (r *Renderer) Text(w io.Writer, text *ast.Text) {
 	if r.Opts.Flags&Smartypants != 0 {
-		var tmp bytes.Buffer
-		EscapeHTML(&tmp, text.Literal)
-		r.sr.Process(w, tmp.Bytes())
-	} else {
-		_, parentIsLink := text.Parent.(*ast.Link)
-		if parentIsLink {
-			EscLink(w, text.Literal)
+		r.textBuf.Reset()
+		EscapeHTML(&r.textBuf, text.Literal)
+		r.sr.beforeMarkup = isBeforeMarkup(text)
+		if r.DisableTags > 0 {
+			// Alt text is an attribute value, so it cannot hold the
+			// <sup> and <sub> of a smart fraction.
+			r.sr.processPlain(w, r.textBuf.Bytes(), smartPrevByte(text))
 		} else {
-			EscapeHTML(w, text.Literal)
+			r.sr.process(w, r.textBuf.Bytes(), smartPrevByte(text))
 		}
+		r.sr.beforeMarkup = false
+	} else {
+		// The parsers decode entities, so an entity left in the text, even of
+		// a link, was escaped and is shown as written.
+		EscapeHTML(w, text.Literal)
 	}
 }
 
@@ -468,26 +243,30 @@ func (r *Renderer) HTMLSpan(w io.Writer, span *ast.HTMLSpan) {
 
 func (r *Renderer) linkEnter(w io.Writer, link *ast.Link) {
 	attrs := link.AdditionalAttributes
-	dest := link.Destination
-	dest = AddAbsPrefix(dest, r.Opts.AbsolutePrefix)
+	src := r.outputDest(link.Destination)
+	dest := AddAbsPrefix(src, r.Opts.AbsolutePrefix)
 	var hrefBuf bytes.Buffer
 	hrefBuf.WriteString("href=\"")
-	EscLink(&hrefBuf, dest)
+	EscapeHTML(&hrefBuf, dest)
 	hrefBuf.WriteByte('"')
 	attrs = append(attrs, hrefBuf.String())
 	if link.NoteID != 0 {
-		r.Outs(w, FootnoteRef(r.Opts.FootnoteAnchorPrefix, link))
+		r.Outs(w, r.footnoteRef(link))
 		return
 	}
 
-	attrs = appendLinkAttrs(attrs, r.Opts.Flags, dest)
-	if len(link.Title) > 0 {
+	// AbsolutePrefix points a relative link at this site, which doesn't
+	// make it external
+	attrs = appendLinkAttrs(attrs, r.Opts.Flags, src)
+	if len(link.Title) > 0 || (r.commonMark && link.Title != nil) {
 		var titleBuff bytes.Buffer
 		titleBuff.WriteString("title=\"")
 		EscapeHTML(&titleBuff, link.Title)
 		titleBuff.WriteByte('"')
 		attrs = append(attrs, titleBuff.String())
 	}
+	attrs = append(attrs, r.blockAttrs(link, attrNames(attrs)...)...)
+	attrs = coalesceClassAttrs(attrs)
 	r.OutTag(w, "<a", attrs)
 }
 
@@ -499,17 +278,14 @@ func (r *Renderer) linkExit(w io.Writer, link *ast.Link) {
 
 // Link writes ast.Link node
 func (r *Renderer) Link(w io.Writer, link *ast.Link, entering bool) {
-	// mark it but don't link it if it is not a safe link: no smartypants
-	if needSkipLink(r, link.Destination) {
+	// mark it but don't link it if it is not a safe link: no smartypants.
+	// The destination of a footnote reference is the footnote's name, not a URL.
+	if link.NoteID == 0 && needSkipLink(r, link.Destination) {
 		r.OutOneOf(w, entering, "<tt>", "</tt>")
 		return
 	}
 
-	if entering {
-		r.linkEnter(w, link)
-	} else {
-		r.linkExit(w, link)
-	}
+	enterOrExit(r, w, link, entering, (*Renderer).linkEnter, (*Renderer).linkExit)
 }
 
 func (r *Renderer) imageEnter(w io.Writer, image *ast.Image) {
@@ -517,17 +293,28 @@ func (r *Renderer) imageEnter(w io.Writer, image *ast.Image) {
 	if r.DisableTags > 1 {
 		return
 	}
-	src := image.Destination
-	src = AddAbsPrefix(src, r.Opts.AbsolutePrefix)
-	attrs := BlockAttrs(image)
-	if r.Opts.Flags&LazyLoadImages != 0 {
+	r.imageOpen(w, image, r.outputDest(image.Destination))
+}
+
+// imageOpen writes the <img tag of image, with src set to dest, up to the
+// start of the alt text.
+func (r *Renderer) imageOpen(w io.Writer, image *ast.Image, dest []byte) {
+	// the attributes the renderer writes itself, which user attributes of the
+	// same name must not repeat
+	names := []string{"src", "alt"}
+	if len(image.Title) > 0 || (r.commonMark && image.Title != nil) {
+		names = append(names, "title")
+	}
+	lazy := r.Opts.Flags&LazyLoadImages != 0
+	if lazy {
+		names = append(names, "loading")
+	}
+	attrs := r.blockAttrs(image, names...)
+	if lazy {
 		attrs = append(attrs, `loading="lazy"`)
 	}
-
-	s := TagWithAttributes("<img", attrs)
-	s = s[:len(s)-1] // hackish: strip off ">" from end
-	r.Outs(w, s+` src="`)
-	EscLink(w, src)
+	r.Outs(w, tagStart("<img", attrs)+` src="`)
+	EscapeHTML(w, AddAbsPrefixToImage(dest, r.Opts.AbsolutePrefix))
 	r.Outs(w, `" alt="`)
 }
 
@@ -536,476 +323,55 @@ func (r *Renderer) imageExit(w io.Writer, image *ast.Image) {
 	if r.DisableTags > 0 {
 		return
 	}
-	if image.Title != nil {
+	if len(image.Title) > 0 || (r.commonMark && image.Title != nil) {
 		r.Outs(w, `" title="`)
 		EscapeHTML(w, image.Title)
 	}
-	r.Outs(w, `" />`)
+	r.Outs(w, `"`+r.closeTag)
 }
 
 // Image writes ast.Image node
 func (r *Renderer) Image(w io.Writer, node *ast.Image, entering bool) {
-	if entering {
-		r.imageEnter(w, node)
-	} else {
-		r.imageExit(w, node)
-	}
-}
-
-func (r *Renderer) paragraphEnter(w io.Writer, para *ast.Paragraph) {
-	// TODO: untangle this clusterfuck about when the newlines need
-	// to be added and when not.
-	prev := ast.GetPrevNode(para)
-	if prev != nil {
-		switch prev.(type) {
-		case *ast.HTMLBlock, *ast.List, *ast.Paragraph, *ast.Heading, *ast.CaptionFigure, *ast.CodeBlock, *ast.BlockQuote, *ast.Aside, *ast.HorizontalRule:
-			r.CR(w)
-		}
-	}
-
-	if prev == nil {
-		_, isParentBlockQuote := para.Parent.(*ast.BlockQuote)
-		if isParentBlockQuote {
-			r.CR(w)
-		}
-		_, isParentAside := para.Parent.(*ast.Aside)
-		if isParentAside {
-			r.CR(w)
-		}
-	}
-
-	ptag := "<p"
-	if r.Opts.ParagraphTag != "" {
-		ptag = "<" + r.Opts.ParagraphTag
-	}
-	tag := TagWithAttributes(ptag, BlockAttrs(para))
-	r.Outs(w, tag)
-}
-
-func (r *Renderer) paragraphExit(w io.Writer, para *ast.Paragraph) {
-	ptag := "</p>"
-	if r.Opts.ParagraphTag != "" {
-		ptag = "</" + r.Opts.ParagraphTag + ">"
-	}
-	r.Outs(w, ptag)
-	if !(IsListItem(para.Parent) && ast.GetNextNode(para) == nil) {
-		r.CR(w)
-	}
-}
-
-// Paragraph writes ast.Paragraph node
-func (r *Renderer) Paragraph(w io.Writer, para *ast.Paragraph, entering bool) {
-	if SkipParagraphTags(para) {
-		return
-	}
-	if entering {
-		r.paragraphEnter(w, para)
-	} else {
-		r.paragraphExit(w, para)
-	}
-}
-
-// Code writes ast.Code node
-func (r *Renderer) Code(w io.Writer, node *ast.Code) {
-	r.Outs(w, "<code>")
-	EscapeHTML(w, node.Literal)
-	r.Outs(w, "</code>")
-}
-
-// HTMLBlock write ast.HTMLBlock node
-func (r *Renderer) HTMLBlock(w io.Writer, node *ast.HTMLBlock) {
-	if r.Opts.Flags&SkipHTML != 0 {
-		return
-	}
-	r.CR(w)
-	r.Out(w, node.Literal)
-	r.CR(w)
-}
-
-func (r *Renderer) EnsureUniqueHeadingID(id string) string {
-	for count, found := r.headingIDs[id]; found; count, found = r.headingIDs[id] {
-		tmp := fmt.Sprintf("%s-%d", id, count+1)
-
-		if _, tmpFound := r.headingIDs[tmp]; !tmpFound {
-			r.headingIDs[id] = count + 1
-			id = tmp
+	// mark the alt text instead of loading an unsafe source, same as Link.
+	// DisableTags keeps nested markup out of the text; Outs strips <tt> when
+	// this image is itself inside another image's alt text.
+	if needSkipImage(r, node.Destination) {
+		if entering {
+			r.Outs(w, "<tt>")
+			r.DisableTags++
 		} else {
-			id = id + "-1"
+			r.DisableTags--
+			r.Outs(w, "</tt>")
 		}
-	}
-
-	if _, found := r.headingIDs[id]; !found {
-		r.headingIDs[id] = 0
-	}
-
-	return id
-}
-
-func (r *Renderer) MakeUniqueHeadingID(hdr *ast.Heading) string {
-	if hdr.HeadingID == "" {
-		return ""
-	}
-	id := r.EnsureUniqueHeadingID(hdr.HeadingID)
-	if r.Opts.HeadingIDPrefix != "" {
-		id = r.Opts.HeadingIDPrefix + id
-	}
-	if r.Opts.HeadingIDSuffix != "" {
-		id = id + r.Opts.HeadingIDSuffix
-	}
-	hdr.HeadingID = id
-	return id
-}
-
-func (r *Renderer) HeadingEnter(w io.Writer, hdr *ast.Heading) {
-	var attrs []string
-	var class string
-	// TODO(miek): add helper functions for coalescing these classes.
-	if hdr.IsTitleblock {
-		class = "title"
-	}
-	if hdr.IsSpecial {
-		if class != "" {
-			class += " special"
-		} else {
-			class = "special"
-		}
-	}
-	if class != "" {
-		attrs = []string{`class="` + class + `"`}
-	}
-
-	if hdr.HeadingID != "" {
-		id := r.MakeUniqueHeadingID(hdr)
-		attrID := `id="` + id + `"`
-		attrs = append(attrs, attrID)
-	}
-	attrs = append(attrs, BlockAttrs(hdr)...)
-	r.CR(w)
-	r.OutTag(w, HeadingOpenTagFromLevel(hdr.Level), attrs)
-}
-
-func (r *Renderer) HeadingExit(w io.Writer, hdr *ast.Heading) {
-	r.Outs(w, HeadingCloseTagFromLevel(hdr.Level))
-	if !(IsListItem(hdr.Parent) && ast.GetNextNode(hdr) == nil) {
-		r.CR(w)
-	}
-}
-
-// Heading writes ast.Heading node
-func (r *Renderer) Heading(w io.Writer, hdr *ast.Heading, entering bool) {
-	if entering {
-		r.HeadingEnter(w, hdr)
-	} else {
-		r.HeadingExit(w, hdr)
-	}
-}
-
-// HorizontalRule writes ast.HorizontalRule node
-func (r *Renderer) HorizontalRule(w io.Writer, node *ast.HorizontalRule) {
-	r.CR(w)
-	r.OutHRTag(w, BlockAttrs(node))
-	r.CR(w)
-}
-
-func (r *Renderer) listEnter(w io.Writer, nodeData *ast.List) {
-	// TODO: attrs don't seem to be set
-	var attrs []string
-
-	if nodeData.IsFootnotesList {
-		r.Outs(w, "\n<div class=\"footnotes\">\n\n")
-		if r.Opts.Flags&FootnoteNoHRTag == 0 {
-			r.OutHRTag(w, nil)
-			r.CR(w)
-		}
-	}
-	r.CR(w)
-	if IsListItem(nodeData.Parent) {
-		grand := nodeData.Parent.GetParent()
-		if IsListTight(grand) {
-			r.CR(w)
-		}
-	}
-
-	openTag := "<ul"
-	if nodeData.ListFlags&ast.ListTypeOrdered != 0 {
-		if nodeData.Start > 0 {
-			attrs = append(attrs, fmt.Sprintf(`start="%d"`, nodeData.Start))
-		}
-		openTag = "<ol"
-	}
-	if nodeData.ListFlags&ast.ListTypeDefinition != 0 {
-		openTag = "<dl"
-	}
-	attrs = append(attrs, BlockAttrs(nodeData)...)
-	r.OutTag(w, openTag, attrs)
-	r.CR(w)
-}
-
-func (r *Renderer) listExit(w io.Writer, list *ast.List) {
-	closeTag := "</ul>"
-	if list.ListFlags&ast.ListTypeOrdered != 0 {
-		closeTag = "</ol>"
-	}
-	if list.ListFlags&ast.ListTypeDefinition != 0 {
-		closeTag = "</dl>"
-	}
-	r.Outs(w, closeTag)
-
-	//cr(w)
-	//if node.parent.Type != Item {
-	//	cr(w)
-	//}
-	parent := list.Parent
-	switch parent.(type) {
-	case *ast.ListItem:
-		if ast.GetNextNode(list) != nil {
-			r.CR(w)
-		}
-	case *ast.Document, *ast.BlockQuote, *ast.Aside:
-		r.CR(w)
-	}
-
-	if list.IsFootnotesList {
-		r.Outs(w, "\n</div>\n")
-	}
-}
-
-// List writes ast.List node
-func (r *Renderer) List(w io.Writer, list *ast.List, entering bool) {
-	if entering {
-		r.listEnter(w, list)
-	} else {
-		r.listExit(w, list)
-	}
-}
-
-func (r *Renderer) listItemEnter(w io.Writer, listItem *ast.ListItem) {
-	if ListItemOpenCR(listItem) {
-		r.CR(w)
-	}
-	if listItem.RefLink != nil {
-		slug := Slugify(listItem.RefLink)
-		r.Outs(w, FootnoteItem(r.Opts.FootnoteAnchorPrefix, slug))
 		return
 	}
 
-	openTag := "<li>"
-	if listItem.ListFlags&ast.ListTypeDefinition != 0 {
-		openTag = "<dd>"
-	}
-	if listItem.ListFlags&ast.ListTypeTerm != 0 {
-		openTag = "<dt>"
-	}
-	r.Outs(w, openTag)
+	enterOrExit(r, w, node, entering, (*Renderer).imageEnter, (*Renderer).imageExit)
 }
 
-func (r *Renderer) listItemExit(w io.Writer, listItem *ast.ListItem) {
-	if listItem.RefLink != nil && r.Opts.Flags&FootnoteReturnLinks != 0 {
-		slug := Slugify(listItem.RefLink)
-		prefix := r.Opts.FootnoteAnchorPrefix
-		link := r.Opts.FootnoteReturnLinkContents
-		s := FootnoteReturnLink(prefix, link, slug)
-		r.Outs(w, s)
-	}
-
-	closeTag := "</li>"
-	if listItem.ListFlags&ast.ListTypeDefinition != 0 {
-		closeTag = "</dd>"
-	}
-	if listItem.ListFlags&ast.ListTypeTerm != 0 {
-		closeTag = "</dt>"
-	}
-	r.Outs(w, closeTag)
-	r.CR(w)
-}
-
-// ListItem writes ast.ListItem node
-func (r *Renderer) ListItem(w io.Writer, listItem *ast.ListItem, entering bool) {
+// scriptText writes a subscript or superscript as <tag>text</tag>, with
+// backslash escapes removed from its text.
+func (r *Renderer) scriptText(w io.Writer, tag string, literal []byte, entering bool) {
+	r.Outs(w, "<"+tag+">")
 	if entering {
-		r.listItemEnter(w, listItem)
-	} else {
-		r.listItemExit(w, listItem)
+		EscapeHTML(w, removeScriptEscapes(literal))
 	}
-}
-
-// EscapeHTMLCallouts writes html-escaped d to w. It escapes &, <, > and " characters, *but*
-// expands callouts <<N>> with the callout HTML, i.e. by calling r.callout() with a newly created
-// ast.Callout node.
-func (r *Renderer) EscapeHTMLCallouts(w io.Writer, d []byte) {
-	ld := len(d)
-Parse:
-	for i := 0; i < ld; i++ {
-		for _, comment := range r.Opts.Comments {
-			if !bytes.HasPrefix(d[i:], comment) {
-				break
-			}
-
-			lc := len(comment)
-			if i+lc < ld {
-				if id, consumed := parser.IsCallout(d[i+lc:]); consumed > 0 {
-					// We have seen a callout
-					callout := &ast.Callout{ID: id}
-					r.Callout(w, callout)
-					i += consumed + lc - 1
-					continue Parse
-				}
-			}
-		}
-
-		escSeq := Escaper[d[i]]
-		if escSeq != nil {
-			w.Write(escSeq)
-		} else {
-			w.Write([]byte{d[i]})
-		}
-	}
-}
-
-// CodeBlock writes ast.CodeBlock node
-func (r *Renderer) CodeBlock(w io.Writer, codeBlock *ast.CodeBlock) {
-	var attrs []string
-	// TODO(miek): this can add multiple class= attribute, they should be coalesced into one.
-	// This is probably true for some other elements as well
-	attrs = appendLanguageAttr(attrs, codeBlock.Info)
-	attrs = append(attrs, BlockAttrs(codeBlock)...)
-	r.CR(w)
-
-	r.Outs(w, "<pre>")
-	code := TagWithAttributes("<code", attrs)
-	r.Outs(w, code)
-	if r.Opts.Comments != nil {
-		r.EscapeHTMLCallouts(w, codeBlock.Literal)
-	} else {
-		EscapeHTML(w, codeBlock.Literal)
-	}
-	r.Outs(w, "</code>")
-	r.Outs(w, "</pre>")
-	if !IsListItem(codeBlock.Parent) {
-		r.CR(w)
-	}
-}
-
-// Caption writes ast.Caption node
-func (r *Renderer) Caption(w io.Writer, caption *ast.Caption, entering bool) {
-	if entering {
-		r.Outs(w, "<figcaption>")
-		return
-	}
-	r.Outs(w, "</figcaption>")
-}
-
-// CaptionFigure writes ast.CaptionFigure node
-func (r *Renderer) CaptionFigure(w io.Writer, figure *ast.CaptionFigure, entering bool) {
-	// TODO(miek): copy more generic ways of mmark over to here.
-	fig := "<figure"
-	if figure.HeadingID != "" {
-		fig += ` id="` + figure.HeadingID + `">`
-	} else {
-		fig += ">"
-	}
-	r.OutOneOf(w, entering, fig, "\n</figure>\n")
-}
-
-// TableCell writes ast.TableCell node
-func (r *Renderer) TableCell(w io.Writer, tableCell *ast.TableCell, entering bool) {
-	if !entering {
-		r.OutOneOf(w, tableCell.IsHeader, "</th>", "</td>")
-		r.CR(w)
-		return
-	}
-
-	// entering
-	var attrs []string
-	openTag := "<td"
-	if tableCell.IsHeader {
-		openTag = "<th"
-	}
-	align := tableCell.Align.String()
-	if align != "" {
-		attrs = append(attrs, fmt.Sprintf(`align="%s"`, align))
-	}
-	if colspan := tableCell.ColSpan; colspan > 0 {
-		attrs = append(attrs, fmt.Sprintf(`colspan="%d"`, colspan))
-	}
-	if ast.GetPrevNode(tableCell) == nil {
-		r.CR(w)
-	}
-	r.OutTag(w, openTag, attrs)
-}
-
-// TableBody writes ast.TableBody node
-func (r *Renderer) TableBody(w io.Writer, node *ast.TableBody, entering bool) {
-	if entering {
-		r.CR(w)
-		r.Outs(w, "<tbody>")
-		// XXX: this is to adhere to a rather silly test. Should fix test.
-		if ast.GetFirstChild(node) == nil {
-			r.CR(w)
-		}
-	} else {
-		r.Outs(w, "</tbody>")
-		r.CR(w)
-	}
-}
-
-// DocumentMatter writes ast.DocumentMatter
-func (r *Renderer) DocumentMatter(w io.Writer, node *ast.DocumentMatter, entering bool) {
-	if !entering {
-		return
-	}
-	if r.documentMatter != ast.DocumentMatterNone {
-		r.Outs(w, "</section>\n")
-	}
-	switch node.Matter {
-	case ast.DocumentMatterFront:
-		r.Outs(w, `<section data-matter="front">`)
-	case ast.DocumentMatterMain:
-		r.Outs(w, `<section data-matter="main">`)
-	case ast.DocumentMatterBack:
-		r.Outs(w, `<section data-matter="back">`)
-	}
-	r.documentMatter = node.Matter
-}
-
-// Citation writes ast.Citation node
-func (r *Renderer) Citation(w io.Writer, node *ast.Citation) {
-	for i, c := range node.Destination {
-		attr := []string{`class="none"`}
-		switch node.Type[i] {
-		case ast.CitationTypeNormative:
-			attr[0] = `class="normative"`
-		case ast.CitationTypeInformative:
-			attr[0] = `class="informative"`
-		case ast.CitationTypeSuppressed:
-			attr[0] = `class="suppressed"`
-		}
-		r.OutTag(w, "<cite", attr)
-		r.Outs(w, fmt.Sprintf(`<a href="#%s">`+r.Opts.CitationFormatString+`</a>`, c, c))
-		r.Outs(w, "</cite>")
-	}
-}
-
-// Callout writes ast.Callout node
-func (r *Renderer) Callout(w io.Writer, node *ast.Callout) {
-	attr := []string{`class="callout"`}
-	r.OutTag(w, "<span", attr)
-	r.Out(w, node.ID)
-	r.Outs(w, "</span>")
-}
-
-// Index writes ast.Index node
-func (r *Renderer) Index(w io.Writer, node *ast.Index) {
-	// there is no in-text representation.
-	attr := []string{`class="index"`, fmt.Sprintf(`id="%s"`, node.ID)}
-	r.OutTag(w, "<span", attr)
-	r.Outs(w, "</span>")
+	r.Outs(w, "</"+tag+">")
 }
 
 // RenderNode renders a markdown node to HTML
 func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.WalkStatus {
+	if doc, ok := node.(*ast.Document); ok && entering {
+		r.commonMark = doc.CommonMark
+	}
 	if r.Opts.RenderNodeHook != nil {
 		status, didHandle := r.Opts.RenderNodeHook(w, node, entering)
 		if didHandle {
+			return status
+		}
+	}
+	if r.commonMark {
+		if status, handled := r.renderCommonMarkNode(w, node, entering); handled {
 			return status
 		}
 	}
@@ -1014,7 +380,6 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		r.Text(w, node)
 	case *ast.Softbreak:
 		r.CR(w)
-		// TODO: make it configurable via out(renderer.softbreak)
 	case *ast.Hardbreak:
 		r.HardBreak(w, node)
 	case *ast.NonBlockingSpace:
@@ -1026,15 +391,13 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 	case *ast.Del:
 		r.OutOneOf(w, entering, "<del>", "</del>")
 	case *ast.BlockQuote:
-		tag := TagWithAttributes("<blockquote", BlockAttrs(node))
-		r.OutOneOfCr(w, entering, tag, "</blockquote>")
+		r.blockElement(w, node, "blockquote", entering)
 	case *ast.Aside:
-		tag := TagWithAttributes("<aside", BlockAttrs(node))
-		r.OutOneOfCr(w, entering, tag, "</aside>")
+		r.blockElement(w, node, "aside", entering)
 	case *ast.Link:
 		r.Link(w, node, entering)
 	case *ast.CrossReference:
-		link := &ast.Link{Destination: append([]byte("#"), node.Destination...)}
+		link := &ast.Link{Destination: textutil.Concat("#", node.Destination)}
 		r.Link(w, link, entering)
 	case *ast.Citation:
 		r.Citation(w, node)
@@ -1052,7 +415,6 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 	case *ast.CaptionFigure:
 		r.CaptionFigure(w, node, entering)
 	case *ast.Document:
-		// do nothing
 	case *ast.Paragraph:
 		r.Paragraph(w, node, entering)
 	case *ast.HTMLSpan:
@@ -1068,8 +430,7 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 	case *ast.ListItem:
 		r.ListItem(w, node, entering)
 	case *ast.Table:
-		tag := TagWithAttributes("<table", BlockAttrs(node))
-		r.OutOneOfCr(w, entering, tag, "</table>")
+		r.blockElement(w, node, "table", entering)
 	case *ast.TableCell:
 		r.TableCell(w, node, entering)
 	case *ast.TableHeader:
@@ -1081,11 +442,12 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 	case *ast.TableFooter:
 		r.OutOneOfCr(w, entering, "<tfoot>", "</tfoot>")
 	case *ast.Math:
-		r.OutOneOf(w, true, `<span class="math inline">\(`, `\)</span>`)
+		r.Outs(w, `<span class="math inline">\(`)
 		EscapeHTML(w, node.Literal)
-		r.OutOneOf(w, false, `<span class="math inline">\(`, `\)</span>`)
+		r.Outs(w, `\)</span>`)
 	case *ast.MathBlock:
-		r.OutOneOf(w, entering, `<p><span class="math display">\[`, `\]</span></p>`)
+		tag := TagWithAttributes("<p", r.blockAttrs(node))
+		r.OutOneOf(w, entering, tag+`<span class="math display">\[`, `\]</span></p>`)
 		if entering {
 			EscapeHTML(w, node.Literal)
 		}
@@ -1095,254 +457,18 @@ func (r *Renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		r.Callout(w, node)
 	case *ast.Index:
 		r.Index(w, node)
+	case *ast.Checkbox:
+		r.checkbox(w, node)
 	case *ast.Subscript:
-		r.OutOneOf(w, true, "<sub>", "</sub>")
-		if entering {
-			Escape(w, node.Literal)
-		}
-		r.OutOneOf(w, false, "<sub>", "</sub>")
+		r.scriptText(w, "sub", node.Literal, entering)
 	case *ast.Superscript:
-		r.OutOneOf(w, true, "<sup>", "</sup>")
-		if entering {
-			Escape(w, node.Literal)
-		}
-		r.OutOneOf(w, false, "<sup>", "</sup>")
+		r.scriptText(w, "sup", node.Literal, entering)
 	case *ast.Footnotes:
 		// nothing by default; just output the list.
+	case *ast.ReferenceDefinition:
+		// Definitions are resolved onto links at parse time; omit from HTML.
 	default:
 		panic(fmt.Sprintf("Unknown node %T", node))
 	}
 	return ast.GoToNext
-}
-
-// RenderHeader writes HTML document preamble and TOC if requested.
-func (r *Renderer) RenderHeader(w io.Writer, ast ast.Node) {
-	r.writeDocumentHeader(w)
-	if r.Opts.Flags&TOC != 0 {
-		r.writeTOC(w, ast)
-	}
-}
-
-// RenderFooter writes HTML document footer.
-func (r *Renderer) RenderFooter(w io.Writer, _ ast.Node) {
-	if r.documentMatter != ast.DocumentMatterNone {
-		r.Outs(w, "</section>\n")
-	}
-
-	if r.Opts.Flags&CompletePage == 0 {
-		return
-	}
-	io.WriteString(w, "\n</body>\n</html>\n")
-}
-
-func (r *Renderer) writeDocumentHeader(w io.Writer) {
-	if r.Opts.Flags&CompletePage == 0 {
-		return
-	}
-	ending := ""
-	if r.Opts.Flags&UseXHTML != 0 {
-		io.WriteString(w, "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" ")
-		io.WriteString(w, "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n")
-		io.WriteString(w, "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n")
-		ending = " /"
-	} else {
-		io.WriteString(w, "<!DOCTYPE html>\n")
-		io.WriteString(w, "<html>\n")
-	}
-	io.WriteString(w, "<head>\n")
-	io.WriteString(w, "  <title>")
-	if r.Opts.Flags&Smartypants != 0 {
-		r.sr.Process(w, []byte(r.Opts.Title))
-	} else {
-		EscapeHTML(w, []byte(r.Opts.Title))
-	}
-	io.WriteString(w, "</title>\n")
-	io.WriteString(w, r.Opts.Generator)
-	io.WriteString(w, "\"")
-	io.WriteString(w, ending)
-	io.WriteString(w, ">\n")
-	io.WriteString(w, "  <meta charset=\"utf-8\"")
-	io.WriteString(w, ending)
-	io.WriteString(w, ">\n")
-	if r.Opts.CSS != "" {
-		io.WriteString(w, "  <link rel=\"stylesheet\" type=\"text/css\" href=\"")
-		EscapeHTML(w, []byte(r.Opts.CSS))
-		io.WriteString(w, "\"")
-		io.WriteString(w, ending)
-		io.WriteString(w, ">\n")
-	}
-	if r.Opts.Icon != "" {
-		io.WriteString(w, "  <link rel=\"icon\" type=\"image/x-icon\" href=\"")
-		EscapeHTML(w, []byte(r.Opts.Icon))
-		io.WriteString(w, "\"")
-		io.WriteString(w, ending)
-		io.WriteString(w, ">\n")
-	}
-	if r.Opts.Head != nil {
-		w.Write(r.Opts.Head)
-	}
-	io.WriteString(w, "</head>\n")
-	io.WriteString(w, "<body>\n\n")
-}
-
-func (r *Renderer) writeTOC(w io.Writer, doc ast.Node) {
-	buf := bytes.Buffer{}
-
-	inHeading := false
-	tocLevel := 0
-	headingCount := 0
-
-	ast.WalkFunc(doc, func(node ast.Node, entering bool) ast.WalkStatus {
-		if nodeData, ok := node.(*ast.Heading); ok && !nodeData.IsTitleblock {
-			inHeading = entering
-			if !entering {
-				buf.WriteString("</a>")
-				return ast.GoToNext
-			}
-			if nodeData.HeadingID == "" {
-				nodeData.HeadingID = fmt.Sprintf("toc_%d", headingCount)
-			}
-			if nodeData.Level == tocLevel {
-				buf.WriteString("</li>\n\n<li>")
-			} else if nodeData.Level < tocLevel {
-				for nodeData.Level < tocLevel {
-					tocLevel--
-					buf.WriteString("</li>\n</ul>")
-				}
-				buf.WriteString("</li>\n\n<li>")
-			} else {
-				for nodeData.Level > tocLevel {
-					tocLevel++
-					buf.WriteString("\n<ul>\n<li>")
-				}
-			}
-
-			fmt.Fprintf(&buf, `<a href="#%s">`, nodeData.HeadingID)
-			headingCount++
-			return ast.GoToNext
-		}
-
-		if inHeading {
-			return r.RenderNode(&buf, node, entering)
-		}
-
-		return ast.GoToNext
-	})
-
-	for ; tocLevel > 0; tocLevel-- {
-		buf.WriteString("</li>\n</ul>")
-	}
-
-	if buf.Len() > 0 {
-		io.WriteString(w, "<nav>\n")
-		w.Write(buf.Bytes())
-		io.WriteString(w, "\n\n</nav>\n")
-	}
-	r.lastOutputLen = buf.Len()
-}
-
-func IsList(node ast.Node) bool {
-	_, ok := node.(*ast.List)
-	return ok
-}
-
-func IsListTight(node ast.Node) bool {
-	if list, ok := node.(*ast.List); ok {
-		return list.Tight
-	}
-	return false
-}
-
-func IsListItem(node ast.Node) bool {
-	_, ok := node.(*ast.ListItem)
-	return ok
-}
-
-func IsListItemTerm(node ast.Node) bool {
-	data, ok := node.(*ast.ListItem)
-	return ok && data.ListFlags&ast.ListTypeTerm != 0
-}
-
-// TODO: move to internal package
-// Create a url-safe slug for fragments
-func Slugify(in []byte) []byte {
-	if len(in) == 0 {
-		return in
-	}
-	out := make([]byte, 0, len(in))
-	sym := false
-
-	for _, ch := range in {
-		if isAlnum(ch) {
-			sym = false
-			out = append(out, ch)
-		} else if sym {
-			continue
-		} else {
-			out = append(out, '-')
-			sym = true
-		}
-	}
-	var a, b int
-	var ch byte
-	for a, ch = range out {
-		if ch != '-' {
-			break
-		}
-	}
-	for b = len(out) - 1; b > 0; b-- {
-		if out[b] != '-' {
-			break
-		}
-	}
-	return out[a : b+1]
-}
-
-// BlockAttrs takes a node and checks if it has block level attributes set. If so it
-// will return a slice each containing a "key=value(s)" string.
-func BlockAttrs(node ast.Node) []string {
-	var attr *ast.Attribute
-	if c := node.AsContainer(); c != nil && c.Attribute != nil {
-		attr = c.Attribute
-	}
-	if l := node.AsLeaf(); l != nil && l.Attribute != nil {
-		attr = l.Attribute
-	}
-	if attr == nil {
-		return nil
-	}
-
-	var s []string
-	if attr.ID != nil {
-		s = append(s, fmt.Sprintf(`%s="%s"`, IDTag, attr.ID))
-	}
-
-	classes := ""
-	for _, c := range attr.Classes {
-		classes += " " + string(c)
-	}
-	if classes != "" {
-		s = append(s, fmt.Sprintf(`class="%s"`, classes[1:])) // skip space we added.
-	}
-
-	// sort the attributes so it remain stable between runs
-	var keys = []string{}
-	for k := range attr.Attrs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		s = append(s, fmt.Sprintf(`%s="%s"`, k, attr.Attrs[k]))
-	}
-
-	return s
-}
-
-// TagWithAttributes creates a HTML tag with a given name and attributes
-func TagWithAttributes(name string, attrs []string) string {
-	s := name
-	if len(attrs) > 0 {
-		s += " " + strings.Join(attrs, " ")
-	}
-	return s + ">"
 }
