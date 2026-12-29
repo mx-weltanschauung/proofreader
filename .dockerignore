@@ -26,3 +26,6 @@ backups/
 tools/
 .pytest_cache/
 export/
+
+# Rust-генератор собирается отдельным образом.
+cmd/book-renderer/target/

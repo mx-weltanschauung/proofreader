@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,6 +36,7 @@ type DownloadHandler struct {
 	audio        *AudioPlaylist
 	closed       ClosedStore
 	proofreading proofreadingNoteSource
+	pdf          *pdfRenderer
 }
 
 // WithOpen подключает открытый источник для не-сотрудника. nil — всем полный
@@ -97,9 +99,15 @@ func (h *DownloadHandler) Work(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source := h.sourceFor(r)
-	h.serve(w, r, fmt.Sprintf("work-%d", id), func(ctx context.Context) (*book.Book, error) {
+	build := func(ctx context.Context) (*book.Book, error) {
 		return source.Work(ctx, id)
-	})
+	}
+	asciiBase := fmt.Sprintf("work-%d", id)
+	if h.usesPDFRenderer(r) {
+		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "work", workID: id}, source)
+		return
+	}
+	h.serve(w, r, asciiBase, build)
 }
 
 // Chapter отдаёт одну главу вместе с её поддеревом.
@@ -121,9 +129,30 @@ func (h *DownloadHandler) Chapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	source := h.sourceFor(r)
-	h.serve(w, r, fmt.Sprintf("chapter-%d", chapterID), func(ctx context.Context) (*book.Book, error) {
+	build := func(ctx context.Context) (*book.Book, error) {
 		return source.Chapter(ctx, workID, chapterID)
-	})
+	}
+	asciiBase := fmt.Sprintf("chapter-%d", chapterID)
+	if h.usesPDFRenderer(r) {
+		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "chapter", workID: workID, chapterID: chapterID}, source)
+		return
+	}
+	h.serve(w, r, asciiBase, build)
+}
+
+func (h *DownloadHandler) usesPDFRenderer(r *http.Request) bool {
+	return h.pdf != nil && r.URL.Query().Get("format") == "pdf"
+}
+
+func (h *DownloadHandler) serveWorkPDF(w http.ResponseWriter, r *http.Request, asciiBase string, target pdfTarget, source *DownloadSource) {
+	build := h.buildWorkPDF(source, target, asciiBase)
+	if isStaffRequest(r) {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
+	if h.open == nil || source != h.open {
+		target = pdfTarget{}
+	}
+	h.pdf.serve(w, r, target, build, true)
 }
 
 // Collection отдаёт подборка.
@@ -145,6 +174,18 @@ func (h *DownloadHandler) Collection(w http.ResponseWriter, r *http.Request) {
 	}
 	if slug == "" {
 		http.Error(w, "Не указан подборка", http.StatusBadRequest)
+		return
+	}
+
+	if h.usesPDFRenderer(r) {
+		if isStaffRequest(r) {
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
+		asciiBase := "collection-" + asciiSlug(slug)
+		build := bookDownloadBuild(func(ctx context.Context) (*book.Book, error) {
+			return h.buildCollectionPDF(r.WithContext(ctx), nickname, slug)
+		})
+		h.pdf.serve(w, r, pdfTarget{}, build.withFilename(asciiBase), true)
 		return
 	}
 
@@ -176,6 +217,37 @@ func (h *DownloadHandler) Collection(w http.ResponseWriter, r *http.Request) {
 		}
 		return b, nil
 	})
+}
+
+func (h *DownloadHandler) buildCollectionPDF(r *http.Request, nickname, slug string) (*book.Book, error) {
+	ctx := r.Context()
+	collection, err := h.source.collections.GetByAuthorSlug(ctx, nickname, slug)
+	if err != nil || collection == nil {
+		return nil, ErrNotFound
+	}
+	claims, _ := middleware.GetUserFromContext(ctx)
+	if status, message, ok := collectionVisibleTo(claims, collection); !ok {
+		return nil, &collectionViewError{status, message}
+	}
+	closed, err := closedSetFor(r, h.closed)
+	if err != nil {
+		return nil, err
+	}
+	b, err := h.sourceFor(r).Collection(ctx, nickname, slug, closed)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCollectionView(ctx, h.source.collections, claims, collection); err != nil {
+		return nil, err
+	}
+	current, err := closedSetFor(r, h.closed)
+	if err != nil {
+		return nil, err
+	}
+	if !maps.Equal(closed, current) {
+		return nil, &pdfViewError{409, "Видимость источников изменилась. Скачайте файл снова."}
+	}
+	return b, nil
 }
 
 // varyOnViewer — по одному адресу сотрудник и остальные получают разное
@@ -256,21 +328,25 @@ func (h *DownloadHandler) serve(
 }
 
 func writeBookDownload(w http.ResponseWriter, writer book.Writer, asciiBase string, b *book.Book) {
-	w.Header().Set("Content-Type", writer.ContentType())
-	w.Header().Set("Content-Disposition",
-		book.ContentDisposition(asciiBase, b.Meta.Title, writer.Ext()))
-
-	// Дедлайн раздвигается тем же приёмом, что в ExportHandler: см.
-	// responseWriter.Unwrap в internal/middleware/logging.go — без него
-	// контроллер не доберётся до настоящего соединения.
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline)); err != nil {
-		log.Printf("выгрузка %s: не удалось раздвинуть дедлайн записи: %v", asciiBase, err)
-	}
+	setBookDownloadHeaders(w, writer, asciiBase, b.Meta.Title)
+	setDownloadWriteDeadline(w)
 
 	if err := writer.Write(w, b); err != nil {
 		// Байты уже на проводе, статусом эту ошибку не сообщить: клиент
 		// получит оборванный файл.
 		log.Printf("выгрузка %s прервана: %v", asciiBase, err)
+	}
+}
+
+func setBookDownloadHeaders(w http.ResponseWriter, writer book.Writer, asciiBase, title string) {
+	w.Header().Set("Content-Type", writer.ContentType())
+	w.Header().Set("Content-Disposition", book.ContentDisposition(asciiBase, title, writer.Ext()))
+}
+
+func setDownloadWriteDeadline(w http.ResponseWriter) {
+	// ResponseController reaches the connection through middleware Unwrap.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		log.Printf("выгрузка: не удалось раздвинуть дедлайн записи: %v", err)
 	}
 }
 

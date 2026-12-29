@@ -1,0 +1,28 @@
+services:
+  backend:
+    environment:
+      PDF_RENDERER_URL: ${PDF_RENDERER_URL-http://book-renderer:8080}
+      PDF_CACHE_MAX_BYTES: ${PDF_CACHE_MAX_BYTES:-0}
+      PDF_TEMP_DIR: /var/spool/proofreader-pdf
+    tmpfs:
+      - /var/spool/proofreader-pdf:size=192m,mode=1777,noexec,nosuid,nodev
+    networks:
+      - default
+      - pdf
+  book-renderer:
+    build:
+      context: .
+      dockerfile: cmd/book-renderer/Dockerfile
+    networks:
+      - pdf
+    read_only: true
+    tmpfs:
+      - /tmp:size=72m,mode=1777,noexec,nosuid,nodev
+    mem_limit: 512m
+    cpus: 1.0
+    cap_drop:
+      - ALL
+
+networks:
+  pdf:
+    internal: true

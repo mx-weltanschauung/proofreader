@@ -17,6 +17,7 @@ import (
 )
 
 type DocumentHandler struct {
+	pdf                        *pdfRenderer
 	catalog                    *repository.DocumentCatalogRepository
 	annotationCreationDisabled bool
 	documentRepo               DocumentStore
