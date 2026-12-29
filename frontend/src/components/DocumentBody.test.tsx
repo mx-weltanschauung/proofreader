@@ -104,7 +104,7 @@ it('на телефоне перехватывает только касание
     expect(showModal).toHaveBeenCalledTimes(1);
     expect(clickCitation).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
-    fireEvent.click(citation);
+    fireEvent.click(citation, { detail: 2 });
     expect(showModal).toHaveBeenCalledTimes(2);
   } finally {
     view.unmount();

@@ -75,10 +75,9 @@ export function quoteParagraphs(root: Node): string[] {
   return paragraphs;
 }
 
-export function isQuoteTap(event: Parameters<typeof isPlainClick>[0] & { detail: number }) {
+export function isQuoteTap(event: Parameters<typeof isPlainClick>[0]) {
   return (
     isPlainClick(event) &&
-    event.detail <= 1 &&
     window.matchMedia('(hover: none) and (pointer: coarse)').matches &&
     window.getSelection()?.isCollapsed !== false
   );
