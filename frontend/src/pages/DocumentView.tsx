@@ -25,9 +25,11 @@ import { DocumentShare } from '../components/DocumentShare';
 import { DocumentToc } from '../components/DocumentToc';
 import { DownloadMenu } from '../components/DownloadMenu';
 import { ShareButton } from '../components/ShareButton';
+import { ReadingModeControls } from '../components/ReadingModeControls';
 import { ReadingProgressBar } from '../components/ProgressTicks';
 import { useDocumentReadingTime } from '../hooks/useDocumentReadingTime';
 import { useDocumentSections } from '../hooks/useDocumentSections';
+import { useReadingMode } from '../hooks/useReadingMode';
 import { readingTimeLabels } from '../utils/readingTime';
 import { DocumentCatalogEditor } from '../components/DocumentCatalogEditor';
 import type { PublicCatalogLinks } from '../types';
@@ -155,6 +157,7 @@ function DocumentReading({
     failure?: { cause: unknown };
   }>();
   const document = loaded?.key === requestKey ? loaded.document : undefined;
+  const readingMode = useReadingMode(Boolean(document));
   const error =
     loaded?.key === requestKey && loaded.failure
       ? apiErrorMessage(loaded.failure.cause, t('loadFailed'))
@@ -392,6 +395,7 @@ function DocumentReading({
   const answerParams = new URLSearchParams(query);
   if (document.edition) answerParams.set('edition', document.edition);
   const answerPath = pathname + (answerParams.size ? `?${answerParams}` : '');
+  const stickyToolbar = readingMode.immersive || remainingReadingTime || sections.length >= 2;
 
   return (
     <div className="document-view-container">
@@ -399,7 +403,7 @@ function DocumentReading({
       <article className="document-content">
         <div
           ref={toolbarRef}
-          className={`document-view-header${remainingReadingTime || sections.length >= 2 ? ' is-sticky' : ''}`}
+          className={`document-view-header${stickyToolbar ? ' is-sticky' : ''}`}
         >
           {revision ? (
             <div className="publication-toolbar-links">
@@ -472,6 +476,7 @@ function DocumentReading({
                 {t('edit')}
               </button>
             )}
+            <ReadingModeControls {...readingMode} />
           </div>
         </div>
 
