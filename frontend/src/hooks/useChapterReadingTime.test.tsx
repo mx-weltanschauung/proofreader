@@ -58,7 +58,7 @@ function Probe({ pages }: { pages: (ChapterPage & { text?: string })[] }) {
       </div>
       <div className="chapter-footnotes">{'примечание '.repeat(180)}</div>
       <output data-testid="time">
-        {time.ready ? `${time.totalWords}/${time.remainingWords}` : 'pending'}
+        {time.ready ? `${time.totalWords}/${time.remainingMinutes}/${time.percent}` : 'pending'}
       </output>
     </article>
   );
@@ -142,18 +142,18 @@ describe('useChapterReadingTime', () => {
       { top: 100, height: 200 },
       { top: 300, height: 200 },
     ]);
-    expect(screen.getByTestId('time')).toHaveTextContent('540/540');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/3/0');
 
     moveTo(126); // reading line 74 px below viewport top, at document y=200
-    expect(screen.getByTestId('time')).toHaveTextContent('540/450');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/3/16');
 
     moveTo(326); // middle of the longer second page
-    expect(screen.getByTestId('time')).toHaveTextContent('540/180');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/1/66');
 
     moveTo(450); // past the main text, inside footnotes
-    expect(screen.getByTestId('time')).toHaveTextContent('540/0');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/0/100');
     moveTo(0);
-    expect(screen.getByTestId('time')).toHaveTextContent('540/540');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/3/0');
   });
 
   it('counts only rendered main text, including a stitched page once', () => {
@@ -166,13 +166,13 @@ describe('useChapterReadingTime', () => {
       { top: 100, height: 400 },
       { top: 300, height: 100 },
     ]);
-    expect(screen.getByTestId('time')).toHaveTextContent('360/360');
+    expect(screen.getByTestId('time')).toHaveTextContent('360/2/0');
   });
 
   it('returns no estimate when rendered pages have no readable words', () => {
     render(<Probe pages={[page(1, 0)]} />);
     layOut([{ top: 100, height: 200 }]);
-    expect(screen.getByTestId('time')).toHaveTextContent('0/0');
+    expect(screen.getByTestId('time')).toHaveTextContent('0/0/null');
   });
 
   it('refreshes page geometry after typography changes without changing total words', () => {
@@ -182,7 +182,7 @@ describe('useChapterReadingTime', () => {
       { top: 300, height: 200 },
     ]);
     moveTo(326);
-    expect(screen.getByTestId('time')).toHaveTextContent('540/180');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/1/66');
     layOut(
       [
         { top: 100, height: 200 },
@@ -190,7 +190,7 @@ describe('useChapterReadingTime', () => {
       ],
       'observer',
     );
-    expect(screen.getByTestId('time')).toHaveTextContent('540/360');
+    expect(screen.getByTestId('time')).toHaveTextContent('540/2/33');
   });
 
   it('uses the moved text position after a sticky toolbar condenses during an anchor jump', () => {
@@ -201,7 +201,7 @@ describe('useChapterReadingTime', () => {
     ]);
     layoutShift = -40;
     moveTo(186); // page 2 now starts at document y=260, on the reading line
-    expect(screen.getByTestId('time')).toHaveTextContent('360/180');
+    expect(screen.getByTestId('time')).toHaveTextContent('360/1/50');
   });
 
   it('finishes at the scroll limit and restores the remainder when scrolling back', () => {
@@ -211,17 +211,17 @@ describe('useChapterReadingTime', () => {
       configurable: true,
       value: 1250,
     });
-    expect(screen.getByTestId('time')).toHaveTextContent('180/180');
+    expect(screen.getByTestId('time')).toHaveTextContent('180/1/0');
     moveTo(450); // max scroll; the last text is visible below the reading line
-    expect(screen.getByTestId('time')).toHaveTextContent('180/0');
+    expect(screen.getByTestId('time')).toHaveTextContent('180/0/100');
     moveTo(200);
-    expect(screen.getByTestId('time')).not.toHaveTextContent('180/0');
+    expect(screen.getByTestId('time')).toHaveTextContent('180/belowMinute/17');
   });
 
   it('does not round the last unread word down to zero', () => {
     render(<Probe pages={[page(1, 1)]} />);
     layOut([{ top: 100, height: 1000 }]);
     moveTo(900); // 126 px of the page still lie below the reading line
-    expect(screen.getByTestId('time')).toHaveTextContent('1/1');
+    expect(screen.getByTestId('time')).toHaveTextContent('1/belowMinute/0');
   });
 });

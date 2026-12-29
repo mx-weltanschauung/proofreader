@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
+import { readingMinutes, type ReadingMinutes } from '../utils/readingTime';
 
 interface ReadingBlock {
   element: HTMLElement;
@@ -14,11 +15,12 @@ interface BlockMeasure extends ReadingBlock {
 interface ReadingTime {
   source: object | number;
   totalWords: number;
-  remainingWords: number;
+  remainingMinutes: ReadingMinutes;
+  percent: number | null;
   ready: true;
 }
 
-const EMPTY = { totalWords: 0, remainingWords: 0, ready: false };
+const EMPTY = { totalWords: 0, remainingMinutes: 0, percent: null, ready: false };
 
 function remainingAt(measures: BlockMeasure[], totalWords: number, position: number): number {
   for (const block of measures) {
@@ -37,7 +39,7 @@ export function useReadingTime(
   source: ReadingTime['source'] | null,
   revision: unknown,
   collectBlocks: (root: HTMLDivElement) => ReadingBlock[],
-): { totalWords: number; remainingWords: number; ready: boolean } {
+) {
   const [value, setValue] = useState<ReadingTime>();
 
   useLayoutEffect(() => {
@@ -67,12 +69,18 @@ export function useReadingTime(
         window.scrollY >= maxScroll - 2 &&
         rootRect.bottom <= window.innerHeight + 2;
       const remainingWords = atEnd ? 0 : remainingAt(measures, totalWords, position);
+      // Панель показывает целые минуты и проценты. Сдвиг на слово обычно ничего не меняет.
+      const remainingMinutes = readingMinutes(remainingWords);
+      const percent = totalWords
+        ? Math.floor(((totalWords - remainingWords) * 100) / totalWords)
+        : null;
       setValue((previous) =>
         previous?.source === source &&
         previous.totalWords === totalWords &&
-        previous.remainingWords === remainingWords
+        previous.remainingMinutes === remainingMinutes &&
+        previous.percent === percent
           ? previous
-          : { source, totalWords, remainingWords, ready: true },
+          : { source, totalWords, remainingMinutes, percent, ready: true },
       );
     };
 

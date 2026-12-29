@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countReadingWords, formatReadingDuration } from './readingTime';
+import { countBlockWords, countReadingWords, formatReadingDuration } from './readingTime';
 
 describe('countReadingWords', () => {
   it('counts Cyrillic, Latin and numeric words without punctuation', () => {
@@ -9,6 +9,13 @@ describe('countReadingWords', () => {
   it('returns zero for whitespace and punctuation', () => {
     expect(countReadingWords(' \n — … ')).toBe(0);
   });
+});
+
+it('counts words across inline markup without counting or removing nested markers', () => {
+  const block = document.createElement('p');
+  block.innerHTML = 'сло<em>во</em> <span>дру<a class="page-marker"><b>42</b></a>гое</span>';
+  expect(countBlockWords(block, '.page-marker')).toBe(2);
+  expect(block.querySelector('.page-marker b')?.textContent).toBe('42');
 });
 
 describe('formatReadingDuration', () => {

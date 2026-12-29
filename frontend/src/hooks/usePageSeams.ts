@@ -11,14 +11,17 @@ import { isPlainClick } from '../utils/plainClick';
  * прямоугольника шва, где начинается текст новой полосы.
  */
 function placeSeamMarkers(container: HTMLElement): void {
+  // Запись top между замерами заставляет браузер пересчитывать раскладку на каждом шве.
+  const positions: { marker: HTMLElement; top: number }[] = [];
   container.querySelectorAll<HTMLElement>('.page-seam').forEach((seam) => {
     const marker = seam.querySelector<HTMLElement>('a.page-marker');
     const positioned = seam.closest('p, .chapter-page-section:not(.page-seam)');
     if (!marker || !positioned) return;
     const line = seam.getClientRects()[0];
     if (!line) return;
-    marker.style.top = `${Math.round(line.top - positioned.getBoundingClientRect().top)}px`;
+    positions.push({ marker, top: Math.round(line.top - positioned.getBoundingClientRect().top) });
   });
+  for (const { marker, top } of positions) marker.style.top = `${top}px`;
 }
 
 /**

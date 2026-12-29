@@ -353,10 +353,7 @@ export const ChapterView: React.FC = () => {
     }
   }
 
-  // Стабильный адрес маркера страницы: по нему мемоизирована склейка полос в
-  // ReadingSurface, а ChapterView перерисовывается на каждый кадр прокрутки
-  // (useReadingProgress) — новая стрелка означала бы разбор html всей главы
-  // на каждый из них.
+  // При обновлении прогресса стабильный адрес сохраняет склейку в ReadingSurface.
   // Маркер полосы — якорь на её начало в читаемой сейчас главе: голый
   // фрагмент, который и <Link>, и браузер разворачивают в полный адрес
   // текущей главы. Присланная такая ссылка открывает главу на нужной полосе
@@ -384,6 +381,11 @@ export const ChapterView: React.FC = () => {
   const chapterNode = useMemo(
     () => findChapterById(allChapters, chapterId ?? -1) ?? chapter,
     [allChapters, chapterId, chapter],
+  );
+  const sectionTitleFor = useCallback(
+    (n: number) =>
+      work ? citationPlace(work, allChapters, n, chapterNode).sectionTitle : undefined,
+    [work, allChapters, chapterNode],
   );
   const chapterTracks = useMemo(
     () =>
@@ -703,7 +705,7 @@ export const ChapterView: React.FC = () => {
           // сперва внутри читаемой главы (рубрика ведёт к своей статье, на
           // стыке двух статей побеждает читаемая).
           workTitleFor: (n) => citationPlace(work, allChapters, n, chapterNode).workTitle,
-          sectionTitleFor: (n) => citationPlace(work, allChapters, n, chapterNode).sectionTitle,
+          sectionTitleFor,
           authorFor: (n) => citationPlace(work, allChapters, n, chapterNode).author,
         }}
         toolbarExtra={

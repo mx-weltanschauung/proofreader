@@ -210,9 +210,7 @@ function DocumentReading({
     done: t('timeDone'),
     remaining: (duration) => t('timeRemaining', { duration }),
   });
-  const readingPercent = totalReadingTime
-    ? Math.floor(((time.totalWords - time.remainingWords) * 100) / time.totalWords)
-    : null;
+  const readingPercent = time.percent;
 
   const cutDocumentVersion = document?.version;
   const cutEdition = document?.edition ?? edition;

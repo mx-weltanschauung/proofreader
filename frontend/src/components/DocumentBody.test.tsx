@@ -21,6 +21,21 @@ const article = {
 };
 
 describe('Ссылки в тексте статьи', () => {
+  it('обновляет подписи при смене статьи, пропускает повторный рендер с тем же адресом', () => {
+    const contentRef = createRef<HTMLDivElement>();
+    const body = (slug: string) => (
+      <DocumentBody article={article} contentRef={contentRef} documentKey={{ slug }} />
+    );
+    const { rerender } = render(body('current'));
+    const link = screen.getByRole('link', { name: 'Статья редакции' });
+    const describeLink = vi.spyOn(link, 'setAttribute');
+    rerender(body('current'));
+    expect(describeLink).not.toHaveBeenCalledWith('aria-describedby', expect.anything());
+    rerender(body('editorial'));
+    expect(link).not.toHaveClass('article-reference');
+    expect(link).not.toHaveAttribute('aria-describedby');
+  });
+
   it('добавляет описание вне текста, не меняет подпись и не дублирует его при раскрытии', () => {
     const contentRef = createRef<HTMLDivElement>();
     const props = { article, contentRef, documentKey: { slug: 'current' } };
