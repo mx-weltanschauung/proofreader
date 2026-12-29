@@ -8,6 +8,8 @@ export default defineConfig({
   base: './',
   publicDir: false,
   build: {
+    // Сохраняем набор целевых браузеров из Vite 5.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     outDir: 'dist-offline',
     assetsInlineLimit: 0,
     cssCodeSplit: false,
