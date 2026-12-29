@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
-import { useInstancePage, useLegal, useSite } from '../services/site';
+import { useHasReleases, useLegal, useSite } from '../services/site';
 import './Footer.css';
 
 export const Footer: React.FC = () => {
@@ -14,7 +14,7 @@ export const Footer: React.FC = () => {
   const age = /^(\d+)\+$/.exec(ageRating)?.[1];
   const ageLabel = age ? t('footer.age', { age }) : ageRating;
   const hasLegal = useLegal().status === 'ready';
-  const hasReleases = useInstancePage('releases').status === 'ready';
+  const hasReleases = useHasReleases();
 
   // Форма показывает «Вернуться к чтению» и кладёт этот путь в письмо: без
   // него владелец получит «на 412-й опечатка» и не узнает, в каком томе.

@@ -11,6 +11,7 @@ const MASTODON_URL = 'https://example.org/@reader';
 function mockInstance(siteJSON: object, hasPages: boolean) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
+    if (url.endsWith('/api/releases?limit=1')) return new Response('[]');
     if (url.endsWith('/api/site')) return new Response(JSON.stringify(siteJSON));
     if (hasPages && ['/legal.html', '/releases.html'].includes(url)) {
       return new Response('<h1>x</h1>', { headers: { 'x-instance-file': '1' } });

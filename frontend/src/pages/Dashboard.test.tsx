@@ -248,13 +248,13 @@ describe('Dashboard', () => {
 
   it('показывает поиск и быструю вычитку в шапке, а обновления в подвале', async () => {
     const user = userEvent.setup();
-    const fetch = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) =>
-        String(input) === '/releases.html'
-          ? new Response('<p>Обновление</p>', { headers: { 'X-Instance-File': '1' } })
-          : new Response('', { status: 404 }),
-      );
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/releases?limit=1') return new Response('[]');
+      if (String(input) === '/releases.html') {
+        return new Response('<p>Обновление</p>', { headers: { 'X-Instance-File': '1' } });
+      }
+      return new Response('', { status: 404 });
+    });
     resetSiteForTests();
     try {
       render(

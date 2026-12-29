@@ -11,6 +11,7 @@ import 'katex/dist/katex.min.css';
 import {
   documentMarkdownPreviewOptions,
   markdownPreviewOptions,
+  markdownOnlyPreviewOptions,
   sanitizedMarkdownPreviewOptions,
 } from './markdownPreviewOptions';
 import { useQuotePreview } from '../hooks/useQuotePreview';
@@ -38,9 +39,10 @@ interface MarkdownEditorProps {
    * readers (the moderation queue, the public suggestion form). Set this to
    * `true` wherever the content being previewed did not originate from an
    * authenticated editor. Default is unchanged (`false`) so existing,
-   * trusted call sites keep today's behavior exactly.
+   * trusted call sites keep today's behavior exactly. Use 'markdown-only'
+   * to also drop raw HTML before rendering Markdown.
    */
-  sanitizeUntrustedContent?: boolean;
+  sanitizeUntrustedContent?: boolean | 'markdown-only';
   previewDocumentCuts?: boolean;
   documentKey?: DocumentKey;
   articleLinkLabel?: string;
@@ -65,13 +67,17 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const [value, setValue] = React.useState(initialContent);
   const descriptionId = React.useId();
   const quotePreview = useQuotePreview(value);
+  const safePreview =
+    sanitizeUntrustedContent === 'markdown-only'
+      ? markdownOnlyPreviewOptions
+      : sanitizedMarkdownPreviewOptions;
   const previewOptions = previewDocumentCuts
     ? {
         ...documentMarkdownPreviewOptions(documentKey, descriptionId, articleLinkLabel),
         wrapperElement: { onClick: quotePreview.onLinkClick },
       }
     : sanitizeUntrustedContent
-      ? sanitizedMarkdownPreviewOptions
+      ? safePreview
       : markdownPreviewOptions;
   const [viewMode, setViewMode] = React.useState<EditorViewMode>(
     imageUrl ? 'editor-scan' : 'editor-preview',

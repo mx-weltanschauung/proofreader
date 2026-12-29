@@ -838,6 +838,7 @@ func closedSweepSilent() map[string]string {
 		"/api/admin/stats/traffic":                                admin,
 		"/api/admin/stats/visible-pages":                          admin,
 		"/api/admin/settings":                                     admin,
+		"/api/admin/releases":                                     admin,
 		"/api/cache/stats":                                        admin,
 		"/api/admin/compositions":                                 admin,
 		"/api/works/{id}/hidden-pages":                            admin,

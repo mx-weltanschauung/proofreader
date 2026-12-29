@@ -546,6 +546,34 @@ describe('DocumentView — оглавление', () => {
     '<h2 id="nachalo">Начало</h2><p data-document-block="author-1">Текст статьи.</p>' +
     '<h4><em>Точный</em> <a href="/example">ответ</a></h4>';
 
+  it('в режиме чтения оставляет оглавление и закрывает его первым нажатием Escape', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderViewWith({ edition: 'published', html_content: headingHtml });
+    const toggle = await screen.findByRole('button', { name: 'Режим чтения' });
+    const heading = screen.getByRole('heading', { name: 'Начало' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAccessibleName('Выйти из чтения');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(document.body).toHaveClass('reading-immersive');
+
+    await user.click(screen.getByRole('button', { name: 'Оглавление' }));
+    expect(screen.getByRole('dialog', { name: 'Оглавление статьи' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Оглавление статьи' })).toBeNull();
+    expect(document.body).toHaveClass('reading-immersive');
+
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveAccessibleName('Режим чтения');
+    expect(document.body).not.toHaveClass('reading-immersive');
+    expect(screen.getByRole('heading', { name: 'Начало' })).toBe(heading);
+
+    await user.click(toggle);
+    unmount();
+    expect(document.body).not.toHaveClass('reading-immersive');
+  });
+
   it('не показывает кнопку для одного авторского раздела', async () => {
     renderViewWith({
       html_content: '<h2>Начало</h2><div class="document-cut"><h3>Заголовок вклейки</h3></div>',
