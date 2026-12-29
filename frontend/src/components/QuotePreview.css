@@ -1,0 +1,95 @@
+.quote-preview {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 42rem);
+  max-width: none;
+  max-height: 85vh;
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem 1rem 0 0;
+}
+
+.quote-preview::backdrop {
+  background: var(--color-scrim);
+}
+
+html:has(.quote-preview[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.quote-preview-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: inherit;
+}
+
+.quote-preview-header,
+.quote-preview-footer,
+.quote-preview-content {
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem
+    max(1rem, env(safe-area-inset-left));
+  overflow-wrap: anywhere;
+}
+
+.quote-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.quote-preview-header h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.quote-preview-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+
+.quote-preview-text {
+  margin: 0;
+  font-family: var(--reading-font);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  white-space: pre-line;
+}
+
+.quote-preview-content p {
+  margin: 0;
+}
+
+.quote-preview-content [role='status']:has(p) + *,
+.quote-preview-text p + p {
+  margin-top: 0.75em;
+}
+
+.quote-preview-footer {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+}
+
+.quote-preview-footer p {
+  margin: 0;
+  max-height: 4.5em;
+  overflow: auto;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.quote-preview-footer a {
+  justify-self: start;
+}

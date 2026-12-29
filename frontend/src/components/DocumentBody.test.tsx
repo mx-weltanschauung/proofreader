@@ -1,6 +1,6 @@
 import { createRef } from 'react';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { DocumentBody } from './DocumentBody';
 import { documentSections } from '../utils/documentSections';
 
@@ -55,4 +55,62 @@ describe('Ссылки в тексте статьи', () => {
     expect(screen.getByRole('link', { name: 'Статья автора' })).toHaveClass('article-reference');
     expect(screen.getByRole('link', { name: 'Якорь' })).not.toHaveClass('article-reference');
   });
+});
+
+it('на телефоне перехватывает только касание поддержанной ссылки', () => {
+  const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query === '(hover: none) and (pointer: coarse)',
+      }) as MediaQueryList,
+  );
+  const showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value: showModal },
+    close: { configurable: true, value: vi.fn() },
+  });
+  const html_content = `
+    <div class="document-cut">
+      <div class="document-cut-body"><p>Первый абзац<sup class="footnote-ref">1</sup></p>
+      <p>Второй абзац</p><a href="/works/8/pages/4?quote=ссылка">Вложенная</a></div>
+      <p class="document-cut-actions"><a class="document-cut-citation" href="/works/8/pages/4"
+        target="_blank" rel="noopener noreferrer">Книга</a></p>
+    </div>
+    <a href="/works/8/chapters/2">Глава</a>
+    <p class="footnote-ref"><a href="/works/8/pages/4?quote=сноска">Сноска</a></p>
+    <a href="https://elsewhere.test/works/8/pages/4?quote=ссылка">Чужой</a>
+    <p class="document-cut document-cut--stale">
+      <a class="document-cut-citation" href="/works/8/pages/4">Устарела</a>
+    </p>`;
+  const view = render(
+    <DocumentBody article={{ html_content }} contentRef={createRef()} openCutFromBody />,
+  );
+  const citation = screen.getByRole('link', { name: 'Книга' });
+  const clickCitation = vi.spyOn(citation, 'click');
+  const cancelNativeNavigation = (event: Event) => event.preventDefault();
+  try {
+    document.addEventListener('click', cancelNativeNavigation);
+    for (const name of ['Глава', 'Сноска', 'Чужой', 'Вложенная', 'Устарела']) {
+      fireEvent.click(screen.getByRole('link', { name }));
+    }
+    fireEvent.click(citation, { ctrlKey: true });
+    expect(showModal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Второй абзац'));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('blockquote p')).toHaveTextContent(/^Первый абзац$/);
+    expect(within(dialog).getByText('Второй абзац')).toBeVisible();
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(clickCitation).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
+    fireEvent.click(citation, { detail: 2 });
+    expect(showModal).toHaveBeenCalledTimes(2);
+  } finally {
+    view.unmount();
+    document.removeEventListener('click', cancelNativeNavigation);
+    matchMedia.mockRestore();
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
 });

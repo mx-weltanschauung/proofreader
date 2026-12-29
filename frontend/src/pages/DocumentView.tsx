@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { documentsApi } from '../services/api';
@@ -211,10 +211,36 @@ function DocumentReading({
     ? Math.floor(((time.totalWords - time.remainingWords) * 100) / time.totalWords)
     : null;
 
+  const cutDocumentVersion = document?.version;
+  const cutEdition = document?.edition ?? edition;
+  const fetchCut = useCallback(
+    async (wrapper: HTMLElement, cutId: number, signal?: AbortSignal) => {
+      if (!slug) throw new Error('Missing article slug');
+      const key = { nickname, slug };
+      const occurrence = wrapper.dataset.cutOccurrence;
+      const params =
+        occurrence && cutDocumentVersion
+          ? {
+              occurrence,
+              version: cutDocumentVersion,
+              source_version: wrapper.dataset.cutVersion,
+              edition: cutEdition,
+              ...(revision && { revision }),
+            }
+          : undefined;
+      const response = signal
+        ? await documentsApi.cut(key, cutId, params, signal)
+        : params
+          ? await documentsApi.cut(key, cutId, params)
+          : await documentsApi.cut(key, cutId);
+      return response.data.html;
+    },
+    [nickname, slug, cutDocumentVersion, cutEdition, revision],
+  );
+
   useEffect(() => {
     const container = contentRef.current;
     if (!slug || !document || !container) return;
-    const key = { nickname, slug };
     const pending = new WeakSet<HTMLElement>();
     let active = true;
 
@@ -227,24 +253,14 @@ function DocumentReading({
       pending.add(wrapper);
       button.disabled = true;
       button.textContent = i18n.t('common:loading.route');
-      const occurrence = wrapper.dataset.cutOccurrence;
       try {
-        const response =
-          occurrence && document.version
-            ? await documentsApi.cut(key, cutId, {
-                occurrence,
-                version: document.version,
-                source_version: wrapper.dataset.cutVersion,
-                edition,
-                ...(revision && { revision }),
-              })
-            : await documentsApi.cut(key, cutId);
+        const html = await fetchCut(wrapper, cutId);
         if (!active || !container.contains(wrapper)) return;
         const top = wrapper.getBoundingClientRect().top;
         const restoreFocus = window.document.activeElement === button;
         const previous = wrapper.previousElementSibling;
         const parent = wrapper.parentElement;
-        wrapper.outerHTML = response.data.html;
+        wrapper.outerHTML = html;
         const expanded = previous ? previous.nextElementSibling : parent?.firstElementChild;
         if (expanded instanceof HTMLElement) {
           const offset = expanded.getBoundingClientRect().top - top;
@@ -278,28 +294,7 @@ function DocumentReading({
 
     const onClick = (event: MouseEvent) => {
       if (!(event.target instanceof Element) || event.defaultPrevented) return;
-      const body = event.target.closest('.document-cut-body');
-      if (body) {
-        // Сохраняем выделение для копирования и пометок. Ссылки и карточки
-        // внутри цитаты обрабатывают нажатия сами.
-        if (
-          event.button !== 0 ||
-          event.detail > 1 ||
-          window.getSelection()?.isCollapsed === false ||
-          event.target.closest(
-            'a, button, input, textarea, select, label, summary, [role="button"], [contenteditable], .footnote-ref, .margin-note-host',
-          )
-        )
-          return;
-        // Штатная ссылка уже содержит точный адрес, target и rel.
-        body
-          .closest('.document-cut')
-          ?.querySelector<HTMLAnchorElement>(
-            ':scope > .document-cut-actions > a.document-cut-citation[target="_blank"]',
-          )
-          ?.click();
-        return;
-      }
+      if (event.target.closest('.document-cut-body')) return;
       const button = event.target.closest<HTMLButtonElement>('.document-cut-expand');
       const wrapper = button?.closest<HTMLElement>('.document-cut');
       const cutId = Number(button?.dataset.cutId);
@@ -320,7 +315,7 @@ function DocumentReading({
       container.removeEventListener('click', onClick);
       container.removeEventListener('annotation-expand', expandAnnotation);
     };
-  }, [nickname, slug, document, edition, revision, i18n]);
+  }, [slug, document, fetchCut, i18n]);
 
   useLayoutEffect(() => {
     const root = contentRef.current;
@@ -635,6 +630,8 @@ function DocumentReading({
           contentRef={contentRef}
           domVersion={domVersion}
           cutErrors={cutErrors}
+          openCutFromBody
+          loadCut={(cut, signal) => fetchCut(cut, Number(cut.dataset.cutId), signal)}
         />
         {document.edition === 'draft' && (
           <ArticleDraftComments id={document.id} revision={document.draft_revision} />

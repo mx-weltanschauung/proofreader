@@ -43,10 +43,21 @@ export function parseCorpusSource(href: string) {
   const chapterId = match[2].toLowerCase() === 'chapters' ? numericId(match[3]) : null;
   const pages = match[2].toLowerCase() === 'pages' ? /^(\d+)(?:-(\d+))?$/.exec(match[3]) : null;
   if (!workId || (!chapterId && !pages)) return;
-  const pageNumber = pageNumberFromHash(url.hash) ?? (pages ? Number(pages[1]) : undefined);
+  const pageRange = pages
+    ? { from: Number(pages[1]), to: Number(pages[2] ?? pages[1]) }
+    : undefined;
+  const pageNumber = pageNumberFromHash(url.hash) ?? pageRange?.from;
   const endPage = Number(url.searchParams.get('to_page') ?? pages?.[2]) || pageNumber;
   const hrefSuffix = url.search + url.hash;
-  return { workId, chapterId, pageNumber, endPage, href: url.pathname + hrefSuffix, hrefSuffix };
+  return {
+    workId,
+    chapterId,
+    pageNumber,
+    endPage,
+    pageRange,
+    href: url.pathname + hrefSuffix,
+    hrefSuffix,
+  };
 }
 
 export function parseBookQuote(input: string) {

@@ -1,11 +1,14 @@
-import { useId, useLayoutEffect, type MouseEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuotePreview } from '../hooks/useQuotePreview';
+import { QuotePreview } from './QuotePreview';
 import { useKatex } from '../hooks/useKatex';
 import { jumpToElement } from '../utils/anchorNav';
 import { apiErrorMessage } from '../utils/apiError';
 import type { DocumentKey } from '../services/api';
 import { articleLinkDescription } from '../utils/documentPaths';
 import { isPlainClick } from '../utils/plainClick';
+import { QUOTE_LINK_EXCLUSIONS, type LoadDocumentCut } from '../utils/quotePreview';
 import 'katex/dist/katex.min.css';
 import './documentCut.css';
 import './documentLinks.css';
@@ -17,6 +20,9 @@ interface DocumentBodyProps {
   domVersion?: number;
   cutErrors?: RefObject<WeakMap<HTMLElement, unknown>>;
   preserveFragment?: boolean;
+  anonymousSources?: boolean;
+  loadCut?: LoadDocumentCut;
+  openCutFromBody?: boolean;
 }
 
 export function DocumentBody({
@@ -26,9 +32,14 @@ export function DocumentBody({
   domVersion,
   cutErrors,
   preserveFragment,
+  anonymousSources,
+  loadCut,
+  openCutFromBody,
 }: DocumentBodyProps) {
   const { t } = useTranslation('articles');
   const descriptionId = useId();
+  const preview = useQuotePreview(article, anonymousSources, loadCut);
+  const touchStart = useRef<number>();
   useKatex(contentRef, [article, domVersion]);
 
   useLayoutEffect(() => {
@@ -74,10 +85,33 @@ export function DocumentBody({
     });
   }, [article, contentRef, cutErrors, descriptionId, documentKey, domVersion, t]);
 
-  const jumpWithinArticle = (event: MouseEvent<HTMLDivElement>) => {
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!isPlainClick(event) || !(event.target instanceof Element)) return;
-    const href = event.target.closest('a')?.getAttribute('href');
-    if (!href?.startsWith('#')) return;
+    const target = event.target;
+    const link = target.closest<HTMLAnchorElement>('a[href]');
+    const href = link?.getAttribute('href');
+    if (!link && openCutFromBody && target.closest('.document-cut-body')) {
+      // На прокрутке браузер отменяет click. После долгого касания
+      // или выделения оставляем читателю системные действия с текстом.
+      if (
+        event.detail > 1 ||
+        (touchStart.current !== undefined && event.timeStamp - touchStart.current > 500) ||
+        window.getSelection()?.isCollapsed === false ||
+        target.closest(
+          `${QUOTE_LINK_EXCLUSIONS}, a, input, textarea, select, label, summary, [contenteditable]`,
+        )
+      )
+        return;
+      const citation = target
+        .closest('.document-cut')
+        ?.querySelector<HTMLAnchorElement>(
+          ':scope > .document-cut-actions > a.document-cut-citation[target="_blank"]',
+        );
+      if (citation && !preview.open(event, citation)) citation.click();
+      return;
+    }
+    if (link && preview.open(event, link)) return;
+    if (!preserveFragment || !href?.startsWith('#')) return;
     event.preventDefault();
     let id: string;
     try {
@@ -85,10 +119,10 @@ export function DocumentBody({
     } catch {
       return;
     }
-    const target = document.getElementById(id);
-    if (!target || !event.currentTarget.contains(target)) return;
-    target.tabIndex = -1;
-    jumpToElement(target);
+    const section = document.getElementById(id);
+    if (!section || !event.currentTarget.contains(section)) return;
+    section.tabIndex = -1;
+    jumpToElement(section);
   };
 
   return (
@@ -99,9 +133,13 @@ export function DocumentBody({
       <div
         ref={contentRef}
         className="document-html-content"
-        onClick={preserveFragment ? jumpWithinArticle : undefined}
+        onClick={onClick}
+        onPointerDown={(event) => {
+          touchStart.current = event.pointerType === 'touch' ? event.timeStamp : undefined;
+        }}
         dangerouslySetInnerHTML={{ __html: article.html_content || '' }}
       />
+      {preview.request && <QuotePreview request={preview.request} onClose={preview.close} />}
     </>
   );
 }
