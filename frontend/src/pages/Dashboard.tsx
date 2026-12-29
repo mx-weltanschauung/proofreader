@@ -11,6 +11,7 @@ import { StandaloneWorksList } from '../components/StandaloneWorksList';
 import { VolumeShelf } from '../components/VolumeShelf';
 import { JournalShelf } from '../components/JournalShelf';
 import { OrganizationShelf } from '../components/OrganizationShelf';
+import { HomeArticles } from '../components/HomeArticles';
 import { HomeAuthors } from '../components/HomeAuthors';
 import { HomeToc } from '../components/HomeToc';
 import { HomeHeaderActions } from '../components/HomeHeaderActions';
@@ -186,6 +187,7 @@ export const Dashboard: React.FC = () => {
       )}
 
       <HomeToc layout={layout} />
+      <HomeArticles articles={data.home_articles} />
 
       {layout.sections.map((section) => (
         <section

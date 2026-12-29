@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
+	"log"
 	"math"
 	"net/http"
+	"time"
 
 	"proofreader/internal/models"
 )
@@ -11,6 +14,10 @@ const (
 	homeStandaloneLimit = 5
 	standalonePageSize  = 20
 )
+
+type homeArticleLister interface {
+	HomeArticles(context.Context, time.Time) ([]models.HomeArticle, error)
+}
 
 // ShelfHandler отдаёт всё, что рисует главная, одним ответом.
 //
@@ -28,6 +35,7 @@ type ShelfHandler struct {
 	closed   ClosedStore
 	events   EventStore
 	chapters closedChapterLister
+	articles homeArticleLister
 }
 
 // WithClosedChapters подключает закрытые главы: организация, чьи материалы
@@ -54,6 +62,11 @@ func (h *ShelfHandler) WithClosed(c ClosedStore) *ShelfHandler {
 // WithJournals подключает журналы; без них полка отдаёт пустой массив.
 func (h *ShelfHandler) WithJournals(j ShelfJournals) *ShelfHandler {
 	h.journals = j
+	return h
+}
+
+func (h *ShelfHandler) WithHomeArticles(articles homeArticleLister) *ShelfHandler {
+	h.articles = articles
 	return h
 }
 
@@ -148,6 +161,15 @@ func (h *ShelfHandler) Get(w http.ResponseWriter, r *http.Request) {
 			}
 			shelf.Organizations = append(shelf.Organizations, models.EventOrganizationSummary{
 				ID: vis.ID, Slug: vis.Slug, Title: vis.Title, EventsTotal: n, ShelfGroup: vis.ShelfGroup})
+		}
+	}
+
+	if h.articles != nil && r.URL.Query().Get("view") == "home" {
+		articles, err := h.articles.HomeArticles(ctx, time.Now())
+		if err != nil {
+			log.Printf("статьи на главной: %v", err)
+		} else {
+			shelf.HomeArticles = articles
 		}
 	}
 

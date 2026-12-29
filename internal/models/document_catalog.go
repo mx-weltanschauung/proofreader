@@ -158,3 +158,23 @@ type DocumentCatalog struct {
 	IndexLinks []CatalogTerm         `json:"index_links"`
 	Items      []DocumentCatalogItem `json:"items"`
 }
+
+type HomeArticle struct {
+	Title          string               `json:"title"`
+	Slug           string               `json:"slug"`
+	AuthorNickname string               `json:"author_nickname"`
+	PublishedAt    time.Time            `json:"published_at"`
+	Sections       []CatalogTerm        `json:"sections"`
+	Concepts       []HomeArticleConcept `json:"concepts"`
+	Answer         *HomeArticleAnswer   `json:"answer,omitempty"`
+}
+
+type HomeArticleConcept struct {
+	CatalogTerm
+	IsPrimary bool `json:"is_primary"`
+}
+
+type HomeArticleAnswer struct {
+	Question  string `json:"question"`
+	HeadingID string `json:"heading_id"`
+}

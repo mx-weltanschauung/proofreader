@@ -508,6 +508,7 @@ export interface Shelf {
   editions: ShelfEdition[];
   loose_works: ShelfWork[];
   standalone_authors?: StandaloneAuthor[];
+  home_articles?: HomeArticle[];
   /** Необязательно: бэкенд старше журналов поля не шлёт. */
   journals?: JournalSummary[];
   /** Необязательно: бэкенд старше событий поля не шлёт. */
@@ -1718,6 +1719,11 @@ export interface CatalogItem extends PublicCatalogLinks {
   author_nickname: string;
   title: string;
   published_at: string;
+}
+
+export interface HomeArticle extends Omit<CatalogItem, 'id' | 'concepts'> {
+  concepts: (CatalogTerm & { is_primary: boolean })[];
+  answer?: { question: string; heading_id: string };
 }
 
 export interface PublicDocumentCatalog {

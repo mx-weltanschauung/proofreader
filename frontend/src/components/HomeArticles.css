@@ -1,0 +1,103 @@
+.home-articles-head.home-section-head {
+  justify-content: space-between;
+  margin-block: 1.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.home-articles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+}
+
+.home-article {
+  overflow-wrap: anywhere;
+}
+
+.home-article:only-child {
+  grid-column: 1 / -1;
+}
+
+.home-article + .home-article {
+  border-inline-start: 1px solid var(--color-border-light);
+  padding-inline-start: 2rem;
+}
+
+.home-article h3 {
+  margin: 0;
+  font: 700 1.2rem/1.35 var(--reading-font-literata);
+}
+
+.home-article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  margin-top: 0.35rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
+/* Точка оказывается за краем блока, если элемент начинает новую строку. */
+.home-article-meta > * {
+  position: relative;
+}
+
+.home-article-meta > :not(:first-child)::before {
+  content: '·';
+  content: '·' / '';
+  position: absolute;
+  inset-inline-start: -0.6rem;
+  color: var(--color-text-secondary);
+}
+
+.home-article-concepts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0;
+  margin: 0.65rem 0 0;
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.home-article-concepts a {
+  display: block;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--color-card-border);
+  border-radius: 0.25rem;
+  background: var(--color-card-bg);
+  color: var(--color-text-primary);
+}
+
+.home-article-concepts a:hover,
+.home-article-concepts a:focus-visible {
+  border-color: var(--color-accent);
+}
+
+.home-article-answer {
+  margin: 0.65rem 0 0;
+  font: 400 1rem/1.45 var(--reading-font-literata);
+}
+
+@media (max-width: 720px) {
+  .home-articles-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .home-article + .home-article {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--color-border-light);
+    padding-inline-start: 0;
+    padding-block-start: 0.85rem;
+  }
+}
+
+/* При 360px обе статьи ещё помещаются. */
+@media (width < 360px) {
+  .home-article + .home-article {
+    display: none;
+  }
+}

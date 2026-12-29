@@ -56,6 +56,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	pageVersionRepo := repository.NewPageVersionRepository(pool)
 	chapterRepo := repository.NewChapterRepository(pool)
 	documentRepo := repository.NewDocumentRepository(pool)
+	documentCatalogRepo := repository.NewDocumentCatalogRepository(pool)
 	editionRepo := repository.NewEditionRepository(pool)
 	journalRepo := repository.NewJournalRepository(pool)
 	personRepo := repository.NewPersonRepository(pool)
@@ -117,7 +118,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	exportHandler := NewExportHandler(workRepo, chapterRepo, pageRepo)
 	editionHandler := NewEditionHandler(editionRepo)
 	editionHandler.crossReferenceEditionID = cfg.Server.CrossReferenceEditionID
-	shelfHandler := NewShelfHandler(editionRepo, workRepo).WithJournals(journalRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo).WithEvents(eventRepo)
+	shelfHandler := NewShelfHandler(editionRepo, workRepo).WithJournals(journalRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo).WithEvents(eventRepo).WithHomeArticles(documentCatalogRepo)
 	highlightHandler := NewHighlightHandler(editionRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo)
 	searchRepo := repository.NewSearchRepository(pool)
 	chapterHandler.compositions = searchRepo
@@ -194,7 +195,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	// остальными обработчиками разбора выше: снятие с публикации и удаление
 	// обязаны сбросить краулерскую половину servingCache (см. DropCrawler), а
 	// она собирается только после seoHandler.
-	documentCatalog := &DocumentCatalogHandler{repo: repository.NewDocumentCatalogRepository(pool), renderer: markdownRenderer}
+	documentCatalog := &DocumentCatalogHandler{repo: documentCatalogRepo, renderer: markdownRenderer}
 	documentHandler := NewDocumentHandler(documentRepo, markdownRenderer, documentCutRepo, workRepo, servingCache).WithClosed(closedRepo).WithClosedSpans(closedRepo).WithCutChapters(viewChapters)
 	documentHandler.catalog = documentCatalog.repo
 	indexHandler.documentCatalog = documentCatalog.repo

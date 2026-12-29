@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"proofreader/internal/models"
 )
@@ -233,5 +234,23 @@ func TestShelfJournalsIsEmptyArrayWithoutStore(t *testing.T) {
 	rec := getShelf(t, NewShelfHandler(&fakeShelfEditions{}, &fakeShelfWorks{}))
 	if !strings.Contains(rec.Body.String(), `"journals":[]`) {
 		t.Fatalf("journals не пустой массив: %s", rec.Body.String())
+	}
+}
+
+type failingHomeArticleLister struct{}
+
+func (failingHomeArticleLister) HomeArticles(context.Context, time.Time) ([]models.HomeArticle, error) {
+	return nil, errors.New("статьи недоступны")
+}
+
+func TestHomeShelfKeepsWorksWhenArticlesFail(t *testing.T) {
+	works := &fakeShelfWorks{works: []models.ShelfWork{{ID: 100, Title: "Свободный том"}}}
+	h := NewShelfHandler(&fakeShelfEditions{}, works).WithHomeArticles(failingHomeArticleLister{})
+	rec := httptest.NewRecorder()
+	h.Get(rec, httptest.NewRequest(http.MethodGet, "/api/shelf?view=home", nil))
+	var shelf models.Shelf
+	if err := json.Unmarshal(rec.Body.Bytes(), &shelf); err != nil || rec.Code != http.StatusOK ||
+		len(shelf.LooseWorks) != 1 || shelf.LooseWorks[0].ID != 100 || shelf.HomeArticles != nil {
+		t.Fatalf("код %d, полка %s, ошибка %v", rec.Code, rec.Body.String(), err)
 	}
 }
