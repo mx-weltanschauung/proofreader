@@ -124,14 +124,14 @@ BEGIN
             SELECT ROW(work_id, count(*),
                 coalesce(sum(end_page - start_page + 1) FILTER (WHERE NOT is_apparatus), 0)
             )::work_chapter_stats
-            FROM new_chapters WHERE parent_id IS NULL GROUP BY work_id
+            FROM new_chapters WHERE parent_id IS NULL GROUP BY work_id ORDER BY work_id
         );
     ELSIF TG_OP = 'DELETE' THEN
         deltas := ARRAY(
             SELECT ROW(work_id, -count(*),
                 -coalesce(sum(end_page - start_page + 1) FILTER (WHERE NOT is_apparatus), 0)
             )::work_chapter_stats
-            FROM old_chapters WHERE parent_id IS NULL GROUP BY work_id
+            FROM old_chapters WHERE parent_id IS NULL GROUP BY work_id ORDER BY work_id
         );
     ELSE
         deltas := ARRAY(
@@ -147,22 +147,19 @@ BEGIN
             ) changed
             GROUP BY work_id
             HAVING sum(chapters) <> 0 OR sum(body_pages) <> 0
+            ORDER BY work_id
         );
     END IF;
-    IF cardinality(deltas) = 0 THEN
-        RETURN NULL;
-    END IF;
 
-    -- Apply deltas to the current tuple. PostgreSQL re-evaluates the sum
+    -- Apply deltas in work ID order. PostgreSQL re-evaluates the sum
     -- after waiting for a concurrent writer of the same counters.
-    FOR change IN
-        SELECT d.* FROM unnest(deltas) d JOIN works w ON w.id = d.work_id
-        ORDER BY d.work_id
+    FOREACH change IN ARRAY deltas
     LOOP
         UPDATE work_chapter_stats c SET chapters_total = c.chapters_total + change.chapters_total,
             body_pages = c.body_pages + change.body_pages
-        WHERE c.work_id = change.work_id;
-        IF NOT FOUND THEN
+        WHERE c.work_id = change.work_id
+            AND EXISTS (SELECT FROM works w WHERE w.id = change.work_id);
+        IF NOT FOUND AND EXISTS (SELECT FROM works w WHERE w.id = change.work_id) THEN
             RAISE EXCEPTION 'Missing shelf chapter counter for work %', change.work_id;
         END IF;
     END LOOP;
