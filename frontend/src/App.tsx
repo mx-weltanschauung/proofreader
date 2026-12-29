@@ -189,6 +189,9 @@ const CompositionsAdmin = lazy(() =>
 const ClosuresAdmin = lazy(() =>
   import('./pages/admin/ClosuresAdmin').then((m) => ({ default: m.ClosuresAdmin })),
 );
+const ReleasesAdmin = lazy(() =>
+  import('./pages/admin/ReleasesAdmin').then((m) => ({ default: m.ReleasesAdmin })),
+);
 const AdminInstructions = lazy(() =>
   import('./pages/admin/AdminInstructions').then((m) => ({ default: m.AdminInstructions })),
 );
@@ -937,6 +940,16 @@ function App() {
                     <RequireRole roles={['administrator']}>
                       <TranslationScope namespace={routeNamespaces['/admin/settings']}>
                         <SettingsAdmin />
+                      </TranslationScope>
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/admin/releases"
+                  element={
+                    <RequireRole roles={['administrator']}>
+                      <TranslationScope namespace={routeNamespaces['/admin/releases']}>
+                        <ReleasesAdmin />
                       </TranslationScope>
                     </RequireRole>
                   }

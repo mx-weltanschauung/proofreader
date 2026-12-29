@@ -1,3 +1,4 @@
+import type { AdminReleaseNote, ReleaseNoteInput } from './releases';
 import { isSharedDocumentPath } from '../utils/sharedDocumentPath';
 import type {
   CreatedDocumentLink,
@@ -229,6 +230,15 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+export const adminReleasesApi = {
+  list: (signal?: AbortSignal) =>
+    api.get<AdminReleaseNote[]>('/admin/releases', { signal, keepPageOn401: true }),
+  create: (input: ReleaseNoteInput & { commit_sha?: string }) =>
+    api.post<AdminReleaseNote>('/admin/releases', input, { keepPageOn401: true }),
+  update: (id: number, input: ReleaseNoteInput) =>
+    api.patch<AdminReleaseNote>(`/admin/releases/${id}`, input, { keepPageOn401: true }),
+};
 
 // Auth API
 export const authApi = {

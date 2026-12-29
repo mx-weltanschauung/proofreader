@@ -38,6 +38,7 @@ export const routeNamespaces = {
   '/admin/feedback': 'admin',
   '/admin/cache': 'admin',
   '/admin/settings': 'admin',
+  '/admin/releases': 'admin',
   '/admin/instructions': 'adminInstructions',
   '/admin/instructions/corpus-relations': 'adminInstructions',
   '/admin/stats': 'admin',

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { fetchReleases } from './releases';
 
 // Тот же источник, что у services/api, но без импорта оттуда: тесты страниц
 // подменяют api целиком, и сведения экземпляра не должны от этого ломаться.
@@ -58,6 +59,7 @@ interface SiteStore {
   site: SiteInfo;
   pages: Partial<Record<InstancePage, InstancePageState>>;
   portraits: ReadonlyMap<string, AuthorPortrait>;
+  releaseAvailability?: boolean | 'loading' | 'error';
 }
 
 const LOADING_PAGE: InstancePageState = { status: 'loading' };
@@ -184,9 +186,37 @@ export function useSite(): SiteInfo {
   return useSiteStore((s) => s.site);
 }
 
-export function useInstancePage(page: InstancePage): InstancePageState {
-  useEffect(() => loadInstancePage(page), [page]);
+export function useInstancePage(page: InstancePage, enabled = true): InstancePageState {
+  useEffect(() => {
+    if (enabled) loadInstancePage(page);
+  }, [enabled, page]);
   return useSiteStore((s) => s.pages[page] ?? LOADING_PAGE);
+}
+
+export function setReleaseAvailability(hasNotes: boolean): void {
+  useSiteStore.setState({ releaseAvailability: hasNotes });
+}
+
+export function useHasReleases(): boolean {
+  const availability = useSiteStore((s) => s.releaseAvailability);
+  const legacy = useInstancePage('releases', availability === false);
+  useEffect(() => {
+    if (useSiteStore.getState().releaseAvailability !== undefined) return;
+    useSiteStore.setState({ releaseAvailability: 'loading' });
+    void fetchReleases(1).then(
+      (notes) => {
+        if (useSiteStore.getState().releaseAvailability === 'loading') {
+          setReleaseAvailability(notes.length > 0);
+        }
+      },
+      () => {
+        if (useSiteStore.getState().releaseAvailability === 'loading') {
+          useSiteStore.setState({ releaseAvailability: 'error' });
+        }
+      },
+    );
+  }, []);
+  return availability === true || (availability === false && legacy.status === 'ready');
 }
 
 export function useLegal(): InstancePageState {
@@ -208,5 +238,10 @@ export function resetSiteForTests(): void {
   siteRequested = false;
   portraitsRequested = false;
   requestedPages.clear();
-  useSiteStore.setState({ site: DEFAULT_SITE, pages: {}, portraits: new Map() });
+  useSiteStore.setState({
+    site: DEFAULT_SITE,
+    pages: {},
+    portraits: new Map(),
+    releaseAvailability: undefined,
+  });
 }
