@@ -73,18 +73,20 @@ func (r *JournalRepository) GetByID(ctx context.Context, id int64) (*models.Jour
 	return scanJournal(r.pool.QueryRow(ctx, `SELECT `+journalColumns+` FROM journals WHERE id = $1`, id))
 }
 
-// List — журналы с числом и годами загруженных номеров, по заглавию.
-// includeClosed == false (читатель): закрытый журнал не попадает в список,
-// а номера закрытых работ не входят в счёт и годы.
-func (r *JournalRepository) List(ctx context.Context, includeClosed bool) ([]models.JournalSummary, error) {
-	rows, err := r.pool.Query(ctx, `
+const listJournalsQuery = `
 		SELECT j.id, j.slug, j.title, j.subtitle, j.description, j.closed, j.legacy_scan_review, j.created_at, j.updated_at,
 		       count(ji.id), min(ji.year), max(ji.year)
 		FROM journals j
 		LEFT JOIN journal_issues ji ON ji.journal_id = j.id
-		     AND ($1 OR work_closed_by(ji.work_id) = '')
+		     AND ($1 OR ji.work_id NOT IN (SELECT id FROM closed_works))
 		WHERE $1 OR NOT j.closed
-		GROUP BY j.id ORDER BY j.title, j.id`, includeClosed)
+		GROUP BY j.id ORDER BY j.title, j.id`
+
+// List — журналы с числом и годами загруженных номеров, по заглавию.
+// includeClosed == false (читатель): закрытый журнал не попадает в список,
+// а номера закрытых работ не входят в счёт и годы.
+func (r *JournalRepository) List(ctx context.Context, includeClosed bool) ([]models.JournalSummary, error) {
+	rows, err := r.pool.Query(ctx, listJournalsQuery, includeClosed)
 	if err != nil {
 		return nil, err
 	}

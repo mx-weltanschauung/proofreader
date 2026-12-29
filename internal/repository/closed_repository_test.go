@@ -605,20 +605,28 @@ func TestJournalClosedIssueLeavesCountsAndYears(t *testing.T) {
 	journals := NewJournalRepository(pool)
 	closed := NewClosedRepository(pool)
 	j := newJournal(t, journals, "cl-issue")
-	newIssue(t, journals, j, 1925, 1, 1)
-	_, w2 := newIssue(t, journals, j, 1926, 1, 1)
-	if _, err := closed.SetWorkClosed(ctx, w2.ID, true, models.ClosureActor{Name: "test"}, "test"); err != nil {
-		t.Fatal(err)
+	_, first := newIssue(t, journals, j, 1925, 1, 1)
+	_, middle := newIssue(t, journals, j, 1926, 1, 1)
+	_, last := newIssue(t, journals, j, 1927, 1, 1)
+	actor := models.ClosureActor{Name: "test"}
+	closeIssue := func(w *models.Work) {
+		t.Helper()
+		if _, err := closed.SetWorkClosed(ctx, w.ID, true, actor, "test"); err != nil {
+			t.Fatal(err)
+		}
 	}
+	closeIssue(first)
+	closeIssue(last)
 
 	d, err := journals.Detail(ctx, j.Slug, false)
-	if err != nil || issuesOf(d) != 1 || len(d.Years) != 1 || d.Years[0].Year != 1925 {
+	if err != nil || issuesOf(d) != 1 || len(d.Years) != 1 || d.Years[0].Year != 1926 {
 		t.Fatalf("Detail(false): %+v, %v", d, err)
 	}
-	if d, _ = journals.Detail(ctx, j.Slug, true); issuesOf(d) != 2 {
-		t.Fatalf("Detail(true): номеров %d, ждали 2", issuesOf(d))
+	if d, err = journals.Detail(ctx, j.Slug, true); err != nil || issuesOf(d) != 3 {
+		t.Fatalf("Detail(true): %+v, %v", d, err)
 	}
 	summary := func(include bool) models.JournalSummary {
+		t.Helper()
 		list, err := journals.List(ctx, include)
 		if err != nil {
 			t.Fatal(err)
@@ -631,10 +639,23 @@ func TestJournalClosedIssueLeavesCountsAndYears(t *testing.T) {
 		t.Fatalf("журнал %d не в списке (include=%v)", j.ID, include)
 		return models.JournalSummary{}
 	}
-	if s := summary(false); s.IssuesTotal != 1 || *s.YearFrom != 1925 || *s.YearTo != 1925 {
+	if s := summary(false); s.IssuesTotal != 1 || s.YearFrom == nil || *s.YearFrom != 1926 ||
+		s.YearTo == nil || *s.YearTo != 1926 {
 		t.Errorf("List(false): %+v", s)
 	}
-	if s := summary(true); s.IssuesTotal != 2 || *s.YearTo != 1926 {
+	closeIssue(middle)
+	if s := summary(false); s.IssuesTotal != 0 || s.YearFrom != nil || s.YearTo != nil {
+		t.Errorf("List(false), все номера закрыты: %+v", s)
+	}
+	if _, err := closed.SetJournalClosed(ctx, j.ID, true, actor, "test"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := journals.List(ctx, false)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("List(false), журнал закрыт: %+v, %v", list, err)
+	}
+	if s := summary(true); !s.Closed || s.IssuesTotal != 3 || s.YearFrom == nil || *s.YearFrom != 1925 ||
+		s.YearTo == nil || *s.YearTo != 1927 {
 		t.Errorf("List(true): %+v", s)
 	}
 }
