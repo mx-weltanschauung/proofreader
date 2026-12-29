@@ -148,6 +148,7 @@ impl<'a> Painter<'a> {
         if cid.is_empty() {
             return;
         }
+        self.fonts.mark_used(face, cid);
         let (r, g, b) = match sup {
             SupKind::None => (0.0, 0.0, 0.0),
             SupKind::Subscript => (0.588, 0.329, 0.125),

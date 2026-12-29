@@ -98,6 +98,6 @@ fn arabic_indic_digits_use_embedded_fallback() {
     value["pages"][0]["blocks"][0]["runs"][0]["text"] = json!("Цифры ٠١");
     let bytes = run(value).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
-    assert!(pdf.contains("/BaseFont /DejaVuSans"));
+    assert!(pdf.contains("+DejaVuSans"));
     assert_eq!(pdf.matches("/ToUnicode").count(), 5);
 }
