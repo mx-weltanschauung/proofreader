@@ -10,6 +10,7 @@ services:
       - default
       - pdf
   book-renderer:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: cmd/book-renderer/Dockerfile
