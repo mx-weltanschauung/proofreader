@@ -153,7 +153,9 @@ jobs:
         with:
           version: v1.64.8
           install-mode: goinstall
-          only-new-issues: true
+          # GitHub не отдаёт патчи длиннее 20 000 строк. Сравниваем с базой
+          # PR по локальной истории, которую checkout уже скачал.
+          args: --new-from-rev=${{ github.event.pull_request.base.sha }}
 
   frontend:
     runs-on: ubuntu-24.04
