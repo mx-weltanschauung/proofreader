@@ -181,11 +181,19 @@ func (r *ClosedRepository) SetJournalClosed(ctx context.Context, id int64, close
 		`SELECT work_id FROM journal_issues WHERE journal_id = $1 ORDER BY work_id`, id, closed, actor, reason)
 }
 
-// SetChapterClosed — то же для главы: возвращает работу главы (закрытость
-// потомков и полос выводится представлениями, других работ она не задевает).
+// chapterSubtreeWorkIDs includes the work of every descendant. Older chapter
+// records can have a parent in a different work.
+const chapterSubtreeWorkIDs = `WITH RECURSIVE subtree AS (
+	SELECT id, work_id FROM chapters WHERE id = $1
+	UNION
+	SELECT c.id, c.work_id FROM chapters c JOIN subtree s ON c.parent_id = s.id
+)
+SELECT DISTINCT work_id FROM subtree`
+
+// SetChapterClosed returns the works whose chapter visibility may have changed.
 func (r *ClosedRepository) SetChapterClosed(ctx context.Context, id int64, closed bool, actor models.ClosureActor, reason string) ([]int64, error) {
 	return r.set(ctx, ClosureChapter, `UPDATE chapters SET closed = $2 WHERE id = $1 RETURNING title`,
-		`SELECT work_id FROM chapters WHERE id = $1`, id, closed, actor, reason)
+		chapterSubtreeWorkIDs+` ORDER BY work_id`, id, closed, actor, reason)
 }
 
 func (r *ClosedRepository) SetWorkScansHidden(ctx context.Context, id int64, hidden bool, actor models.ClosureActor, reason string) ([]int64, error) {
@@ -215,10 +223,8 @@ func (r *ClosedRepository) setScope(ctx context.Context, kind, scope, update, af
 		}
 	}
 	if kind == ClosureChapter && scope == "full" {
-		if err := lockChapterWork(ctx, tx, id); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, ErrClosedTargetNotFound
-			}
+		if _, err := tx.Exec(ctx, `SELECT id FROM works WHERE id IN (`+chapterSubtreeWorkIDs+`)
+			ORDER BY id FOR NO KEY UPDATE`, id); err != nil {
 			return nil, err
 		}
 	}

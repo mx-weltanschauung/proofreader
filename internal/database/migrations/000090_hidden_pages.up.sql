@@ -237,10 +237,14 @@ DECLARE
     work bigint;
 BEGIN
     FOR work IN
-        SELECT DISTINCT current_chapter.work_id
-        FROM changed_chapters current_chapter JOIN former_chapters previous_chapter USING (id)
-        WHERE current_chapter.closed IS DISTINCT FROM previous_chapter.closed
-        ORDER BY current_chapter.work_id
+        WITH RECURSIVE subtree AS (
+            SELECT current_chapter.id, current_chapter.work_id
+            FROM changed_chapters current_chapter JOIN former_chapters previous_chapter USING (id)
+            WHERE current_chapter.closed IS DISTINCT FROM previous_chapter.closed
+            UNION
+            SELECT c.id, c.work_id FROM chapters c JOIN subtree s ON c.parent_id = s.id
+        )
+        SELECT DISTINCT work_id FROM subtree ORDER BY work_id
     LOOP
         PERFORM reconcile_page_visibility(work);
     END LOOP;

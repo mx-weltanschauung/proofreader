@@ -37,16 +37,25 @@ func pageReadSource(ctx context.Context) (from, hidden string) {
 	return "pages", "false"
 }
 
-func (r *PageRepository) PageNumbers(ctx context.Context, workID int64) ([]int, error) {
-	from, _ := pageReadSource(ctx)
-	if from != "pages" {
-		from = "page_keys"
+func pageAddressSource(ctx context.Context) string {
+	if ctx.Value(includeHiddenPagesKey{}) == true {
+		return "page_keys"
 	}
-	rows, err := r.pool.Query(ctx, `SELECT page_number FROM `+from+` WHERE work_id = $1 ORDER BY page_number`, workID)
+	return "pages"
+}
+
+func (r *PageRepository) PageNumbers(ctx context.Context, workID int64) ([]int, error) {
+	rows, err := r.pool.Query(ctx, `SELECT page_number FROM `+pageAddressSource(ctx)+` WHERE work_id = $1 ORDER BY page_number`, workID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int])
+}
+
+func (r *PageRepository) PageRangeSummary(ctx context.Context, workID int64, start, end int) (first *int, count int, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT min(page_number), count(*) FROM `+pageAddressSource(ctx)+`
+		WHERE work_id = $1 AND page_number BETWEEN $2 AND $3`, workID, start, end).Scan(&first, &count)
+	return first, count, err
 }
 
 func (r *PageRepository) PageAddressRange(ctx context.Context, workID int64) (start, end int, ok bool, err error) {

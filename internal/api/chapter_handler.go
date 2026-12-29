@@ -385,9 +385,15 @@ func (h *ChapterHandler) Get(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Chapter not found", http.StatusNotFound)
 		return
 	}
-	if err := h.attachVisiblePages(ctx, chapter.WorkID, []*models.Chapter{chapter}); err != nil {
-		http.Error(w, "Failed to retrieve chapter pages", http.StatusInternalServerError)
-		return
+	if view, ok := h.pageRepo.(*ViewPages); ok {
+		if pages, ok := view.pages.(*repository.PageRepository); ok {
+			chapter.FirstVisiblePage, chapter.VisiblePageCount, err = pages.PageRangeSummary(
+				view.repositoryContext(ctx), chapter.WorkID, chapter.StartPage, chapter.EndPage)
+			if err != nil {
+				http.Error(w, "Failed to retrieve chapter pages", http.StatusInternalServerError)
+				return
+			}
+		}
 	}
 	h.attachCredits(ctx, chapter.WorkID, []*models.Chapter{chapter})
 

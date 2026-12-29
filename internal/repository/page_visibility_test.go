@@ -91,6 +91,33 @@ func TestPageVisibilityPreservesAddressAndHistory(t *testing.T) {
 	}
 }
 
+func TestPageVisibilityFollowsCrossWorkChapterDescendants(t *testing.T) {
+	ctx := t.Context()
+	pool := testPool(t)
+	works := NewWorkRepository(pool)
+	chapters := NewChapterRepository(pool)
+	pages := NewPageRepository(pool)
+	closed := NewClosedRepository(pool)
+	ancestorWork := newVolume(t, works, "Первый том")
+	descendantWork := newVolume(t, works, "Второй том")
+	ancestor := newChapter(t, chapters, ancestorWork.ID, nil, "Глава", 1, 3, 1)
+	newChapter(t, chapters, descendantWork.ID, &ancestor.ID, "Подглава", 10, 12, 1)
+	page := &models.Page{WorkID: descendantWork.ID, PageNumber: 11, Status: models.PageStatusNotProofread}
+	if err := pages.Create(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	for _, hide := range []bool{true, false} {
+		affected, err := closed.SetChapterClosed(ctx, ancestor.ID, hide, models.ClosureActor{Name: "Тест"}, "проверка")
+		if err != nil || !slices.Equal(affected, []int64{ancestorWork.ID, descendantWork.ID}) {
+			t.Fatalf("hide=%t affected=%v: %v", hide, affected, err)
+		}
+		got, err := pages.GetByID(WithHiddenPages(ctx), page.ID)
+		if err != nil || got.Hidden != hide {
+			t.Fatalf("hide=%t page=%+v: %v", hide, got, err)
+		}
+	}
+}
+
 func TestPageVisibilitySerializesEditsAndRetries(t *testing.T) {
 	ctx := t.Context()
 	pool := testPool(t)
