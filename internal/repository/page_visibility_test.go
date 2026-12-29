@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -88,6 +89,31 @@ func TestPageVisibilityPreservesAddressAndHistory(t *testing.T) {
 		(SELECT count(*) FROM note_scan_sources WHERE work_id=$2 AND page_number=18)`, page.ID, work.ID).
 		Scan(&actions, &history, &scans); err != nil || actions+history+scans != 0 {
 		t.Fatalf("адрес=%d версии=%d сканы=%d после удаления: %v", actions, history, scans, err)
+	}
+}
+
+func TestPageVisibilitySearchShowsStaffSnippet(t *testing.T) {
+	ctx := t.Context()
+	pool := testPool(t)
+	work := newVolume(t, NewWorkRepository(pool), "Книга")
+	page := &models.Page{WorkID: work.ID, PageNumber: 12, ContentMarkdown: "Зазеркалье", Status: models.PageStatusNotProofread}
+	if err := NewPageRepository(pool).Create(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewClosedRepository(pool).SetPageClosed(ctx, work.ID, page.ID, true, models.ClosureActor{Name: "Тест"}, "проверка"); err != nil {
+		t.Fatal(err)
+	}
+	search := NewSearchRepository(pool)
+	query := models.SearchQuery{Text: "зазеркалье", WorkIDs: []int64{work.ID}}
+	visible, err := search.Search(ctx, query)
+	if err != nil || len(visible.Volumes) != 0 {
+		t.Fatalf("публичная выдача: %+v, %v", visible, err)
+	}
+	query.IncludeClosed = true
+	full, err := search.Search(ctx, query)
+	if err != nil || len(full.Volumes) != 1 || len(full.Volumes[0].Pages) != 1 ||
+		!strings.Contains(full.Volumes[0].Pages[0].Snippet, "Зазеркалье") {
+		t.Fatalf("выдача для сотрудника: %+v, %v", full, err)
 	}
 }
 

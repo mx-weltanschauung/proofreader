@@ -1324,7 +1324,7 @@ func TestConceptAddressIntoClosedPageHidden(t *testing.T) {
 	}
 }
 
-// pageOpenSQL (диапазоны int8multirange) обязан задавать то же множество
+// Фильтры работы и страницы в поиске должны задавать то же множество
 // закрытых полос, что представление closed_pages: вложенные главы под
 // закрытым родителем (в том числе потомок вне диапазона родителя),
 // перекрывающиеся и смыкающиеся диапазоны с общей граничной полосой,
@@ -1378,7 +1378,7 @@ func TestPageOpenSQLMatchesClosedPages(t *testing.T) {
 		return out
 	}
 	want := ids(`SELECT id FROM closed_pages`)
-	got := ids(`SELECT pg.id FROM all_pages pg WHERE NOT ` + pageOpenSQL)
+	got := ids(`SELECT pg.id FROM all_pages pg WHERE pg.hidden OR NOT ` + pageWorkOpenSQL)
 	if len(want) == 0 || len(got) != len(want) {
 		t.Fatalf("закрытых полос: фрагмент %d, closed_pages %d", len(got), len(want))
 	}

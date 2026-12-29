@@ -220,8 +220,16 @@ func closedProbeSQL(workID, lo, hi string) string {
 	      ELSE 'empty'::int8range END`
 }
 
-// Public search reads the visible page table.
-const pageOpenSQL = `(NOT pg.hidden AND pg.work_id NOT IN (SELECT id FROM closed_works))`
+const searchPageSource = "search_page_source"
+const pageWorkOpenSQL = `pg.work_id NOT IN (SELECT id FROM closed_works)`
+
+func pageSearchQuery(query string, includeClosed bool) string {
+	source := "pages"
+	if includeClosed {
+		source = "all_pages"
+	}
+	return strings.ReplaceAll(query, searchPageSource, source)
+}
 
 // Собрание строки, у которой работа есть всегда: главы, тома, полосы тома.
 const workEditionExpr = `coalesce(w.edition_id, p.edition_id)`
@@ -300,9 +308,9 @@ var searchVolumesQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq),
 	hits AS (
 	  SELECT pg.work_id, pg.page_number
-	  FROM all_pages pg CROSS JOIN q
+	  FROM ` + searchPageSource + ` pg CROSS JOIN q
 	  WHERE pg.search_vector @@ q.tsq
-	    AND ($4 OR ` + pageOpenSQL + `)
+	    AND ($4 OR ` + pageWorkOpenSQL + `)
 	),
 	flagged AS (
 	  SELECT h.work_id,
@@ -402,7 +410,7 @@ func (r *SearchRepository) Search(ctx context.Context, q models.SearchQuery) (*m
 		return nil, wrapSearchErr("failed to read concept hits", err)
 	}
 
-	rows, err = tx.Query(ctx, searchVolumesQuery, q.Text, idList(q.EditionIDs), idList(q.WorkIDs), q.IncludeClosed)
+	rows, err = tx.Query(ctx, pageSearchQuery(searchVolumesQuery, q.IncludeClosed), q.Text, idList(q.EditionIDs), idList(q.WorkIDs), q.IncludeClosed)
 	if err != nil {
 		return nil, wrapSearchErr("failed to search volumes", err)
 	}
@@ -492,11 +500,11 @@ const chapterCondition = `
 const searchPagesQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq)
 	SELECT ` + pageHitColumns + `
-	FROM all_pages pg
+	FROM ` + searchPageSource + ` pg
 	CROSS JOIN q
 	JOIN works w ON w.id = pg.work_id` + pageHitChapterJoin + `
 	WHERE pg.work_id = $2 AND pg.search_vector @@ q.tsq` + chapterCondition + `
-	  AND ($6 OR ` + pageOpenSQL + `)
+	  AND ($6 OR ` + pageWorkOpenSQL + `)
 	ORDER BY pg.page_number
 	LIMIT $4 OFFSET $5
 `
@@ -513,9 +521,9 @@ var searchVolumePagesQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq),
 	hits AS (
 	  SELECT pg.work_id, pg.page_number
-	  FROM all_pages pg CROSS JOIN q
+	  FROM ` + searchPageSource + ` pg CROSS JOIN q
 	  WHERE pg.search_vector @@ q.tsq
-	    AND ($5 OR ` + pageOpenSQL + `)
+	    AND ($5 OR ` + pageWorkOpenSQL + `)
 	),
 	volumes AS (
 	  SELECT DISTINCT h.work_id
@@ -538,7 +546,7 @@ var searchVolumePagesQuery = `
 	SELECT pg.work_id, ` + pageHitColumns + `
 	FROM top
 	CROSS JOIN q
-	JOIN pages pg ON pg.work_id = top.work_id AND pg.page_number = top.page_number
+	JOIN ` + searchPageSource + ` pg ON pg.work_id = top.work_id AND pg.page_number = top.page_number
 	JOIN works w ON w.id = pg.work_id` + pageHitChapterJoin + `
 	ORDER BY pg.work_id, pg.page_number
 `
@@ -576,9 +584,9 @@ const searchPagesFacetQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq),
 	hits AS (
 	  SELECT pg.page_number
-	  FROM all_pages pg CROSS JOIN q
+	  FROM ` + searchPageSource + ` pg CROSS JOIN q
 	  WHERE pg.work_id = $2 AND pg.search_vector @@ q.tsq
-	    AND ($4 OR ` + pageOpenSQL + `)
+	    AND ($4 OR ` + pageWorkOpenSQL + `)
 	)
 	SELECT ch.id, ch.title, count(*)::int AS hits, (count(*) OVER ())::int AS total
 	FROM hits h
@@ -595,9 +603,9 @@ const searchPagesFacetQuery = `
 
 const searchPagesCountQuery = `
 	WITH q AS (SELECT websearch_to_tsquery('ru', $1) AS tsq)
-	SELECT count(*)::int FROM all_pages pg CROSS JOIN q
+	SELECT count(*)::int FROM ` + searchPageSource + ` pg CROSS JOIN q
 	WHERE pg.work_id = $2 AND pg.search_vector @@ q.tsq` + chapterCondition + `
-	  AND ($4 OR ` + pageOpenSQL + `)
+	  AND ($4 OR ` + pageWorkOpenSQL + `)
 `
 
 // SearchPages — полосы одного тома в порядке чтения. Неизвестный том — пустой
@@ -621,10 +629,10 @@ func (r *SearchRepository) SearchPages(
 		return res, tx.Commit(ctx)
 	}
 
-	if err := tx.QueryRow(ctx, searchPagesCountQuery, q.Text, workID, idList(chapterIDs), q.IncludeClosed).Scan(&res.Total); err != nil {
+	if err := tx.QueryRow(ctx, pageSearchQuery(searchPagesCountQuery, q.IncludeClosed), q.Text, workID, idList(chapterIDs), q.IncludeClosed).Scan(&res.Total); err != nil {
 		return nil, wrapSearchErr("failed to count page hits", err)
 	}
-	rows, err := tx.Query(ctx, searchPagesQuery, q.Text, workID, idList(chapterIDs), limit, offset, q.IncludeClosed)
+	rows, err := tx.Query(ctx, pageSearchQuery(searchPagesQuery, q.IncludeClosed), q.Text, workID, idList(chapterIDs), limit, offset, q.IncludeClosed)
 	if err != nil {
 		return nil, wrapSearchErr("failed to search pages", err)
 	}
@@ -652,7 +660,7 @@ func (r *SearchRepository) SearchPages(
 	// (по-прежнему весь том, а не окно загруженных полос, как требует спека,
 	// раздел 5) — он лишь не повторяет один и тот же подсчёт впустую.
 	if offset == 0 {
-		frows, err := tx.Query(ctx, searchPagesFacetQuery, q.Text, workID, facetLimit, q.IncludeClosed)
+		frows, err := tx.Query(ctx, pageSearchQuery(searchPagesFacetQuery, q.IncludeClosed), q.Text, workID, facetLimit, q.IncludeClosed)
 		if err != nil {
 			return nil, wrapSearchErr("failed to build chapter facet", err)
 		}
@@ -683,7 +691,7 @@ func (r *SearchRepository) attachVolumePages(
 	if len(volumes) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, searchVolumePagesQuery, q.Text, idList(q.EditionIDs), idList(q.WorkIDs), volumePagesPreview, q.IncludeClosed)
+	rows, err := tx.Query(ctx, pageSearchQuery(searchVolumePagesQuery, q.IncludeClosed), q.Text, idList(q.EditionIDs), idList(q.WorkIDs), volumePagesPreview, q.IncludeClosed)
 	if err != nil {
 		return wrapSearchErr("failed to search volume pages", err)
 	}
