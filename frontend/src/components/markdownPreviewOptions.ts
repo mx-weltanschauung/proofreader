@@ -47,6 +47,23 @@ export const sanitizedMarkdownPreviewOptions: MarkdownPreviewOptions = {
   ],
 };
 
+type MarkdownNode = { type: string; children?: MarkdownNode[] };
+
+function remarkRemoveHtml() {
+  function removeHtml(node: MarkdownNode) {
+    if (node.children) {
+      node.children = node.children.filter((child) => child.type !== 'html');
+      node.children.forEach(removeHtml);
+    }
+  }
+  return removeHtml;
+}
+
+export const markdownOnlyPreviewOptions: MarkdownPreviewOptions = {
+  ...sanitizedMarkdownPreviewOptions,
+  remarkPlugins: [remarkRemoveHtml, remarkMath],
+};
+
 function remarkDocumentCutSlots() {
   return (tree: MarkdownRoot) => {
     tree.children = tree.children.map((node) =>

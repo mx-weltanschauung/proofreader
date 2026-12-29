@@ -25,6 +25,12 @@ export function useHashAnchor(contentKey: unknown, skip = false): void {
     // Хэш может указывать на полосу, которой в этой главе нет: ссылка собрана
     // руками или диапазон главы с тех пор изменился. Молчание уместнее ошибки,
     // поэтому неудача якоря здесь и остаётся неудачей.
-    jumpToAnchor(hash.slice(1));
+    const anchor = hash.slice(1);
+    if (jumpToAnchor(anchor) || !anchor.includes('%')) return;
+    try {
+      jumpToAnchor(decodeURIComponent(anchor));
+    } catch {
+      // Некорректно закодированный якорь из внешней ссылки.
+    }
   }, [hash, contentKey, skip]);
 }

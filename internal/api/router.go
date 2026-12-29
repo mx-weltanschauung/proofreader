@@ -70,6 +70,7 @@ type Router struct {
 	cacheHandler          *CacheHandler
 	readerAdminHandler    *ReaderAdminHandler
 	settingsHandler       *SettingsHandler
+	releaseNoteHandler    *ReleaseNoteHandler
 	authService           *auth.Service
 	// siteHandler — имя и контакты экземпляра (/api/site); nil — умолчание.
 	siteHandler *SiteHandler
@@ -462,6 +463,7 @@ func (rt *Router) Setup() *mux.Router {
 	// Вся читальня одним архивом (scripts/static-publish.sh): сведения для
 	// справки и переход на файл в бакете. Публичны, как всё чтение.
 	public.HandleFunc("/site", rt.siteHandler.Get).Methods("GET")
+	public.HandleFunc("/releases", rt.releaseNoteHandler.Public).Methods("GET")
 	public.HandleFunc("/site/help-requests", rt.helpHandler.Status).Methods("GET")
 	public.HandleFunc("/static-archive", rt.staticArchiveHandler.Get).Methods("GET")
 	public.HandleFunc("/static-archive/download", rt.staticArchiveHandler.Download).Methods("GET")
@@ -948,6 +950,9 @@ func (rt *Router) Setup() *mux.Router {
 	admin.HandleFunc("/readers/{id}/impersonate", rt.authHandler.Impersonate).Methods("POST")
 
 	admin.HandleFunc("/users", rt.userHandler.List).Methods("GET")
+	admin.HandleFunc("/admin/releases", rt.releaseNoteHandler.AdminList).Methods("GET")
+	admin.HandleFunc("/admin/releases", rt.releaseNoteHandler.Create).Methods("POST")
+	admin.HandleFunc("/admin/releases/{id}", rt.releaseNoteHandler.Patch).Methods("PATCH")
 	admin.HandleFunc("/admin/settings", rt.settingsHandler.Get).Methods("GET")
 	admin.HandleFunc("/admin/settings", rt.settingsHandler.Patch).Methods("PATCH")
 	admin.HandleFunc("/admin/settings/help-requests", rt.settingsHandler.PatchHelpRequests).Methods("PATCH")

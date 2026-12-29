@@ -1,0 +1,75 @@
+.releases-admin {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.releases-admin-list {
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.releases-admin-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-header-border);
+}
+
+.releases-admin-list li button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.releases-admin-list code {
+  overflow-wrap: anywhere;
+}
+
+.releases-admin form {
+  margin-top: 1.5rem;
+}
+
+.releases-admin fieldset {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.releases-admin fieldset > label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.releases-admin fieldset > label input {
+  max-width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+}
+
+.releases-admin input[type='date'] {
+  justify-self: start;
+}
+
+.releases-admin fieldset > button {
+  justify-self: start;
+}
+
+.releases-admin-text > div:first-child {
+  margin-bottom: 0.25rem;
+}
