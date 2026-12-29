@@ -249,70 +249,12 @@ func (r *EditionRepository) ListWorks(ctx context.Context, editionID int64) ([]*
 	return works, nil
 }
 
-// workSummariesQueryTemplate — тело запроса сводок с пятью дырами: %[1]s —
-// условие отбора томов, %[2]s — приставка к ORDER BY, %[3]s — ингредиенты
-// слага и признак условной нумерации (см. workSummariesSlugColumns ниже),
-// %[4]s — причина закрытости (closedByCaseW), %[5]s — её соединения
-// (closedByJoinsW, closed_repository.go). Тяжёлые CTE (page_stats
-// по всем страницам, works_only по всем главам) не зависят от собрания и
-// считаются по всему корпусу в обоих вариантах; фильтр стоит только в финальном
-// SELECT. Отсюда и смысл общего варианта: запрос по всем собраниям обходится
-// ровно во столько же, во сколько по одному (замер на живом корпусе — 35 мс
-// против 38 мс), а вызовов вместо четырёх один. Держать это одним шаблоном, а
-// не двумя копиями, обязательно: шестьдесят строк CTE, разъехавшиеся между
-// главной и страницей собрания, дали бы разные цифры в двух местах читальни.
+// workSummariesQueryTemplate обслуживает полку и страницу собрания.
+// %[1]s задаёт фильтр томов, %[2]s — порядок собраний, %[3]s — поля слага
+// и условную нумерацию, %[4]s и %[5]s — признаки закрытости и их соединения.
+// Счётчики обновляются при записи. Индекс chapters_shelf_top_idx даёт до
+// четырёх заглавий на том, а знаменатель берётся из сводки всех работ тома.
 const workSummariesQueryTemplate = `
-	WITH page_stats AS (
-	    SELECT work_id,
-	           SUM(cnt)::int AS pages_total,
-	           jsonb_object_agg(status, cnt) AS by_status
-	    FROM (SELECT work_id, status, COUNT(*) AS cnt FROM pages GROUP BY work_id, status) s
-	    GROUP BY work_id
-	),
-	top_level AS (
-	    SELECT work_id, title, (end_page - start_page + 1) AS pages, is_apparatus
-	    FROM chapters
-	    WHERE parent_id IS NULL
-	),
-	chapter_stats AS (
-	    SELECT work_id, COUNT(*)::int AS chapters_total
-	    FROM top_level GROUP BY work_id
-	),
-	-- Аппарат тома: примечания, указатели, списки, даты жизни, приложения.
-	-- Он крупнее любой настоящей работы — в 45 томах Ленина «Примечания» и два
-	-- указателя стоят главами верхнего уровня, — и работой не является. Ни в
-	-- подпись корешка, ни в знаменатель доли он входить не должен: пока он был
-	-- в знаменателе, доля всякой настоящей работы оказывалась занижена.
-	--
-	-- Здесь стоял предикат по заголовку — сперва регексп, потом LIKE по
-	-- префиксам (87.6 мс против 8.7 мс: это было главным слагаемым запроса).
-	-- Теперь ответ хранится в chapters.is_apparatus: заголовок классифицируется
-	-- один раз, при создании главы (models.IsApparatusTitle), а спорный случай
-	-- человек правит руками — границы тут тонкие, «Указатель имен» аппарат, а
-	-- «Указания читателю» нет.
-	works_only AS (
-	    SELECT work_id, title, pages FROM top_level WHERE NOT is_apparatus
-	),
-	works_volume AS (
-	    SELECT work_id, SUM(pages)::int AS total FROM works_only GROUP BY work_id
-	),
-	ranked AS (
-	    SELECT work_id, title, pages,
-	           row_number() OVER (PARTITION BY work_id ORDER BY pages DESC, title) AS rn
-	    FROM works_only
-	),
-	top_works AS (
-	    SELECT r.work_id,
-	           jsonb_agg(jsonb_build_object(
-	               'title', r.title,
-	               'pages', r.pages,
-	               'share', r.pages::float8 / wv.total
-	           ) ORDER BY r.rn) AS items
-	    FROM ranked r
-	    JOIN works_volume wv ON wv.work_id = r.work_id AND wv.total > 0
-	    WHERE r.rn <= 4
-	    GROUP BY r.work_id
-	)
 	-- A shelf summary never needs the storage key. The work detail endpoint
 	-- decides whether the requester may receive it.
 	SELECT w.id, w.title, w.author, w.publication_date, w.language, w.country,
@@ -325,11 +267,24 @@ const workSummariesQueryTemplate = `
 	       COALESCE(ps.pages_total, 0),
 	       COALESCE(ps.by_status, '{}'::jsonb),
 	       COALESCE(cs.chapters_total, 0),
-	       COALESCE(tw.items, '[]'::jsonb)
+	       COALESCE(top.items, '[]'::jsonb)
 	FROM works w
-	LEFT JOIN page_stats ps ON ps.work_id = w.id
-	LEFT JOIN chapter_stats cs ON cs.work_id = w.id
-	LEFT JOIN top_works tw ON tw.work_id = w.id%[5]s
+	LEFT JOIN LATERAL (
+	    SELECT SUM(cnt)::int AS pages_total, jsonb_object_agg(status, cnt) AS by_status
+	    FROM work_page_status_counts WHERE work_id = w.id AND cnt > 0
+	) ps ON true
+	LEFT JOIN work_chapter_stats cs ON cs.work_id = w.id
+	LEFT JOIN LATERAL (
+	    SELECT jsonb_agg(jsonb_build_object(
+	        'title', c.title, 'pages', c.pages, 'share', c.pages::float8 / cs.body_pages
+	    ) ORDER BY c.pages DESC, c.title) AS items
+	    FROM (
+	        SELECT title, end_page - start_page + 1 AS pages
+	        FROM chapters
+	        WHERE work_id = w.id AND parent_id IS NULL AND NOT is_apparatus AND cs.body_pages > 0
+	        ORDER BY pages DESC, title LIMIT 4
+	    ) c
+	) top ON true%[5]s
 	WHERE %[1]s
 	-- (w.role <> 'edition_front_matter') — false у предваряющих работ, true у
 	-- томов; false < true, поэтому предисловия сортируются первыми без CASE.
@@ -370,7 +325,7 @@ var (
 
 // ListWorkSummaries retrieves the edition's volumes with the aggregates the
 // shelf needs: page counts by status, top-level chapter count, and the
-// largest top-level chapter.
+// four largest top-level chapters excluding editorial material.
 func (r *EditionRepository) ListWorkSummaries(
 	ctx context.Context, editionID int64,
 ) ([]*models.VolumeSummary, error) {
@@ -378,9 +333,7 @@ func (r *EditionRepository) ListWorkSummaries(
 }
 
 // ListAllWorkSummaries returns the same summaries for every edition at once,
-// ordered by edition and then in edition order. The home page needs the whole
-// set and would otherwise ask per edition — four round trips for a query whose
-// cost does not depend on the filter.
+// ordered by edition and then in edition order.
 func (r *EditionRepository) ListAllWorkSummaries(
 	ctx context.Context,
 ) ([]*models.VolumeSummary, error) {
