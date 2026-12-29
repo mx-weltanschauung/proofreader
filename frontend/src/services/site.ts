@@ -276,9 +276,13 @@ function loadAuthorProfiles(): void {
     });
 }
 
-export function useAuthorProfile(slug: string): AuthorProfileData | undefined {
+export function useAuthorProfiles(): ReadonlyMap<string, AuthorProfileData> {
   useEffect(loadAuthorProfiles, []);
-  return useSiteStore((s) => s.profiles.get(slug));
+  return useSiteStore((s) => s.profiles);
+}
+
+export function useAuthorProfile(slug: string): AuthorProfileData | undefined {
+  return useAuthorProfiles().get(slug);
 }
 
 export function useSite(): SiteInfo {

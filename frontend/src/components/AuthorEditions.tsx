@@ -1,15 +1,14 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useEditionVolumes } from '../hooks/useEditionVolumes';
 import type { AuthorEditionProfile } from '../services/site';
 import type { AuthorEdition } from '../types';
-import { editionPath, workPath } from '../utils/paths';
-import { shownVolumeNumber } from '../utils/shownVolume';
-import { authorVolumeName, volumeLabel } from '../utils/volumeLabel';
+import { editionPath } from '../utils/paths';
 import { AuthorListingStatus } from './AuthorFilters';
+import { VolumeContents } from './VolumeContents';
 
-function VolumeContents({
+function AuthorEditionVolumes({
   editionId,
   profile,
 }: {
@@ -28,37 +27,7 @@ function VolumeContents({
       />
     );
   }
-  const rows = Math.ceil(volumes.length / 2);
-  return (
-    <ul className="author-volumes" style={{ '--volume-rows': rows } as CSSProperties}>
-      {volumes.map((volume, index) => {
-        const numbered = shownVolumeNumber(volume) !== undefined;
-        const name = authorVolumeName(volume, t);
-        const label =
-          numbered &&
-          ((volume.slug && profile?.volumes.get(volume.slug)) || volumeLabel(volume, t));
-        return (
-          <li
-            key={volume.id}
-            className={index === rows ? 'author-volume-second-column' : undefined}
-          >
-            <Link
-              className={label ? 'author-volume author-volume-numbered' : 'author-volume'}
-              to={workPath(volume)}
-            >
-              <span className={numbered ? 'author-volume-number' : undefined}>{name}</span>
-              {label && (
-                <>
-                  {' '}
-                  <span>{label}</span>
-                </>
-              )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  return <VolumeContents volumes={volumes} labels={profile?.volumes} />;
 }
 
 export function AuthorEditions({
@@ -101,7 +70,7 @@ export function AuthorEditions({
                 )}
               </div>
             </div>
-            {open && <VolumeContents editionId={edition.id} profile={profile} />}
+            {open && <AuthorEditionVolumes editionId={edition.id} profile={profile} />}
             {worksLink && (
               <Link className="author-edition-works" to={worksLink(edition.id)}>
                 {t('author.worksInEdition')}

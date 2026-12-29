@@ -1,9 +1,3 @@
-.edition-list-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-}
-
 /* Скопировано из EditionForm.css — обе страницы собраний делят «назад». */
 .back-link {
   display: inline-block;
@@ -60,8 +54,7 @@
   margin: 1.25rem 0 1rem;
 }
 
-/* Пара кнопок как одна вещь: общая рамка держит их вместе даже когда обе
-   выключены. */
+/* Общая рамка объединяет переключатель вида. */
 .edition-view-switch {
   display: inline-flex;
 }
@@ -78,6 +71,9 @@
 .edition-view-switch .btn:last-child {
   border-start-end-radius: 5px;
   border-end-end-radius: 5px;
+}
+
+.edition-view-switch .btn + .btn {
   margin-inline-start: -1px;
 }
 
@@ -96,4 +92,10 @@
 .edition-search {
   margin: 1rem 0 1.5rem;
   max-width: 560px;
+}
+
+@media (max-width: 365px) {
+  .edition-view-switch .btn {
+    padding-inline: 0.6rem;
+  }
 }

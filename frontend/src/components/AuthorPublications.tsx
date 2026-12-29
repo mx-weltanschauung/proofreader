@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEditionVolumes } from '../hooks/useEditionVolumes';
-import { authorVolumeName } from '../utils/volumeLabel';
+import { volumeContentsName } from '../utils/volumeLabel';
 import { useAuthorListing } from '../hooks/useAuthorListing';
 import { authorBibliographyApi } from '../services/authorBibliography';
 import type { AuthorEdition } from '../types';
@@ -90,7 +90,7 @@ export function AuthorPublications({
               )}
               {volumes?.map((volume) => (
                 <option key={volume.id} value={volume.id}>
-                  {authorVolumeName(volume, t)}
+                  {volumeContentsName(volume, t)}
                 </option>
               ))}
             </select>

@@ -19,8 +19,7 @@ import { AuthorEvents } from '../components/AuthorEvents';
 import { AuthorEditions } from '../components/AuthorEditions';
 import { AuthorHeader } from '../components/AuthorHeader';
 import { authorBibliographyApi } from '../services/authorBibliography';
-import '@fontsource/fira-sans/cyrillic-500.css';
-import '@fontsource/fira-sans/latin-500.css';
+import './CatalogDetail.css';
 import './AuthorDetail.css';
 
 const tabs = ['works', 'editions', 'publications', 'events', 'journals'] as const;
@@ -186,7 +185,7 @@ function AuthorProfile({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="author-page">
+    <div className="author-page catalog-detail">
       <AuthorHeader
         key={reloadKey}
         person={detail.person}

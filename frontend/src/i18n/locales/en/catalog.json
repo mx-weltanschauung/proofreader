@@ -88,6 +88,7 @@
   "edition.scansFailed": "Could not change access to scans",
   "edition.search": "Search this collected edition",
   "edition.view": "Volume list layout",
+  "edition.contents": "Contents",
   "edition.spines": "Book spines",
   "edition.list": "List",
   "edition.edit": "Edit",

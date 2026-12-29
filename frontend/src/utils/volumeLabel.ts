@@ -266,6 +266,6 @@ export function volumeName(volume: VolumeSummary, t?: TFunction): string {
 }
 
 /** В оглавлении и фильтре книги без печатного номера называются по заглавию. */
-export function authorVolumeName(volume: VolumeSummary, t: TFunction): string {
+export function volumeContentsName(volume: VolumeSummary, t: TFunction): string {
   return shownVolumeNumber(volume) === undefined ? volume.title : volumeName(volume, t);
 }
