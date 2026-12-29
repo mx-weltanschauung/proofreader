@@ -36,7 +36,7 @@
     "date-fns": "^3.0.6",
     "diff": "^8.0.4",
     "i18next": "^27.2.16",
-    "katex": "0.16.27",
+    "katex": "0.19.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hook-form": "^7.49.2",
@@ -86,5 +86,8 @@
     "{eslint.config.js,vite.config.ts,vitest.config.ts}": [
       "eslint --max-warnings 0"
     ]
+  },
+  "overrides": {
+    "katex": "$katex"
   }
 }

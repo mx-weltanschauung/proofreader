@@ -47,29 +47,14 @@ import type { Options as Schema } from 'rehype-sanitize';
  * полотном во весь экран, внутри origin читальни и без единой строки
  * скрипта: подмена интерфейса против того, кто разбирает его же правку.
  *
- * Список СНЯТ ЗАМЕРОМ (`npm run measure:katex-styles`), а не собран по
- * памяти, и объединяет два источника:
+ * Список объединяет классы, которые KaTeX 0.19 выводит на наборе формул
+ * `src/test/katexSampleFormulas.ts`, и селекторы из `katex.min.css`.
+ * CSS покрывает семейства, которые встречаются за пределами набора, в том
+ * числе размеры разделителей и классы коммутативных диаграмм.
  *
- *  1. что KaTeX реально выдаёт на наборе формул `src/test/katexSampleFormulas.ts`
- *     (87 разных классов, все — на `span`, других тегов с `className` в
- *     выводе нет);
- *  2. что стилизует сам `katex.min.css` (140 классов) — там перечислены
- *     семейства, до которых набор формул не добрался: `size5`…`size11`,
- *     `reset-size1`…`reset-size11`, `delim-size1/4`, `cd-*` у
- *     коммутативных диаграмм, `sout`, `angl`, `tag`, `eqn-num`.
- *
- * Первый источник говорит, что KaTeX ставит на практике; второй — каков его
- * словарь вообще. Только первого мало: формула вне набора теряла бы класс и
- * ехала бы молча.
- *
- * Проверено, что список не открывает дверь обратно: из 150 имён с классами
- * CSS читальни (600 имён в 67 файлах) пересекается ровно одно — `overlay`,
- * и то лишь в составном селекторе `.chapter-tree-node.overlay`, который на
- * голом `class="overlay"` не срабатывает.
- *
- * Пересобрать после обновления katex/rehype-katex: `npm run measure:katex-styles`,
- * раздел «объединение обоих замеров». Сторож — `markdownSanitizeSchema.test.ts`:
- * ни один класс, который KaTeX выдаёт на наборе формул, не должен теряться.
+ * После обновления KaTeX запусти `npm run measure:katex-styles` и сверь
+ * раздел «объединение обоих замеров» с CSS читальни. Тест в
+ * `markdownSanitizeSchema.test.ts` проверяет классы из вывода формул.
  *
  * Список лежит в этом же файле, а не рядом отдельным модулем, нарочно:
  * `scripts/measure-katex-styles.mjs` импортирует схему прямо через
@@ -77,7 +62,6 @@ import type { Options as Schema } from 'rehype-sanitize';
  * относительный `./katexClassNames` ломает замер, которым список и снят.
  */
 export const KATEX_CLASS_NAMES: readonly string[] = [
-  'accent',
   'accent-body',
   'accent-full',
   'accentunder',
@@ -85,7 +69,6 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'angl',
   'anglpad',
   'arraycolsep',
-  'base',
   'boldsymbol',
   'boxpad',
   'brace-center',
@@ -109,22 +92,37 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'eqn-num',
   'fbox',
   'fcolorbox',
-  'fix',
   'fleqn',
   'fontsize-ensurer',
   'frac-line',
   'halfarrow-left',
   'halfarrow-right',
-  'hbox',
-  'hdashline',
   'hide-tail',
-  'hline',
-  'inner',
   'katex',
+  'katex-accent',
+  'katex-base',
   'katex-display',
   'katex-error',
+  'katex-fix',
+  'katex-hdashline',
+  'katex-hline',
   'katex-html',
+  'katex-inner',
   'katex-mathml',
+  'katex-newline',
+  'katex-overlay',
+  'katex-overline',
+  'katex-root',
+  'katex-rule',
+  'katex-sizing',
+  'katex-smash',
+  'katex-sout',
+  'katex-stretchy',
+  'katex-strut',
+  'katex-tag',
+  'katex-thinbox',
+  'katex-underline',
+  'katex-vbox',
   'katex-version',
   'large-op',
   'leqno',
@@ -162,14 +160,13 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'mtr-glue',
   'mult',
   'munder',
-  'newline',
+  'nobreak',
   'nulldelimiter',
   'op-limits',
   'op-symbol',
-  'overlay',
-  'overline',
   'overline-line',
   'pstrut',
+  'reflectbox',
   'reset-size1',
   'reset-size10',
   'reset-size11',
@@ -182,8 +179,6 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'reset-size8',
   'reset-size9',
   'rlap',
-  'root',
-  'rule',
   'size1',
   'size10',
   'size11',
@@ -195,14 +190,9 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'size7',
   'size8',
   'size9',
-  'sizing',
   'small-op',
-  'sout',
   'sqrt',
-  'stretchy',
-  'strut',
   'svg-align',
-  'tag',
   'text',
   'textbb',
   'textbf',
@@ -215,10 +205,7 @@ export const KATEX_CLASS_NAMES: readonly string[] = [
   'textscr',
   'textsf',
   'texttt',
-  'thinbox',
-  'underline',
   'underline-line',
-  'vbox',
   'vertical-separator',
   'vlist',
   'vlist-r',

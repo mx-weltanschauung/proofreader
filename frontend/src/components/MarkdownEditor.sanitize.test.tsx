@@ -256,10 +256,10 @@ describe('MarkdownEditor — безопасный режим предпросм�
     });
     const katexNode = container.querySelector('.katex') as HTMLElement;
 
-    // .strut — первый узел katex-html, у него всегда инлайновый style с
+    // .katex-strut — первый узел katex-html, у него всегда инлайновый style с
     // height/vertical-align. Если бы фильтр url() задел style без url(),
     // этот style пропал бы вместе с версткой формулы.
-    const strut = katexNode.querySelector('.strut');
+    const strut = katexNode.querySelector('.katex-strut');
     expect(strut).not.toBeNull();
     expect(strut?.getAttribute('style')).toMatch(/height/);
 
