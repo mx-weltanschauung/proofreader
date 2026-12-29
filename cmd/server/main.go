@@ -170,16 +170,19 @@ func main() {
 
 	// Обработчики и маршруты — api.NewServer: та же сборка идёт в сквозной
 	// сторож закрытых работ (internal/repository/closed_sweep_test.go).
+	pdfCtx, stopPDF := context.WithCancel(context.Background())
+	defer stopPDF()
 	r := api.NewServer(api.ServerDeps{
-		Config:    cfg,
-		Pool:      db.Pool,
-		Commit:    Commit,
-		Build:     build,
-		PageCache: pageCache,
-		Scans:     scans,
-		Audio:     audioStore,
-		Stats:     statsRecorder,
-		Metrics:   appMetrics,
+		PDFContext: pdfCtx,
+		Config:     cfg,
+		Pool:       db.Pool,
+		Commit:     Commit,
+		Build:      build,
+		PageCache:  pageCache,
+		Scans:      scans,
+		Audio:      audioStore,
+		Stats:      statsRecorder,
+		Metrics:    appMetrics,
 	})
 
 	// Seed admin user if not exists
@@ -225,6 +228,7 @@ func main() {
 	<-quit
 
 	log.Println("Server is shutting down...")
+	stopPDF()
 
 	// Graceful shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

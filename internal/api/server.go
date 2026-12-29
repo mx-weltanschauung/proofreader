@@ -30,7 +30,9 @@ import (
 // слив посещаемости, слушатель метрик).
 type ServerDeps struct {
 	Config *config.Config
-	Pool   *pgxpool.Pool
+	// PDFContext отменяется при остановке API.
+	PDFContext context.Context
+	Pool       *pgxpool.Pool
 	// Commit — метка линковщика для /api/version; Build — отметка сборки,
 	// общая у файлового кэша глав и ETag краулера (pagecache.ResolveCommit).
 	Commit, Build string
@@ -151,6 +153,14 @@ func NewServer(d ServerDeps) *mux.Router {
 		markdownRenderer, cfg.Server.PublicBaseURL,
 	)
 	pdf := newPDFRenderer(cfg.Server.PDFRendererURL)
+	if pdf != nil {
+		pdf.cacheMax = cfg.Server.PDFCacheMaxBytes
+		pdf.files.dir = cfg.Server.PDFTempDir
+		if d.PDFContext != nil {
+			pdf.ctx = d.PDFContext
+			context.AfterFunc(pdf.ctx, pdf.stop)
+		}
+	}
 	downloadHandler := NewDownloadHandler(downloadSource).WithOpen(openDownload).WithClosed(closedRepo).
 		WithProofreadingNotes(marginNotes).
 		WithAudio(NewAudioPlaylist(audioRepo, audioRecordingRepo, workRepo, viewChapters, cfg.Server.PublicBaseURL).WithClosedSpans(closedRepo))

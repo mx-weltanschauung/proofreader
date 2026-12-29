@@ -184,9 +184,6 @@ func TestPDFRendererCancelsAndRecovers(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("генератор не получил запрос")
 	}
-	if rec := downloadRequest(h.Work, path, vars); rec.Code != 503 || count.Load() != 1 {
-		t.Fatalf("перегрузка: %d, POST %d", rec.Code, count.Load())
-	}
 	cancel()
 	select {
 	case <-cancelled:
@@ -219,8 +216,8 @@ func TestPDFRendererAbortsTruncatedResponse(t *testing.T) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 || err != io.ErrUnexpectedEOF ||
-		string(data) != samplePDF+strings.Repeat("x", 8192) {
+	if resp.StatusCode != 502 || err != nil || bytes.Contains(data, []byte("%PDF-")) ||
+		resp.Header.Get("ETag") != "" || resp.Header.Get("Content-Disposition") != "" {
 		t.Fatalf("обрыв: статус %d, %d байт, %v", resp.StatusCode, len(data), err)
 	}
 }

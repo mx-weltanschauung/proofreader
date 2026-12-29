@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -9,8 +8,10 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
-	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"proofreader/pkg/book"
@@ -22,33 +23,6 @@ const (
 	pdfReadyTimeout = 120 * time.Second
 )
 
-type pdfRenderer struct {
-	client   *http.Client
-	endpoint string
-	slots    chan struct{}
-	timeout  time.Duration
-}
-
-func newPDFRenderer(base string) *pdfRenderer {
-	if base == "" {
-		return nil
-	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	transport.DisableCompression = true
-	return &pdfRenderer{
-		client: &http.Client{
-			Transport: transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
-		endpoint: strings.TrimRight(base, "/") + "/v1/render/pdf",
-		slots:    make(chan struct{}, 1),
-		timeout:  pdfReadyTimeout,
-	}
-}
-
 type pdfRequestBuffer struct{ body bytes.Buffer }
 
 func (b *pdfRequestBuffer) Write(p []byte) (int, error) {
@@ -58,98 +32,216 @@ func (b *pdfRequestBuffer) Write(p []byte) (int, error) {
 	return b.body.Write(p)
 }
 
-func (p *pdfRenderer) download(w http.ResponseWriter, r *http.Request, asciiBase string, b *book.Book) {
-	ctx, cancel := context.WithCancelCause(r.Context())
-	defer cancel(nil)
-	timer := time.AfterFunc(p.timeout, func() { cancel(context.DeadlineExceeded) })
-	defer timer.Stop()
-	fail := func(status int, reason string) {
-		w.Header().Del("ETag")
-		if r.Context().Err() != nil {
-			return
-		}
-		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-			status = http.StatusGatewayTimeout
-		}
-		log.Printf("выгрузка PDF: status=%d stage=%s", status, reason)
-		w.Header().Del("Content-Disposition")
-		w.Header().Del("Content-Length")
-		switch status {
-		case http.StatusServiceUnavailable:
-			http.Error(w, "Генератор PDF занят. Попробуйте позже.", status)
-		case http.StatusGatewayTimeout:
-			http.Error(w, "Генератор PDF не успел подготовить файл.", status)
-		default:
-			http.Error(w, "Не удалось подготовить PDF.", status)
-		}
+const (
+	pdfDiskMaxBytes = 192 << 20
+	pdfDiskMaxFiles = 32
+)
+
+type pdfFiles struct {
+	mu    sync.Mutex
+	dir   string
+	bytes int64
+	count int
+}
+
+type pdfFile struct {
+	*os.File
+	size    int64
+	refs    atomic.Int32
+	release func()
+}
+
+func (d *pdfFiles) open(size int64) (*pdfFile, error) {
+	d.mu.Lock()
+	if d.count >= pdfDiskMaxFiles || size > pdfDiskMaxBytes-d.bytes {
+		d.mu.Unlock()
+		return nil, errPDFStorage
+	}
+	d.bytes += size
+	d.count++
+	log.Printf("pdf event=reserve file_bytes=%d files=%d", d.bytes, d.count)
+	d.mu.Unlock()
+	release := func() {
+		d.mu.Lock()
+		d.bytes -= size
+		d.count--
+		log.Printf("pdf event=release file_bytes=%d files=%d", d.bytes, d.count)
+		d.mu.Unlock()
 	}
 
-	select {
-	case p.slots <- struct{}{}:
-		defer func() { <-p.slots }()
-	default:
-		fail(http.StatusServiceUnavailable, "admit")
-		return
+	file, err := os.CreateTemp(d.dir, "proofreader-pdf-*")
+	if err != nil {
+		release()
+		return nil, err
 	}
+	// The API runs on Linux. Unlink before writing any document data so even
+	// a killed process leaves no PDF to clean up.
+	if err := os.Remove(file.Name()); err != nil {
+		_ = file.Close()
+		release()
+		return nil, err
+	}
+	result := &pdfFile{File: file, size: size, release: release}
+	result.retain()
+	return result, nil
+}
+
+var errPDFStorage = errors.New("pdf file budget exhausted")
+
+func (f *pdfFile) retain() { f.refs.Add(1) }
+
+func (f *pdfFile) drop() {
+	if f.refs.Add(-1) == 0 {
+		_ = f.Close()
+		f.release()
+	}
+}
+
+type pdfFailure struct {
+	status int
+	stage  string
+}
+
+func (p *pdfRenderer) render(ctx context.Context, b *book.Book) (*pdfFile, pdfFailure) {
+	stage := "prepare"
+	failure := func(status int) (*pdfFile, pdfFailure) {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+		}
+		return nil, pdfFailure{status, stage}
+	}
+	start := time.Now()
 	doc, err := book.PreparePDF(ctx, b)
 	if err != nil {
-		fail(http.StatusBadGateway, "prepare")
-		return
+		return failure(http.StatusBadGateway)
 	}
+	blocks := time.Since(start)
+	stage = "serialize"
+	start = time.Now()
 	var encoded pdfRequestBuffer
 	if err := doc.EncodeJSON(ctx, &encoded); err != nil {
-		fail(http.StatusBadGateway, "serialize")
-		return
+		return failure(http.StatusBadGateway)
 	}
+	log.Printf("pdf event=prepare blocks_us=%d json_us=%d", blocks.Microseconds(), time.Since(start).Microseconds())
+	stage = "request"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint, bytes.NewReader(encoded.body.Bytes()))
 	if err != nil {
-		fail(http.StatusBadGateway, "request")
-		return
+		return failure(http.StatusBadGateway)
 	}
-	// The body is a POST and the transport must never replay it.
 	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
+	stage = "connect"
+	start = time.Now()
+	log.Print("pdf event=post")
+	defer func() { log.Printf("pdf event=upstream elapsed_us=%d", time.Since(start).Microseconds()) }()
 	resp, err := p.client.Do(req)
 	if err != nil {
-		fail(http.StatusBadGateway, "connect")
-		return
+		return failure(http.StatusBadGateway)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	stage = "renderer"
 	switch resp.StatusCode {
 	case http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		fail(resp.StatusCode, "renderer")
-		return
+		return failure(resp.StatusCode)
 	case http.StatusOK:
 	default:
-		fail(http.StatusBadGateway, "renderer")
-		return
+		return failure(http.StatusBadGateway)
 	}
+	stage = "headers"
 	ct, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || ct != "application/pdf" || resp.ContentLength < 5 || resp.ContentLength > pdfMaxResponse ||
+	if err != nil || ct != "application/pdf" || resp.ContentLength < 10 || resp.ContentLength > pdfMaxResponse ||
 		resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("X-PDF-Layout-Version") != book.PDFLayoutVersion() {
-		fail(http.StatusBadGateway, "headers")
-		return
+		return failure(http.StatusBadGateway)
 	}
+	stage = "storage"
+	file, err := p.files.open(resp.ContentLength)
+	if err != nil {
+		return failure(http.StatusServiceUnavailable)
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			file.drop()
+		}
+	}()
+	stage = "body"
+	n, err := io.CopyN(file, resp.Body, resp.ContentLength)
+	if err != nil {
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || ctx.Err() != nil {
+			return failure(http.StatusBadGateway)
+		}
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) && pathErr.Op == "write" {
+			stage = "storage"
+			return failure(http.StatusServiceUnavailable)
+		}
+		return failure(http.StatusBadGateway)
+	}
+	var extra [1]byte
+	if m, err := resp.Body.Read(extra[:]); n != file.size || m != 0 || err != io.EOF {
+		return failure(http.StatusBadGateway)
+	}
+	stage = "signature"
+	var magic [5]byte
+	tail := make([]byte, min(1024, n-5))
+	if _, err := file.ReadAt(magic[:], 0); err != nil || string(magic[:]) != "%PDF-" {
+		return failure(http.StatusBadGateway)
+	}
+	if _, err := file.ReadAt(tail, n-int64(len(tail))); err != nil ||
+		!bytes.HasSuffix(bytes.TrimRight(tail, "\x00\t\n\f\r "), []byte("%%EOF")) {
+		return failure(http.StatusBadGateway)
+	}
+	if ctx.Err() != nil {
+		return failure(http.StatusBadGateway)
+	}
+	keep = true
+	return file, pdfFailure{}
+}
 
-	body := bufio.NewReader(resp.Body)
-	if magic, err := body.Peek(5); err != nil || !bytes.Equal(magic, []byte("%PDF-")) {
-		fail(http.StatusBadGateway, "signature")
+func writePDFFailure(w http.ResponseWriter, r *http.Request, f pdfFailure) {
+	w.Header().Del("ETag")
+	if r.Context().Err() != nil {
+		log.Print("pdf event=request_cancel")
 		return
 	}
-	if !timer.Stop() || ctx.Err() != nil {
-		fail(http.StatusGatewayTimeout, "ready")
-		return
+	log.Printf("pdf event=reject status=%d stage=%s", f.status, f.stage)
+	w.Header().Set("Cache-Control", "private, no-store")
+	switch f.status {
+	case http.StatusServiceUnavailable:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "Генератор PDF занят. Попробуйте позже.", f.status)
+	case http.StatusGatewayTimeout:
+		http.Error(w, "Генератор PDF не успел подготовить файл.", f.status)
+	case http.StatusConflict:
+		http.Error(w, "Документ изменился. Скачайте его снова.", f.status)
+	default:
+		http.Error(w, "Не удалось подготовить PDF.", f.status)
 	}
-	transferTimer := time.AfterFunc(downloadWriteDeadline, func() { cancel(context.DeadlineExceeded) })
-	defer transferTimer.Stop()
+}
+
+type pdfTransfer struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r pdfTransfer) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(b)
+}
+
+func (f *pdfFile) send(w http.ResponseWriter, ctx context.Context, asciiBase, title string) {
+	start := time.Now()
 	setDownloadWriteDeadline(w)
-	setBookDownloadHeaders(w, book.PDFWriter{}, asciiBase, b.Meta.Title)
-	w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+	setBookDownloadHeaders(w, book.PDFWriter{}, asciiBase, title)
+	w.Header().Set("Content-Length", strconv.FormatInt(f.size, 10))
 	w.WriteHeader(http.StatusOK)
-	n, err := io.Copy(w, body)
-	if err != nil || n != resp.ContentLength {
-		log.Printf("выгрузка PDF прервана: bytes=%d expected=%d", n, resp.ContentLength)
+	n, err := io.Copy(w, pdfTransfer{ctx, io.NewSectionReader(f, 0, f.size)})
+	if err != nil || n != f.size || ctx.Err() != nil {
+		log.Printf("pdf event=transfer_abort bytes=%d expected=%d", n, f.size)
 		panic(http.ErrAbortHandler)
 	}
+	log.Printf("pdf event=transfer elapsed_us=%d bytes=%d", time.Since(start).Microseconds(), n)
 }

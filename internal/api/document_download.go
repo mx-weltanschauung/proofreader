@@ -1,8 +1,8 @@
 package api
 
 import (
+	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -31,32 +31,47 @@ func (h *DocumentHandler) Download(w http.ResponseWriter, r *http.Request) {
 	}
 	writer, _ := book.ForFormat(format)
 
-	document, ok := loadDocumentByKey(w, r, h.documentRepo)
-	if !ok {
+	if format == "pdf" && h.pdf != nil {
+		h.pdf.serve(w, r, pdfTarget{}, func(ctx context.Context) (pdfBook, error) {
+			result, err := h.buildDocumentDownload(r.WithContext(ctx), format)
+			if err != nil {
+				return pdfBook{}, err
+			}
+			return result, nil
+		}, false)
 		return
+	}
+	result, err := h.buildDocumentDownload(r, format)
+	if err != nil {
+		writeError(w, err.status, err.message)
+		return
+	}
+	w.Header().Add("Access-Control-Expose-Headers", "Content-Disposition")
+	writeBookDownload(w, writer, result.filename, result.Book)
+}
+
+func (h *DocumentHandler) buildDocumentDownload(r *http.Request, format string) (pdfBook, *pdfViewError) {
+	nickname, slug := documentKey(r)
+	document, err := h.documentRepo.GetByAuthorSlug(r.Context(), nickname, slug)
+	if err != nil {
+		if storageNotFound(err) {
+			return pdfBook{}, &pdfViewError{404, "Статья не найдена"}
+		}
+		return pdfBook{}, &pdfViewError{500, "Не удалось прочитать статью"}
 	}
 	r, claims, edition := documentReadingRequest(r, document)
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
-		writeError(w, status, message)
-		return
-	}
-	remotePDF := format == "pdf" && h.pdf != nil
-	if remotePDF {
-		setDownloadWriteDeadline(w)
+		return pdfBook{}, &pdfViewError{status, message}
 	}
 	shown := documentForViewer(claims, document)
-
 	closed, err := closedSetFor(r, h.closed)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Не удалось подготовить статью")
-		return
+		return pdfBook{}, &pdfViewError{500, "Не удалось подготовить статью"}
 	}
 	body, _, err := assembleDocumentFor(r.Context(), h.renderer, h.cuts, h.works, shown, closed, h.viewerSpans(r),
 		cutAssemblyOptions{archive: true})
 	if err != nil {
-		log.Printf("выгрузка статьи %d: %v", shown.ID, err)
-		writeError(w, http.StatusInternalServerError, "Не удалось подготовить статью")
-		return
+		return pdfBook{}, &pdfViewError{500, "Не удалось подготовить статью"}
 	}
 
 	var canonical *url.URL
@@ -87,13 +102,7 @@ func (h *DocumentHandler) Download(w http.ResponseWriter, r *http.Request) {
 		}}}},
 		NotesHTML: notes,
 	}}}
-	w.Header().Add("Access-Control-Expose-Headers", "Content-Disposition")
-	asciiBase := fmt.Sprintf("article-%d", shown.ID)
-	if remotePDF {
-		h.pdf.download(w, r, asciiBase, result)
-		return
-	}
-	writeBookDownload(w, writer, asciiBase, result)
+	return pdfBook{result, fmt.Sprintf("article-%d", shown.ID)}, nil
 }
 
 // Ссылки на читальню должны работать и из локального файла. В FB2 примечания
