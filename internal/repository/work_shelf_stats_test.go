@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -72,8 +73,9 @@ func TestWorkShelfStatsFollowWrites(t *testing.T) {
 	}
 	exec(`
 		INSERT INTO editions (id,title,slug) VALUES (10,'Первое','one'),(20,'Второе','two');
-		INSERT INTO works (id,title,file_path,owner_id,edition_id,volume_number) VALUES
-		    (11,'Том','-',1,10,1),(21,'Пустой','-',1,10,2),(31,'Аппарат','-',1,NULL,NULL);
+		INSERT INTO works (id,title,author,language,country,file_path,owner_id,edition_id,volume_number) VALUES
+		    (11,'Том','','','','-',1,10,1),(21,'Пустой','','','','-',1,10,2),
+		    (31,'Аппарат','','','','-',1,NULL,NULL);
 		INSERT INTO pages (id,work_id,page_number,status)
 		SELECT ordinality+100,11,ordinality,status
 		FROM unnest(enum_range(NULL::page_status)) WITH ORDINALITY AS s(status,ordinality);
@@ -90,17 +92,58 @@ func TestWorkShelfStatsFollowWrites(t *testing.T) {
 		for _, work := range []int64{11, 21, 31} {
 			checkShelfStats(t, pool, work)
 		}
+		repo := NewEditionRepository(pool)
+		all, err := repo.ListAllWorkSummaries(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkSummaries := func(summaries []*models.VolumeSummary) {
+			t.Helper()
+			for _, got := range summaries {
+				var want models.VolumeSummary
+				var bodyPages int
+				err := pool.QueryRow(ctx, originalWorkShelfStats, got.ID).Scan(
+					&want.PagesTotal, &want.PagesByStatus, &want.ChaptersTotal, &bodyPages, &want.TopChapters,
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.PagesTotal != want.PagesTotal || !maps.Equal(got.PagesByStatus, want.PagesByStatus) ||
+					got.ChaptersTotal != want.ChaptersTotal || !slices.Equal(got.TopChapters, want.TopChapters) {
+					t.Fatalf("work %d: summary %+v differs from original calculation %+v", got.ID, got, want)
+				}
+			}
+		}
+		if len(all) != 2 {
+			t.Fatalf("shelf: got %d volumes, want 2", len(all))
+		}
+		checkSummaries(all)
+		var total int
+		for _, id := range []int64{10, 20} {
+			list, err := repo.ListWorkSummaries(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			total += len(list)
+			checkSummaries(list)
+		}
+		if total != 2 {
+			t.Fatalf("editions: got %d volumes, want 2", total)
+		}
 	}
 	check()
 	for _, change := range []string{
 		`UPDATE pages SET content_markdown='Изменённый текст';
 		  UPDATE chapters SET order_number=9 WHERE id=116`,
 		`UPDATE pages SET status='вычитана' WHERE id IN (101,201,301)`,
+		`UPDATE chapters SET start_page=5 WHERE id=114;
+		  UPDATE chapters SET title='Z' WHERE id=111`,
 		`UPDATE chapters SET start_page=1, end_page=7 WHERE id=114`,
 		`UPDATE chapters SET is_apparatus=true WHERE id=112`,
 		`UPDATE chapters SET work_id=21 WHERE id=113;
 		  UPDATE chapters SET parent_id=NULL WHERE id=116;
 		  UPDATE works SET edition_id=20 WHERE id=21`,
+		`UPDATE chapters SET end_page=start_page-1 WHERE id=113`,
 		`DELETE FROM chapters WHERE id=113;
 		  DELETE FROM page_keys WHERE id=201`,
 	} {
