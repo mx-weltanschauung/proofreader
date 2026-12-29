@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useHasReleases, useLegal, useSite } from '../services/site';
+import { PROOFREADER_REPOSITORY } from '../utils/proofreaderRepository';
 import './Footer.css';
 
 export const Footer: React.FC = () => {
@@ -60,6 +61,9 @@ export const Footer: React.FC = () => {
               Mastodon
             </a>
           )}
+          <a href={PROOFREADER_REPOSITORY} target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
           <Link to={feedbackHref}>{t('footer.feedback')}</Link>
         </div>
       </div>

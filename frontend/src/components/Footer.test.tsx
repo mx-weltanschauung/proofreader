@@ -106,7 +106,7 @@ describe('подвал', () => {
     );
   });
 
-  it('даёт ссылки на канал, Mastodon и форму обратной связи', async () => {
+  it('даёт ссылки на канал, Mastodon, GitHub и форму обратной связи', async () => {
     await renderFooter();
     const channel = screen.getByRole('link', { name: /телеграм/i });
     expect(channel).toHaveAttribute('href', TELEGRAM_URL);
@@ -115,6 +115,13 @@ describe('подвал', () => {
     expect(mastodon).toHaveAttribute('href', MASTODON_URL);
     expect(mastodon).toHaveAttribute('target', '_blank');
     expect(mastodon).toHaveAttribute('rel', 'me noopener noreferrer');
+    const github = screen.getByRole('link', { name: 'GitHub' });
+    expect(github).toHaveAttribute('href', 'https://github.com/mx-weltanschauung/proofreader');
+    expect(github).toHaveAttribute('target', '_blank');
+    expect(github).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(github.parentElement).toContainElement(
+      screen.getByRole('heading', { name: 'Контакты' }),
+    );
     expect(screen.getByRole('link', { name: 'Написать нам' })).toHaveAttribute(
       'href',
       expect.stringMatching(/^\/feedback/),

@@ -9,6 +9,7 @@ import { useSite } from '../services/site';
 import { PAGE_STATUS_MODIFIER, PAGE_STATUS_ORDER } from '../utils/pageStatus';
 import { scrollBehavior } from '../utils/motion';
 import { pageStatusLabel } from '../utils/pageStatusLabel';
+import { PROOFREADER_REPOSITORY } from '../utils/proofreaderRepository';
 import { SEARCH_HINTS } from '../utils/searchHints';
 // Образцы цветов обреза живут в стилях самого обреза; на этой странице
 // VolumeScale не смонтирован, поэтому его стили подгружаются явно.
@@ -42,8 +43,6 @@ const HELP_TOPICS = [
   'proofread-assist',
   'join',
 ] as const;
-
-const PROOFREADER_REPOSITORY = 'https://github.com/mx-weltanschauung/proofreader';
 
 export const Help: React.FC = () => {
   const { t } = useTranslation('help');
