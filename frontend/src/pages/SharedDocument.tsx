@@ -110,7 +110,7 @@ function SharedDocumentReader({ accessKey }: { accessKey: string }) {
           <h1>{article.title}</h1>
           <p className="document-origin">{documentOriginLabel(article.author_nickname, t)}</p>
         </header>
-        <DocumentBody article={article} contentRef={contentRef} preserveFragment />
+        <DocumentBody article={article} contentRef={contentRef} preserveFragment anonymousSources />
         {article.edition === 'draft' && (
           <DraftComments
             load={loadComments}

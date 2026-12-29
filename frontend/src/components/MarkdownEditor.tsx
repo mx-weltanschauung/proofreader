@@ -13,6 +13,8 @@ import {
   markdownPreviewOptions,
   sanitizedMarkdownPreviewOptions,
 } from './markdownPreviewOptions';
+import { useQuotePreview } from '../hooks/useQuotePreview';
+import { QuotePreview } from './QuotePreview';
 import { useReadingPrefs } from '../contexts/readingPrefsContext';
 import { resolveTheme } from '../contexts/readingPrefs';
 import InnerImageZoom from 'react-inner-image-zoom';
@@ -62,8 +64,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const { commands, extraCommands } = useMarkdownCommands();
   const [value, setValue] = React.useState(initialContent);
   const descriptionId = React.useId();
+  const quotePreview = useQuotePreview(value);
   const previewOptions = previewDocumentCuts
-    ? documentMarkdownPreviewOptions(documentKey, descriptionId, articleLinkLabel)
+    ? {
+        ...documentMarkdownPreviewOptions(documentKey, descriptionId, articleLinkLabel),
+        wrapperElement: { onClick: quotePreview.onLinkClick },
+      }
     : sanitizeUntrustedContent
       ? sanitizedMarkdownPreviewOptions
       : markdownPreviewOptions;
@@ -282,6 +288,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {previewDocumentCuts && quotePreview.request && (
+        <QuotePreview request={quotePreview.request} onClose={quotePreview.close} />
       )}
     </div>
   );

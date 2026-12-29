@@ -147,7 +147,7 @@ declare module 'axios' {
   }
 }
 
-type ReadOptions = { anonymous?: boolean; signal?: AbortSignal };
+type ReadOptions = { anonymous?: boolean; signal?: AbortSignal; keepPageOn401?: boolean };
 
 const api = axios.create({
   baseURL: API_BASE_URL ? `${API_BASE_URL}/api` : '/api',
@@ -360,8 +360,8 @@ export const pagesApi = {
 
   get: (workId: number, pageId: number) => api.get<Page>(`/works/${workId}/pages/${pageId}`),
 
-  range: (workId: number, address: string) =>
-    api.get<ChapterPagesResponse>(`/works/${workId}/pages/range/${address}`),
+  range: (workId: number, address: string, options?: ReadOptions) =>
+    api.get<ChapterPagesResponse>(`/works/${workId}/pages/range/${address}`, options),
 
   getByNumber: (workId: number, pageNumber: number, options?: ReadOptions) =>
     api.get<Page>(`/works/${workId}/pages/by-number/${pageNumber}`, options),
@@ -661,7 +661,13 @@ export const documentsApi = {
       revision?: number;
       source_version?: string;
     },
-  ) => api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), { params }),
+    signal?: AbortSignal,
+  ) =>
+    api.get<{ html: string }>(documentApiPath(key, `/cuts/${cutId}`), {
+      params,
+      signal,
+      keepPageOn401: !!signal,
+    }),
 
   createCut: (
     key: DocumentKey,

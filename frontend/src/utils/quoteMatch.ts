@@ -284,13 +284,13 @@ async function quoteDigest(text: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function markVerifiedQuote(
+async function confirmQuoteRange(
   root: HTMLElement,
   span: QuoteSpan,
   firstPage: number,
   signal: AbortSignal,
-  digest = quoteDigest,
-): Promise<QuoteMatch> {
+  digest: typeof quoteDigest,
+) {
   const { cutHash, endPage } = span;
   if (
     !cutHash ||
@@ -301,24 +301,59 @@ export async function markVerifiedQuote(
     !Number.isSafeInteger(endPage) ||
     endPage < firstPage
   ) {
-    return 'unverified';
+    return null;
   }
 
   const candidate = verifiedQuoteRange(root, span, firstPage, endPage);
-  if (!candidate) return 'unverified';
+  if (!candidate) return null;
   let confirmed: boolean;
   try {
     confirmed = (await digest(candidate.payload)) === cutHash;
   } catch {
-    return 'unverified';
+    return null;
   }
-  if (!confirmed || signal.aborted) return 'unverified';
+  if (!confirmed || signal.aborted) return null;
 
   // Маркеры заметок и швы могут обновить DOM, пока вычисляется хеш.
   const current = verifiedQuoteRange(root, span, firstPage, endPage);
-  if (current?.payload !== candidate.payload) return 'unverified';
-  wrapRange(current.flat, current.from, current.to, 'quote-hit');
+  if (current?.payload !== candidate.payload) return null;
+  return current;
+}
+
+export async function markVerifiedQuote(
+  root: HTMLElement,
+  span: QuoteSpan,
+  firstPage: number,
+  signal: AbortSignal,
+  digest = quoteDigest,
+): Promise<QuoteMatch> {
+  const match = await confirmQuoteRange(root, span, firstPage, signal, digest);
+  if (!match || signal.aborted) return 'unverified';
+  wrapRange(match.flat, match.from, match.to, 'quote-hit');
   return 'hit';
+}
+
+/** Границы для предпросмотра, где можно показать только однозначный отрывок. */
+export async function quoteExcerptRange(
+  root: HTMLElement,
+  span: QuoteSpan,
+  firstPage: number,
+  signal: AbortSignal,
+): Promise<Range | null> {
+  let match: { flat: FlatText; from: number; to: number } | null;
+  if (span.cutHash !== undefined) {
+    match = await confirmQuoteRange(root, span, firstPage, signal, quoteDigest);
+  } else {
+    const flat = flattenText(root, true);
+    const bounds = findSpan(flat, span, firstPage, undefined, {});
+    match = bounds && !bounds.endMissing ? { flat, ...bounds } : null;
+  }
+  if (!match || signal.aborted) return null;
+  const { flat, from, to } = match;
+  const range = root.ownerDocument.createRange();
+  range.setStart(flat.nodes[from], flat.offsets[from]);
+  range.setEnd(flat.nodes[to - 1], flat.offsets[to - 1] + 1);
+  return range;
 }
 
 /** Пролёт цитаты в плоских координатах: [from, to). */
@@ -343,7 +378,7 @@ function findSpan(
   span: QuoteSpan,
   pageNumber?: number,
   pageIndex?: Map<number, number[]>,
-  annotation?: { snapshot?: string },
+  exact?: { snapshot?: string },
 ): FoundSpan | null {
   const q = normalizeQuote(span.start);
   if (q === '') return null;
@@ -373,7 +408,7 @@ function findSpan(
   const hits = contiguousOccurrences(text, indices, q);
   if (hits.length === 0) return null;
   const more = hits.length > 1;
-  if (annotation && more) return null;
+  if (exact && more) return null;
 
   // Дальше — плоские координаты: вхождение начала непрерывно (проверено
   // выше), поэтому его знаки в плоском тексте лежат подряд от indices[first].
@@ -382,7 +417,7 @@ function findSpan(
 
   const end = normalizeQuote(span.end ?? '');
   let endMissing = false;
-  const snapshot = annotation?.snapshot ?? '';
+  const snapshot = exact?.snapshot ?? '';
   const full = Array.from(snapshot).length < 1000 ? normalizeQuote(snapshot) : '';
   if (end !== '') {
     // Ключи начала и конца короткой цитаты могут перекрываться.
@@ -393,7 +428,7 @@ function findSpan(
         continue;
       }
       if (span.endPage !== undefined && flat.pages[last] !== span.endPage) continue;
-      if (!annotation) {
+      if (!exact) {
         ends.push(last + 1);
         break;
       }
@@ -405,7 +440,7 @@ function findSpan(
       if (!full && ends.length > 1) break;
     }
     // Полный снимок должен подтвердить границы, даже если конец найден один раз.
-    if (annotation && (full || ends.length !== 1)) return null;
+    if (exact && (full || ends.length !== 1)) return null;
     if (ends.length === 0) endMissing = true;
     else to = Math.max(to, ends[0]);
   } else if (snapshot) {
