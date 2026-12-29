@@ -191,7 +191,7 @@ impl<'a> Fonts<'a> {
                 ))
                 .stem_v(80.0)
                 .font_file2(file);
-            pdf.stream(file, &compress(&data)?)
+            pdf.stream(file, &compress(&data, Compression::fast())?)
                 .filter(Filter::FlateDecode)
                 .pair(Name(b"Length1"), data.len() as i32);
             let mut cmap = UnicodeCmap::new(name, sys);
@@ -206,17 +206,17 @@ impl<'a> Fonts<'a> {
                 };
                 map.extend_from_slice(&gid.to_be_bytes());
             }
-            pdf.stream(glyphs, &compress(&map)?)
+            pdf.stream(glyphs, &compress(&map, Compression::fast())?)
                 .filter(Filter::FlateDecode);
-            pdf.stream(unicode, &compress(&cmap.finish())?)
+            pdf.stream(unicode, &compress(&cmap.finish(), Compression::fast())?)
                 .filter(Filter::FlateDecode);
         }
         Ok(resources)
     }
 }
 
-pub fn compress(data: &[u8]) -> Result<Vec<u8>, RenderError> {
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+pub fn compress(data: &[u8], level: Compression) -> Result<Vec<u8>, RenderError> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), level);
     encoder.write_all(data)?;
     Ok(encoder.finish()?)
 }

@@ -335,7 +335,11 @@ func TestPDFRendererEndToEnd(t *testing.T) {
 	doc := &models.Document{
 		ID: 7, Slug: "sample", Title: "Скрытый черновик",
 		PublishedAt: &now, PublishedTitle: "Проверочная статья",
-		PublishedMarkdown: "Начало статьи[^1].\n\n<cut id=\"9\">\n\n| Левая | Правая |\n|---|---|\n| " + longCell + " | Правая ячейка |\n\n[^1]: Примечание автора.",
+		PublishedMarkdown: "Начало статьи[^1]. Обычный ё **жирный ѣ** *курсив Й* ***полужирный ѳ*** — ≤ ٠١ 🀀🀁.\n\n" +
+			"<cut id=\"9\">\n\n" +
+			"| | Адрес | Было | Стало |\n|---|---|---|---|\n| | строка 20<br>снизу | в 1797 г.[^2] | в 1798 г. |\n\n" +
+			"| Левая | Правая |\n|---|---|\n| " + longCell + " | Правая ячейка |\n\n" +
+			"[^1]: Примечание автора.\n[^2]: Примечание к ячейке.",
 	}
 	articles := newTestDocumentHandlerWithCuts(t, cuts, doc)
 	articles.pdf = pdf
@@ -343,44 +347,60 @@ func TestPDFRendererEndToEnd(t *testing.T) {
 	router.downloadHandler, router.documentHandler = downloads, articles
 	web := httptest.NewServer(router.Setup())
 	defer web.Close()
-	for _, tc := range []struct {
-		path, filename string
-		text           []string
-	}{
-		{"/api/works/1/download", "work-1.pdf", []string{"Титул.", "Начало главы.", "Конец главы."}},
-		{"/api/works/1/chapters/10/download", "chapter-10.pdf", []string{"Начало главы.", "Конец главы."}},
-		{"/api/collections/moi/download", "collection-moi.pdf", []string{"Моя подборка", "Начало главы."}},
-		{"/api/documents/sample/view/download", "article-7.pdf", []string{"Проверочная статья", "Конец цитаты.", "КОНЕЦЯЧЕЙКИ", "Правая ячейка", "Примечание автора."}},
-	} {
-		t.Run(tc.filename, func(t *testing.T) {
-			resp, err := web.Client().Get(web.URL + tc.path + "?format=pdf")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resp.Body.Close() }()
-			data, err := io.ReadAll(resp.Body)
-			if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Disposition"), tc.filename) ||
-				resp.ContentLength != int64(len(data)) || !bytes.HasPrefix(data, []byte("%PDF-")) {
-				t.Fatalf("ответ %d %v: %v", resp.StatusCode, resp.Header, err)
-			}
-			cmd := exec.CommandContext(ctx, "pdftotext", "-layout", "-", "-")
-			cmd.Stdin = bytes.NewReader(data)
-			txt, err := cmd.Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, text := range tc.text {
-				if !strings.Contains(string(txt), text) {
-					t.Errorf("в PDF нет %q", text)
+	t.Run("parallel clients", func(t *testing.T) {
+		for _, tc := range []struct {
+			path, filename string
+			text           []string
+		}{
+			{"/api/works/1/download", "work-1.pdf", []string{"Титул.", "Начало главы.", "Конец главы."}},
+			{"/api/works/1/chapters/10/download", "chapter-10.pdf", []string{"Начало главы.", "Конец главы."}},
+			{"/api/collections/moi/download", "collection-moi.pdf", []string{"Моя подборка", "Начало главы."}},
+			{"/api/documents/sample/view/download", "article-7.pdf", []string{"Проверочная статья", "Конец цитаты.", "КОНЕЦЯЧЕЙКИ", "Правая ячейка", "Примечание автора.", "Примечание к ячейке.", "ё", "ѣ", "Й", "ѳ", "≤", "٠١", "🀀🀁"}},
+		} {
+			t.Run(tc.filename, func(t *testing.T) {
+				t.Parallel()
+				resp, err := web.Client().Get(web.URL + tc.path + "?format=pdf")
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
-			if strings.Contains(string(txt), "Скрытый черновик") {
-				t.Fatal("выгружен черновик")
-			}
-			if tc.filename == "article-7.pdf" && (resp.Header.Get("ETag") != "" ||
-				resp.Header.Get("Cache-Control") != "private, no-store" || bytes.Count(txt, []byte{12}) < 4) {
-				t.Errorf("электронный текст: %v", resp.Header)
-			}
-		})
-	}
+				defer func() { _ = resp.Body.Close() }()
+				data, err := io.ReadAll(resp.Body)
+				if err != nil || resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Disposition"), tc.filename) ||
+					resp.ContentLength != int64(len(data)) || !bytes.HasPrefix(data, []byte("%PDF-")) {
+					t.Fatalf("ответ %d %v: %v", resp.StatusCode, resp.Header, err)
+				}
+				cmd := exec.CommandContext(ctx, "pdftotext", "-layout", "-", "-")
+				cmd.Stdin = bytes.NewReader(data)
+				txt, err := cmd.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, text := range tc.text {
+					if !strings.Contains(string(txt), text) {
+						t.Errorf("в PDF нет %q", text)
+					}
+				}
+				if strings.Contains(string(txt), "Скрытый черновик") {
+					t.Fatal("выгружен черновик")
+				}
+				if tc.filename == "article-7.pdf" && (resp.Header.Get("ETag") != "" ||
+					resp.Header.Get("Cache-Control") != "private, no-store" || bytes.Count(txt, []byte{12}) < 4) {
+					t.Errorf("электронный текст: %v", resp.Header)
+				}
+				if tc.filename == "article-7.pdf" {
+					found := false
+					for _, line := range strings.Split(string(txt), "\n") {
+						address, before, after := strings.Index(line, "строка 20"), strings.Index(line, "1797"), strings.Index(line, "1798")
+						if address >= 8 && before-address >= 8 && after-before >= 8 {
+							found = true
+							break
+						}
+					}
+					if !found {
+						t.Error("числа ушли из своих столбцов в строке с пустой первой ячейкой")
+					}
+				}
+			})
+		}
+	})
 }

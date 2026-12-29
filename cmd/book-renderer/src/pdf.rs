@@ -1,3 +1,5 @@
+use flate2::Compression;
+
 use std::{collections::HashMap, mem};
 
 use pdf_writer::{Content, Date, Filter, Pdf, Rect, Ref, Str, TextStr, types::*};
@@ -9,6 +11,9 @@ use crate::{
     document::{MAX_PDF, MAX_SHEETS, Meta, SupKind},
     fonts::{FontFaces, Fonts, RESOURCES, compress},
 };
+
+// Level 3 reduces repeated page commands without the cost of the default level.
+const PAGE_COMPRESSION: Compression = Compression::new(3);
 
 pub const MM: f32 = 72.0 / 25.4;
 pub const SHEET_W: f32 = 210.0 * MM;
@@ -52,6 +57,7 @@ pub struct Painter<'a> {
     ids: Ref,
     pub fonts: Fonts<'a>,
     content: Content,
+    text_style: Option<(usize, f32, SupKind)>,
     sheet: Ref,
     links: Vec<Link<'a>>,
     sheets: Vec<Sheet<'a>>,
@@ -72,6 +78,7 @@ impl<'a> Painter<'a> {
             ids,
             fonts: Fonts::new(faces),
             content: Content::new(),
+            text_style: None,
             sheet,
             links: Vec::new(),
             sheets: Vec::new(),
@@ -123,10 +130,11 @@ impl<'a> Painter<'a> {
         {
             return Err(RenderError::OutputLimit);
         }
+        self.end_text();
         let stream = self.ids.bump();
         let data = mem::replace(&mut self.content, Content::new()).finish();
         self.pdf
-            .stream(stream, &compress(&data)?)
+            .stream(stream, &compress(&data, PAGE_COMPRESSION)?)
             .filter(Filter::FlateDecode);
         self.sheets.push(Sheet {
             id: self.sheet,
@@ -149,18 +157,31 @@ impl<'a> Painter<'a> {
             return;
         }
         self.fonts.mark_used(face, cid);
-        let (r, g, b) = match sup {
-            SupKind::None => (0.0, 0.0, 0.0),
-            SupKind::Subscript => (0.588, 0.329, 0.125),
-            SupKind::Endnote => (0.114, 0.306, 0.557),
-        };
+        let previous = self.text_style;
+        if previous.is_none() {
+            self.content.begin_text();
+        }
+        if previous.is_none_or(|(_, _, last)| last != sup) {
+            let (r, g, b) = match sup {
+                SupKind::None => (0.0, 0.0, 0.0),
+                SupKind::Subscript => (0.588, 0.329, 0.125),
+                SupKind::Endnote => (0.114, 0.306, 0.557),
+            };
+            self.content.set_fill_rgb(r, g, b);
+        }
+        if previous.is_none_or(|(last_face, last_size, _)| last_face != face || last_size != size) {
+            self.content.set_font(RESOURCES[face], size);
+        }
+        self.text_style = Some((face, size, sup));
         self.content
-            .begin_text()
-            .set_fill_rgb(r, g, b)
-            .set_font(RESOURCES[face], size)
             .set_text_matrix([1.0, 0.0, 0.0, 1.0, x, SHEET_H - baseline])
-            .show(Str(cid))
-            .end_text();
+            .show(Str(cid));
+    }
+
+    fn end_text(&mut self) {
+        if self.text_style.take().is_some() {
+            self.content.end_text();
+        }
     }
 
     pub fn link(&mut self, x: f32, y: f32, width: f32, height: f32, target: Target<'a>) {
@@ -174,6 +195,7 @@ impl<'a> Painter<'a> {
     }
 
     pub fn rectangle(&mut self, x: f32, y: f32, width: f32, height: f32) {
+        self.end_text();
         self.content
             .set_line_width(0.35)
             .rect(x, SHEET_H - y - height, width, height)
