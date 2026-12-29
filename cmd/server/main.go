@@ -15,6 +15,7 @@ import (
 	"proofreader/internal/config"
 	"proofreader/internal/database"
 	"proofreader/internal/metrics"
+	"proofreader/internal/middleware"
 	"proofreader/internal/models"
 	"proofreader/internal/pagecache"
 	"proofreader/internal/repository"
@@ -181,6 +182,11 @@ func main() {
 		Stats:     statsRecorder,
 		Metrics:   appMetrics,
 	})
+	if client := newSentryClient(); client != nil {
+		defer client.Close()
+		defer client.Flush(2 * time.Second)
+		r.Use(middleware.Sentry(client))
+	}
 
 	// Seed admin user if not exists
 	if err := seedAdminUser(repository.NewUserRepository(db.Pool), auth.NewService(&cfg.JWT), &cfg.Admin); err != nil {
