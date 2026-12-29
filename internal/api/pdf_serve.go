@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"proofreader/internal/auth"
+	"proofreader/internal/middleware"
 	"proofreader/pkg/book"
 )
 
@@ -100,6 +102,10 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 		return
 	}
 	if match := r.Header.Get("If-None-Match"); input.etag != "" && strings.Contains(match, input.etag) {
+		if err := p.checkSession(ctx, r); err != nil {
+			writePDFBuildError(w, r, err)
+			return
+		}
 		w.Header().Set("ETag", input.etag)
 		w.WriteHeader(http.StatusNotModified)
 		log.Print("pdf event=not_modified")
@@ -143,8 +149,12 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 		}
 
 		defer release()
-		if ctx.Err() != nil {
-			writePDFFailure(w, r, pdfFailure{503, "ready_cancel"})
+		if err := p.checkSession(ready, r); err != nil {
+			writePDFBuildError(w, r, err)
+			return
+		}
+		if err := ready.Err(); err != nil {
+			writePDFBuildError(w, r, err)
 			return
 		}
 		<-p.participants
@@ -162,6 +172,23 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 		return
 	}
 	writePDFFailure(w, r, pdfFailure{409, "changed"})
+}
+
+// Session revocation during a queued download must also revoke an already
+// rendered private file. The token stays with the requesting reader.
+func (p *pdfRenderer) checkSession(ctx context.Context, r *http.Request) error {
+	claims, _ := middleware.GetUserFromContext(r.Context())
+	if p.auth == nil || claims == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, pdfBuildTimeout)
+	defer cancel()
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	_, err := p.auth.Authenticate(ctx, token)
+	if errors.Is(err, auth.ErrInvalidToken) {
+		return &pdfViewError{http.StatusUnauthorized, "Сеанс завершён. Войдите снова."}
+	}
+	return err
 }
 
 type pdfViewError struct {

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"proofreader/internal/auth"
+	"proofreader/internal/middleware"
 	"proofreader/internal/models"
 	"proofreader/pkg/book"
 )
@@ -399,6 +401,23 @@ func TestPDFQueueTimeoutAndShutdown(t *testing.T) {
 	if rec := readPDFResponse(t, two); rec.Code != 503 || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("срок ожидания: %d %v", rec.Code, rec.Header())
 	}
+	queued, cancelQueued := context.WithCancel(t.Context())
+	defer cancelQueued()
+	three := concurrentPDF(handler, pdfRequest(queued, 3, ""))
+	waitPDF(t, func() bool {
+		h.pdf.mu.Lock()
+		defer h.pdf.mu.Unlock()
+		return h.pdf.queue.Len() == 1
+	})
+	cancelQueued()
+	readPDFResponse(t, three)
+	h.pdf.mu.Lock()
+	remaining := h.pdf.queue.Len()
+	h.pdf.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("в очереди осталось отменённое задание: %d", remaining)
+	}
+
 	cancel()
 	h.pdf.stop()
 	select {
@@ -408,5 +427,48 @@ func TestPDFQueueTimeoutAndShutdown(t *testing.T) {
 	}
 	if rec := readPDFResponse(t, one); rec.Code != 503 {
 		t.Fatalf("остановка: %d", rec.Code)
+	}
+}
+
+type revokedPDFSession struct {
+	auth.SessionStore
+	revoked atomic.Bool
+}
+
+func (s *revokedPDFSession) StaffSessionActive(context.Context, string, int64, int64) (bool, error) {
+	return !s.revoked.Load(), nil
+}
+
+func TestPDFRefusesRevokedStaffSession(t *testing.T) {
+	entered, resume := make(chan struct{}), make(chan struct{})
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		select {
+		case <-resume:
+			mockPDF(w)
+		case <-r.Context().Done():
+		}
+	}))
+	defer up.Close()
+	router := newTestRouter(t)
+	sessions := &revokedPDFSession{}
+	router.authService.WithSessions(sessions)
+	h := downloadHandler()
+	h.pdf = newPDFRenderer(up.URL)
+	h.pdf.auth = router.authService
+	req := pdfRequest(t.Context(), 1, "")
+	req.Header.Set("Authorization", "Bearer "+adminToken(t))
+	handler := middleware.OptionalAuth(router.authService)(http.HandlerFunc(h.Work))
+	response := concurrentPDF(handler, req)
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("сотрудник не начал генерацию")
+	}
+	sessions.revoked.Store(true)
+	close(resume)
+	rec := readPDFResponse(t, response)
+	if rec.Code != 401 || rec.Header().Get("ETag") != "" || rec.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("выдача после отзыва сеанса: HTTP %d %v", rec.Code, rec.Header())
 	}
 }

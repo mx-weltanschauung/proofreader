@@ -154,6 +154,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	)
 	pdf := newPDFRenderer(cfg.Server.PDFRendererURL)
 	if pdf != nil {
+		pdf.auth = authService
 		pdf.cacheMax = cfg.Server.PDFCacheMaxBytes
 		pdf.files.dir = cfg.Server.PDFTempDir
 		if d.PDFContext != nil {

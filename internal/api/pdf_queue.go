@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"proofreader/internal/auth"
 	"proofreader/pkg/book"
 )
 
@@ -54,6 +55,7 @@ type pdfCacheEntry struct {
 }
 
 type pdfRenderer struct {
+	auth                   *auth.Service
 	client                 *http.Client
 	endpoint               string
 	ctx                    context.Context
