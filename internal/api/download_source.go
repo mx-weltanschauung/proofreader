@@ -89,15 +89,47 @@ func (s *DownloadSource) JournalIssue(ctx context.Context, workID int64, pages [
 	return s.work(ctx, workID, &allowed)
 }
 
+type downloadSnapshot struct {
+	meta      book.Meta
+	nodes     []book.Node
+	pages     []*models.Page
+	offset    int
+	numbering string
+	outline   []*models.Chapter
+}
+
+func (s *DownloadSource) bookFromSnapshot(snapshot downloadSnapshot) *book.Book {
+	b := &book.Book{Meta: snapshot.meta, ChapterOutline: snapshot.outline}
+	b.Sections = disambiguateFootnotes(s.buildSections(snapshot.nodes, snapshot.pages, snapshot.offset,
+		snapshot.numbering, snapshot.meta.Electronic))
+	if s.chapterAnchors && snapshot.outline != nil {
+		b.ChapterSpans = make(map[int64]models.PageSpan)
+		collectChapterSpans(b.ChapterSpans, snapshot.outline)
+	}
+	return b
+}
+
 func (s *DownloadSource) work(ctx context.Context, workID int64, journal *journalSelection) (*book.Book, error) {
+	snapshot, err := s.workSnapshot(ctx, workID, journal)
+	if err != nil {
+		return nil, err
+	}
+	b := s.bookFromSnapshot(snapshot)
+	if s.chapterAnchors && b.ChapterSpans == nil {
+		b.ChapterSpans = make(map[int64]models.PageSpan)
+	}
+	return b, nil
+}
+
+func (s *DownloadSource) workSnapshot(ctx context.Context, workID int64, journal *journalSelection) (downloadSnapshot, error) {
 	work, err := s.works.GetByID(ctx, workID)
 	if err != nil || work == nil {
-		return nil, fmt.Errorf("%w: работа %d", ErrNotFound, workID)
+		return downloadSnapshot{}, fmt.Errorf("%w: работа %d", ErrNotFound, workID)
 	}
 
 	pages, err := s.pages.ListByWork(ctx, workID)
 	if err != nil {
-		return nil, fmt.Errorf("страницы работы %d: %w", workID, err)
+		return downloadSnapshot{}, fmt.Errorf("страницы работы %d: %w", workID, err)
 	}
 	if journal != nil {
 		pages = slices.DeleteFunc(slices.Clone(pages), func(p *models.Page) bool {
@@ -105,12 +137,12 @@ func (s *DownloadSource) work(ctx context.Context, workID int64, journal *journa
 		})
 	}
 	if len(pages) == 0 {
-		return nil, fmt.Errorf("%w: в работе %d нет страниц", ErrNotFound, workID)
+		return downloadSnapshot{}, fmt.Errorf("%w: в работе %d нет страниц", ErrNotFound, workID)
 	}
 
 	chapters, err := s.chapters.ListByWorkHierarchical(ctx, workID)
 	if err != nil {
-		return nil, fmt.Errorf("главы работы %d: %w", workID, err)
+		return downloadSnapshot{}, fmt.Errorf("главы работы %d: %w", workID, err)
 	}
 
 	if journal != nil {
@@ -139,18 +171,15 @@ func (s *DownloadSource) work(ctx context.Context, workID int64, journal *journa
 
 	fingerprint, err := s.closedFingerprint(ctx, workID)
 	if err != nil {
-		return nil, err
+		return downloadSnapshot{}, err
 	}
 	meta.CacheVariant += fingerprint
 
-	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections(nodes, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
+	snapshot := downloadSnapshot{meta: meta, nodes: nodes, pages: pages, offset: work.PageOffset, numbering: work.NumberingStyle}
 	if s.chapterAnchors {
-		b.ChapterOutline = chapters
-		b.ChapterSpans = make(map[int64]models.PageSpan)
-		collectChapterSpans(b.ChapterSpans, chapters)
+		snapshot.outline = chapters
 	}
-	return b, nil
+	return snapshot, nil
 }
 
 func selectJournalChapters(chapters []*models.Chapter, allowed map[int64]bool) []*models.Chapter {
@@ -199,23 +228,31 @@ func (s *DownloadSource) closedFingerprint(ctx context.Context, workID int64) (s
 
 // Chapter собирает одну главу вместе с её поддеревом.
 func (s *DownloadSource) Chapter(ctx context.Context, workID, chapterID int64) (*book.Book, error) {
+	snapshot, err := s.chapterSnapshot(ctx, workID, chapterID)
+	if err != nil {
+		return nil, err
+	}
+	return s.bookFromSnapshot(snapshot), nil
+}
+
+func (s *DownloadSource) chapterSnapshot(ctx context.Context, workID, chapterID int64) (downloadSnapshot, error) {
 	chapter, err := s.chapters.GetByID(ctx, chapterID)
 	if err != nil || chapter == nil {
-		return nil, fmt.Errorf("%w: глава %d", ErrNotFound, chapterID)
+		return downloadSnapshot{}, fmt.Errorf("%w: глава %d", ErrNotFound, chapterID)
 	}
 	// Глава чужого тома по этому пути открываться не должна.
 	if chapter.WorkID != workID {
-		return nil, fmt.Errorf("%w: глава %d не принадлежит работе %d", ErrNotFound, chapterID, workID)
+		return downloadSnapshot{}, fmt.Errorf("%w: глава %d не принадлежит работе %d", ErrNotFound, chapterID, workID)
 	}
 
 	work, err := s.works.GetByID(ctx, workID)
 	if err != nil || work == nil {
-		return nil, fmt.Errorf("%w: работа %d", ErrNotFound, workID)
+		return downloadSnapshot{}, fmt.Errorf("%w: работа %d", ErrNotFound, workID)
 	}
 
 	tree, err := s.chapters.ListByWorkHierarchical(ctx, workID)
 	if err != nil {
-		return nil, fmt.Errorf("главы работы %d: %w", workID, err)
+		return downloadSnapshot{}, fmt.Errorf("главы работы %d: %w", workID, err)
 	}
 	node := book.Node{Title: chapter.Title, Start: chapter.StartPage, End: chapter.EndPage}
 	if found := findChapter(tree, chapterID); found != nil {
@@ -225,10 +262,10 @@ func (s *DownloadSource) Chapter(ctx context.Context, workID, chapterID int64) (
 
 	pages, err := s.pages.GetPageRange(ctx, workID, chapter.StartPage, chapter.EndPage)
 	if err != nil {
-		return nil, fmt.Errorf("страницы главы %d: %w", chapterID, err)
+		return downloadSnapshot{}, fmt.Errorf("страницы главы %d: %w", chapterID, err)
 	}
 	if len(pages) == 0 {
-		return nil, fmt.Errorf("%w: в главе %d нет страниц", ErrNotFound, chapterID)
+		return downloadSnapshot{}, fmt.Errorf("%w: в главе %d нет страниц", ErrNotFound, chapterID)
 	}
 
 	meta := s.workMeta(ctx, work, pages,
@@ -257,13 +294,12 @@ func (s *DownloadSource) Chapter(ctx context.Context, workID, chapterID int64) (
 
 	fingerprint, err := s.closedFingerprint(ctx, workID)
 	if err != nil {
-		return nil, err
+		return downloadSnapshot{}, err
 	}
 	meta.CacheVariant += fingerprint
 
-	b := &book.Book{Meta: meta}
-	b.Sections = disambiguateFootnotes(s.buildSections([]book.Node{node}, pages, work.PageOffset, work.NumberingStyle, work.Electronic))
-	return b, nil
+	return downloadSnapshot{meta: meta, nodes: []book.Node{node}, pages: pages, offset: work.PageOffset,
+		numbering: work.NumberingStyle}, nil
 }
 
 // PageRange собирает полосы from…to тома — для MCP-сервера читальни:

@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -16,23 +18,25 @@ type bookDownloadBuild func(context.Context) (*book.Book, error)
 type pdfBook struct {
 	*book.Book
 	filename string
+	snapshot string
 }
 
-type pdfBookBuild func(context.Context) (pdfBook, error)
+type pdfBookBuild func(context.Context, string) (pdfBook, error)
 
 func (build bookDownloadBuild) withFilename(filename string) pdfBookBuild {
-	return func(ctx context.Context) (pdfBook, error) {
+	return func(ctx context.Context, _ string) (pdfBook, error) {
 		b, err := build(ctx)
-		return pdfBook{b, filename}, err
+		return pdfBook{Book: b, filename: filename}, err
 	}
 }
 
 type pdfInput struct {
 	key                   pdfKey
 	title, etag, filename string
+	snapshot              string
 }
 
-func (p *pdfRenderer) build(ctx context.Context, build pdfBookBuild, target pdfTarget, conditional bool) (*book.Book, pdfInput, error) {
+func (p *pdfRenderer) build(ctx context.Context, build pdfBookBuild, target pdfTarget, conditional bool, previous pdfInput) (*book.Book, pdfInput, error) {
 	ctx, cancel := context.WithTimeout(ctx, pdfBuildTimeout)
 	defer cancel()
 	select {
@@ -42,7 +46,7 @@ func (p *pdfRenderer) build(ctx context.Context, build pdfBookBuild, target pdfT
 		return nil, pdfInput{}, ctx.Err()
 	}
 	start := time.Now()
-	b, err := build(ctx)
+	b, err := build(ctx, previous.snapshot)
 	log.Printf("pdf event=build elapsed_us=%d", time.Since(start).Microseconds())
 	if ctx.Err() != nil {
 		return nil, pdfInput{}, ctx.Err()
@@ -50,9 +54,12 @@ func (p *pdfRenderer) build(ctx context.Context, build pdfBookBuild, target pdfT
 	if err != nil {
 		return nil, pdfInput{}, err
 	}
+	if b.Book == nil {
+		return nil, previous, nil
+	}
 	input := pdfInput{
 		key:   pdfKey{target, b.Meta.CacheVariant, book.PDFInputFingerprint(b.Book), book.PDFLayoutVersion()},
-		title: b.Meta.Title, filename: b.filename,
+		title: b.Meta.Title, filename: b.filename, snapshot: b.snapshot,
 	}
 	if conditional {
 		key := b.filename
@@ -87,7 +94,7 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 		}
 	}()
 
-	b, input, err := p.build(ctx, build, target, conditional)
+	b, input, err := p.build(ctx, build, target, conditional, pdfInput{})
 	if err != nil {
 		writePDFBuildError(w, r, err)
 		return
@@ -120,7 +127,7 @@ func (p *pdfRenderer) serve(w http.ResponseWriter, r *http.Request, target pdfTa
 				return
 			}
 			var current pdfInput
-			b, current, err = p.build(ready, build, target, conditional)
+			b, current, err = p.build(ready, build, target, conditional, input)
 			if err != nil {
 				release()
 				writePDFBuildError(w, r, err)
@@ -194,41 +201,77 @@ func writePDFBuildError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func (h *DownloadHandler) pdfWorkView(workID int64, build bookDownloadBuild) bookDownloadBuild {
-	return func(ctx context.Context) (*book.Book, error) {
-		if h.closed == nil || staffContext(ctx) {
-			return build(ctx)
+// A fresh snapshot uses the same visibility filters and inputs as normal
+// book assembly, including all page text. Only Markdown rendering is skipped
+// when the metadata, outline and pages are identical.
+func pdfSnapshotDigest(ctx context.Context, s downloadSnapshot) (string, error) {
+	hash := sha256.New()
+	enc := json.NewEncoder(hash)
+	for _, field := range []any{s.meta, s.nodes, s.outline, s.offset, s.numbering} {
+		if err := enc.Encode(field); err != nil {
+			return "", err
 		}
-		check := func() (int64, error) {
-			closedBy, err := h.closed.ClosedBy(ctx, workID)
-			if err != nil {
-				return 0, err
-			}
-			if closedBy != "" {
-				return 0, ErrNotFound
-			}
-			if versions, ok := h.closed.(interface {
-				PageVisibilityVersion(context.Context, int64) (int64, error)
-			}); ok {
-				return versions.PageVisibilityVersion(ctx, workID)
-			}
-			return 0, nil
+	}
+	for _, page := range s.pages {
+		if err := ctx.Err(); err != nil {
+			return "", err
 		}
-		before, err := check()
+		if err := enc.Encode(page); err != nil {
+			return "", err
+		}
+	}
+	return string(hash.Sum(nil)), nil
+}
+
+func (h *DownloadHandler) pdfWorkView(ctx context.Context, target pdfTarget) (int64, error) {
+	if h.closed == nil || staffContext(ctx) {
+		return 0, nil
+	}
+	closedBy, err := h.closed.ClosedBy(ctx, target.workID)
+	if err != nil {
+		return 0, err
+	}
+	if closedBy != "" {
+		return 0, ErrNotFound
+	}
+	if versions, ok := h.closed.(interface {
+		PageVisibilityVersion(context.Context, int64) (int64, error)
+	}); ok {
+		return versions.PageVisibilityVersion(ctx, target.workID)
+	}
+	return 0, nil
+}
+
+func (h *DownloadHandler) buildWorkPDF(source *DownloadSource, target pdfTarget, filename string) pdfBookBuild {
+	return func(ctx context.Context, previous string) (pdfBook, error) {
+		before, err := h.pdfWorkView(ctx, target)
 		if err != nil {
-			return nil, err
+			return pdfBook{}, err
 		}
-		b, err := build(ctx)
-		if err != nil {
-			return nil, err
+		var snapshot downloadSnapshot
+		if target.kind == "work" {
+			snapshot, err = source.workSnapshot(ctx, target.workID, nil)
+		} else {
+			snapshot, err = source.chapterSnapshot(ctx, target.workID, target.chapterID)
 		}
-		after, err := check()
 		if err != nil {
-			return nil, err
+			return pdfBook{}, err
+		}
+		digest, err := pdfSnapshotDigest(ctx, snapshot)
+		if err != nil {
+			return pdfBook{}, err
+		}
+		result := pdfBook{filename: filename, snapshot: digest}
+		if digest != previous {
+			result.Book = source.bookFromSnapshot(snapshot)
+		}
+		after, err := h.pdfWorkView(ctx, target)
+		if err != nil {
+			return pdfBook{}, err
 		}
 		if before != after {
-			return nil, &pdfViewError{409, "Видимость страниц изменилась. Скачайте файл снова."}
+			return pdfBook{}, &pdfViewError{409, "Видимость страниц изменилась. Скачайте файл снова."}
 		}
-		return b, nil
+		return result, nil
 	}
 }

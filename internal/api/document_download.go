@@ -32,7 +32,7 @@ func (h *DocumentHandler) Download(w http.ResponseWriter, r *http.Request) {
 	writer, _ := book.ForFormat(format)
 
 	if format == "pdf" && h.pdf != nil {
-		h.pdf.serve(w, r, pdfTarget{}, func(ctx context.Context) (pdfBook, error) {
+		h.pdf.serve(w, r, pdfTarget{}, func(ctx context.Context, _ string) (pdfBook, error) {
 			result, err := h.buildDocumentDownload(r.WithContext(ctx), format)
 			if err != nil {
 				return pdfBook{}, err
@@ -102,7 +102,7 @@ func (h *DocumentHandler) buildDocumentDownload(r *http.Request, format string) 
 		}}}},
 		NotesHTML: notes,
 	}}}
-	return pdfBook{result, fmt.Sprintf("article-%d", shown.ID)}, nil
+	return pdfBook{Book: result, filename: fmt.Sprintf("article-%d", shown.ID)}, nil
 }
 
 // Ссылки на читальню должны работать и из локального файла. В FB2 примечания

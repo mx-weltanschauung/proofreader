@@ -14,6 +14,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"proofreader/internal/models"
+	"proofreader/pkg/book"
 )
 
 func waitPDF(t *testing.T, ready func() bool) {
@@ -269,5 +270,143 @@ func TestPDFFileBudget(t *testing.T) {
 		for _, file := range files {
 			file.drop()
 		}
+	}
+}
+
+type pdfVisibility struct {
+	fakeClosedStore
+	closed  atomic.Bool
+	version atomic.Int64
+}
+
+func (v *pdfVisibility) ClosedBy(context.Context, int64) (string, error) {
+	if v.closed.Load() {
+		return "work", nil
+	}
+	return "", nil
+}
+
+func (v *pdfVisibility) PageVisibilityVersion(context.Context, int64) (int64, error) {
+	return v.version.Load(), nil
+}
+
+func TestPDFRevalidatesContentAndAccess(t *testing.T) {
+	posts := make(chan string, 16)
+	release := make(chan struct{}, 16)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		payload, _ := io.ReadAll(r.Body)
+		posts <- string(payload)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		pdf := "%PDF-1.7\n" + string(payload) + "\n%%EOF"
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Length", strconv.Itoa(len(pdf)))
+		w.Header().Set("X-PDF-Layout-Version", book.PDFLayoutVersion())
+		_, _ = io.WriteString(w, pdf)
+	}))
+	defer up.Close()
+	entered := func(want string) {
+		t.Helper()
+		select {
+		case data := <-posts:
+			if !strings.Contains(data, want) {
+				t.Fatalf("в JSON ожидался текст %q", want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Rust не получил POST")
+		}
+	}
+	h := downloadHandler()
+	h.pdf = newPDFRenderer(up.URL)
+	h.pdf.cacheMax = 1 << 20
+	h.open = h.source
+	visibility := &pdfVisibility{}
+	h.closed = visibility
+	var title atomic.Pointer[string]
+	setTitle := func(s string) { title.Store(&s) }
+	setTitle("Первое название")
+	h.source.works.(*fakeWorkStore).getFn = func(_ context.Context, id int64) (*models.Work, error) {
+		return &models.Work{ID: id, Title: *title.Load()}, nil
+	}
+	handler := http.HandlerFunc(h.Work)
+	active := concurrentPDF(handler, pdfRequest(t.Context(), 1, ""))
+	entered("Первое название")
+	setTitle("Второе название")
+	release <- struct{}{}
+	entered("Второе название")
+	release <- struct{}{}
+	rec := readPDFResponse(t, active)
+	tag := rec.Header().Get("ETag")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Второе название") ||
+		strings.Contains(rec.Body.String(), "Первое название") || tag == "" {
+		t.Fatalf("устаревший результат: %d", rec.Code)
+	}
+	if warm := readPDFResponse(t, concurrentPDF(handler, pdfRequest(t.Context(), 1, ""))); warm.Body.String() != rec.Body.String() {
+		t.Fatalf("прогретый кэш: %d", warm.Code)
+	}
+	if valid := readPDFResponse(t, concurrentPDF(handler, pdfRequest(t.Context(), 1, tag))); valid.Code != 304 {
+		t.Fatalf("действующий ETag: %d", valid.Code)
+	}
+
+	// A second edit at the same timestamp invalidates the ETag and cached file.
+	setTitle("Третье название")
+	active = concurrentPDF(handler, pdfRequest(t.Context(), 1, tag))
+	entered("Третье название")
+	visibility.closed.Store(true)
+	release <- struct{}{}
+	if closed := readPDFResponse(t, active); closed.Code != 404 || closed.Header().Get("ETag") != "" {
+		t.Fatalf("работу закрыли во время генерации: %d %v", closed.Code, closed.Header())
+	}
+	if closed := readPDFResponse(t, concurrentPDF(handler, pdfRequest(t.Context(), 1, tag))); closed.Code != 404 {
+		t.Fatalf("работа закрыта при условном запросе: %d", closed.Code)
+	}
+	visibility.closed.Store(false)
+	active = concurrentPDF(handler, pdfRequest(t.Context(), 1, tag))
+	entered("Третье название")
+	release <- struct{}{}
+	if open := readPDFResponse(t, active); open.Code != 200 || open.Header().Get("ETag") == tag ||
+		!strings.Contains(open.Body.String(), "Третье название") {
+		t.Fatalf("работу открыли повторно: %d %v", open.Code, open.Header())
+	}
+}
+
+func TestPDFQueueTimeoutAndShutdown(t *testing.T) {
+	entered, stopped := make(chan struct{}), make(chan struct{})
+	up := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(entered)
+		<-r.Context().Done()
+		close(stopped)
+	}))
+	defer up.Close()
+	h := downloadHandler()
+	h.pdf = newPDFRenderer(up.URL)
+	h.pdf.waitTimeout = 100 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h.pdf.ctx = ctx
+	handler := http.HandlerFunc(h.Work)
+	one := concurrentPDF(handler, pdfRequest(t.Context(), 1, ""))
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("генерация не началась")
+	}
+	two := concurrentPDF(handler, pdfRequest(t.Context(), 2, ""))
+	if rec := readPDFResponse(t, two); rec.Code != 503 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("срок ожидания: %d %v", rec.Code, rec.Header())
+	}
+	cancel()
+	h.pdf.stop()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("остановка не дошла до Rust")
+	}
+	if rec := readPDFResponse(t, one); rec.Code != 503 {
+		t.Fatalf("остановка: %d", rec.Code)
 	}
 }

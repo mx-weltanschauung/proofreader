@@ -436,3 +436,23 @@ func TestPDFRendererURL(t *testing.T) {
 		}
 	}
 }
+
+func TestPDFCacheLimits(t *testing.T) {
+	for _, raw := range []string{"-1", "67108865", "64m"} {
+		t.Setenv("PDF_CACHE_MAX_BYTES", raw)
+		if _, err := Load(); err == nil {
+			t.Fatalf("недопустимый размер кэша принят: %q", raw)
+		}
+	}
+	t.Setenv("PDF_CACHE_MAX_BYTES", "67108864")
+	t.Setenv("PDF_TEMP_DIR", "/var/spool/pdf")
+	cfg, err := Load()
+	if err != nil || cfg.Server.PDFCacheMaxBytes != 64<<20 || cfg.Server.PDFTempDir != "/var/spool/pdf" {
+		t.Fatalf("настройки PDF: %v", err)
+	}
+	t.Setenv("PDF_CACHE_MAX_BYTES", "")
+	cfg, err = Load()
+	if err != nil || cfg.Server.PDFCacheMaxBytes != 0 {
+		t.Fatalf("настройки PDF по умолчанию: %v", err)
+	}
+}

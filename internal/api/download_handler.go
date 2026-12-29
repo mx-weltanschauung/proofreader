@@ -104,7 +104,7 @@ func (h *DownloadHandler) Work(w http.ResponseWriter, r *http.Request) {
 	}
 	asciiBase := fmt.Sprintf("work-%d", id)
 	if h.usesPDFRenderer(r) {
-		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "work", workID: id}, build)
+		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "work", workID: id}, source)
 		return
 	}
 	h.serve(w, r, asciiBase, build)
@@ -134,7 +134,7 @@ func (h *DownloadHandler) Chapter(w http.ResponseWriter, r *http.Request) {
 	}
 	asciiBase := fmt.Sprintf("chapter-%d", chapterID)
 	if h.usesPDFRenderer(r) {
-		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "chapter", workID: workID, chapterID: chapterID}, build)
+		h.serveWorkPDF(w, r, asciiBase, pdfTarget{kind: "chapter", workID: workID, chapterID: chapterID}, source)
 		return
 	}
 	h.serve(w, r, asciiBase, build)
@@ -144,15 +144,15 @@ func (h *DownloadHandler) usesPDFRenderer(r *http.Request) bool {
 	return h.pdf != nil && r.URL.Query().Get("format") == "pdf"
 }
 
-func (h *DownloadHandler) serveWorkPDF(w http.ResponseWriter, r *http.Request, asciiBase string, target pdfTarget, build bookDownloadBuild) {
-	workID := target.workID
+func (h *DownloadHandler) serveWorkPDF(w http.ResponseWriter, r *http.Request, asciiBase string, target pdfTarget, source *DownloadSource) {
+	build := h.buildWorkPDF(source, target, asciiBase)
 	if isStaffRequest(r) {
 		w.Header().Set("Cache-Control", "private, no-store")
 	}
-	if h.open == nil || h.sourceFor(r) != h.open {
+	if h.open == nil || source != h.open {
 		target = pdfTarget{}
 	}
-	h.pdf.serve(w, r, target, h.pdfWorkView(workID, build).withFilename(asciiBase), true)
+	h.pdf.serve(w, r, target, build, true)
 }
 
 // Collection отдаёт подборка.
