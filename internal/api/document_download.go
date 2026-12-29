@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -59,7 +60,8 @@ func (h *DocumentHandler) buildDocumentDownload(r *http.Request, format string) 
 		}
 		return pdfBook{}, &pdfViewError{500, "Не удалось прочитать статью"}
 	}
-	r, claims, edition := documentReadingRequest(r, document)
+	viewer := r
+	r, claims, edition := documentReadingRequest(viewer, document)
 	if status, message, ok := documentVisibleTo(claims, document); !ok {
 		return pdfBook{}, &pdfViewError{status, message}
 	}
@@ -72,6 +74,29 @@ func (h *DocumentHandler) buildDocumentDownload(r *http.Request, format string) 
 		cutAssemblyOptions{archive: true})
 	if err != nil {
 		return pdfBook{}, &pdfViewError{500, "Не удалось подготовить статью"}
+	}
+
+	if format == "pdf" && h.pdf != nil {
+		current, err := h.documentRepo.GetByAuthorSlug(r.Context(), nickname, slug)
+		if storageNotFound(err) {
+			return pdfBook{}, &pdfViewError{404, "Статья не найдена"}
+		}
+		if err != nil {
+			return pdfBook{}, &pdfViewError{500, "Не удалось прочитать статью"}
+		}
+		_, currentClaims, currentEdition := documentReadingRequest(viewer, current)
+		if status, message, ok := documentVisibleTo(currentClaims, current); !ok {
+			return pdfBook{}, &pdfViewError{status, message}
+		}
+		current = documentForViewer(currentClaims, current)
+		currentClosed, err := closedSetFor(r, h.closed)
+		if err != nil {
+			return pdfBook{}, &pdfViewError{500, "Не удалось подготовить статью"}
+		}
+		if !maps.Equal(closed, currentClosed) ||
+			documentEditionVersion(shown, edition) != documentEditionVersion(current, currentEdition) {
+			return pdfBook{}, &pdfViewError{409, "Статья изменилась. Скачайте файл снова."}
+		}
 	}
 
 	var canonical *url.URL

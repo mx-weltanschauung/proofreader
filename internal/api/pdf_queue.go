@@ -141,15 +141,25 @@ func (p *pdfRenderer) submit(key pdfKey, b *book.Book) (*pdfJob, *pdfFile, pdfFa
 }
 
 func (p *pdfRenderer) startLocked() {
-	if p.active >= pdfActiveLimit || p.queue.Len() == 0 || p.ctx.Err() != nil {
-		return
+	for p.active < pdfActiveLimit && p.queue.Len() > 0 && p.ctx.Err() == nil {
+		job := p.queue.Remove(p.queue.Front()).(*pdfJob)
+		job.position = nil
+		if time.Since(job.queuedAt) >= p.waitTimeout {
+			job.failure = pdfFailure{503, "queue_timeout"}
+			job.book = nil
+			job.cancel()
+			if p.jobs[job.key] == job {
+				delete(p.jobs, job.key)
+			}
+			close(job.started)
+			close(job.done)
+			continue
+		}
+		p.active++
+		close(job.started)
+		p.workers.Add(1)
+		go p.run(job)
 	}
-	job := p.queue.Remove(p.queue.Front()).(*pdfJob)
-	job.position = nil
-	p.active++
-	close(job.started)
-	p.workers.Add(1)
-	go p.run(job)
 }
 
 func (p *pdfRenderer) run(job *pdfJob) {
@@ -158,6 +168,9 @@ func (p *pdfRenderer) run(job *pdfJob) {
 	log.Printf("pdf event=start wait_us=%d", time.Since(job.queuedAt).Microseconds())
 	ctx, cancel := context.WithTimeout(job.ctx, p.timeout)
 	file, failure := p.render(ctx, job.book)
+	if failure.status != 0 {
+		log.Printf("pdf event=render_failure status=%d stage=%s", failure.status, failure.stage)
+	}
 	cancel()
 
 	p.mu.Lock()
@@ -212,6 +225,7 @@ func (p *pdfRenderer) leave(job *pdfJob) {
 		return
 	}
 	if job.position != nil {
+		log.Print("pdf event=job_cancel stage=queue")
 		p.queue.Remove(job.position)
 		job.position = nil
 		job.book = nil
@@ -220,6 +234,9 @@ func (p *pdfRenderer) leave(job *pdfJob) {
 		delete(p.jobs, job.key)
 	}
 	file := job.file
+	if job.book != nil {
+		log.Print("pdf event=job_cancel stage=render")
+	}
 	job.cancel()
 	p.mu.Unlock()
 	if file != nil {
