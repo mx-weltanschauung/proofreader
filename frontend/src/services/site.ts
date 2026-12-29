@@ -55,10 +55,35 @@ export interface AuthorPortrait {
   scale: number;
 }
 
+interface AuthorBioTarget {
+  edition: string;
+  work: string;
+  chapter: string;
+}
+
+export interface AuthorBioPart {
+  text: string;
+  target?: AuthorBioTarget;
+}
+
+export interface AuthorEditionProfile {
+  title?: string;
+  subtitle?: string;
+  volumes: ReadonlyMap<string, string>;
+}
+
+export interface AuthorProfileData {
+  name?: string;
+  years?: string;
+  biography: AuthorBioPart[];
+  editions: ReadonlyMap<string, AuthorEditionProfile>;
+}
+
 interface SiteStore {
   site: SiteInfo;
   pages: Partial<Record<InstancePage, InstancePageState>>;
   portraits: ReadonlyMap<string, AuthorPortrait>;
+  profiles: ReadonlyMap<string, AuthorProfileData>;
   releaseAvailability?: boolean | 'loading' | 'error';
 }
 
@@ -69,10 +94,12 @@ const useSiteStore = create<SiteStore>(() => ({
   site: DEFAULT_SITE,
   pages: {},
   portraits: new Map(),
+  profiles: new Map(),
 }));
 
 let siteRequested = false;
 let portraitsRequested = false;
+let profilesRequested = false;
 const requestedPages = new Set<InstancePage>();
 
 function loadSite(): void {
@@ -181,6 +208,79 @@ function loadAuthorPortraits(): void {
     });
 }
 
+function instanceFields(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function instanceText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+function readAuthorProfiles(data: unknown): Map<string, AuthorProfileData> {
+  const profiles = new Map<string, AuthorProfileData>();
+  for (const [slug, entry] of Object.entries(instanceFields(data))) {
+    const { name, years, biography, editions } = instanceFields(entry);
+    const parts: AuthorBioPart[] = [];
+    if (Array.isArray(biography)) {
+      for (const part of biography) {
+        const { text, target } = instanceFields(part);
+        if (typeof text !== 'string' || !text) continue;
+        const { edition, work, chapter } = instanceFields(target);
+        parts.push({
+          text,
+          target:
+            typeof edition === 'string' &&
+            edition &&
+            typeof work === 'string' &&
+            work &&
+            typeof chapter === 'string' &&
+            chapter
+              ? { edition, work, chapter }
+              : undefined,
+        });
+      }
+    }
+    const editionProfiles = new Map<string, AuthorEditionProfile>();
+    for (const [edition, fields] of Object.entries(instanceFields(editions))) {
+      const { title, subtitle, volumes } = instanceFields(fields);
+      const volumeLabels = new Map<string, string>();
+      for (const [work, label] of Object.entries(instanceFields(volumes))) {
+        if (typeof label === 'string' && label.trim()) volumeLabels.set(work, label);
+      }
+      editionProfiles.set(edition, {
+        title: instanceText(title),
+        subtitle: instanceText(subtitle),
+        volumes: volumeLabels,
+      });
+    }
+    profiles.set(slug, {
+      name: instanceText(name),
+      years: instanceText(years),
+      biography: parts,
+      editions: editionProfiles,
+    });
+  }
+  return profiles;
+}
+
+function loadAuthorProfiles(): void {
+  if (profilesRequested) return;
+  profilesRequested = true;
+  void fetch('/author-profiles.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data: unknown) => useSiteStore.setState({ profiles: readAuthorProfiles(data) }))
+    .catch(() => {
+      // У экземпляра может не быть описаний авторов.
+    });
+}
+
+export function useAuthorProfile(slug: string): AuthorProfileData | undefined {
+  useEffect(loadAuthorProfiles, []);
+  return useSiteStore((s) => s.profiles.get(slug));
+}
+
 export function useSite(): SiteInfo {
   useEffect(loadSite, []);
   return useSiteStore((s) => s.site);
@@ -237,11 +337,13 @@ export function currentSiteName(): string {
 export function resetSiteForTests(): void {
   siteRequested = false;
   portraitsRequested = false;
+  profilesRequested = false;
   requestedPages.clear();
   useSiteStore.setState({
     site: DEFAULT_SITE,
     pages: {},
     portraits: new Map(),
+    profiles: new Map(),
     releaseAvailability: undefined,
   });
 }

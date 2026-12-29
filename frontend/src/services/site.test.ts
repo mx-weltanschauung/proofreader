@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { DEFAULT_SITE, resetSiteForTests, useAuthorPortraits, useLegal, useSite } from './site';
+import {
+  DEFAULT_SITE,
+  resetSiteForTests,
+  useAuthorPortraits,
+  useAuthorProfile,
+  useLegal,
+  useSite,
+} from './site';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -119,4 +126,37 @@ describe('портреты авторов', () => {
       expect(result.current.size).toBe(0);
     },
   );
+});
+
+it('читает профиль отдельно от портрета и оставляет текст при неверной цели', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        reader: {
+          name: 'Полное имя',
+          years: 1900,
+          biography: [
+            { text: 'Автор. ' },
+            { text: '«Роман»', target: { edition: 'collected', work: 'vol-3', chapter: 'novel' } },
+            { text: ' «Очерк»', target: { chapter: 'essay' } },
+          ],
+          editions: {
+            collected: { title: 'Сочинения', volumes: { 'vol-3': 'Романы', 'vol-4': null } },
+          },
+        },
+      }),
+    ),
+  );
+  const { result } = renderHook(() => useAuthorProfile('reader'));
+  await waitFor(() => expect(result.current?.name).toBe('Полное имя'));
+  expect(result.current?.years).toBeUndefined();
+  expect(result.current?.biography).toEqual([
+    { text: 'Автор. ' },
+    { text: '«Роман»', target: { edition: 'collected', work: 'vol-3', chapter: 'novel' } },
+    { text: ' «Очерк»' },
+  ]);
+  expect(result.current?.editions.get('collected')?.volumes).toEqual(
+    new Map([['vol-3', 'Романы']]),
+  );
+  expect(fetchSpy.mock.calls).toEqual([['/author-profiles.json']]);
 });

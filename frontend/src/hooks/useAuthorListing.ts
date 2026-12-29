@@ -17,7 +17,7 @@ const filterKeys = {
     'translation',
   ],
   events: ['q', 'from', 'to', 'kind_id'],
-  publications: ['q', 'authorship', 'edition_id'],
+  publications: ['q', 'authorship', 'edition_id', 'work_id'],
 };
 type FilterTab = keyof typeof filterKeys;
 

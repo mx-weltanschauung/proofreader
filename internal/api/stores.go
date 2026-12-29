@@ -295,7 +295,7 @@ type PersonStore interface {
 
 // PersonBibliographyStore — выдача страницы автора без загрузки подписей.
 type PersonBibliographyStore interface {
-	AuthorPublications(ctx context.Context, personID, editionID int64, q, authorship string, staff bool, limit, offset int) (models.PublicationSearchResult, error)
+	AuthorPublications(ctx context.Context, personID int64, filter models.AuthorPublicationFilter, staff bool, limit, offset int) (models.AuthorPublicationResult, error)
 	SearchAuthors(ctx context.Context, q string, staff bool, limit int) ([]models.Person, error)
 	AuthorID(ctx context.Context, slug string, staff bool) (int64, error)
 	Bibliography(ctx context.Context, personID int64, filter models.BibliographyFilter, staff bool, limit, offset int) (models.BibliographyPage, error)

@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { TopChapter, VolumeSummary } from '../types';
 import { AUTHOR_PREFIX } from './chapterAuthor';
+import { shownVolumeNumber } from './shownVolume';
 
 export function stripAuthorPrefix(title: string): string {
   return title.replace(AUTHOR_PREFIX, '');
@@ -262,4 +263,9 @@ export function volumeName(volume: VolumeSummary, t?: TFunction): string {
   if (!t) return `Том ${number}`;
   if (volume.volume_number === undefined) return t('edition.referenceName');
   return t('edition.volumeName', { number });
+}
+
+/** В оглавлении и фильтре книги без печатного номера называются по заглавию. */
+export function authorVolumeName(volume: VolumeSummary, t: TFunction): string {
+  return shownVolumeNumber(volume) === undefined ? volume.title : volumeName(volume, t);
 }

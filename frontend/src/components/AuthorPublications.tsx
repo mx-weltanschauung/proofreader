@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next';
+import { useEditionVolumes } from '../hooks/useEditionVolumes';
+import { authorVolumeName } from '../utils/volumeLabel';
 import { useAuthorListing } from '../hooks/useAuthorListing';
 import { authorBibliographyApi } from '../services/authorBibliography';
 import type { AuthorEdition } from '../types';
@@ -13,13 +15,19 @@ export function AuthorPublications({
   slug: string;
   editions: AuthorEdition[];
 }) {
-  const { t } = useTranslation('catalog');
+  const { t } = useTranslation();
   const listing = useAuthorListing(slug, 'publications', authorBibliographyApi.publications);
   const { data, filters } = listing;
-  if (data && !data.publications.length && !filters.size && !listing.previous) return null;
+  const editionId = filters.get('edition_id');
+  const selectedEdition =
+    editionId === null && editions.length === 1
+      ? editions[0]
+      : editions.find(({ id }) => String(id) === editionId);
+  const { volumes, failed, retry } = useEditionVolumes(selectedEdition?.id);
+  const workId = filters.get('work_id') ?? '';
+  const volumeKnown = volumes?.some(({ id }) => String(id) === workId);
   return (
     <section className="author-publications">
-      <h2>{t('author.publications')}</h2>
       <form
         className="author-filters author-filter-row"
         key={filters.toString()}
@@ -29,30 +37,36 @@ export function AuthorPublications({
         }}
       >
         <label className="author-filter-search">
-          {t('author.title')}
+          {t('catalog:author.title')}
           <input type="search" name="q" maxLength={300} defaultValue={filters.get('q') ?? ''} />
         </label>
         <label>
-          {t('author.authorship')}
+          {t('catalog:author.authorship')}
           <select
             name="authorship"
             defaultValue={filters.get('authorship') ?? ''}
             onChange={(e) => listing.applyForm(e.currentTarget.form)}
           >
-            <option value="">{t('author.allPublications')}</option>
-            <option value="solo">{t('author.solo')}</option>
-            <option value="joint">{t('author.joint')}</option>
+            <option value="">{t('catalog:author.allPublications')}</option>
+            <option value="solo">{t('catalog:author.solo')}</option>
+            <option value="joint">{t('catalog:author.joint')}</option>
           </select>
         </label>
         {(editions.length > 1 || filters.has('edition_id')) && (
           <label>
-            {t('author.edition')}
+            {t('catalog:author.edition')}
             <select
               name="edition_id"
               defaultValue={filters.get('edition_id') ?? ''}
-              onChange={(e) => listing.applyForm(e.currentTarget.form)}
+              onChange={(e) => {
+                const form = e.currentTarget.form;
+                if (!form?.reportValidity()) return;
+                const values = new FormData(form);
+                values.delete('work_id');
+                listing.apply(values);
+              }}
             >
-              <option value="">{t('author.allEditions')}</option>
+              <option value="">{t('catalog:author.allEditions')}</option>
               {editions.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.title}
@@ -61,9 +75,30 @@ export function AuthorPublications({
             </select>
           </label>
         )}
+        {(selectedEdition || workId) && (
+          <label>
+            {t('catalog:author.volume')}
+            <select
+              key={`${selectedEdition?.id}:${volumeKnown}`}
+              name="work_id"
+              defaultValue={workId}
+              onChange={(e) => listing.applyForm(e.currentTarget.form)}
+            >
+              <option value="">{t('catalog:author.allVolumes')}</option>
+              {workId && !volumeKnown && (
+                <option value={workId}>{t('catalog:author.selectedVolume')}</option>
+              )}
+              {volumes?.map((volume) => (
+                <option key={volume.id} value={volume.id}>
+                  {authorVolumeName(volume, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="author-publication-actions">
           <button type="submit" className="btn btn-primary btn-sm">
-            {t('author.find')}
+            {t('catalog:author.find')}
           </button>
           <button
             type="button"
@@ -73,15 +108,23 @@ export function AuthorPublications({
               listing.apply(new FormData());
             }}
           >
-            {t('author.reset')}
+            {t('catalog:author.reset')}
           </button>
         </div>
       </form>
+      {failed && (
+        <AuthorListingStatus
+          error={t('catalog:author.volumesFailed')}
+          retry={retry}
+          loading=""
+          empty={false}
+        />
+      )}
       <AuthorListingStatus
         error={listing.error}
         retry={listing.retry}
-        loading={t('author.loadingPublications')}
-        empty={data ? data.publications.length === 0 && t('author.noPublications') : ''}
+        loading={t('catalog:author.loadingPublications')}
+        empty={data ? data.publications.length === 0 && t('catalog:author.noPublications') : ''}
       />
       {data && data.publications.length > 0 && (
         <PublicationList publications={data.publications} withinEdition={editions.length === 1} />

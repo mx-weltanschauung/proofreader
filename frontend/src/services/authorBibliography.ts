@@ -65,7 +65,7 @@ export interface AuthorEventsPage {
 
 export const authorBibliographyApi = {
   publications: (slug: string, query: string, signal: AbortSignal) =>
-    api.get<{ publications: Publication[]; more: boolean }>(
+    api.get<{ publications: Publication[]; more: boolean; total: number }>(
       `/persons/${encodeURIComponent(slug)}/publications?${query}`,
       { signal },
     ),
