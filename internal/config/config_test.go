@@ -313,6 +313,24 @@ func TestPageCacheDirIsEmptyByDefault(t *testing.T) {
 	}
 }
 
+func TestShelfCacheTTL(t *testing.T) {
+	for _, sample := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 0}, {"0", 0}, {"5m", 5 * time.Minute},
+	} {
+		t.Setenv("SHELF_CACHE_TTL", sample.value)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Cache.ShelfTTL != sample.want {
+			t.Fatalf("SHELF_CACHE_TTL=%q: got %s, want %s", sample.value, cfg.Cache.ShelfTTL, sample.want)
+		}
+	}
+}
+
 func TestLoadS3PublicEndpoint(t *testing.T) {
 	os.Unsetenv("S3_PUBLIC_ENDPOINT")
 	cfg, err := Load()

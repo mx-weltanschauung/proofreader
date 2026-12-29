@@ -121,6 +121,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	editionHandler := NewEditionHandler(editionRepo)
 	editionHandler.crossReferenceEditionID = cfg.Server.CrossReferenceEditionID
 	shelfHandler := NewShelfHandler(editionRepo, workRepo).WithJournals(journalRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo).WithEvents(eventRepo).WithHomeArticles(documentCatalogRepo)
+	shelfHandler.configureCache(cfg.Cache.ShelfTTL, workRepo.ShelfRevision, appMetrics.RegisterShelf())
 	highlightHandler := NewHighlightHandler(editionRepo).WithClosed(closedRepo).WithClosedChapters(closedRepo)
 	searchRepo := repository.NewSearchRepository(pool)
 	chapterHandler.compositions = searchRepo

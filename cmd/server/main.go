@@ -208,6 +208,13 @@ func main() {
 	statsCtx, stopStats := context.WithCancel(context.Background())
 	statsDone := make(chan struct{})
 	go func() { statsRecorder.Run(statsCtx); close(statsDone) }()
+	shelfCtx, stopShelf := context.WithCancel(context.Background())
+	defer stopShelf()
+	shelfDone := make(chan struct{})
+	go func() {
+		defer close(shelfDone)
+		foldShelfRevisions(shelfCtx, repository.NewWorkRepository(db.Pool))
+	}()
 
 	var metricsSrv *http.Server
 	if addr := cfg.Server.MetricsAddr; addr != "" {
@@ -235,6 +242,7 @@ func main() {
 
 	log.Println("Server is shutting down...")
 	stopPDF()
+	stopShelf()
 
 	// Graceful shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -247,11 +255,37 @@ func main() {
 	// Сначала перестали принимать запросы, теперь досливаем буфер посещаемости.
 	stopStats()
 	<-statsDone
+	<-shelfDone
 	if metricsSrv != nil {
 		_ = metricsSrv.Shutdown(ctx)
 	}
 
 	log.Println("Server stopped")
+}
+
+// Триггеры записывают версии при любом TTL. Сворачиваем журнал и при
+// выключенном кеше, чтобы следующий запуск не считал накопленные отметки.
+func foldShelfRevisions(ctx context.Context, repo *repository.WorkRepository) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		foldCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		for {
+			moved, err := repo.FoldShelfRevision(foldCtx)
+			if err != nil && ctx.Err() == nil {
+				log.Printf("свёртка версии полки: %v", err)
+			}
+			if err != nil || moved == 0 {
+				break
+			}
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // seedAdminUser creates an admin user if one doesn't exist

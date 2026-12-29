@@ -152,11 +152,12 @@ type S3Config struct {
 	FallbackSecretKey string
 }
 
-// CacheConfig — файловый кэш готовых ответов по диапазону полос.
+// CacheConfig — кэш глав и публичной полки.
 type CacheConfig struct {
 	// Dir — каталог кэша. Пустой означает «кэш выключен»: локальный запуск и
 	// тесты не должны заводить файлы на машине разработчика.
-	Dir string
+	Dir      string
+	ShelfTTL time.Duration
 }
 
 // Load loads configuration from environment variables
@@ -215,7 +216,8 @@ func Load() (*Config, error) {
 			FallbackSecretKey: getEnv("S3_FALLBACK_SECRET_KEY", ""),
 		},
 		Cache: CacheConfig{
-			Dir: getEnv("PAGE_CACHE_DIR", ""),
+			Dir:      getEnv("PAGE_CACHE_DIR", ""),
+			ShelfTTL: getEnvAsDuration("SHELF_CACHE_TTL", 0),
 		},
 		Site: SiteConfig{
 			Name:              getEnv("SITE_NAME", DefaultSiteName),

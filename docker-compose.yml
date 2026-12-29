@@ -85,6 +85,7 @@ services:
       S3_FALLBACK_ACCESS_KEY: ${S3_FALLBACK_ACCESS_KEY:-}
       S3_FALLBACK_SECRET_KEY: ${S3_FALLBACK_SECRET_KEY:-}
       PAGE_CACHE_DIR: /var/cache/proofreader
+      SHELF_CACHE_TTL: ${SHELF_CACHE_TTL:-0}
       # Экземпляр: имя, описание, ссылки подвала, занятые ники —
       # из .env рядом с compose (docs/SELF_HOSTING.md). Пусто — умолчания.
       CROSS_REFERENCE_EDITION_ID: ${CROSS_REFERENCE_EDITION_ID:-}
