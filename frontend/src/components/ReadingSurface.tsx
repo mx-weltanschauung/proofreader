@@ -1,8 +1,7 @@
 import { corpusLanguageTag } from '../utils/corpusLanguage';
 import { useTranslation } from 'react-i18next';
 import { i18n as interfaceI18n } from '../i18n';
-import { languagePreferenceEnabled } from '../i18n/languages';
-import { InterfaceLanguageSelector } from './InterfaceLanguageSelector';
+import { ReadingModeControls } from './ReadingModeControls';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { ChapterPage } from '../types';
@@ -11,7 +10,7 @@ import './ReadingSurface.css';
 import { useNoteXrefs } from '../hooks/useNoteXrefs';
 import { useFootnotePreview } from '../hooks/useFootnotePreview';
 import { readSiteHeaderHeightPx } from '../hooks/useSiteHeaderHeight';
-import { getActivePopover } from '../hooks/popoverPlacement';
+import { useReadingMode } from '../hooks/useReadingMode';
 import { useVisiblePage } from '../hooks/useVisiblePage';
 import { printedFolio } from '../utils/folio';
 import { pageAnchorId, pageNumberFromHash } from '../utils/pageAnchor';
@@ -196,7 +195,8 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   // читатель получал их обратно.
   const { prefs, setPref } = useReadingPrefs();
   const showPageInfo = !work.electronic && prefs.pageNumbers;
-  const [immersive, setImmersive] = useState(false);
+  const readingMode = useReadingMode();
+  const { immersive } = readingMode;
   const [condensed, setCondensed] = useState(false);
   const ownContentRef = useRef<HTMLDivElement>(null);
   const contentRef = readingContentRef ?? ownContentRef;
@@ -229,25 +229,6 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
   useEffect(() => {
     onVisiblePageChange?.(visiblePage);
   }, [visiblePage, onVisiblePageChange]);
-
-  useEffect(() => {
-    document.body.classList.toggle('reading-immersive', immersive);
-    // An open note popover gets the first Escape - it should close before
-    // reading mode does, so a keyboard user doesn't lose both at once.
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !getActivePopover() &&
-        !document.querySelector('.annotation-chooser[open]')
-      )
-        setImmersive(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.classList.remove('reading-immersive');
-    };
-  }, [immersive]);
 
   // The toolbar shrinks once the page is scrolled. The sentinel sits above the
   // toolbar, so the header height has to be discounted: without it the
@@ -485,20 +466,7 @@ export const ReadingSurface: React.FC<ReadingSurfaceProps> = ({
               <FeatureHint id="page-numbers" anchorRef={pageInfoRef} />
             </>
           )}
-          <button
-            onClick={() => setImmersive((v) => !v)}
-            className="btn btn-secondary"
-            aria-pressed={immersive}
-            aria-label={immersive ? t('reading.exit') : t('reading.enter')}
-          >
-            <span className="toolbar-label-full">
-              {immersive ? t('reading.exit') : t('reading.enter')}
-            </span>
-            <span className="toolbar-label-short">
-              {immersive ? t('reading.exitShort') : t('reading.enterShort')}
-            </span>
-          </button>
-          {immersive && languagePreferenceEnabled() && <InterfaceLanguageSelector />}
+          <ReadingModeControls {...readingMode} />
         </div>
       </div>
 

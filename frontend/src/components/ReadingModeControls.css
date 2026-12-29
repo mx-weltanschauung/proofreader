@@ -1,0 +1,13 @@
+.reading-mode-button .toolbar-label-short {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .reading-mode-button .toolbar-label-full {
+    display: none;
+  }
+
+  .reading-mode-button .toolbar-label-short {
+    display: inline;
+  }
+}
