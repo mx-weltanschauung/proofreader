@@ -21,12 +21,10 @@ const authorVisibleCardSQL = `(c.state='published' OR (c.state='linked'
 // Вызывается только для диапазона уже отобранной публикации. Скрытие сканов
 // здесь не участвует: открытый текст остаётся доступен вместе с ним.
 const readableChapterSQL = `EXISTS (
-	SELECT 1 FROM pages pg
+	SELECT 1 FROM all_pages pg
 	WHERE pg.work_id=p.work_id AND pg.page_number BETWEEN p.start_page AND p.end_page
 		AND pg.content_markdown ~ '[^[:space:]]'
-		AND ($1 OR NOT EXISTS (
-			SELECT 1 FROM closed_pages cp
-			WHERE cp.work_id=pg.work_id AND cp.page_number=pg.page_number)))`
+		AND ($1 OR NOT pg.hidden))`
 
 // Карточки одного автора ограничивают выборку до чтения полос. Доступность
 // текста агрегируется по версиям, состав собраний — отдельно по публикациям.

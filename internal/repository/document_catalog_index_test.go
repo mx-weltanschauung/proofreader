@@ -71,7 +71,7 @@ func TestDocumentCatalogIndexLinks(t *testing.T) {
 	if got := request("GET", catalog, "", "", 200); !strings.Contains(got, fixture.closedConcept) {
 		t.Fatal(got)
 	}
-	exec(`UPDATE editions SET scans_hidden=true WHERE id=$1`, fixture.closedEd)
+	exec(`UPDATE works SET scans_hidden=true WHERE id=$1`, fixture.edVol)
 	if got := request("GET", catalog, "", "", 200); !strings.Contains(got, fixture.closedConcept) {
 		t.Fatal(got)
 	}

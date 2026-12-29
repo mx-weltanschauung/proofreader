@@ -10,6 +10,8 @@ END $$;
 
 DROP TRIGGER reconcile_chapter_pages ON chapters;
 DROP FUNCTION reconcile_chapter_pages();
+DROP TRIGGER reconcile_inserted_chapter_pages ON chapters;
+DROP FUNCTION reconcile_inserted_chapter_pages();
 DROP TRIGGER place_page_in_closed_range ON pages;
 DROP FUNCTION place_page_in_closed_range();
 DROP FUNCTION reconcile_page_visibility(bigint, bigint);

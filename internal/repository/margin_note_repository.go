@@ -307,7 +307,7 @@ func (r *MarginNoteRepository) UpdateProofreadingStatus(ctx context.Context, id 
 func (r *MarginNoteRepository) ListProofreadingByPages(ctx context.Context, pageIDs []int64) ([]*models.MarginNote, error) {
 	return r.collect(ctx, `
 		WITH included AS (
-			SELECT work_id, page_number FROM pages WHERE id = ANY($1)
+			SELECT work_id, page_number FROM page_keys WHERE id = ANY($1)
 		)
 		`+marginNoteSelect+`
 		JOIN included first ON first.work_id = mn.work_id
@@ -316,7 +316,7 @@ func (r *MarginNoteRepository) ListProofreadingByPages(ctx context.Context, page
 		    AND last.page_number = COALESCE(ep.page_number, mn.end_page_number)
 		WHERE mn.kind = 'proofreading' AND first.page_number <= last.page_number
 		  AND NOT EXISTS (
-			SELECT 1 FROM pages p WHERE p.work_id = mn.work_id
+			SELECT 1 FROM page_keys p WHERE p.work_id = mn.work_id
 			  AND p.page_number BETWEEN first.page_number AND last.page_number
 			  AND NOT (p.id = ANY($1))
 		  )

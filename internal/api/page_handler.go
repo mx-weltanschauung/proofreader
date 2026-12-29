@@ -202,8 +202,7 @@ func (h *PageHandler) writePage(w http.ResponseWriter, r *http.Request, page *mo
 		writeError(w, http.StatusInternalServerError, "Не удалось проверить доступ к сканам")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(newPageResponse(r.Context(), page, h.store, h.presignTTL, whole))
+	writeJSON(w, newPageResponse(r.Context(), page, h.store, h.presignTTL, whole))
 }
 
 // Update updates a page and creates a version

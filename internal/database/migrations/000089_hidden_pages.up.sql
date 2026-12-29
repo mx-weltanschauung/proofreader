@@ -150,23 +150,29 @@ DECLARE
     to_show bigint[];
 BEGIN
     PERFORM id FROM works WHERE id = target_work FOR NO KEY UPDATE;
+    WITH covered AS MATERIALIZED (
+        SELECT DISTINCT k.id
+        FROM closed_chapters cc
+        JOIN page_keys k ON k.work_id = cc.work_id
+            AND k.page_number BETWEEN cc.start_page AND cc.end_page
+        WHERE cc.work_id = target_work AND (target_page IS NULL OR k.id = target_page)
+    )
     SELECT array_agg(id) FILTER (WHERE hidden), array_agg(id) FILTER (WHERE NOT hidden)
     INTO to_hide, to_show
     FROM (
         SELECT k.id, desired.hidden
         FROM page_keys k
+        LEFT JOIN covered ON covered.id = k.id
+        LEFT JOIN hidden_pages h ON h.id = k.id
         CROSS JOIN LATERAL (
             SELECT coalesce((
                 SELECT c.closed FROM closures c
                 WHERE c.entity_kind = 'page' AND c.scope = 'full' AND c.entity_id = k.id
                 ORDER BY c.id DESC LIMIT 1
-            ), false) OR EXISTS (
-                SELECT 1 FROM closed_chapters cc
-                WHERE cc.work_id = k.work_id AND k.page_number BETWEEN cc.start_page AND cc.end_page
-            ) AS hidden
+            ), false) OR covered.id IS NOT NULL AS hidden
         ) desired
         WHERE k.work_id = target_work AND (target_page IS NULL OR k.id = target_page)
-          AND desired.hidden <> EXISTS (SELECT 1 FROM hidden_pages h WHERE h.id = k.id)
+          AND desired.hidden <> (h.id IS NOT NULL)
         ORDER BY k.id FOR UPDATE OF k
     ) changed;
 
@@ -210,19 +216,39 @@ END $$;
 CREATE TRIGGER place_page_in_closed_range AFTER INSERT ON pages
 REFERENCING NEW TABLE AS inserted_pages FOR EACH STATEMENT EXECUTE FUNCTION place_page_in_closed_range();
 
-CREATE FUNCTION reconcile_chapter_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION reconcile_inserted_chapter_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    work bigint;
 BEGIN
-    IF TG_OP = 'INSERT' THEN
-        IF EXISTS (SELECT 1 FROM closed_chapters WHERE id = NEW.id) THEN
-            PERFORM reconcile_page_visibility(NEW.work_id);
-        END IF;
-    ELSIF NEW.closed IS DISTINCT FROM OLD.closed THEN
-        PERFORM reconcile_page_visibility(NEW.work_id);
-    END IF;
+    FOR work IN
+        SELECT DISTINCT cc.work_id FROM closed_chapters cc
+        JOIN changed_chapters c ON c.id = cc.id ORDER BY cc.work_id
+    LOOP
+        PERFORM reconcile_page_visibility(work);
+    END LOOP;
     RETURN NULL;
 END $$;
-CREATE TRIGGER reconcile_chapter_pages AFTER INSERT OR UPDATE OF closed ON chapters
-FOR EACH ROW EXECUTE FUNCTION reconcile_chapter_pages();
+CREATE TRIGGER reconcile_inserted_chapter_pages AFTER INSERT ON chapters
+REFERENCING NEW TABLE AS changed_chapters FOR EACH STATEMENT
+EXECUTE FUNCTION reconcile_inserted_chapter_pages();
+
+CREATE FUNCTION reconcile_chapter_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    work bigint;
+BEGIN
+    FOR work IN
+        SELECT DISTINCT current_chapter.work_id
+        FROM changed_chapters current_chapter JOIN former_chapters previous_chapter USING (id)
+        WHERE current_chapter.closed IS DISTINCT FROM previous_chapter.closed
+        ORDER BY current_chapter.work_id
+    LOOP
+        PERFORM reconcile_page_visibility(work);
+    END LOOP;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER reconcile_chapter_pages AFTER UPDATE ON chapters
+REFERENCING OLD TABLE AS former_chapters NEW TABLE AS changed_chapters FOR EACH STATEMENT
+EXECUTE FUNCTION reconcile_chapter_pages();
 
 ANALYZE page_keys;
 ANALYZE hidden_pages;

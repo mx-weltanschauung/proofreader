@@ -41,12 +41,12 @@ const translationOutlineRanges = `
 		LEFT JOIN chapters t ON t.id = a.target_chapter_id AND t.work_id = tr.target_work_id
 		WHERE ((s.id IS NOT NULL AND s.start_page <= s.end_page)
 			OR (a.source_chapter_id IS NULL
-				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.source_work_id AND page_number = a.source_from)
-				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.source_work_id AND page_number = a.source_to)))
+				AND EXISTS (SELECT 1 FROM page_keys WHERE work_id = tr.source_work_id AND page_number = a.source_from)
+				AND EXISTS (SELECT 1 FROM page_keys WHERE work_id = tr.source_work_id AND page_number = a.source_to)))
 		AND ((t.id IS NOT NULL AND t.start_page <= t.end_page)
 			OR (a.target_chapter_id IS NULL
-				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.target_work_id AND page_number = a.target_from)
-				AND EXISTS (SELECT 1 FROM pages WHERE work_id = tr.target_work_id AND page_number = a.target_to)))
+				AND EXISTS (SELECT 1 FROM page_keys WHERE work_id = tr.target_work_id AND page_number = a.target_from)
+				AND EXISTS (SELECT 1 FROM page_keys WHERE work_id = tr.target_work_id AND page_number = a.target_to)))
 	)`
 const translationOutlinePairs = translationOutlineRanges + `, members AS (
 		SELECT m.chapter_id, m.composition_id, m.language, m.kind, m.extent
@@ -86,7 +86,7 @@ func (r *TranslationRepository) OutlineData(ctx context.Context, translations []
 	if len(hosted) > 0 {
 		rows, err := r.pool.Query(ctx, `SELECT tp.translation_id,p.page_number,tp.reviewed
 			FROM translation_pages tp JOIN translations tr ON tr.id = tp.translation_id
-			JOIN pages p ON p.id = tp.page_id AND p.work_id = tr.source_work_id
+			JOIN all_pages p ON p.id = tp.page_id AND p.work_id = tr.source_work_id
 			WHERE tp.translation_id = ANY($1::bigint[]) AND `+translationPageVisibleSQL+`
 			ORDER BY tp.translation_id,p.page_number`, hosted, staff)
 		if err != nil {

@@ -62,10 +62,8 @@ func TestNoteScansRespectReadingAndScanVisibility(t *testing.T) {
 	assertMap(query, "", map[string][]int{"3-4": {301}, "21-4": {303}})
 	assertMap("?from=4&to=5", "", empty)
 
-	var hiddenChapter int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO chapters (work_id,title,type,order_number,start_page,end_page)
-		VALUES ($1,'Аппарат','chapter',3,301,301) RETURNING id`, workID).Scan(&hiddenChapter); err != nil {
+	var hiddenPage int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM page_keys WHERE work_id=$1 AND page_number=301`, workID).Scan(&hiddenPage); err != nil {
 		t.Fatal(err)
 	}
 	admin, err := auth.GenerateToken(&models.User{ID: 1, Role: models.RoleAdministrator, Email: "admin@example.org"})
@@ -76,13 +74,21 @@ func TestNoteScansRespectReadingAndScanVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/api/works/%d/chapters/%d/scans-hidden", workID, hiddenChapter)
-	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != http.StatusOK {
-		t.Fatalf("hide scan: %d %s", res.code, res.text)
+	path := fmt.Sprintf("/api/works/%d/pages/%d/closed", workID, hiddenPage)
+	if res := sweepSend(t, router, "PUT", path, admin, `{"closed":true,"reason":"письмо"}`); res.code != http.StatusOK {
+		t.Fatalf("hide page: %d %s", res.code, res.text)
 	}
+	full := map[string][]int{"3-4": {301, 302}, "4-4": {301}, "21-4": {303}}
 	assertMap(query, "", map[string][]int{"21-4": {303}})
-	assertMap(query, editor, map[string][]int{"3-4": {302}, "21-4": {303}})
-	assertMap(query, admin, map[string][]int{"3-4": {301, 302}, "4-4": {301}, "21-4": {303}})
+	assertMap(query, editor, full)
+	assertMap(query, admin, full)
+	path = fmt.Sprintf("/api/works/%d/scans-hidden", workID)
+	if res := sweepSend(t, router, "PUT", path, admin, `{"scans_hidden":true,"reason":"письмо"}`); res.code != http.StatusOK {
+		t.Fatalf("hide scans: %d %s", res.code, res.text)
+	}
+	assertMap(query, "", empty)
+	assertMap(query, editor, empty)
+	assertMap(query, admin, full)
 
 	if _, err := pool.Exec(ctx, "UPDATE works SET closed = true WHERE id = $1", workID); err != nil {
 		t.Fatal(err)
