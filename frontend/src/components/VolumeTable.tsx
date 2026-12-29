@@ -37,7 +37,7 @@ export const VolumeTable: React.FC<Props> = ({ volumes }) => {
               <ReadLaterButton
                 target={{ kind: 'work', id: volume.id }}
                 title={[volume.title, volumeCoordinates(volume, t)].filter(Boolean).join(' · ')}
-                compact
+                compact="icon"
               />
             </td>
             <td className="volume-table-num">{number.format(volume.pages_total)}</td>
