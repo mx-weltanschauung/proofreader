@@ -1,0 +1,39 @@
+{
+  "meta": {"title": "Проверочная подборка", "authors": ["А. Автор"], "modified_utc": "2026-01-01T00:00:00Z"},
+  "title_lines": [
+    {"kind": "heading", "text": "Проверочная подборка"},
+    {"kind": "detail", "text": "Читать в библиотеке", "url": "https://example.org/book"}
+  ],
+  "toc": [
+    {"title": "1. Глава — Автор А", "depth": 0, "page_index": 0},
+    {"title": "Подглава", "depth": 1, "page_index": 1},
+    {"title": "2. Глава — Автор Б", "depth": 0, "page_index": 2}
+  ],
+  "pages": [
+    {"printed": 7, "electronic": false, "source": "1. Глава — Автор А", "blocks": [
+      {"kind": "p", "runs": [
+        {"text": "Первый текст. "},
+        {"text": "Курсив", "style": "I"},
+        {"text": " и "},
+        {"text": "жирный курсив.", "style": "BI"}
+      ]},
+      {"kind": "table", "cols": 3, "cells": [
+        {"runs": [{"text": "Ячейка"}, {"anchor": "p0:ref"}, {"text": "1", "target": "p0:note", "sup_kind": "endnote"}]},
+        {},
+        {"runs": [{"text": "Год", "style": "B"}]}
+      ]}
+    ]},
+    {"printed": 0, "electronic": false, "source": "1. Глава — Автор А", "blocks": []},
+    {"printed": 7, "electronic": false, "source": "2. Глава — Автор Б", "blocks": [
+      {"kind": "p", "runs": [{"text": "Второй текст."}, {"anchor": "p2:ref"}, {"text": "1", "target": "p2:note", "sup_kind": "endnote"}]}
+    ]}
+  ],
+  "appendix": [
+    {"page_index": 0, "blocks": [
+      {"kind": "li", "id": "p0:note", "runs": [{"text": "Сноска к ячейке "}, {"text": "↩", "target": "p0:ref"}]}
+    ]},
+    {"page_index": 2, "blocks": [
+      {"kind": "li", "id": "p2:note", "runs": [{"text": "Сноска ко второму тексту "}, {"text": "↩", "target": "p2:ref"}]}
+    ]}
+  ]
+}

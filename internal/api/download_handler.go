@@ -35,6 +35,7 @@ type DownloadHandler struct {
 	audio        *AudioPlaylist
 	closed       ClosedStore
 	proofreading proofreadingNoteSource
+	pdf          *pdfRenderer
 }
 
 // WithOpen подключает открытый источник для не-сотрудника. nil — всем полный
@@ -204,6 +205,10 @@ func (h *DownloadHandler) serve(
 		return
 	}
 
+	remotePDF := format == "pdf" && h.pdf != nil
+	if remotePDF {
+		setDownloadWriteDeadline(w)
+	}
 	b, err := build(r.Context())
 	if err != nil {
 		var viewErr *collectionViewError
@@ -246,31 +251,42 @@ func (h *DownloadHandler) serve(
 		key += "|" + b.Meta.CacheVariant
 	}
 	etag := downloadETag(key, format, b.Meta.CacheKey)
+	if remotePDF {
+		etag = downloadETag(key+"|"+book.PDFLayoutVersion()+"|"+book.PDFInputFingerprint(b), format, b.Meta.CacheKey)
+	}
 	w.Header().Set("ETag", etag)
 	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 
+	if remotePDF {
+		h.pdf.download(w, r, asciiBase, b)
+		return
+	}
 	writeBookDownload(w, writer, asciiBase, b)
 }
 
 func writeBookDownload(w http.ResponseWriter, writer book.Writer, asciiBase string, b *book.Book) {
-	w.Header().Set("Content-Type", writer.ContentType())
-	w.Header().Set("Content-Disposition",
-		book.ContentDisposition(asciiBase, b.Meta.Title, writer.Ext()))
-
-	// Дедлайн раздвигается тем же приёмом, что в ExportHandler: см.
-	// responseWriter.Unwrap в internal/middleware/logging.go — без него
-	// контроллер не доберётся до настоящего соединения.
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline)); err != nil {
-		log.Printf("выгрузка %s: не удалось раздвинуть дедлайн записи: %v", asciiBase, err)
-	}
+	setBookDownloadHeaders(w, writer, asciiBase, b.Meta.Title)
+	setDownloadWriteDeadline(w)
 
 	if err := writer.Write(w, b); err != nil {
 		// Байты уже на проводе, статусом эту ошибку не сообщить: клиент
 		// получит оборванный файл.
 		log.Printf("выгрузка %s прервана: %v", asciiBase, err)
+	}
+}
+
+func setBookDownloadHeaders(w http.ResponseWriter, writer book.Writer, asciiBase, title string) {
+	w.Header().Set("Content-Type", writer.ContentType())
+	w.Header().Set("Content-Disposition", book.ContentDisposition(asciiBase, title, writer.Ext()))
+}
+
+func setDownloadWriteDeadline(w http.ResponseWriter) {
+	// ResponseController reaches the connection through middleware Unwrap.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteDeadline)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		log.Printf("выгрузка: не удалось раздвинуть дедлайн записи: %v", err)
 	}
 }
 

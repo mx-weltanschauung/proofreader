@@ -416,3 +416,23 @@ func TestS3FallbackNeedsBucketAndKeys(t *testing.T) {
 		t.Fatal("подстраховка без бакета и ключей принята")
 	}
 }
+
+func TestPDFRendererURL(t *testing.T) {
+	for _, raw := range []string{"", "http://renderer:8080", "https://renderer.invalid/pdf"} {
+		t.Setenv("PDF_RENDERER_URL", raw)
+		cfg, err := Load()
+		if err != nil || cfg.Server.PDFRendererURL != raw {
+			t.Fatalf("адрес %q: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{
+		"renderer:8080", "file:///tmp/pdf", "http:///pdf", "http://:8080",
+		"http://reader@renderer", "http://renderer?", "http://renderer?x=1",
+		"http://renderer#", "http://renderer/#test",
+	} {
+		t.Setenv("PDF_RENDERER_URL", raw)
+		if _, err := Load(); err == nil {
+			t.Errorf("принят адрес %q", raw)
+		}
+	}
+}

@@ -40,6 +40,10 @@ func (h *DocumentHandler) Download(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, message)
 		return
 	}
+	remotePDF := format == "pdf" && h.pdf != nil
+	if remotePDF {
+		setDownloadWriteDeadline(w)
+	}
 	shown := documentForViewer(claims, document)
 
 	closed, err := closedSetFor(r, h.closed)
@@ -84,7 +88,12 @@ func (h *DocumentHandler) Download(w http.ResponseWriter, r *http.Request) {
 		NotesHTML: notes,
 	}}}
 	w.Header().Add("Access-Control-Expose-Headers", "Content-Disposition")
-	writeBookDownload(w, writer, fmt.Sprintf("article-%d", shown.ID), result)
+	asciiBase := fmt.Sprintf("article-%d", shown.ID)
+	if remotePDF {
+		h.pdf.download(w, r, asciiBase, result)
+		return
+	}
+	writeBookDownload(w, writer, asciiBase, result)
 }
 
 // Ссылки на читальню должны работать и из локального файла. В FB2 примечания

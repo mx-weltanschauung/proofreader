@@ -150,9 +150,11 @@ func NewServer(d ServerDeps) *mux.Router {
 		openWorks, viewChapters, viewPages, openEditions, collectionRepo,
 		markdownRenderer, cfg.Server.PublicBaseURL,
 	)
+	pdf := newPDFRenderer(cfg.Server.PDFRendererURL)
 	downloadHandler := NewDownloadHandler(downloadSource).WithOpen(openDownload).WithClosed(closedRepo).
 		WithProofreadingNotes(marginNotes).
 		WithAudio(NewAudioPlaylist(audioRepo, audioRecordingRepo, workRepo, viewChapters, cfg.Server.PublicBaseURL).WithClosedSpans(closedRepo))
+	downloadHandler.pdf = pdf
 	audioHandler := NewAudioHandler(audioRepo, audioRepo, audioRecordingRepo, viewChapters, audioStore, closedRepo).WithClosedSpans(closedRepo)
 	seoRepo := repository.NewSEORepository(pool)
 	seoHandler := seo.NewHandler(&seo.Source{
@@ -202,6 +204,7 @@ func NewServer(d ServerDeps) *mux.Router {
 	documentHandler.shares = documentRepo
 	documentHandler.documentShareSecret = []byte(cfg.JWT.Secret)
 	documentHandler.documentShareTrustProxy = cfg.Server.TrustProxyHeaders
+	documentHandler.pdf = pdf
 	documentHandler.publicBaseURL = cfg.Server.PublicBaseURL
 	documentHandler.annotationCreationDisabled = cfg.Server.DocumentAnnotationsDisableCreation
 	documentRepo.WithAnchorSnapshot(documentHandler.annotationSnapshot)

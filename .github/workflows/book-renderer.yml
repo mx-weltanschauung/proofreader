@@ -1,0 +1,28 @@
+name: book-renderer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pdf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: rustup toolchain install 1.94 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.94 fmt --manifest-path cmd/book-renderer/Cargo.toml --all -- --check
+      - run: cargo +1.94 clippy --manifest-path cmd/book-renderer/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.94 test --manifest-path cmd/book-renderer/Cargo.toml --locked
+      - run: cargo +1.94 build --manifest-path cmd/book-renderer/Cargo.toml --locked --release
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - run: |
+          PDF_RENDERER_TEST_BIN="$PWD/cmd/book-renderer/target/release/book-renderer" \
+            go test ./internal/api -run '^TestPDFRendererEndToEnd$' -count=1 -v
+      - run: docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml config --quiet

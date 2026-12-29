@@ -230,3 +230,48 @@ build` укладывают машину с 2 ядрами и 4 ГБ без св
 Статический архив, собранный до закрытия, закрытое содержит: его надо
 пересобрать (`scripts/static-release.sh`) и выложить заново. Новая сборка
 закрытого не возьмёт, а её самопроверка роняет выпуск, если оно всё же попало.
+
+## Экспериментальный генератор PDF
+
+Обычная установка формирует PDF в бэкенде Go. Чтобы попробовать отдельный
+генератор на Rust, в каталоге платформы добавьте второй файл Compose.
+
+```bash
+docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml config --quiet
+docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml up -d --build
+```
+
+Эта конфигурация задаёт `PDF_RENDERER_URL=http://book-renderer:8080`
+только бэкенду. Оба контейнера подключены к внутренней сети `pdf`.
+Генератор запускается без прав root и принимает запросы на этой сети.
+Бэкенд может запуститься при выключенном генераторе.
+
+По умолчанию сервис обрабатывает один PDF за раз, включая передачу
+готового файла. Пределы составляют 32 МиБ для запроса, 64 МиБ для PDF
+и 120 с для подготовки. В Compose заданы одно ядро CPU, 512 МиБ памяти
+и 72 МиБ временного пространства в памяти контейнера. Перегрузка даёт 503,
+истечение срока подготовки — 504, ошибка генерации или недоступность
+сервиса — 502. Для исправного PDF остаётся прежняя ссылка скачивания.
+
+Чтобы вернуться к генератору Go, пересоздайте бэкенд с основной
+конфигурацией. Затем остановите отдельный сервис.
+
+```bash
+docker compose -f docker-compose.yml up -d --no-deps --force-recreate backend
+docker compose -f docker-compose.yml -f cmd/book-renderer/compose.yml stop book-renderer
+```
+
+При прямом запуске сервера очистите `PDF_RENDERER_URL` и перезапустите Go.
+В обоих случаях проверьте скачивание PDF через меню. Дополнительный файл
+Compose предназначен для локальной проверки и самостоятельной установки.
+
+Сквозной тест поднимает собранный Rust-процесс на свободном локальном порту.
+Ему нужны Go, Rust 1.94 и `pdftotext` из Poppler.
+
+```bash
+cargo build --manifest-path cmd/book-renderer/Cargo.toml --release --locked
+PDF_RENDERER_TEST_BIN="$PWD/cmd/book-renderer/target/release/book-renderer" \
+  go test ./internal/api -run '^TestPDFRendererEndToEnd$' -count=1 -v
+```
+
+Формат обмена описан в [контракте генератора](../cmd/book-renderer/CONTRACT.md).

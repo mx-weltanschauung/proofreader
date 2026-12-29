@@ -2,6 +2,7 @@
 package book
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"io"
@@ -10,50 +11,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/go-pdf/fpdf"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"proofreader/internal/site"
-	"proofreader/pkg/markdown"
 )
-
-type tocItem struct {
-	Title     string
-	PageIndex int
-	Depth     int
-}
-
-type run struct {
-	Text    string
-	Style   string
-	Target  string
-	Anchor  string
-	SupKind string
-}
-
-type contentBlock struct {
-	Kind     string
-	ID       string
-	Runs     []run
-	NoteKind string
-	Caption  bool
-	Cells    []tableCell
-	Cols     int
-}
-
-type tableCell struct {
-	Text string
-	Runs []run
-}
-
-type movedNotes struct {
-	Page   int
-	Source string
-	Blocks []contentBlock
-}
 
 var spaceRe = regexp.MustCompile(`\s+`)
 var texCmdRe = regexp.MustCompile(`\\(?:textit|textbf|text|mathrm)\{([^{}]*)\}`)
@@ -286,12 +249,9 @@ func newPDF(meta Meta) *fpdf.Fpdf {
 	}
 	p.SetTitle(meta.Title, true)
 	p.SetAuthor(strings.Join(meta.Authors, ", "), true)
-	d := meta.Modified
-	if d.IsZero() {
-		d = time.Unix(0, 0).UTC()
-	}
-	p.SetCreationDate(d.UTC())
-	p.SetModificationDate(d.UTC())
+	d := pdfDate(meta)
+	p.SetCreationDate(d)
+	p.SetModificationDate(d)
 	p.SetCatalogSort(true)
 	return p
 }
@@ -355,7 +315,7 @@ func writeNoteMarker(p *fpdf.Fpdf, line, fontPt float64, r run, linkID int) {
 	p.SetTextColor(red, green, blue)
 }
 
-func drawPage(p *fpdf.Fpdf, page pdfPage, blocks []contentBlock, pt float64, targets map[string]int, onStart func()) float64 {
+func drawPage(p *fpdf.Fpdf, page preparedPage, blocks []contentBlock, pt float64, targets map[string]int, onStart func()) float64 {
 	p.AddPage()
 	p.SetFont("Serif", "", 8)
 	p.SetXY(18, 13)
@@ -434,7 +394,7 @@ func drawBlocks(p *fpdf.Fpdf, blocks []contentBlock, pt float64, targets map[str
 	return p.GetY() - start
 }
 
-func writeTOC(p *fpdf.Fpdf, title string, toc []tocItem, pages []pdfPage, links []int, appendixLink int) {
+func writeTOC(p *fpdf.Fpdf, title string, toc []tocItem, pages []preparedPage, links []int, appendixLink int) {
 	p.AddPage()
 	p.Bookmark("Содержание", 0, 22)
 	p.SetFont("Serif", "B", 16)
@@ -485,20 +445,7 @@ func writeTOC(p *fpdf.Fpdf, title string, toc []tocItem, pages []pdfPage, links 
 	}
 }
 
-func splitEndnotes(blocks []contentBlock) (body, notes []contentBlock) {
-	for _, b := range blocks {
-		if b.NoteKind == "endnote" {
-			if !b.Caption {
-				notes = append(notes, b)
-			}
-		} else {
-			body = append(body, b)
-		}
-	}
-	return body, notes
-}
-
-func writeAppendix(p *fpdf.Fpdf, groups []movedNotes, targets map[string]int, link int) int {
+func writeAppendix(p *fpdf.Fpdf, groups []movedNotes, pages []preparedPage, targets map[string]int, link int) int {
 	if len(groups) == 0 {
 		return 0
 	}
@@ -514,13 +461,14 @@ func writeAppendix(p *fpdf.Fpdf, groups []movedNotes, targets map[string]int, li
 	p.SetLink(link, 22, p.PageNo())
 	p.Bookmark("Примечания", 0, 22)
 	for _, group := range groups {
+		page := pages[group.PageIndex]
 		if p.GetY() > 258 {
 			p.AddPage()
 		}
-		p.Bookmark(fmt.Sprintf("К странице %d %s", group.Page, group.Source), 1, p.GetY())
+		p.Bookmark(fmt.Sprintf("К странице %d %s", page.Printed, page.Source), 1, p.GetY())
 		p.SetFont("Serif", "B", 11)
 		p.SetX(18)
-		p.CellFormat(174, 7, fmt.Sprintf("Примечания к странице %d %s", group.Page, group.Source), "", 1, "", false, 0, "")
+		p.CellFormat(174, 7, fmt.Sprintf("Примечания к странице %d %s", page.Printed, page.Source), "", 1, "", false, 0, "")
 		p.Ln(1)
 		for _, b := range group.Blocks {
 			if p.GetY() > 262 {
@@ -535,70 +483,6 @@ func writeAppendix(p *fpdf.Fpdf, groups []movedNotes, targets map[string]int, li
 
 // pdfPage keeps the ordinal position separate from the printed number. A
 // collection may contain two sources with the same printed page number.
-type pdfPage struct {
-	Electronic bool
-	Printed    int
-	Markdown   string
-	HTML       string
-	Source     string
-}
-
-type pdfPlan struct {
-	pages []pdfPage
-	toc   []tocItem
-}
-
-func planPDF(b *Book) pdfPlan {
-	var plan pdfPlan
-	var visit func(Section, int, string)
-	visit = func(s Section, depth int, source string) {
-		start := len(plan.pages)
-		tocAt := len(plan.toc)
-		title := s.Title
-		if depth == 0 && !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
-			title = source
-		}
-		plan.toc = append(plan.toc, tocItem{Title: title, PageIndex: start, Depth: depth})
-		for _, block := range s.Blocks {
-			if block.Child != nil {
-				visit(*block.Child, depth+1, source)
-				continue
-			}
-			for _, page := range block.Pages {
-				markdown := page.Markdown
-				if page.RawMarkdown != "" {
-					markdown = page.RawMarkdown
-				}
-				label := source
-				if page.Electronic {
-					label = s.Title
-				}
-				planned := pdfPage{Electronic: page.Electronic, Printed: page.Printed, Markdown: markdown, Source: label}
-				if page.UseHTMLForPDF {
-					planned.HTML = page.HTML
-				}
-				plan.pages = append(plan.pages, planned)
-			}
-		}
-		if len(plan.pages) == start {
-			plan.toc = append(plan.toc[:tocAt], plan.toc[tocAt+1:]...)
-		}
-	}
-	for i, section := range b.Sections {
-		source := ""
-		if !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
-			source = fmt.Sprintf("%d. %s", i+1, section.Title)
-			if section.Author != "" {
-				source += " — " + section.Author
-			}
-		} else if len(b.Sections) > 1 {
-			source = section.Title
-		}
-		visit(section, 0, source)
-	}
-	return plan
-}
-
 var tablePartRe = regexp.MustCompile(`\s+|\S+`)
 
 type tableToken struct {
@@ -747,60 +631,46 @@ func drawTableRowPart(p *fpdf.Fpdf, cells [][]tableToken, first, lines int, widt
 	p.SetXY(18, y+height+0.4)
 }
 
-func pdfTitleSource(b *Book) string {
-	if SourceLine(b.Meta) != "" {
-		return ""
-	}
-	if !b.Meta.Electronic && b.Meta.PageFrom == 0 && b.Meta.PageTo == 0 {
-		return fmt.Sprintf("Источники: %d материалов; перечень — в содержании.", len(b.Sections))
-	}
-	return "Источник: текст работы в читальне."
-}
-
-func drawTitle(p *fpdf.Fpdf, b *Book) {
-	m := b.Meta
+func drawTitle(p *fpdf.Fpdf, lines []pdfTitleLine) {
 	p.AddPage()
 	p.Bookmark("Титульный лист", 0, 22)
 	p.SetXY(18, 26)
-	p.SetFont("Serif", "B", 17)
-	for _, line := range p.SplitText(m.Title, 174) {
-		p.CellFormat(174, 10, line, "", 1, "", false, 0, "")
-	}
-	p.Ln(9)
-	p.SetFont("Serif", "", 11)
-	p.MultiCell(174, 7, "Файл сгенерирован из читальни «"+site.Name()+"».", "", "L", false)
-	p.Ln(5)
-	if source := pdfTitleSource(b); source != "" {
-		p.SetFont("Serif", "", 10)
-		p.MultiCell(174, 6.5, source, "", "L", false)
-		p.Ln(3)
-	}
-	for _, line := range TitleLines(m) {
-		if line == "" {
-			p.Ln(5)
-			continue
-		}
-		p.SetFont("Serif", "", 10)
-		if p.GetY() > 275 {
-			p.AddPage()
-			p.SetXY(18, 22)
-		}
-		for _, part := range p.SplitText(line, 174) {
-			link := ""
-			if m.URL != "" && strings.Contains(line, m.URL) {
-				link = m.URL
+	for _, line := range lines {
+		switch line.Kind {
+		case "heading":
+			p.SetFont("Serif", "B", 17)
+			for _, part := range p.SplitText(line.Text, 174) {
+				p.CellFormat(174, 10, part, "", 1, "", false, 0, "")
 			}
+			p.Ln(9)
+		case "generated_by":
+			p.SetFont("Serif", "", 11)
+			p.MultiCell(174, 7, line.Text, "", "L", false)
+			p.Ln(5)
+		case "source":
+			p.SetFont("Serif", "", 10)
+			p.MultiCell(174, 6.5, line.Text, "", "L", false)
+			p.Ln(3)
+		case "proofreading":
+			p.SetFont("Serif", "", 10)
+			p.Ln(5)
+			p.MultiCell(174, 6.5, line.Text, "", "L", false)
+		case "space":
+			p.Ln(5)
+		case "detail":
+			p.SetFont("Serif", "", 10)
 			if p.GetY() > 275 {
 				p.AddPage()
 				p.SetXY(18, 22)
 			}
-			p.CellFormat(174, 6.5, part, "", 1, "", false, 0, link)
+			for _, part := range p.SplitText(line.Text, 174) {
+				if p.GetY() > 275 {
+					p.AddPage()
+					p.SetXY(18, 22)
+				}
+				p.CellFormat(174, 6.5, part, "", 1, "", false, 0, line.URL)
+			}
 		}
-	}
-	if m.Proofread.Total == 0 {
-		p.SetFont("Serif", "", 10)
-		p.Ln(5)
-		p.MultiCell(174, 6.5, "Вычитка: в выгрузке нет непустых полос.", "", "L", false)
 	}
 }
 
@@ -811,76 +681,30 @@ type PDFWriter struct{}
 func (PDFWriter) ContentType() string { return "application/pdf" }
 func (PDFWriter) Ext() string         { return "pdf" }
 func (PDFWriter) Write(w io.Writer, b *Book) error {
-	plan := planPDF(b)
-	renderer := markdown.NewRenderer()
-	body := make([][]contentBlock, len(plan.pages))
-	var moved []movedNotes
-	all := make([][]contentBlock, len(plan.pages))
-	for i, page := range plan.pages {
-		fragment := page.HTML
-		if fragment == "" {
-			fragment = renderer.RenderWithNotes("", page.Printed, page.Markdown)
-		}
-		parsed, err := blocksFrom(fragment)
-		if err != nil {
-			return fmt.Errorf("полоса %d: %w", i+1, err)
-		}
-		prefix := fmt.Sprintf("p%d:", i)
-		for j := range parsed {
-			if parsed[j].ID != "" {
-				parsed[j].ID = prefix + parsed[j].ID
-			}
-			for k := range parsed[j].Runs {
-				if parsed[j].Runs[k].Target != "" {
-					parsed[j].Runs[k].Target = prefix + parsed[j].Runs[k].Target
-				}
-				if parsed[j].Runs[k].Anchor != "" {
-					parsed[j].Runs[k].Anchor = prefix + parsed[j].Runs[k].Anchor
-				}
-			}
-			for c := range parsed[j].Cells {
-				for k := range parsed[j].Cells[c].Runs {
-					r := &parsed[j].Cells[c].Runs[k]
-					if r.Target != "" {
-						r.Target = prefix + r.Target
-					}
-					if r.Anchor != "" {
-						r.Anchor = prefix + r.Anchor
-					}
-				}
-			}
-		}
-		all[i] = parsed
-		if page.Electronic {
-			body[i] = parsed
-			continue
-		}
-		pageBody, notes := splitEndnotes(parsed)
-		body[i] = pageBody
-		if len(notes) > 0 {
-			moved = append(moved, movedNotes{Page: page.Printed, Source: page.Source, Blocks: notes})
-		}
+	doc, err := preparePDF(context.Background(), b, true)
+	if err != nil {
+		return err
 	}
 	pre := newPDF(b.Meta)
 	if err := pre.Error(); err != nil {
 		return err
 	}
-	heights := make([]float64, len(plan.pages))
-	for i, page := range plan.pages {
+	heights := make([]float64, len(doc.Pages))
+	for i, page := range doc.Pages {
 		if !page.Electronic {
-			heights[i] = drawPage(pre, page, body[i], 10, nil, nil)
+			heights[i] = drawPage(pre, page, page.Blocks, 10, nil, nil)
 		}
 	}
 	final := newPDF(b.Meta)
 	if err := final.Error(); err != nil {
 		return err
 	}
-	links := make([]int, len(plan.pages))
+	links := make([]int, len(doc.Pages))
 	for i := range links {
 		links[i] = final.AddLink()
 	}
 	targets := map[string]int{}
-	for _, blocks := range all {
+	for _, blocks := range doc.targetOrder {
 		for _, block := range blocks {
 			if block.ID != "" {
 				targets[block.ID] = final.AddLink()
@@ -900,23 +724,23 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 		}
 	}
 	appendixLink := 0
-	if len(moved) > 0 {
+	if len(doc.Appendix) > 0 {
 		appendixLink = final.AddLink()
 	}
-	drawTitle(final, b)
-	writeTOC(final, b.Meta.Title, plan.toc, plan.pages, links, appendixLink)
+	drawTitle(final, doc.TitleLines)
+	writeTOC(final, b.Meta.Title, doc.TOC, doc.Pages, links, appendixLink)
 	byPage := map[int][]tocItem{}
-	for _, item := range plan.toc {
+	for _, item := range doc.TOC {
 		byPage[item.PageIndex] = append(byPage[item.PageIndex], item)
 	}
 	prevLevel := 0
-	for i, page := range plan.pages {
+	for i, page := range doc.Pages {
 		pt := 10.0
 		if heights[i] > 255 {
 			lo, hi := 2.0, 10.0
 			for j := 0; j < 9; j++ {
 				mid := (lo + hi) / 2
-				if drawPage(pre, page, body[i], mid, nil, nil) <= 253 {
+				if drawPage(pre, page, page.Blocks, mid, nil, nil) <= 253 {
 					lo = mid
 				} else {
 					hi = mid
@@ -925,7 +749,7 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 			pt = lo
 		}
 		final.SetAutoPageBreak(page.Electronic, 18)
-		h := drawPage(final, page, body[i], pt, targets, func() {
+		h := drawPage(final, page, page.Blocks, pt, targets, func() {
 			final.SetLink(links[i], 0, final.PageNo())
 			for _, item := range byPage[i] {
 				level := item.Depth
@@ -941,7 +765,7 @@ func (PDFWriter) Write(w io.Writer, b *Book) error {
 		}
 
 	}
-	writeAppendix(final, moved, targets, appendixLink)
+	writeAppendix(final, doc.Appendix, doc.Pages, targets, appendixLink)
 	if err := final.Error(); err != nil {
 		return err
 	}

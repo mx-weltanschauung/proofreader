@@ -1,0 +1,6 @@
+**
+!cmd/book-renderer/Cargo.toml
+!cmd/book-renderer/Cargo.lock
+!cmd/book-renderer/src/**
+!pkg/book/pdf-layout-version.txt
+!pkg/book/pdf_font/**
