@@ -77,6 +77,7 @@
   font-weight: 500;
 }
 
-.home-section-links + .home-section > .home-section-head:first-child {
+.home-section-links + .home-section > .home-section-head:first-child,
+.home-articles + .home-section > .home-section-head:first-child {
   margin-top: 1.25rem;
 }

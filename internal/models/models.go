@@ -239,6 +239,7 @@ type Shelf struct {
 	// LooseWorks — последние пять работ для главной, все работы для выбора источника.
 	LooseWorks        []ShelfWork        `json:"loose_works"`
 	StandaloneAuthors []StandaloneAuthor `json:"standalone_authors,omitempty"`
+	HomeArticles      []HomeArticle      `json:"home_articles,omitempty"`
 	// Journals — журналы, у которых есть хоть один номер; всегда массив.
 	Journals []JournalSummary `json:"journals"`
 	// Organizations — организации, у которых виден хоть один съезд или
