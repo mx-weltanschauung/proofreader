@@ -90,7 +90,7 @@ tidy: ## Tidy dependencies
 
 install-tools: ## Install development tools
 	@echo "Installing tools..."
-	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 	@go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 
 .DEFAULT_GOAL := help

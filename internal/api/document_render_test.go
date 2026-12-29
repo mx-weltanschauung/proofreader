@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/net/html"
+
 	"proofreader/internal/models"
 	"proofreader/pkg/markdown"
 )
@@ -111,14 +113,41 @@ func TestAssembleOpensCorpusLinksInNewTab(t *testing.T) {
 	const body = source + " [Полоса](/p/edition/1/203). См. примечание[^1].\n\n[^1]: " + source
 	r := markdown.NewRenderer()
 	got := assembleDocument(r, body, nil, nil, nil, nil, cutAssemblyOptions{})
-	if strings.Count(got, `<a target="_blank" rel="noopener noreferrer" href="/works/1/chapters/2?quote=`) != 2 ||
-		!strings.Contains(got, `<a target="_blank" rel="noopener noreferrer" href="/p/edition/1/203">Полоса</a>`) ||
+	newTabLinks := make(map[string]int)
+	for _, link := range documentLinkAttributes(t, got) {
+		if link["target"] == "_blank" && link["rel"] == "noopener noreferrer" {
+			newTabLinks[link["href"]]++
+		}
+	}
+	if newTabLinks["/works/1/chapters/2?quote=начало&to=конец#chapter-page-4"] != 2 ||
+		newTabLinks["/p/edition/1/203"] != 1 ||
+		newTabLinks["#fnref:a-0-1"] != 0 ||
 		!strings.Contains(got, `<a class="fn-back" href="#fnref:a-0-1">1</a>`) {
 		t.Fatalf("ссылки на корпус должны открываться в новой вкладке: %s", got)
 	}
 	if archive := assembleDocument(r, source, nil, nil, nil, nil, cutAssemblyOptions{archive: true}); strings.Contains(archive, `target=`) {
 		t.Fatalf("в статической копии ссылки должны открываться в текущей вкладке: %s", archive)
 	}
+}
+
+func documentLinkAttributes(t *testing.T, fragment string) []map[string]string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(fragment))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links []map[string]string
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode || node.Data != "a" {
+			continue
+		}
+		attrs := make(map[string]string, len(node.Attr))
+		for _, attr := range node.Attr {
+			attrs[attr.Key] = attr.Val
+		}
+		links = append(links, attrs)
+	}
+	return links
 }
 
 // Тело разбора называет вклейки отдельными строками; порядок вклеек — это

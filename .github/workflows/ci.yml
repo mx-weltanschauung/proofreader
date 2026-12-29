@@ -147,12 +147,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # Сборка из исходников тем же Go, что в go.mod: готовый бинарник
-      # v1.64.8 собран Go 1.24 и на go.mod с 1.25 падает на typecheck.
-      - uses: golangci/golangci-lint-action@v6
+      - uses: golangci/golangci-lint-action@v10
         with:
-          version: v1.64.8
-          install-mode: goinstall
+          version: v2.16.0
           # GitHub не отдаёт патчи длиннее 20 000 строк. Сравниваем с базой
           # PR по локальной истории, которую checkout уже скачал.
           args: --new-from-rev=${{ github.event.pull_request.base.sha }}

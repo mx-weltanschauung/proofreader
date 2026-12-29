@@ -3,7 +3,9 @@ package html
 import (
 	"bytes"
 	"io"
+	"strings"
 
+	"github.com/gomarkdown/markdown/internal/textutil"
 	"github.com/gomarkdown/markdown/parser"
 )
 
@@ -11,7 +13,6 @@ import (
 
 var (
 	isSpace       = parser.IsSpace
-	isAlnum       = parser.IsAlnum
 	isPunctuation = parser.IsPunctuation
 )
 
@@ -20,11 +21,36 @@ type SPRenderer struct {
 	inSingleQuote bool
 	inDoubleQuote bool
 	callbacks     [256]smartCallback
+	tmp           bytes.Buffer // reused by Process for each callback's output
+	// plainText is set while writing text that cannot contain markup, such
+	// as image alt text or a document title. A fraction then keeps its
+	// &frasl; but drops the <sup> and <sub> around it.
+	plainText bool
+	// beforeMarkup is set while writing text that ends with a quote right
+	// before markup, so that the quote may open.
+	beforeMarkup bool
 }
 
-func wordBoundary(c byte) bool {
-	return c == 0 || isSpace(c) || isPunctuation(c)
+func wordBoundary(c byte) bool { return c == 0 || isSpace(c) || isPunctuation(c) }
+
+// byteAt returns text[i], or 0 when i is outside text.
+func byteAt(text []byte, i int) byte {
+	if i < 0 || i >= len(text) {
+		return 0
+	}
+	return text[i]
 }
+
+// dashes are the en dash and the em dash. A quote next to one is treated like a
+// quote next to "--".
+var dashes = [...][]byte{[]byte("–"), []byte("—")}
+
+// hasDash reports whether text has a dash at the end that match looks at.
+func hasDash(text []byte, match func(text, dash []byte) bool) bool {
+	return match(text, dashes[0]) || match(text, dashes[1])
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 func tolower(c byte) byte {
 	if c >= 'A' && c <= 'Z' {
@@ -33,65 +59,46 @@ func tolower(c byte) byte {
 	return c
 }
 
-func isdigit(c byte) bool {
-	return c >= '0' && c <= '9'
+func quoteContext(c byte) int {
+	switch {
+	case c == 0:
+		return 0
+	case isSpace(c):
+		return 1
+	case isPunctuation(c):
+		return 2
+	default:
+		return 3
+	}
 }
 
-func smartQuoteHelper(out *bytes.Buffer, previousChar byte, nextChar byte, quote byte, isOpen *bool, addNBSP bool) bool {
-	// edge of the buffer is likely to be a tag that we don't get to see,
-	// so we treat it like text sometimes
+// quoteState maps {edge, space, punctuation, text} context pairs to
+// {-1: close, 0: toggle, 1: open}.
+var quoteState = [4][4]int8{
+	{0, -1, -1, 1},
+	{1, 0, 1, 1},
+	{-1, -1, 0, 1},
+	{-1, -1, -1, -1},
+}
 
-	// enumerate all sixteen possibilities for (previousChar, nextChar)
-	// each can be one of {0, space, punct, other}
+func smartQuote(out *bytes.Buffer, previous, next, quote byte, isOpen *bool, addNBSP, beforeMarkup bool) {
+	state := quoteState[quoteContext(previous)][quoteContext(next)]
 	switch {
-	case previousChar == 0 && nextChar == 0:
-		// context is not any help here, so toggle
+	case next != 0:
+	case previous == '(' || previous == '[' || previous == '{':
+		// ("*text*"): the quote ends its text node, but not the brackets.
+		state = 1
+	case beforeMarkup && strings.IndexByte("=:,|/-", previous) >= 0:
+		// a="*text*" opens a quote, "text,"*text* closes one
+		state = 0
+	}
+	switch state {
+	case -1:
+		*isOpen = false
+	case 0:
 		*isOpen = !*isOpen
-	case isSpace(previousChar) && nextChar == 0:
-		// [ "] might be [ "<code>foo...]
+	case 1:
 		*isOpen = true
-	case isPunctuation(previousChar) && nextChar == 0:
-		// [!"] hmm... could be [Run!"] or [("<code>...]
-		*isOpen = false
-	case /* isnormal(previousChar) && */ nextChar == 0:
-		// [a"] is probably a close
-		*isOpen = false
-	case previousChar == 0 && isSpace(nextChar):
-		// [" ] might be [...foo</code>" ]
-		*isOpen = false
-	case isSpace(previousChar) && isSpace(nextChar):
-		// [ " ] context is not any help here, so toggle
-		*isOpen = !*isOpen
-	case isPunctuation(previousChar) && isSpace(nextChar):
-		// [!" ] is probably a close
-		*isOpen = false
-	case /* isnormal(previousChar) && */ isSpace(nextChar):
-		// [a" ] this is one of the easy cases
-		*isOpen = false
-	case previousChar == 0 && isPunctuation(nextChar):
-		// ["!] hmm... could be ["$1.95] or [</code>"!...]
-		*isOpen = false
-	case isSpace(previousChar) && isPunctuation(nextChar):
-		// [ "!] looks more like [ "$1.95]
-		*isOpen = true
-	case isPunctuation(previousChar) && isPunctuation(nextChar):
-		// [!"!] context is not any help here, so toggle
-		*isOpen = !*isOpen
-	case /* isnormal(previousChar) && */ isPunctuation(nextChar):
-		// [a"!] is probably a close
-		*isOpen = false
-	case previousChar == 0 /* && isnormal(nextChar) */ :
-		// ["a] is probably an open
-		*isOpen = true
-	case isSpace(previousChar) /* && isnormal(nextChar) */ :
-		// [ "a] this is one of the easy cases
-		*isOpen = true
-	case isPunctuation(previousChar) /* && isnormal(nextChar) */ :
-		// [!"a] is probably an open
-		*isOpen = true
-	default:
-		// [a'b] maybe a contraction?
-		*isOpen = false
 	}
 
 	// Note that with the limited lookahead, this non-breaking
@@ -113,7 +120,6 @@ func smartQuoteHelper(out *bytes.Buffer, previousChar byte, nextChar byte, quote
 		out.WriteString("&nbsp;")
 	}
 
-	return true
 }
 
 func (r *SPRenderer) smartSingleQuote(out *bytes.Buffer, previousChar byte, text []byte) int {
@@ -121,66 +127,58 @@ func (r *SPRenderer) smartSingleQuote(out *bytes.Buffer, previousChar byte, text
 		t1 := tolower(text[1])
 
 		if t1 == '\'' {
-			nextChar := byte(0)
-			if len(text) >= 3 {
-				nextChar = text[2]
-			}
-			if smartQuoteHelper(out, previousChar, nextChar, 'd', &r.inDoubleQuote, false) {
-				return 1
-			}
+			return r.smartDoubledQuote(out, previousChar, text)
 		}
 
-		if (t1 == 's' || t1 == 't' || t1 == 'm' || t1 == 'd') && (len(text) < 3 || wordBoundary(text[2])) {
+		// a decade abbreviation such as '80s: the apostrophe is not a quote
+		if len(text) >= 4 && isDigit(text[1]) && isDigit(text[2]) && tolower(text[3]) == 's' &&
+			(len(text) == 4 || wordBoundary(text[4])) {
 			out.WriteString("&rsquo;")
 			return 0
 		}
 
-		if len(text) >= 3 {
-			t2 := tolower(text[2])
-
-			if ((t1 == 'r' && t2 == 'e') || (t1 == 'l' && t2 == 'l') || (t1 == 'v' && t2 == 'e')) &&
-				(len(text) < 4 || wordBoundary(text[3])) {
+		for _, suffix := range [...]string{"s", "t", "m", "d", "re", "ll", "ve"} {
+			end := 1 + len(suffix)
+			if len(text) >= end && bytes.EqualFold(text[1:end], []byte(suffix)) &&
+				(len(text) == end || wordBoundary(text[end])) {
 				out.WriteString("&rsquo;")
 				return 0
 			}
 		}
 	}
 
-	nextChar := byte(0)
-	if len(text) > 1 {
-		nextChar = text[1]
-	}
-	if smartQuoteHelper(out, previousChar, nextChar, 's', &r.inSingleQuote, false) {
-		return 0
-	}
+	return r.quoteToken(out, previousChar, text, 1, 's', &r.inSingleQuote, false)
+}
 
+// smartToken is a run of characters that smartypants writes as an entity.
+type smartToken struct{ token, entity string }
+
+var (
+	parenTokens  = []smartToken{{"(c)", "&copy;"}, {"(r)", "&reg;"}, {"(tm)", "&trade;"}}
+	latexDashes  = []smartToken{{"---", "&mdash;"}, {"--", "&ndash;"}}
+	periodTokens = []smartToken{{"...", "&hellip;"}, {". . .", "&hellip;"}}
+)
+
+// smartReplace writes the entity of the first token that text starts with,
+// ignoring case, and returns how many bytes after text[0] it used. Without
+// a match it writes text[0] and returns 0.
+func smartReplace(out *bytes.Buffer, text []byte, tokens []smartToken) int {
+	for _, t := range tokens {
+		if len(text) >= len(t.token) && bytes.EqualFold(text[:len(t.token)], []byte(t.token)) {
+			out.WriteString(t.entity)
+			return len(t.token) - 1
+		}
+	}
 	out.WriteByte(text[0])
 	return 0
 }
 
-func (r *SPRenderer) smartParens(out *bytes.Buffer, previousChar byte, text []byte) int {
-	if len(text) >= 3 {
-		t1 := tolower(text[1])
-		t2 := tolower(text[2])
-
-		if t1 == 'c' && t2 == ')' {
-			out.WriteString("&copy;")
-			return 2
-		}
-
-		if t1 == 'r' && t2 == ')' {
-			out.WriteString("&reg;")
-			return 2
-		}
-
-		if len(text) >= 4 && t1 == 't' && t2 == 'm' && text[3] == ')' {
-			out.WriteString("&trade;")
-			return 3
-		}
+// tokenCallback returns a callback that writes the entity of the first of
+// tokens that the text starts with.
+func tokenCallback(tokens []smartToken) smartCallback {
+	return func(out *bytes.Buffer, _ byte, text []byte) int {
+		return smartReplace(out, text, tokens)
 	}
-
-	out.WriteByte(text[0])
-	return 0
 }
 
 func (r *SPRenderer) smartDash(out *bytes.Buffer, previousChar byte, text []byte) int {
@@ -200,29 +198,9 @@ func (r *SPRenderer) smartDash(out *bytes.Buffer, previousChar byte, text []byte
 	return 0
 }
 
-func (r *SPRenderer) smartDashLatex(out *bytes.Buffer, previousChar byte, text []byte) int {
-	if len(text) >= 3 && text[1] == '-' && text[2] == '-' {
-		out.WriteString("&mdash;")
-		return 2
-	}
-	if len(text) >= 2 && text[1] == '-' {
-		out.WriteString("&ndash;")
-		return 1
-	}
-
-	out.WriteByte(text[0])
-	return 0
-}
-
 func (r *SPRenderer) smartAmpVariant(out *bytes.Buffer, previousChar byte, text []byte, quote byte, addNBSP bool) int {
 	if bytes.HasPrefix(text, []byte("&quot;")) {
-		nextChar := byte(0)
-		if len(text) >= 7 {
-			nextChar = text[6]
-		}
-		if smartQuoteHelper(out, previousChar, nextChar, quote, &r.inDoubleQuote, addNBSP) {
-			return 5
-		}
+		return r.quoteToken(out, previousChar, text, len("&quot;"), quote, &r.inDoubleQuote, addNBSP)
 	}
 
 	if bytes.HasPrefix(text, []byte("&#0;")) {
@@ -233,41 +211,27 @@ func (r *SPRenderer) smartAmpVariant(out *bytes.Buffer, previousChar byte, text 
 	return 0
 }
 
-func (r *SPRenderer) smartAmp(angledQuotes, addNBSP bool) func(*bytes.Buffer, byte, []byte) int {
-	var quote byte = 'd'
-	if angledQuotes {
-		quote = 'a'
-	}
-
-	return func(out *bytes.Buffer, previousChar byte, text []byte) int {
-		return r.smartAmpVariant(out, previousChar, text, quote, addNBSP)
-	}
+// smartDoubledQuote writes a doubled quote mark (two apostrophes or two
+// backticks) at the start of text as a double quote, and returns 1 to skip
+// its second mark.
+func (r *SPRenderer) smartDoubledQuote(out *bytes.Buffer, previousChar byte, text []byte) int {
+	return r.quoteToken(out, previousChar, text, 2, 'd', &r.inDoubleQuote, false)
 }
 
-func (r *SPRenderer) smartPeriod(out *bytes.Buffer, previousChar byte, text []byte) int {
-	if len(text) >= 3 && text[1] == '.' && text[2] == '.' {
-		out.WriteString("&hellip;")
-		return 2
+// quoteToken writes the quote mark that the n-byte token at the start of
+// text stands for, and returns n-1, the bytes it used after text[0].
+func (r *SPRenderer) quoteToken(out *bytes.Buffer, previous byte, text []byte, n int, quote byte, isOpen *bool, addNBSP bool) int {
+	next := byteAt(text, n)
+	if hasDash(text[n:], bytes.HasPrefix) {
+		next = '-'
 	}
-
-	if len(text) >= 5 && text[1] == ' ' && text[2] == '.' && text[3] == ' ' && text[4] == '.' {
-		out.WriteString("&hellip;")
-		return 4
-	}
-
-	out.WriteByte(text[0])
-	return 0
+	smartQuote(out, previous, next, quote, isOpen, addNBSP, r.beforeMarkup)
+	return n - 1
 }
 
 func (r *SPRenderer) smartBacktick(out *bytes.Buffer, previousChar byte, text []byte) int {
 	if len(text) >= 2 && text[1] == '`' {
-		nextChar := byte(0)
-		if len(text) >= 3 {
-			nextChar = text[2]
-		}
-		if smartQuoteHelper(out, previousChar, nextChar, 'd', &r.inDoubleQuote, false) {
-			return 1
-		}
+		return r.smartDoubledQuote(out, previousChar, text)
 	}
 
 	out.WriteByte(text[0])
@@ -279,10 +243,7 @@ func (r *SPRenderer) smartNumberGeneric(out *bytes.Buffer, previousChar byte, te
 		// is it of the form digits/digits(word boundary)?, i.e., \d+/\d+\b
 		// note: check for regular slash (/) or fraction slash (⁄, 0x2044, or 0xe2 81 84 in utf-8)
 		//       and avoid changing dates like 1/23/2005 into fractions.
-		numEnd := 0
-		for len(text) > numEnd && isdigit(text[numEnd]) {
-			numEnd++
-		}
+		numEnd := textutil.SkipDigits(text, 0)
 		if numEnd == 0 {
 			out.WriteByte(text[0])
 			return 0
@@ -294,20 +255,25 @@ func (r *SPRenderer) smartNumberGeneric(out *bytes.Buffer, previousChar byte, te
 			out.WriteByte(text[0])
 			return 0
 		}
-		denEnd := denStart
-		for len(text) > denEnd && isdigit(text[denEnd]) {
-			denEnd++
-		}
+		denEnd := textutil.SkipDigits(text, denStart)
 		if denEnd == denStart {
 			out.WriteByte(text[0])
 			return 0
 		}
 		if len(text) == denEnd || wordBoundary(text[denEnd]) && text[denEnd] != '/' {
-			out.WriteString("<sup>")
+			if !r.plainText {
+				out.WriteString("<sup>")
+			}
 			out.Write(text[:numEnd])
-			out.WriteString("</sup>&frasl;<sub>")
+			if r.plainText {
+				out.WriteString("&frasl;")
+			} else {
+				out.WriteString("</sup>&frasl;<sub>")
+			}
 			out.Write(text[denStart:denEnd])
-			out.WriteString("</sub>")
+			if !r.plainText {
+				out.WriteString("</sub>")
+			}
 			return denEnd - 1
 		}
 	}
@@ -318,23 +284,18 @@ func (r *SPRenderer) smartNumberGeneric(out *bytes.Buffer, previousChar byte, te
 
 func (r *SPRenderer) smartNumber(out *bytes.Buffer, previousChar byte, text []byte) int {
 	if wordBoundary(previousChar) && previousChar != '/' && len(text) >= 3 {
-		if text[0] == '1' && text[1] == '/' && text[2] == '2' {
-			if len(text) < 4 || wordBoundary(text[3]) && text[3] != '/' {
-				out.WriteString("&frac12;")
-				return 2
+		for _, fraction := range [...]struct{ token, suffix, entity string }{
+			{"1/2", "", "&frac12;"},
+			{"1/4", "th", "&frac14;"},
+			{"3/4", "ths", "&frac34;"},
+		} {
+			if string(text[:3]) != fraction.token {
+				continue
 			}
-		}
-
-		if text[0] == '1' && text[1] == '/' && text[2] == '4' {
-			if len(text) < 4 || wordBoundary(text[3]) && text[3] != '/' || (len(text) >= 5 && tolower(text[3]) == 't' && tolower(text[4]) == 'h') {
-				out.WriteString("&frac14;")
-				return 2
-			}
-		}
-
-		if text[0] == '3' && text[1] == '/' && text[2] == '4' {
-			if len(text) < 4 || wordBoundary(text[3]) && text[3] != '/' || (len(text) >= 6 && tolower(text[3]) == 't' && tolower(text[4]) == 'h' && tolower(text[5]) == 's') {
-				out.WriteString("&frac34;")
+			boundary := len(text) == 3 || wordBoundary(text[3]) && text[3] != '/'
+			suffix := text[3:]
+			if boundary || fraction.suffix != "" && len(suffix) >= len(fraction.suffix) && bytes.EqualFold(suffix[:len(fraction.suffix)], []byte(fraction.suffix)) {
+				out.WriteString(fraction.entity)
 				return 2
 			}
 		}
@@ -344,33 +305,11 @@ func (r *SPRenderer) smartNumber(out *bytes.Buffer, previousChar byte, text []by
 	return 0
 }
 
-func (r *SPRenderer) smartDoubleQuoteVariant(out *bytes.Buffer, previousChar byte, text []byte, quote byte) int {
-	nextChar := byte(0)
-	if len(text) > 1 {
-		nextChar = text[1]
-	}
-	if !smartQuoteHelper(out, previousChar, nextChar, quote, &r.inDoubleQuote, false) {
-		out.WriteString("&quot;")
-	}
-
-	return 0
-}
-
-func (r *SPRenderer) smartDoubleQuote(out *bytes.Buffer, previousChar byte, text []byte) int {
-	return r.smartDoubleQuoteVariant(out, previousChar, text, 'd')
-}
-
-func (r *SPRenderer) smartAngledDoubleQuote(out *bytes.Buffer, previousChar byte, text []byte) int {
-	return r.smartDoubleQuoteVariant(out, previousChar, text, 'a')
-}
-
 func (r *SPRenderer) smartLeftAngle(out *bytes.Buffer, previousChar byte, text []byte) int {
-	i := 0
-
-	for i < len(text) && text[i] != '>' {
-		i++
+	i := bytes.IndexByte(text, '>')
+	if i < 0 {
+		return len(text)
 	}
-
 	out.Write(text[:i+1])
 	return i
 }
@@ -379,42 +318,29 @@ type smartCallback func(out *bytes.Buffer, previousChar byte, text []byte) int
 
 // NewSmartypantsRenderer constructs a Smartypants renderer object.
 func NewSmartypantsRenderer(flags Flags) *SPRenderer {
-	var (
-		r SPRenderer
-
-		smartAmpAngled      = r.smartAmp(true, false)
-		smartAmpAngledNBSP  = r.smartAmp(true, true)
-		smartAmpRegular     = r.smartAmp(false, false)
-		smartAmpRegularNBSP = r.smartAmp(false, true)
-
-		addNBSP = flags&SmartypantsQuotesNBSP != 0
-	)
-
-	if flags&SmartypantsAngledQuotes == 0 {
-		r.callbacks['"'] = r.smartDoubleQuote
-		if !addNBSP {
-			r.callbacks['&'] = smartAmpRegular
-		} else {
-			r.callbacks['&'] = smartAmpRegularNBSP
-		}
-	} else {
-		r.callbacks['"'] = r.smartAngledDoubleQuote
-		if !addNBSP {
-			r.callbacks['&'] = smartAmpAngled
-		} else {
-			r.callbacks['&'] = smartAmpAngledNBSP
-		}
+	var r SPRenderer
+	angled := flags&SmartypantsAngledQuotes != 0
+	quote := byte('d')
+	if angled {
+		quote = 'a'
+	}
+	r.callbacks['"'] = func(out *bytes.Buffer, previous byte, text []byte) int {
+		return r.quoteToken(out, previous, text, 1, quote, &r.inDoubleQuote, false)
+	}
+	addNBSP := flags&SmartypantsQuotesNBSP != 0
+	r.callbacks['&'] = func(out *bytes.Buffer, previous byte, text []byte) int {
+		return r.smartAmpVariant(out, previous, text, quote, addNBSP)
 	}
 	r.callbacks['\''] = r.smartSingleQuote
-	r.callbacks['('] = r.smartParens
+	r.callbacks['('] = tokenCallback(parenTokens)
 	if flags&SmartypantsDashes != 0 {
 		if flags&SmartypantsLatexDashes == 0 {
 			r.callbacks['-'] = r.smartDash
 		} else {
-			r.callbacks['-'] = r.smartDashLatex
+			r.callbacks['-'] = tokenCallback(latexDashes)
 		}
 	}
-	r.callbacks['.'] = r.smartPeriod
+	r.callbacks['.'] = tokenCallback(periodTokens)
 	if flags&SmartypantsFractions == 0 {
 		r.callbacks['1'] = r.smartNumber
 		r.callbacks['3'] = r.smartNumber
@@ -430,19 +356,36 @@ func NewSmartypantsRenderer(flags Flags) *SPRenderer {
 
 // Process is the entry point of the Smartypants renderer.
 func (r *SPRenderer) Process(w io.Writer, text []byte) {
+	r.process(w, text, 0)
+}
+
+// processPlain is process for text that cannot contain markup, such as
+// image alt text or a document title.
+func (r *SPRenderer) processPlain(w io.Writer, text []byte, previous byte) {
+	r.plainText = true
+	r.process(w, text, previous)
+	r.plainText = false
+}
+
+// process is Process for text that comes after the character previous, or 0
+// if that is not known.
+func (r *SPRenderer) process(w io.Writer, text []byte, previous byte) {
 	mark := 0
 	for i := 0; i < len(text); i++ {
 		if action := r.callbacks[text[i]]; action != nil {
 			if i > mark {
 				w.Write(text[mark:i])
 			}
-			previousChar := byte(0)
 			if i > 0 {
-				previousChar = text[i-1]
+				previous = text[i-1]
+				// but 5/12–5/20 is a range of dates, not a fraction
+				if !isDigit(text[i]) && hasDash(text[:i], bytes.HasSuffix) {
+					previous = '-'
+				}
 			}
-			var tmp bytes.Buffer
-			i += action(&tmp, previousChar, text[i:])
-			w.Write(tmp.Bytes())
+			r.tmp.Reset()
+			i += action(&r.tmp, previous, text[i:])
+			w.Write(r.tmp.Bytes())
 			mark = i + 1
 		}
 	}

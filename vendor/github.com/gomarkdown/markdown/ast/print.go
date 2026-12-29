@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/gomarkdown/markdown/internal/textutil"
 )
 
 // Print is for debugging. It prints a string representation of parsed
@@ -30,7 +32,7 @@ func PrintWithPrefix(w io.Writer, doc Node, prefix string) {
 	}
 }
 
-// ToString is like Dump but returns result as a string
+// ToString is like Print but returns the result as a string.
 func ToString(doc Node) string {
 	var buf bytes.Buffer
 	Print(&buf, doc)
@@ -41,10 +43,7 @@ func contentToString(d1 []byte, d2 []byte) string {
 	if d1 != nil {
 		return string(d1)
 	}
-	if d2 != nil {
-		return string(d2)
-	}
-	return ""
+	return string(d2)
 }
 
 func getContent(node Node) string {
@@ -56,7 +55,7 @@ func getContent(node Node) string {
 }
 
 func shortenString(s string, maxLen int) string {
-	// for cleaner, one-line ouput, replace some white-space chars
+	// for cleaner, one-line output, replace some white-space chars
 	// with their escaped version
 	s = strings.Replace(s, "\n", `\n`, -1)
 	s = strings.Replace(s, "\r", `\r`, -1)
@@ -84,36 +83,40 @@ func getNodeType(node Node) string {
 
 func printDefault(w io.Writer, indent string, typeName string, content string) {
 	content = strings.TrimSpace(content)
-	if len(content) > 0 {
+	if content != "" {
 		fmt.Fprintf(w, "%s%s '%s'\n", indent, typeName, content)
 	} else {
 		fmt.Fprintf(w, "%s%s\n", indent, typeName)
 	}
 }
 
-func getListFlags(f ListType) string {
-	var s string
-	if f&ListTypeOrdered != 0 {
-		s += "ordered "
-	}
-	if f&ListTypeDefinition != 0 {
-		s += "definition "
-	}
-	if f&ListTypeTerm != 0 {
-		s += "term "
-	}
-	if f&ListItemContainsBlock != 0 {
-		s += "has_block "
-	}
-	if f&ListItemBeginningOfList != 0 {
-		s += "start "
-	}
-	if f&ListItemEndOfList != 0 {
-		s += "end "
-	}
-	s = strings.TrimSpace(s)
-	return s
+var listFlagNames = []textutil.FlagName[ListType]{
+	{Flag: ListTypeOrdered, Name: "ordered"},
+	{Flag: ListTypeDefinition, Name: "definition"},
+	{Flag: ListTypeTerm, Name: "term"},
+	{Flag: ListItemContainsBlock, Name: "has_block"},
+	{Flag: ListItemBeginningOfList, Name: "start"},
+	{Flag: ListItemEndOfList, Name: "end"},
 }
+
+func listDetails(content string, flags ListType, start int, tight, footnotes bool) string {
+	if start > 1 || flags&ListStartSet != 0 {
+		content += fmt.Sprintf("start=%d ", start)
+	}
+	if tight {
+		content += "tight "
+	}
+	if footnotes {
+		content += "footnotes "
+	}
+	if names := textutil.FlagNames(flags, listFlagNames); len(names) > 0 {
+		content += "flags=" + strings.Join(names, " ") + " "
+	}
+	return content
+}
+
+// urlDetails is the printed content of a link or image to dest.
+func urlDetails(dest []byte) string { return "url=" + string(dest) }
 
 func printRecur(w io.Writer, node Node, prefix string, depth int) {
 	if node == nil {
@@ -125,43 +128,21 @@ func printRecur(w io.Writer, node Node, prefix string, depth int) {
 	typeName := getNodeType(node)
 	switch v := node.(type) {
 	case *Link:
-		content := "url=" + string(v.Destination)
-		printDefault(w, indent, typeName, content)
+		content = urlDetails(v.Destination)
 	case *Image:
-		content := "url=" + string(v.Destination)
-		printDefault(w, indent, typeName, content)
+		content = urlDetails(v.Destination)
 	case *List:
-		if v.Start > 1 {
-			content += fmt.Sprintf("start=%d ", v.Start)
-		}
-		if v.Tight {
-			content += "tight "
-		}
-		if v.IsFootnotesList {
-			content += "footnotes "
-		}
-		flags := getListFlags(v.ListFlags)
-		if len(flags) > 0 {
-			content += "flags=" + flags + " "
-		}
-		printDefault(w, indent, typeName, content)
+		content = listDetails(content, v.ListFlags, v.Start, v.Tight, v.IsFootnotesList)
 	case *ListItem:
-		if v.Tight {
-			content += "tight "
+		content = listDetails(content, v.ListFlags&^ListStartSet, 0, v.Tight, v.IsFootnotesList)
+	case *Checkbox:
+		if v.Checked {
+			content = "checked"
 		}
-		if v.IsFootnotesList {
-			content += "footnotes "
-		}
-		flags := getListFlags(v.ListFlags)
-		if len(flags) > 0 {
-			content += "flags=" + flags + " "
-		}
-		printDefault(w, indent, typeName, content)
 	case *CodeBlock:
-		printDefault(w, indent, typeName + ":" + string(v.Info), content)
-	default:
-		printDefault(w, indent, typeName, content)
+		typeName += ":" + string(v.Info)
 	}
+	printDefault(w, indent, typeName, content)
 	for _, child := range node.GetChildren() {
 		printRecur(w, child, prefix, depth+1)
 	}

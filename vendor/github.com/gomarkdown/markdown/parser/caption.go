@@ -4,12 +4,12 @@ import (
 	"bytes"
 )
 
-// caption checks for a caption, it returns the caption data and a potential "headingID".
-func (p *Parser) caption(data, caption []byte) ([]byte, string, int) {
-	if !bytes.HasPrefix(data, caption) {
+// caption checks for a caption. It returns the caption data and a potential "headingID".
+func parseCaption(data, prefix []byte) ([]byte, string, int) {
+	if !bytes.HasPrefix(data, prefix) {
 		return nil, "", 0
 	}
-	j := len(caption)
+	j := len(prefix)
 	data = data[j:]
 	end := LinesUntilEmpty(data)
 
@@ -17,10 +17,11 @@ func (p *Parser) caption(data, caption []byte) ([]byte, string, int) {
 
 	id, start := captionID(data)
 	if id != "" {
-		return data[:start], id, end + j
+		data = data[:start]
 	}
 
-	return data, "", end + j
+	// as in a paragraph, the newline at the end is not a line break
+	return bytes.TrimRight(data, " \t\n"), id, end + j
 }
 
 // LinesUntilEmpty scans lines up to the first empty line.
@@ -31,9 +32,7 @@ func LinesUntilEmpty(data []byte) int {
 		i++
 
 		// find the end of this line
-		for i < len(data) && data[i-1] != '\n' {
-			i++
-		}
+		i = lineEnd(data, i)
 
 		if IsEmpty(data[line:i]) == 0 {
 			line = i
@@ -50,20 +49,15 @@ func LinesUntilEmpty(data []byte) int {
 func captionID(data []byte) (string, int) {
 	end := len(data)
 
-	j, k := 0, 0
-	// find start/end of heading id
-	for j = 0; j < end-1 && (data[j] != '{' || data[j+1] != '#'); j++ {
-	}
-	for k = j + 1; k < end && data[k] != '}'; k++ {
-	}
-	// remains must be whitespace.
+	j, k := findBraceID(data, 0, end)
+	// the rest must be whitespace.
 	for l := k + 1; l < end; l++ {
 		if !IsSpace(data[l]) {
 			return "", 0
 		}
 	}
 
-	if j > 0 && k > 0 && j+2 < k {
+	if j > 0 && k < end && j+2 < k && !isEscape(data, j) && !braceIDIsAttrList(data, j, k) {
 		return string(data[j+2 : k]), j
 	}
 	return "", 0
